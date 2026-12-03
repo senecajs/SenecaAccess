@@ -6,6 +6,9 @@ import SenecaAccess.Pattern
 A permission is a set of patterns. Each pattern is a grant: it permits the
 messages that match it. A permission permits a message when any one of its
 patterns does.
+
+A permission only grants. Merging permissions, and excluding from them, is
+done by a policy (`SenecaAccess.Policy`).
 -/
 
 namespace SenecaAccess
@@ -37,6 +40,17 @@ variable {permission larger first second : Permission Value}
 variable {pattern general specific : Pattern Value}
 variable {message wider : Message Value}
 
+/--
+**The core rule, unfolded.** A permission permits a message exactly when
+one of its patterns has all of its properties in the message.
+-/
+theorem permits_iff :
+    permission.Permits message ↔
+      ∃ pattern ∈ permission,
+        ∀ (key : String) (value : Value),
+          pattern[key]? = some value → message[key]? = some value :=
+  Iff.rfl
+
 /-- **Default deny.** The empty permission permits nothing. -/
 theorem not_permits_nil : ¬ Permits ([] : Permission Value) message :=
   fun ⟨_, hmem, _⟩ => nomatch hmem
@@ -59,6 +73,11 @@ theorem permits_cons :
     | inr h =>
       let ⟨candidate, hmem, hmatch⟩ := h
       exact ⟨candidate, List.mem_cons_of_mem _ hmem, hmatch⟩
+
+/-- A permission with one pattern permits exactly the messages that pattern matches. -/
+theorem permits_singleton : Permits [pattern] message ↔ pattern.Matches message :=
+  permits_cons.trans
+    ⟨fun h => h.elim id fun hnone => absurd hnone not_permits_nil, .inl⟩
 
 /--
 Putting two permissions together permits exactly what either one permits.
@@ -96,6 +115,16 @@ theorem permits_congr (hsame : ∀ pattern, pattern ∈ permission ↔ pattern �
     permission.Permits message ↔ larger.Permits message :=
   ⟨fun h => h.mono fun _ hmem => (hsame _).mp hmem,
    fun h => h.mono fun _ hmem => (hsame _).mpr hmem⟩
+
+/--
+A permission sees a message only through its patterns. Two messages that
+every pattern of the permission matches alike are permitted alike.
+-/
+theorem permits_congr_matches {other : Message Value}
+    (hsame : ∀ pattern ∈ permission, pattern.Matches message ↔ pattern.Matches other) :
+    permission.Permits message ↔ permission.Permits other :=
+  ⟨fun ⟨candidate, hmem, hmatch⟩ => ⟨candidate, hmem, (hsame candidate hmem).mp hmatch⟩,
+   fun ⟨candidate, hmem, hmatch⟩ => ⟨candidate, hmem, (hsame candidate hmem).mpr hmatch⟩⟩
 
 /-- A permission that contains the empty pattern permits every message. -/
 theorem permits_of_empty_mem (hmem : (∅ : Pattern Value) ∈ permission) :

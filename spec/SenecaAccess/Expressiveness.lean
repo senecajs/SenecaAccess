@@ -2,23 +2,34 @@ import SenecaAccess.Policy
 import SenecaAccess.Entity
 
 /-!
-# What the core can express, and where it stops
+# What can be expressed, and where it stops
 
 A permission is a list of alternatives, and each alternative asks for some
-facts to have exact values. This file shows two familiar models as special
-cases, and states three things no such permission can say.
+facts to have exact values. A policy merges permissions and takes
+exclusions away. This file shows familiar models as special cases, and
+states what a permission cannot say, and what a policy still cannot say.
 
-Expressible:
+Expressible in a permission:
 
+* **Access lists.** A grant on particular records is one pattern per record.
 * **Roles.** A role is a permission, and an actor holds the union of the
   permissions of their roles.
-* **Access lists.** A grant on particular records is one pattern per record.
 
-Not expressible:
+Expressible in a policy, and not in a permission:
+
+* **Exceptions.** "All of these, apart from those."
+* **Allow and deny rules.** A list of rules in which the first rule that
+  matches decides.
+
+Not expressible in a permission:
 
 * **Exceptions.** Whatever is permitted stays permitted when facts are added.
 * **Absence.** A permission cannot require that a key is missing.
-* **Relating two facts.** A permission cannot require that two keys hold the
+
+Not expressible in a policy either, when there is no end of possible values:
+
+* **Absence.** A policy rules out the values it lists, and no others.
+* **Relating two facts.** A policy cannot require that two keys hold the
   same value, whatever that value is. It can only list the values one by one.
 -/
 
@@ -32,24 +43,46 @@ variable {Value : Type}
 def single (key : String) (value : Value) : Pattern Value :=
   (∅ : Pattern Value).insert key value
 
+/-- A single-property pattern has the property it asks for. -/
+theorem getElem?_single_self {key : String} {value : Value} :
+    (single key value)[key]? = some value :=
+  Std.ExtTreeMap.getElem?_insert_self
+
+/-- A single-property pattern has no other property. -/
+theorem eq_of_getElem?_single {key other : String} {value found : Value}
+    (hget : (single key value)[other]? = some found) : other = key ∧ found = value := by
+  have hget' : (if compare key other = .eq then some value else (∅ : Pattern Value)[other]?)
+      = some found := by
+    rw [← Std.ExtTreeMap.getElem?_insert]
+    exact hget
+  by_cases hsame : compare key other = .eq
+  · rw [ite_eq_left hsame] at hget'
+    exact ⟨(Std.LawfulEqOrd.compare_eq_iff_eq.mp hsame).symm, (Option.some.inj hget').symm⟩
+  · rw [ite_eq_right hsame, Std.ExtTreeMap.getElem?_empty] at hget'
+    exact nomatch hget'
+
 /-- A message matches a single-property pattern exactly when it has that property. -/
 theorem single_matches_iff {key : String} {value : Value} {message : Message Value} :
     (single key value).Matches message ↔ message[key]? = some value := by
   constructor
   · intro h
-    exact h key value Std.ExtTreeMap.getElem?_insert_self
+    exact h key value getElem?_single_self
   · intro h other found hget
-    have hget' : (if compare key other = .eq then some value else (∅ : Pattern Value)[other]?)
-        = some found := by
-      rw [← Std.ExtTreeMap.getElem?_insert]
-      exact hget
-    by_cases hsame : compare key other = .eq
-    · rw [ite_eq_left hsame] at hget'
-      have hkey : key = other := Std.LawfulEqOrd.compare_eq_iff_eq.mp hsame
-      rw [← hkey, ← Option.some.inj hget']
-      exact h
-    · rw [ite_eq_right hsame, Std.ExtTreeMap.getElem?_empty] at hget'
-      exact nomatch hget'
+    obtain ⟨rfl, rfl⟩ := eq_of_getElem?_single hget
+    exact h
+
+/--
+A pattern cannot tell unfamiliar values apart. When no property of a
+message is one the pattern asks for, the pattern matches the message
+exactly when it matches the empty message, that is, when it asks for
+nothing.
+-/
+theorem matches_iff_matches_empty {pattern : Pattern Value} {message : Message Value}
+    (hunknown : ∀ (key : String) (value : Value),
+      message[key]? = some value → pattern[key]? ≠ some value) :
+    pattern.Matches message ↔ pattern.Matches ∅ :=
+  ⟨fun h key value hget => absurd hget (hunknown key value (h key value hget)),
+   fun h => h.extend (Message.empty_within message)⟩
 
 end Pattern
 
@@ -96,12 +129,12 @@ theorem permits_ofValues_iff {key : String} {values : List Value} :
     exact ⟨Pattern.single key value, List.mem_map.mpr ⟨value, hvalue, rfl⟩,
       Pattern.single_matches_iff.mpr hget⟩
 
-/-! ## Limits -/
+/-! ## Limits of a permission -/
 
 /--
 **No exceptions.** If some facts are permitted, adding facts cannot make
 them refused. So a permission cannot say "all of these, except the ones
-that are also that".
+that are also that". A policy can: see `Policy.exception_exists`.
 -/
 theorem no_exception (permission : Permission Value) {facts more : Message Value}
     (hmore : facts.Within more) : ¬ (permission.Permits facts ∧ ¬ permission.Permits more) :=
@@ -109,7 +142,8 @@ theorem no_exception (permission : Permission Value) {facts more : Message Value
 
 /--
 **Absence cannot be required.** No permission permits exactly the facts in
-which a given key is missing.
+which a given key is missing. For policies, see
+`Policy.no_policy_requires_absence`.
 -/
 theorem no_permission_requires_absence (key : String) (value : Value) :
     ¬ ∃ permission : Permission Value,
@@ -125,92 +159,255 @@ theorem no_permission_requires_absence (key : String) (value : Value) :
   rw [hsome] at hnone
   exact nomatch hnone
 
+end Permission
+
+namespace Policy
+
+variable {Value : Type}
+variable {base : Policy Value} {message : Message Value}
+
+/-! ## Roles -/
+
 /--
-**Two facts cannot be related.** When there is no end of possible values,
-no permission permits exactly the facts in which two different keys hold
-the same value. A pattern can ask for `owner` to be `alice` and `actor` to
-be `alice`, but nothing can ask for `owner` to equal `actor` whoever that
-is: it takes one pattern for each value.
+The policy of an actor who holds several roles: the merge of the policies
+of those roles. Which roles the actor holds is worked out beforehand.
 -/
-theorem no_permission_relates_two_keys {first second : String} (hne : first ≠ second)
+def ofRoles {Role : Type} (roles : List Role) (policyOf : Role → Policy Value) : Policy Value :=
+  merge (roles.map policyOf)
+
+/--
+**Role-based access control is a special case.** An actor who holds several
+roles may call a message exactly when one of those roles allows it. An
+exclusion inside one role takes nothing away from the other roles.
+-/
+theorem ofRoles_allows_iff {Role : Type} {roles : List Role} {policyOf : Role → Policy Value} :
+    (ofRoles roles policyOf).Allows message ↔
+      ∃ role ∈ roles, (policyOf role).Allows message := by
+  constructor
+  · intro h
+    obtain ⟨found, hmem, hallows⟩ := allows_merge.mp h
+    obtain ⟨role, hrole, rfl⟩ := List.mem_map.mp hmem
+    exact ⟨role, hrole, hallows⟩
+  · intro ⟨role, hrole, hallows⟩
+    exact allows_merge.mpr ⟨policyOf role, List.mem_map.mpr ⟨role, hrole, rfl⟩, hallows⟩
+
+/--
+When every role only grants, the roles together are one permission: the
+union of the permissions of the roles.
+-/
+theorem ofRoles_grant_allows_iff {Role : Type} {roles : List Role}
+    {grants : Role → Permission Value} :
+    (ofRoles roles fun role => grant (grants role)).Allows message ↔
+      Permission.Permits (roles.flatMap grants) message :=
+  ofRoles_allows_iff.trans Permission.permits_flatMap.symm
+
+/-! ## Exceptions -/
+
+/--
+**Exceptions are a special case.** Excluding listed values of one key
+allows what the base allows, apart from the messages that have one of those
+values for the key. With the key `id`, this is everything the base allows
+except particular records.
+-/
+theorem allows_excluding_ofValues_iff {key : String} {values : List Value} :
+    (base.excluding (Permission.ofValues key values)).Allows message ↔
+      base.Allows message ∧ ∀ value ∈ values, message[key]? ≠ some value := by
+  show base.Allows message ∧ ¬ (Permission.ofValues key values).Permits message ↔ _
+  rw [Permission.permits_ofValues_iff]
+  constructor
+  · intro ⟨hbase, hnone⟩
+    exact ⟨hbase, fun value hvalue hget => hnone ⟨value, hvalue, hget⟩⟩
+  · intro ⟨hbase, hnone⟩
+    exact ⟨hbase, fun ⟨value, hvalue, hget⟩ => hnone value hvalue hget⟩
+
+/--
+**A policy can make an exception.** There is a policy that allows some
+facts and refuses them once a fact is added. No permission can do this
+(`Permission.no_exception`).
+
+Read the other way, this is a hazard: leaving a property out of a message
+can escape an exclusion. A policy with exclusions has to be asked about
+every fact its exclusions test.
+-/
+theorem exception_exists (key : String) (value : Value) :
+    ∃ (policy : Policy Value) (facts more : Message Value),
+      facts.Within more ∧ policy.Allows facts ∧ ¬ policy.Allows more := by
+  refine ⟨(grant [∅]).excluding [Pattern.single key value], ∅, Pattern.single key value,
+    Message.empty_within _, ⟨?_, ?_⟩, ?_⟩
+  · exact Permission.permits_of_empty_mem (List.mem_singleton.mpr rfl)
+  · intro hexcluded
+    have hget := Pattern.single_matches_iff.mp (Permission.permits_singleton.mp hexcluded)
+    rw [Std.ExtTreeMap.getElem?_empty] at hget
+    exact nomatch hget
+  · exact not_allows_excluding_of_permits
+      (Permission.permits_singleton.mpr (Message.Within.refl _))
+
+/-! ## Allow and deny rules -/
+
+/-- What a rule does with the messages it matches. -/
+inductive Effect where
+  /-- Allow the message. -/
+  | allow
+  /-- Refuse the message. -/
+  | deny
+
+/-- A rule: a pattern, and what to do with the messages that match it. -/
+structure Rule (Value : Type) where
+  /-- The messages the rule is about. -/
+  pattern : Pattern Value
+  /-- Whether those messages are allowed or refused. -/
+  effect : Effect
+
+/--
+The policy of an ordered list of rules, in which the first rule that
+matches decides. An allowing rule is merged in front of the rest. A denying
+rule is excluded from the rest.
+-/
+def ofRules : List (Rule Value) → Policy Value
+  | [] => grant []
+  | ⟨pattern, .allow⟩ :: rest => (grant [pattern]).union (ofRules rest)
+  | ⟨pattern, .deny⟩ :: rest => (ofRules rest).excluding [pattern]
+
+/--
+**First-match rule lists are a special case.** The policy of a rule list
+allows a message exactly when the first rule that matches it is an allowing
+rule. A message that no rule matches is refused.
+-/
+theorem ofRules_allows_iff [DecidableEq Value] {rules : List (Rule Value)} :
+    (ofRules rules).Allows message ↔
+      ∃ rule, rules.find? (fun rule => decide (rule.pattern.Matches message)) = some rule ∧
+        rule.effect = .allow := by
+  induction rules with
+  | nil =>
+    exact ⟨fun h => absurd h Permission.not_permits_nil, fun ⟨_, hfind, _⟩ => nomatch hfind⟩
+  | cons head rest ih =>
+    obtain ⟨pattern, effect⟩ := head
+    by_cases hmatch : pattern.Matches message
+    · -- the first rule matches, and decides
+      have hfind : List.find? (fun rule : Rule Value => decide (rule.pattern.Matches message))
+          (⟨pattern, effect⟩ :: rest) = some ⟨pattern, effect⟩ := by
+        simp only [List.find?_cons, hmatch, decide_true]
+      rw [hfind]
+      cases effect with
+      | allow =>
+        exact ⟨fun _ => ⟨_, rfl, rfl⟩,
+          fun _ => .inl (Permission.permits_singleton.mpr hmatch)⟩
+      | deny =>
+        exact ⟨fun h => absurd (Permission.permits_singleton.mpr hmatch) h.2,
+          fun ⟨rule, hfind, heffect⟩ => by cases hfind; cases heffect⟩
+    · -- the first rule does not match, and the rest decide
+      have hfind : List.find? (fun rule : Rule Value => decide (rule.pattern.Matches message))
+          (⟨pattern, effect⟩ :: rest) =
+            List.find? (fun rule : Rule Value => decide (rule.pattern.Matches message)) rest := by
+        simp only [List.find?_cons, hmatch, decide_false]
+      rw [hfind, ← ih]
+      cases effect with
+      | allow =>
+        exact ⟨fun h => h.elim
+            (fun hfirst => absurd (Permission.permits_singleton.mp hfirst) hmatch) id,
+          .inr⟩
+      | deny =>
+        exact ⟨fun h => h.1,
+          fun h => ⟨h, fun hfirst => hmatch (Permission.permits_singleton.mp hfirst)⟩⟩
+
+/-! ## Limits that a policy keeps -/
+
+/--
+**A policy cannot tell unfamiliar values apart.** A message whose
+properties are all ones that no pattern of the policy asks for gets the
+same answer as the empty message.
+-/
+theorem allows_iff_allows_empty {policy : Policy Value}
+    (hunknown : ∀ pattern ∈ policy.patterns, ∀ (key : String) (value : Value),
+      message[key]? = some value → pattern[key]? ≠ some value) :
+    policy.Allows message ↔ policy.Allows ∅ :=
+  allows_congr fun pattern hmem => Pattern.matches_iff_matches_empty (hunknown pattern hmem)
+
+/--
+**Absence cannot be required**, when there is no end of possible values. No
+policy allows exactly the facts in which a given key is missing. An
+exclusion rules out the values it lists
+(`Policy.allows_excluding_ofValues_iff`), and a value it does not list gets
+through.
+-/
+theorem no_policy_requires_absence (key : String)
     (hfresh : ∀ values : List Value, ∃ value, value ∉ values) :
-    ¬ ∃ permission : Permission Value, ∀ facts : Message Value,
-        permission.Permits facts ↔
+    ¬ ∃ policy : Policy Value,
+        ∀ facts : Message Value, policy.Allows facts ↔ facts[key]? = none := by
+  intro ⟨policy, hexact⟩
+  -- a value that no pattern asks `key` to have
+  obtain ⟨fresh, hfreshNot⟩ := hfresh (policy.patterns.filterMap fun pattern => pattern[key]?)
+  -- the empty facts are allowed, because `key` is missing
+  have hempty : policy.Allows (∅ : Message Value) :=
+    (hexact ∅).mpr Std.ExtTreeMap.getElem?_empty
+  -- the policy cannot tell them from the facts that give `key` that value
+  have hsingle : policy.Allows (Pattern.single key fresh) := by
+    refine (allows_iff_allows_empty ?_).mpr hempty
+    intro pattern hmem other value hget hpattern
+    obtain ⟨hother, hvalue⟩ := Pattern.eq_of_getElem?_single hget
+    rw [hother, hvalue] at hpattern
+    exact hfreshNot (List.mem_filterMap.mpr ⟨pattern, hmem, hpattern⟩)
+  -- but those must be refused, because `key` is there
+  have hnone := (hexact (Pattern.single key fresh)).mp hsingle
+  rw [Pattern.getElem?_single_self] at hnone
+  exact nomatch hnone
+
+/--
+**Two facts cannot be related**, when there is no end of possible values.
+No policy allows exactly the facts in which two different keys hold the
+same value. A pattern can ask for `owner` to be `alice` and `actor` to be
+`alice`, but nothing can ask for `owner` to equal `actor` whoever that is:
+it takes one pattern for each value. Exclusions do not change this.
+
+A permission is the policy `grant permission`, so the same holds for every
+permission.
+-/
+theorem no_policy_relates_two_keys {first second : String} (hne : first ≠ second)
+    (hfresh : ∀ values : List Value, ∃ value, value ∉ values) :
+    ¬ ∃ policy : Policy Value, ∀ facts : Message Value,
+        policy.Allows facts ↔
           ∃ value, facts[first]? = some value ∧ facts[second]? = some value := by
-  intro ⟨permission, hexact⟩
-  -- a value that no pattern asks `first` to have
-  obtain ⟨fresh, hfreshNot⟩ := hfresh (permission.filterMap fun pattern => pattern[first]?)
+  intro ⟨policy, hexact⟩
+  -- a value that no pattern asks either key to have
+  obtain ⟨fresh, hfreshNot⟩ := hfresh
+    ((policy.patterns.filterMap fun pattern => pattern[first]?) ++
+      policy.patterns.filterMap fun pattern => pattern[second]?)
   have hfirstNe : ¬ compare second first = .eq :=
     fun h => hne (Std.LawfulEqOrd.compare_eq_iff_eq.mp h).symm
-  -- facts in which both keys hold that value are permitted
+  -- facts in which both keys hold that value must be allowed
   let both : Message Value := ((∅ : Message Value).insert first fresh).insert second fresh
   have hbothFirst : both[first]? = some fresh := by
     show (((∅ : Message Value).insert first fresh).insert second fresh)[first]? = some fresh
     rw [Std.ExtTreeMap.getElem?_insert, ite_eq_right hfirstNe]
     exact Std.ExtTreeMap.getElem?_insert_self
   have hbothSecond : both[second]? = some fresh := Std.ExtTreeMap.getElem?_insert_self
-  obtain ⟨pattern, hmem, hmatch⟩ := (hexact both).mpr ⟨fresh, hbothFirst, hbothSecond⟩
-  -- the pattern that permits them cannot mention `first`
-  have hpatternFirst : pattern[first]? = none := by
-    cases hget : pattern[first]? with
-    | none => rfl
-    | some value =>
-      have hvalue : value = fresh :=
-        Option.some.inj ((hmatch first value hget).symm.trans hbothFirst)
-      exact absurd (List.mem_filterMap.mpr ⟨pattern, hmem, hvalue ▸ hget⟩) hfreshNot
-  -- so it also matches the facts that have `second` alone
-  let alone : Message Value := (∅ : Message Value).insert second fresh
-  have halone : pattern.Matches alone := by
-    intro key value hget
-    have hboth : (if compare second key = .eq then some fresh
-        else ((∅ : Message Value).insert first fresh)[key]?) = some value := by
-      rw [← Std.ExtTreeMap.getElem?_insert]
-      exact hmatch key value hget
-    show ((∅ : Message Value).insert second fresh)[key]? = some value
-    rw [Std.ExtTreeMap.getElem?_insert]
+  have hboth : policy.Allows both := (hexact both).mpr ⟨fresh, hbothFirst, hbothSecond⟩
+  -- the policy cannot tell them from the empty facts
+  have hempty : policy.Allows (∅ : Message Value) := by
+    refine (allows_iff_allows_empty ?_).mp hboth
+    intro pattern hmem key value hget hpattern
+    have hget' : (if compare second key = .eq then some fresh
+        else if compare first key = .eq then some fresh
+        else (∅ : Message Value)[key]?) = some value := by
+      rw [← Std.ExtTreeMap.getElem?_insert, ← Std.ExtTreeMap.getElem?_insert]
+      exact hget
     by_cases hsecond : compare second key = .eq
-    · rw [ite_eq_left hsecond] at hboth
-      rw [ite_eq_left hsecond]
-      exact hboth
-    · rw [ite_eq_right hsecond, Std.ExtTreeMap.getElem?_insert] at hboth
+    · rw [ite_eq_left hsecond] at hget'
+      rw [← Std.LawfulEqOrd.compare_eq_iff_eq.mp hsecond, ← Option.some.inj hget'] at hpattern
+      exact hfreshNot
+        (List.mem_append.mpr (.inr (List.mem_filterMap.mpr ⟨pattern, hmem, hpattern⟩)))
+    · rw [ite_eq_right hsecond] at hget'
       by_cases hfirst : compare first key = .eq
-      · have hkey : first = key := Std.LawfulEqOrd.compare_eq_iff_eq.mp hfirst
-        rw [← hkey, hpatternFirst] at hget
-        exact nomatch hget
-      · rw [ite_eq_right hfirst, Std.ExtTreeMap.getElem?_empty] at hboth
-        exact nomatch hboth
-  -- but those facts must be refused, because `first` is missing
-  obtain ⟨value, hget, _⟩ := (hexact alone).mp ⟨pattern, hmem, halone⟩
-  have haloneFirst : alone[first]? = none := by
-    show ((∅ : Message Value).insert second fresh)[first]? = none
-    rw [Std.ExtTreeMap.getElem?_insert, ite_eq_right hfirstNe]
-    exact Std.ExtTreeMap.getElem?_empty
-  rw [haloneFirst] at hget
+      · rw [ite_eq_left hfirst] at hget'
+        rw [← Std.LawfulEqOrd.compare_eq_iff_eq.mp hfirst, ← Option.some.inj hget'] at hpattern
+        exact hfreshNot
+          (List.mem_append.mpr (.inl (List.mem_filterMap.mpr ⟨pattern, hmem, hpattern⟩)))
+      · rw [ite_eq_right hfirst, Std.ExtTreeMap.getElem?_empty] at hget'
+        exact nomatch hget'
+  -- but the empty facts must be refused, because `first` is missing
+  obtain ⟨value, hget, _⟩ := (hexact ∅).mp hempty
+  rw [Std.ExtTreeMap.getElem?_empty] at hget
   exact nomatch hget
-
-end Permission
-
-namespace Policy
-
-variable {Actor Role Value : Type}
-
-/--
-A role-based policy. Each actor holds some roles, each role is a
-permission, and the actor's permission is the union over their roles.
--/
-def ofRoles (roles : Actor → List Role) (grants : Role → Permission Value) :
-    Policy Actor Value where
-  permission actor := (roles actor).flatMap grants
-
-/--
-**Role-based access control is a special case.** Under a role-based policy
-an actor may call a message exactly when one of their roles permits it.
--/
-theorem ofRoles_allows_iff {roles : Actor → List Role} {grants : Role → Permission Value}
-    {actor : Actor} {message : Message Value} :
-    (ofRoles roles grants).Allows actor message ↔
-      ∃ role ∈ roles actor, (grants role).Permits message :=
-  Permission.permits_flatMap
 
 end Policy
 

@@ -46,22 +46,25 @@ def permission : Permission String :=
   [ props [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")],
     props [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("owner", "alice")] ]
 
+/-- Alice's policy: a grant of that permission, and nothing more. -/
+def policy : Policy String := .grant permission
+
 /-! ## Load: checked on the stored entity -/
 
-example : permission.PermitsOperation reading alice (.load own) := by decide
-example : permission.PermitsOperation reading alice (.load colleague) := by decide
-example : ¬ permission.PermitsOperation reading alice (.load outside) := by decide
+example : policy.AllowsOperation reading alice (.load own) := by decide
+example : policy.AllowsOperation reading alice (.load colleague) := by decide
+example : ¬ policy.AllowsOperation reading alice (.load outside) := by decide
 
 -- No pattern alice holds is for removing.
-example : ¬ permission.PermitsOperation removing alice (.remove own) := by decide
+example : ¬ policy.AllowsOperation removing alice (.remove own) := by decide
 
 /-! ## List: the readable entities, and no others -/
 
-example : permission.visible reading alice [own, colleague, outside] = [own, colleague] := by
+example : policy.visible reading alice [own, colleague, outside] = [own, colleague] := by
   decide
-example : permission.visible reading alice [outside] = [] := by decide
+example : policy.visible reading alice [outside] = [] := by decide
 
-/-! ## Save: the stored entity and the new one must both be permitted -/
+/-! ## Save: the stored entity and the new one must both be allowed -/
 
 /-- Alice's own note with its organisation changed. -/
 def ownMoved := props [("id", "n1"), ("owner", "alice"), ("org", "zeta")]
@@ -73,18 +76,74 @@ def ownGivenAway := props [("id", "n1"), ("owner", "bob"), ("org", "acme")]
 def colleagueTaken := props [("id", "n2"), ("owner", "alice"), ("org", "acme")]
 
 -- She may change a note she owns, while she still owns the result.
-example : permission.PermitsOperation saving alice (.update own ownMoved) := by decide
+example : policy.AllowsOperation saving alice (.update own ownMoved) := by decide
 
 -- Taking over: the new values name her as owner, but the stored note is bob's.
-example : ¬ permission.PermitsOperation saving alice (.update colleague colleagueTaken) := by
+example : ¬ policy.AllowsOperation saving alice (.update colleague colleagueTaken) := by
   decide
 
 -- Giving away: the stored note is hers, but the result would not be.
-example : ¬ permission.PermitsOperation saving alice (.update own ownGivenAway) := by decide
+example : ¬ policy.AllowsOperation saving alice (.update own ownGivenAway) := by decide
 
 -- Creating: only the new entity is checked.
-example : permission.PermitsOperation saving alice (.create own) := by decide
-example : ¬ permission.PermitsOperation saving alice (.create colleague) := by decide
+example : policy.AllowsOperation saving alice (.create own) := by decide
+example : ¬ policy.AllowsOperation saving alice (.create colleague) := by decide
+
+/-! ## Exclusions: what a policy keeps out of reach -/
+
+/-- A note of bob's in alice's organisation, marked private. -/
+def colleaguePrivate :=
+  props [("id", "n4"), ("owner", "bob"), ("org", "acme"), ("private", "yes")]
+
+/-- A note of alice's own, marked private. -/
+def ownPrivate := props [("id", "n5"), ("owner", "alice"), ("org", "acme"), ("private", "yes")]
+
+/--
+Alice's policy once notes can be private.
+
+* She may read any note in the organisation `acme`, apart from private notes.
+* She may read and save a note she owns, private or not.
+-/
+def careful : Policy String :=
+  ((Policy.grant
+        [props [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")]]).excluding
+      [props [("private", "yes")]]).union
+    (.grant
+      [ props [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("owner", "alice")],
+        props [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("owner", "alice")] ])
+
+-- Bob's private note is out of reach. His other note is not.
+example : careful.AllowsOperation reading alice (.load colleague) := by decide
+example : ¬ careful.AllowsOperation reading alice (.load colleaguePrivate) := by decide
+
+-- The exclusion is on the organisation grant alone. Her own private note is hers to read.
+example : careful.AllowsOperation reading alice (.load ownPrivate) := by decide
+
+-- A list leaves out what is excluded.
+example : careful.visible reading alice [own, colleague, colleaguePrivate, ownPrivate, outside]
+    = [own, colleague, ownPrivate] := by decide
+
+/-- Alice's own note, locked. -/
+def ownLocked := props [("id", "n1"), ("owner", "alice"), ("org", "acme"), ("locked", "yes")]
+
+/-- The same policy under a rule for every part of it: a locked note is not saved. -/
+def locking : Policy String := careful.excluding [props [("cmd", "save"), ("locked", "yes")]]
+
+-- The exclusion is for saving. She may still read a locked note.
+example : locking.AllowsOperation reading alice (.load ownLocked) := by decide
+
+-- She may not change a locked note, even to unlock it: the stored note is excluded.
+example : ¬ locking.AllowsOperation saving alice (.update ownLocked own) := by decide
+
+-- Nor may she lock a note by saving it: the note she would leave behind is excluded.
+example : ¬ locking.AllowsOperation saving alice (.update own ownLocked) := by decide
+
+/-- A context that uses a key the entity also uses. -/
+def clashing := props [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("private", "no")]
+
+-- Key clashes are not addressed. The context's value is taken first, so here it hides
+-- the field the exclusion tests, and bob's private note is allowed.
+example : careful.AllowsEntity clashing alice colleaguePrivate := by decide
 
 /-! ## The found value: where a permission came from -/
 
@@ -135,21 +194,34 @@ example : found [([("c", "1")], "C"), ([("a", "1")], "A")]
 
 /-! ## Roles -/
 
-/-- Which roles each actor holds. -/
-def roles : String → List String
-  | "alice" => ["reader", "author"]
-  | "bob" => ["reader"]
-  | _ => []
+/-- The policy of each role. -/
+def roleOf : String → Policy String
+  | "reader" => .grant [props [("sys", "entity"), ("cmd", "load"), ("name", "note")]]
+  | "author" => .grant [props [("sys", "entity"), ("cmd", "save"), ("name", "note")]]
+  | _ => .grant []
 
-/-- What each role grants. -/
-def grants : String → Permission String
-  | "reader" => [props [("sys", "entity"), ("cmd", "load"), ("name", "note")]]
-  | "author" => [props [("sys", "entity"), ("cmd", "save"), ("name", "note")]]
-  | _ => []
+-- Which roles an actor holds is worked out beforehand. Alice holds two, and may save.
+example : (Policy.ofRoles ["reader", "author"] roleOf).Allows saving := by decide
 
--- Alice holds a role that grants saving. Bob does not.
-example : (Policy.ofRoles roles grants).Allows "alice" saving := by decide
-example : ¬ (Policy.ofRoles roles grants).Allows "bob" saving := by decide
-example : (Policy.ofRoles roles grants).Allows "bob" reading := by decide
+-- Bob holds one, and may read but not save.
+example : (Policy.ofRoles ["reader"] roleOf).Allows reading := by decide
+example : ¬ (Policy.ofRoles ["reader"] roleOf).Allows saving := by decide
+
+-- An actor with no roles may do nothing.
+example : ¬ (Policy.ofRoles [] roleOf).Allows reading := by decide
+
+/-! ## Allow and deny rules -/
+
+/-- Rules for notes, in order. The first rule that matches decides. -/
+def rules : List (Policy.Rule String) :=
+  [ ⟨props [("name", "note"), ("cmd", "remove")], .deny⟩,
+    ⟨props [("name", "note")], .allow⟩ ]
+
+example : (Policy.ofRules rules).Allows reading := by decide
+example : ¬ (Policy.ofRules rules).Allows removing := by decide
+
+-- In a rule list the order matters. With the allowing rule first, the denying rule is
+-- never reached.
+example : (Policy.ofRules rules.reverse).Allows removing := by decide
 
 end SenecaAccess.EntityExamples
