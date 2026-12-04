@@ -1,4 +1,4 @@
-import SenecaAccess.Allowance
+import SenecaAccess.Found
 import SenecaAccess.Policy
 
 /-!
@@ -11,7 +11,8 @@ facts.
 The fields of an entity are not in the message that asks for it. They are
 known only once the entity has been loaded from the store, so the check
 happens after loading: the facts about the context, the actor and the
-loaded entity are gathered into one set and put to the policy.
+loaded entity are each put as a patrun query (see the module
+`SenecaAccess.Query`), gathered into one query, and put to the policy.
 
 What a caller writes in a message is never taken as a fact about a stored
 entity.
@@ -19,77 +20,74 @@ entity.
 
 namespace SenecaAccess
 
-/-- An entity: a record holding fields with values. -/
-abbrev Entity (Value : Type) := Message Value
+open Patrun
 
 /--
-Facts: the key and value pairs known when a decision is made. They have the
-shape of a message, and a policy is asked about them in the same way.
+The query for one decision, gathered from three queries: the context of
+the operation, the actor, and the entity.
+
+Key clashes between the three are not addressed in this layer. So that the
+definition is complete, a key that has a value in more than one of them
+takes its value from the context first, then from the actor, then from the
+entity.
 -/
-abbrev Facts (Value : Type) := Message Value
+def gather (context actor entity : Query) : Query :=
+  fun key => (context key).or ((actor key).or (entity key))
 
-namespace Facts
+variable {context actor entity : Query}
 
-variable {Value : Type}
-variable {context actor : Message Value} {entity : Entity Value}
-
-/--
-The facts for one decision, gathered from three sources: the context of the
-operation, the actor, and the entity.
-
-Key clashes between the sources are not addressed in this layer. So that
-the definition is complete, a key found in more than one source takes its
-value from the context first, then from the actor, then from the entity.
--/
-def collect (context actor : Message Value) (entity : Entity Value) : Facts Value :=
-  entity ∪ actor ∪ context
-
-/-- Where each collected fact comes from. -/
-theorem getElem?_collect (key : String) :
-    (collect context actor entity)[key]? =
-      (context[key]?).or ((actor[key]?).or (entity[key]?)) := by
-  simp only [collect, Std.ExtTreeMap.getElem?_union]
-
-/-- Every fact of the context is among the collected facts. -/
-theorem context_within_collect : context.Within (collect context actor entity) := by
-  intro key value hget
-  rw [getElem?_collect, hget]
+/-- Where each value of the gathered query comes from. -/
+theorem gather_apply (key : Key) :
+    gather context actor entity key = (context key).or ((actor key).or (entity key)) :=
   rfl
 
-end Facts
+/-- Every value of the context is a value of the gathered query. -/
+theorem context_within_gather : Within context (gather context actor entity) := by
+  intro key value hget
+  rw [gather_apply, hget]
+  rfl
 
 /--
-An operation on one entity, with the entities it involves.
+Gathering finite queries is putting their pairs together, the context's
+first, then the actor's, then the entity's.
+-/
+theorem gather_queryOf (contextPairs actorPairs entityPairs : List (Key × Value)) :
+    gather (queryOf contextPairs) (queryOf actorPairs) (queryOf entityPairs) =
+      queryOf (contextPairs ++ actorPairs ++ entityPairs) := by
+  funext key
+  simp only [gather, queryOf, List.append_assoc, List.lookup_append]
+
+/--
+An operation on one entity, with the entities it involves, each put as a
+query.
 
 A save is a `create` when the entity is not yet in the store and an
 `update` when it is.
 -/
-inductive EntityOperation (Value : Type) where
+inductive EntityOperation where
   /-- Read an entity. `stored` is the entity as loaded from the store. -/
-  | load (stored : Entity Value)
+  | load (stored : Query)
   /-- Delete an entity. `stored` is the entity as loaded from the store. -/
-  | remove (stored : Entity Value)
+  | remove (stored : Query)
   /-- Save an entity that is not yet stored. `created` is the entity to be written. -/
-  | create (created : Entity Value)
+  | create (created : Query)
   /-- Save an entity that is already stored. `stored` is the entity as loaded from the
   store, and `updated` is the entity as it would be written. -/
-  | update (stored updated : Entity Value)
+  | update (stored updated : Query)
 
 namespace Policy
 
-variable {Value : Type}
-
 /--
 **The entity check.** A policy allows an entity, for a given context and
-actor, when it allows the facts gathered from all three.
+actor, when it allows the query gathered from all three.
 -/
-def AllowsEntity (policy : Policy Value) (context actor : Message Value)
-    (entity : Entity Value) : Prop :=
-  policy.Allows (Facts.collect context actor entity)
+def AllowsEntity (policy : Policy) (context actor entity : Query) : Prop :=
+  policy.Allows (gather context actor entity)
 
-instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
-    (entity : Entity Value) : Decidable (policy.AllowsEntity context actor entity) :=
-  inferInstanceAs (Decidable (policy.Allows (Facts.collect context actor entity)))
+/-- Whether a policy allows an entity can be computed. -/
+instance decidableAllowsEntity (policy : Policy) (context actor entity : Query) :
+    Decidable (policy.AllowsEntity context actor entity) :=
+  inferInstanceAs (Decidable (policy.Allows (gather context actor entity)))
 
 /--
 **What each operation checks.**
@@ -100,16 +98,16 @@ instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Va
   actor must be allowed to touch what is there, and allowed to leave behind
   what they write.
 -/
-def AllowsOperation (policy : Policy Value) (context actor : Message Value) :
-    EntityOperation Value → Prop
+def AllowsOperation (policy : Policy) (context actor : Query) : EntityOperation → Prop
   | .load stored => policy.AllowsEntity context actor stored
   | .remove stored => policy.AllowsEntity context actor stored
   | .create created => policy.AllowsEntity context actor created
   | .update stored updated =>
     policy.AllowsEntity context actor stored ∧ policy.AllowsEntity context actor updated
 
-instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
-    (operation : EntityOperation Value) :
+/-- Whether a policy allows an operation can be computed. -/
+instance decidableAllowsOperation (policy : Policy) (context actor : Query)
+    (operation : EntityOperation) :
     Decidable (policy.AllowsOperation context actor operation) := by
   cases operation <;> unfold AllowsOperation <;> infer_instance
 
@@ -118,22 +116,20 @@ instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Va
 entities the store returns, the actor is shown those the policy allows them
 to read. `context` is the context of that read.
 -/
-def visible [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
-    (entities : List (Entity Value)) : List (Entity Value) :=
+def visible (policy : Policy) (context actor : Query) (entities : List Query) : List Query :=
   entities.filter fun entity => decide (policy.AllowsEntity context actor entity)
 
-variable {policy other base : Policy Value} {permission excluded : Permission Value}
-variable {context actor : Message Value}
-variable {entity stored updated : Entity Value} {entities : List (Entity Value)}
-variable {operation : EntityOperation Value}
+variable {policy other base : Policy} {permission excluded : Permission}
+variable {stored updated : Query} {entities : List Query}
+variable {operation : EntityOperation}
 
 /--
 **A single grant is the core rule.** With one grant and nothing else, an
-entity is allowed exactly when the permission permits the gathered facts.
+entity is allowed exactly when the permission permits the gathered query.
 -/
 theorem allowsEntity_grant :
     (grant permission).AllowsEntity context actor entity ↔
-      permission.Permits (Facts.collect context actor entity) :=
+      permission.Permits (gather context actor entity) :=
   Iff.rfl
 
 /-- **Default deny.** A policy that grants no pattern allows no entity. -/
@@ -151,14 +147,14 @@ theorem not_allowsOperation_of_grants_eq_nil (hnone : policy.grants = []) :
   | update stored updated => exact fun h => not_allowsEntity_of_grants_eq_nil hnone h.1
 
 /--
-**Allowing more messages allows more operations.** A policy that allows
-every message another one allows also allows every operation the other one
+**Allowing more queries allows more operations.** A policy that allows
+every query another one allows also allows every operation the other one
 allows. So merging a policy in only adds operations
 (`Policy.Allows.union_left`), and an exclusion only takes operations away
 (`Policy.Allows.of_excluding`).
 -/
 theorem AllowsOperation.mono (h : policy.AllowsOperation context actor operation)
-    (hmore : ∀ message, policy.Allows message → other.Allows message) :
+    (hmore : ∀ query, policy.Allows query → other.Allows query) :
     other.AllowsOperation context actor operation := by
   cases operation with
   | load stored => exact hmore _ h
@@ -191,13 +187,11 @@ entity to be written. So an actor can neither change an excluded entity
 into one they may keep, nor turn an entity into an excluded one.
 -/
 theorem not_allowsOperation_update_of_excluded
-    (hexcluded : excluded.Permits (Facts.collect context actor stored) ∨
-      excluded.Permits (Facts.collect context actor updated)) :
+    (hexcluded : excluded.Permits (gather context actor stored) ∨
+      excluded.Permits (gather context actor updated)) :
     ¬ (base.excluding excluded).AllowsOperation context actor (.update stored updated) :=
   fun h => hexcluded.elim (fun hstored => not_allows_excluding_of_permits hstored h.1)
     (fun hupdated => not_allows_excluding_of_permits hupdated h.2)
-
-variable [DecidableEq Value]
 
 /--
 **A list shows exactly the readable entities.** An entity is shown when the
@@ -216,40 +210,30 @@ theorem visible_of_grants_eq_nil (hnone : policy.grants = []) :
   intro entity hmem
   exact not_allowsEntity_of_grants_eq_nil hnone (mem_visible_iff.mp hmem).2
 
-/-- A policy that allows more messages shows at least the same entities in a list. -/
+/-- A policy that allows more queries shows at least the same entities in a list. -/
 theorem mem_visible_mono (hmem : entity ∈ policy.visible context actor entities)
-    (hmore : ∀ message, policy.Allows message → other.Allows message) :
+    (hmore : ∀ query, policy.Allows query → other.Allows query) :
     entity ∈ other.visible context actor entities :=
   let ⟨hin, hallows⟩ := mem_visible_iff.mp hmem
   mem_visible_iff.mpr ⟨hin, hmore _ hallows⟩
 
 /-- **An excluded entity is never listed.** -/
 theorem not_mem_visible_of_excluded
-    (hexcluded : excluded.Permits (Facts.collect context actor entity)) :
+    (hexcluded : excluded.Permits (gather context actor entity)) :
     entity ∉ (base.excluding excluded).visible context actor entities :=
   fun hmem => not_allows_excluding_of_permits hexcluded (mem_visible_iff.mp hmem).2
 
 end Policy
 
-namespace Allowances
-
-variable {Value Data : Type} [DecidableEq Value]
-
-/-- The allowance found for an entity, in a given context and for a given actor. -/
-def findEntity? (allowances : Allowances Value Data) (context actor : Message Value)
-    (entity : Entity Value) : Option (Allowance Value Data) :=
-  allowances.find? (Facts.collect context actor entity)
-
 /--
-Something is found for an entity exactly when a grant of the allowances'
-patterns allows the entity.
+**The found value for an entity.** The value found for an entity, in a
+given context and for a given actor, is what a router's `find` answers for
+the gathered query. For a valid router, something is found exactly when a
+grant of the router's patterns allows the entity.
 -/
-theorem findEntity?_isSome_iff {allowances : Allowances Value Data}
-    {context actor : Message Value} {entity : Entity Value} :
-    (allowances.findEntity? context actor entity).isSome ↔
-      (Policy.grant allowances.permission).AllowsEntity context actor entity :=
-  find?_isSome_iff
-
-end Allowances
+theorem find_gather_isSome_iff {α : Type} {router : Router α} (hvalid : router.Valid) :
+    (router.find (gather context actor entity)).isSome ↔
+      (Policy.grant (Permission.ofRouter router)).AllowsEntity context actor entity :=
+  find_isSome_iff hvalid
 
 end SenecaAccess

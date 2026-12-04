@@ -2,26 +2,32 @@
 
 What the pattern-set core can express, what a policy adds to it, where
 both stop, and how they compare with the usual families of permission
-system. Names in `code` are definitions and theorems in the Lean spec.
+system. Names in `code` are definitions and theorems in the Lean spec. A
+name under `Patrun` comes from
+[patrun's own Lean definition](https://github.com/rjrodger/patrun/tree/master/spec),
+which the spec requires.
 
 ## The core in one paragraph
 
-A decision starts from a set of facts: key and value pairs gathered from
-the context of the operation, the actor, and (for entities) the entity as
-loaded from the store. A permission is a list of patterns, and each pattern
-asks for some keys to have exact values. The facts are permitted when at
-least one pattern is within them. Nothing else is consulted.
+A decision starts from a query: a value, or none, for each key. For a
+message it is the message. For an entity it is gathered from the context
+of the operation, the actor, and the entity as loaded from the store. A
+key and its value in a query is a fact. A permission is a list of patterns,
+and each pattern asks for some keys to have exact values, or, with the star
+`*`, to have any value. The query is permitted when at least one pattern
+matches it (`Patrun.Matches`). Nothing else is consulted.
 
 In logical terms a permission is a positive formula in disjunctive normal
-form over tests of the shape `key = value`. Three properties follow, and
-they explain everything below.
+form over tests of the shapes `key = value` and `key is present`. Three
+properties follow, and they explain everything below.
 
 - **Allow only.** There is no way to refuse. Adding a pattern can only
   permit more (`Permission.Permits.mono`).
 - **Monotone in the facts.** What is permitted stays permitted when facts
   are added (`Permission.Permits.extend`).
-- **Equality with a written value.** A test compares one fact with a value
-  written in the pattern. It never compares two facts with each other.
+- **One fact at a time.** A test looks at one fact. It compares its value
+  with a value written in the pattern, or, with the star, asks only that
+  the fact is there. It never compares two facts with each other.
 
 ## Policies in one paragraph
 
@@ -42,8 +48,8 @@ Of the three properties above, a policy changes two and keeps one.
   no, though only by meeting an exclusion
   (`Policy.Allows.extend_of_not_excluded`). So a fact that is left out can
   escape an exclusion (`Policy.exception_exists`).
-- **Still equality with a written value.** An exclusion tests facts the way
-  a grant does.
+- **Still one fact at a time.** An exclusion tests facts the way a grant
+  does.
 
 Where an exclusion sits is how far it reaches. Inside one part of a merge,
 it is that part's own: another role can still grant what this role
@@ -59,44 +65,51 @@ excludes. Around the whole merge, it applies to every part
 | Role-based (flat) | Actor to roles, role to permissions | Direct. The merge of the roles' policies: `Policy.ofRoles`, `Policy.ofRoles_allows_iff`. When roles only grant, the union of their permissions: `Permission.permits_flatMap` | Nothing, for the decision itself. Which roles an actor holds is worked out beforehand. |
 | Role-based with a hierarchy | Roles inherit from roles | Outside the spec. Work out the full list of roles first, then merge | The inheritance rule lives in whatever works out the roles. |
 | Role constraints (separation of duty) | Roles that must not be held or used together | Not expressible in general | Roles are not facts, so no exclusion tests them. "Not the actor's own request" relates two facts. It can be said for one actor at a time, with an exclusion that names them. |
-| Attribute-based | Conditions on attributes of actor, resource, action and environment | The same idea, restricted. Facts are the attributes, the only condition is `key = value`, and conditions combine by merging and excluding | Comparisons and ranges, "list contains", comparing two attributes. |
+| Attribute-based | Conditions on attributes of actor, resource, action and environment | The same idea, restricted. Facts are the attributes, the conditions are `key = value` and `key is present`, absence is required by an exclusion, and conditions combine by merging and excluding | Comparisons and ranges, "list contains", comparing two attributes. |
 | Relationship-based (Zanzibar) | A graph of relationships, with rules that follow it recursively | One step only, when the relationship is a field on the entity (`folder: a`) | Following a chain of relationships. A change in a relationship does not reach the permission unless something rewrites it. |
 | Levels (no read up) | An order on clearance and classification | By listing: one pattern for each allowed pair of levels | No test for "at least". The listing grows with the square of the number of levels. |
 | Allow and deny rules | Both kinds of rule, with a precedence | Direct, in a policy. Deny wins: an exclusion around the grants. First match wins: `Policy.ofRules`, `Policy.ofRules_allows_iff` | A third answer. The answer is yes or no, so "not applicable" is the same as no. |
 
 ## The limits, stated as theorems
 
-- **A permission has no exceptions** (`Permission.no_exception`). If some
-  facts are permitted, no added fact can make them refused. "Every note in
+- **A permission has no exceptions** (`Permission.no_exception`). If a
+  query is permitted, no added fact can make it refused. "Every note in
   the folder except this one" takes a policy
   (`Policy.allows_excluding_ofValues_iff`).
-- **Absence cannot be required** (`Permission.no_permission_requires_absence`,
-  `Policy.no_policy_requires_absence`). No permission permits exactly the
-  facts that lack a given key. A policy can rule out the values it lists.
-  When there is no end of possible values, one it does not list gets
-  through.
+- **A permission cannot require absence**
+  (`Permission.no_permission_requires_absence`). No permission permits
+  exactly the queries that lack a given key. A policy can: excluding
+  `key: *` refuses every query that has the key
+  (`Policy.allows_excluding_star_iff`, `Policy.absence_exists`).
 - **Two facts cannot be related** (`Policy.no_policy_relates_two_keys`). No
   policy says "`owner` equals `actor`" for every value. It takes one
-  pattern per value, and exclusions do not change that.
+  pattern per value, and neither exclusions nor the star change that.
+- **The text `*` cannot be asked for**
+  (`Policy.no_policy_asks_for_star_text`). Written in a pattern, `*` is the
+  star, which takes any value.
 
-The last two rest on one fact: a policy cannot tell unfamiliar values apart
-(`Policy.allows_iff_allows_empty`). Facts whose values no pattern mentions
-get the answer the empty facts get.
+The last two rest on one fact: a policy cannot tell apart two values that
+none of its patterns writes (`Policy.allows_congr_unwritten`). Two queries
+that give values to the same keys, and differ only in values no pattern
+writes, get the same answer. The star writes no value, and there is no end
+of strings.
 
 Three consequences for design:
 
 - **"The entity is the actor's own"** needs either a pattern written for
   each actor with their own value in it (`owner: alice` in alice's
-  permission), or a fact worked out when the facts are gathered
+  permission), or a fact worked out when the query is gathered
   (`owner_is_actor: yes`).
-- **A key has one value.** Facts are a map. An actor with several roles, or
-  an entity field holding a list, cannot be a single fact. Roles are
-  handled by merging and not by a `role` fact.
+- **A key has one value.** A query gives each key one value. An actor
+  with several roles, or an entity field holding a list, cannot be a
+  single fact. Roles are handled by merging and not by a `role` fact.
 - **A grant fails closed, and an exclusion fails open.** When a fact is
   missing, a grant that asks for it does not match, and access is refused.
   An exclusion that tests it does not match either, and access stays. Where
   a fact may be missing, ask for the safe value in the grant
   (`private: no`) rather than excluding the unsafe one (`private: yes`).
+  Or have the grant ask, with the star, that the fact is present
+  (`private: *`), so that it cannot be left out.
 
 ## Zanzibar in particular
 
@@ -134,61 +147,99 @@ Checking both sides of an update refuses two things: writing permitted
 values over someone else's entity, and moving an entity out of the actor's
 own reach.
 
-An exclusion holds on both sides of an update as well
-(`Policy.not_allowsOperation_update_of_excluded`). An actor can neither
-change an excluded entity into one they may keep, nor turn an entity into
-an excluded one. An excluded entity is never listed
+An exclusion around the whole policy holds on both sides of an update as
+well (`Policy.not_allowsOperation_update_of_excluded`). An actor can
+neither change an entity it excludes into one they may keep, nor turn an
+entity into one it excludes. An entity it excludes is never listed
 (`Policy.not_mem_visible_of_excluded`).
 
 Not covered: permissions on individual fields, and what happens when the
 context, the actor and the entity use the same key. For the second,
-`Facts.collect` takes the context's value first, then the actor's. A clash
-can stand in for a field a grant asks for, and can hide a field an
-exclusion tests. `SenecaAccess/EntityExamples.lean` has an example.
+`gather` takes the context's value first, then the actor's, then the
+entity's. A clash can stand in for a field a grant asks for, and can hide
+a field an exclusion tests. `SenecaAccess/EntityExamples.lean` has an
+example.
 
 ## The found value
 
-A pattern can carry data, as in patrun, and one of the matching patterns is
-the one found (`Allowances.find?`). The rule is patrun's intended rule.
+A pattern can hold data, as in patrun. Patterns that hold data are a
+patrun router (`Patrun.Router`), and the found value is what the router's
+`find` answers (`Patrun.Router.find`). Which pattern is found is patrun's
+to say, and patrun proves it. `find` gives the data of the matching pattern
+that comes before every other match (`Patrun.Router.find_spec`), in this
+order:
 
-- The pattern with the most keys wins (`Allowances.size_le_of_find?`).
-- Alphabetical order of the keys only breaks ties
-  (`Allowances.not_keys_lt_of_find?`).
+- More pairs come first, and a pair with the star counts as a pair
+  (`Patrun.Before`).
+- Two matching patterns with as many pairs are compared pair by pair, each
+  with its keys in the router's key order. At the first pair where they
+  differ, the pattern whose key comes first comes first
+  (`Patrun.Before.of_key_lt`). With no key order given, keys come in the
+  order of their text.
+- When the key at that pair is the same, the pattern with an exact value
+  there comes first, and not the one with the star
+  (`Patrun.Before.of_exact_star`).
+- So an earlier pair decides before a later one. A router that holds only
+  `a: 1, c: x` and `a: *, b: x` finds the first for a query that matches
+  both: at `a` the exact value comes before the star, though `b` comes
+  before `c`. `SenecaAccess/Examples.lean` has this case.
 - Two different matching patterns are never level
-  (`Pattern.eq_of_not_outranks`), so the result does not depend on the
-  order patterns were added in (`Allowances.find?_pattern_eq`).
-- The found value never changes the yes or no answer
-  (`Allowances.find?_isSome_iff`).
+  (`Patrun.Before.total`), so the result does not depend on the order in
+  which different patterns were added
+  (`Patrun.Router.find_eq_of_table_eq`).
 
-One thing the found value cannot do: a patrun holds one value per pattern.
-If two sources grant the same pattern, only the value added last is kept.
+The found value never changes the yes or no answer: something is found
+exactly when the router's patterns, as a permission, permit the query
+(`find_isSome_iff`). That holds for every router made by adding patterns to
+an empty one.
+
+A permission can be kept in a router. The router stores each pattern in
+canonical form (`Patrun.canon`), each key once, and refuses a pattern with
+an empty key. A permission is well keyed (`Permission.WellKeyed`) when each
+of its patterns gives each key once, as an object's properties do, and has
+no empty key. The router that holds a well keyed permission finds something
+exactly when the permission permits (`Permission.find_toRouter_isSome_iff`),
+with any key order.
+
+One thing the found value cannot do: a router holds one value per pattern.
+If two sources grant the same pattern, only the data added last is kept
+(`Patrun.Router.get_add_same`).
 
 The found value is not used to refuse. A refusal carried as data would
 depend on which match is found. An exclusion is a set of patterns in the
 policy instead, and its answer does not depend on which pattern is found.
 
-### patrun 7.3.0 does not follow this rule yet
+### Which patrun releases answer as the definition does
 
-Checked against patrun 7.3.0 with literal values. It walks keys in
-alphabetical order, takes the first key that matches, and goes back to try
-another key only if it has found no value at all.
+Checked by running the published packages, with routers made by
+`patrun()` with no options, except where an option is named. patrun 8.0.0,
+8.1.0 and 9.0.0 answer as the definition does in every case checked: from
+8.0.0, `find` picks the pattern as the definition says, and `*` is the
+star. patrun 7.3.0 finds another pattern for some queries, as in the two
+cases below, and reads `*` as an exact value. patrun's
+[change log](https://github.com/rjrodger/patrun/blob/master/ts/CHANGELOG.md)
+has the details.
 
-| Stored patterns | Facts | Rule | patrun 7.3.0 |
-| --- | --- | --- | --- |
-| `{a:1}`=A, `{b:1,c:1}`=BC | `{a:1,b:1,c:1}` | BC | A |
-| `{}`=ROOT, `{c:1}`=C, `{a:1,b:1}`=AB | `{a:1,c:1}` | C | ROOT |
+| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0 |
+| --- | --- | --- | --- | --- |
+| `{a:1}`=A, `{b:1,c:1}`=BC | `{a:1,b:1,c:1}` | BC | A | BC |
+| `{}`=ROOT, `{c:1}`=C, `{a:1,b:1}`=AB | `{a:1,c:1}` | C | ROOT | C |
 
-In the second row a pattern that does not match changes which matching
-pattern is returned.
+On 7.3.0, in the second row, a pattern that does not match changes which
+matching pattern is returned.
 
-What is safe to rely on in 7.3.0:
+patrun 7.3.0 reads `*` as an exact value: the pattern `{a:'*'}` matches
+only a query whose `a` is the text `*`. With its `gex` option it reads `*`
+as a glob, which also matches a value that is an object, and the
+definition gives such a value no place in a query.
+
+What is safe to rely on in 7.3.0, for exact values:
 
 - **The yes or no answer.** `find` returned a value whenever some pattern
   matched, and never otherwise.
-- **All matches.** `find(facts, false, true)` returned the value of every
+- **All matches.** `find(query, false, true)` returned the value of every
   matching pattern.
 
-So an implementation on patrun 7.3.0 should decide with either of those,
-and should not use the single value from `find` where its meaning matters.
-The same cases are proved with the intended answers in
+The single value from `find`, and the star, need patrun 8.0.0 or later.
+The two cases are proved with the definition's answers in
 `SenecaAccess/EntityExamples.lean`.
