@@ -1,16 +1,17 @@
 import SenecaAccess.Allowance
+import SenecaAccess.Policy
 
 /-!
 # Entities
 
 An entity is a record of named fields. Entities are reached through
-messages, so permission on entities is the message rule again, applied to
-more facts.
+messages, so access to entities is the message rule again, applied to more
+facts.
 
 The fields of an entity are not in the message that asks for it. They are
 known only once the entity has been loaded from the store, so the check
 happens after loading: the facts about the context, the actor and the
-loaded entity are gathered into one set and matched against the permission.
+loaded entity are gathered into one set and put to the policy.
 
 What a caller writes in a message is never taken as a fact about a stored
 entity.
@@ -23,8 +24,7 @@ abbrev Entity (Value : Type) := Message Value
 
 /--
 Facts: the key and value pairs known when a decision is made. They have the
-shape of a message, and a permission is matched against them in the same
-way.
+shape of a message, and a policy is asked about them in the same way.
 -/
 abbrev Facts (Value : Type) := Message Value
 
@@ -58,24 +58,6 @@ theorem context_within_collect : context.Within (collect context actor entity) :
 
 end Facts
 
-namespace Permission
-
-variable {Value : Type}
-
-/--
-**The entity check.** A permission permits an entity, for a given context
-and actor, when it permits the facts gathered from all three.
--/
-def PermitsEntity (permission : Permission Value) (context actor : Message Value)
-    (entity : Entity Value) : Prop :=
-  permission.Permits (Facts.collect context actor entity)
-
-instance [DecidableEq Value] (permission : Permission Value) (context actor : Message Value)
-    (entity : Entity Value) : Decidable (permission.PermitsEntity context actor entity) :=
-  inferInstanceAs (Decidable (permission.Permits (Facts.collect context actor entity)))
-
-end Permission
-
 /--
 An operation on one entity, with the entities it involves.
 
@@ -93,9 +75,21 @@ inductive EntityOperation (Value : Type) where
   store, and `updated` is the entity as it would be written. -/
   | update (stored updated : Entity Value)
 
-namespace Permission
+namespace Policy
 
 variable {Value : Type}
+
+/--
+**The entity check.** A policy allows an entity, for a given context and
+actor, when it allows the facts gathered from all three.
+-/
+def AllowsEntity (policy : Policy Value) (context actor : Message Value)
+    (entity : Entity Value) : Prop :=
+  policy.Allows (Facts.collect context actor entity)
+
+instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
+    (entity : Entity Value) : Decidable (policy.AllowsEntity context actor entity) :=
+  inferInstanceAs (Decidable (policy.Allows (Facts.collect context actor entity)))
 
 /--
 **What each operation checks.**
@@ -106,95 +100,136 @@ variable {Value : Type}
   actor must be allowed to touch what is there, and allowed to leave behind
   what they write.
 -/
-def PermitsOperation (permission : Permission Value) (context actor : Message Value) :
+def AllowsOperation (policy : Policy Value) (context actor : Message Value) :
     EntityOperation Value → Prop
-  | .load stored => permission.PermitsEntity context actor stored
-  | .remove stored => permission.PermitsEntity context actor stored
-  | .create created => permission.PermitsEntity context actor created
+  | .load stored => policy.AllowsEntity context actor stored
+  | .remove stored => policy.AllowsEntity context actor stored
+  | .create created => policy.AllowsEntity context actor created
   | .update stored updated =>
-    permission.PermitsEntity context actor stored ∧
-      permission.PermitsEntity context actor updated
+    policy.AllowsEntity context actor stored ∧ policy.AllowsEntity context actor updated
 
-instance [DecidableEq Value] (permission : Permission Value) (context actor : Message Value)
+instance [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
     (operation : EntityOperation Value) :
-    Decidable (permission.PermitsOperation context actor operation) := by
-  cases operation <;> unfold PermitsOperation <;> infer_instance
+    Decidable (policy.AllowsOperation context actor operation) := by
+  cases operation <;> unfold AllowsOperation <;> infer_instance
 
 /--
 **List.** Listing comes down to the read check on each entity. Of the
-entities the store returns, the actor is shown those the permission permits
-them to read. `context` is the context of that read.
+entities the store returns, the actor is shown those the policy allows them
+to read. `context` is the context of that read.
 -/
-def visible [DecidableEq Value] (permission : Permission Value) (context actor : Message Value)
+def visible [DecidableEq Value] (policy : Policy Value) (context actor : Message Value)
     (entities : List (Entity Value)) : List (Entity Value) :=
-  entities.filter fun entity => decide (permission.PermitsEntity context actor entity)
+  entities.filter fun entity => decide (policy.AllowsEntity context actor entity)
 
-variable {permission larger : Permission Value} {context actor : Message Value}
+variable {policy other base : Policy Value} {permission excluded : Permission Value}
+variable {context actor : Message Value}
 variable {entity stored updated : Entity Value} {entities : List (Entity Value)}
 variable {operation : EntityOperation Value}
 
-/-- **Default deny.** The empty permission permits no entity. -/
-theorem not_permitsEntity_nil :
-    ¬ PermitsEntity ([] : Permission Value) context actor entity :=
-  not_permits_nil
+/--
+**A single grant is the core rule.** With one grant and nothing else, an
+entity is allowed exactly when the permission permits the gathered facts.
+-/
+theorem allowsEntity_grant :
+    (grant permission).AllowsEntity context actor entity ↔
+      permission.Permits (Facts.collect context actor entity) :=
+  Iff.rfl
 
-/-- **Grants only add.** A permission with more patterns permits at least the same entities. -/
-theorem PermitsEntity.mono (h : permission.PermitsEntity context actor entity)
-    (hsub : permission ⊆ larger) : larger.PermitsEntity context actor entity :=
-  Permits.mono h hsub
+/-- **Default deny.** A policy that grants no pattern allows no entity. -/
+theorem not_allowsEntity_of_grants_eq_nil (hnone : policy.grants = []) :
+    ¬ policy.AllowsEntity context actor entity :=
+  not_allows_of_grants_eq_nil hnone
 
-/-- **Grants only add**, for operations. -/
-theorem PermitsOperation.mono (h : permission.PermitsOperation context actor operation)
-    (hsub : permission ⊆ larger) : larger.PermitsOperation context actor operation := by
+/-- **Default deny**, for operations. -/
+theorem not_allowsOperation_of_grants_eq_nil (hnone : policy.grants = []) :
+    ¬ policy.AllowsOperation context actor operation := by
   cases operation with
-  | load stored => exact PermitsEntity.mono h hsub
-  | remove stored => exact PermitsEntity.mono h hsub
-  | create created => exact PermitsEntity.mono h hsub
-  | update stored updated => exact ⟨PermitsEntity.mono h.1 hsub, PermitsEntity.mono h.2 hsub⟩
+  | load stored => exact not_allowsEntity_of_grants_eq_nil hnone
+  | remove stored => exact not_allowsEntity_of_grants_eq_nil hnone
+  | create created => exact not_allowsEntity_of_grants_eq_nil hnone
+  | update stored updated => exact fun h => not_allowsEntity_of_grants_eq_nil hnone h.1
 
 /--
-An update cannot touch an entity the actor is not permitted. Writing
-permitted values over someone else's entity is refused.
+**Allowing more messages allows more operations.** A policy that allows
+every message another one allows also allows every operation the other one
+allows. So merging a policy in only adds operations
+(`Policy.Allows.union_left`), and an exclusion only takes operations away
+(`Policy.Allows.of_excluding`).
 -/
-theorem permitsEntity_stored_of_update
-    (h : permission.PermitsOperation context actor (.update stored updated)) :
-    permission.PermitsEntity context actor stored :=
+theorem AllowsOperation.mono (h : policy.AllowsOperation context actor operation)
+    (hmore : ∀ message, policy.Allows message → other.Allows message) :
+    other.AllowsOperation context actor operation := by
+  cases operation with
+  | load stored => exact hmore _ h
+  | remove stored => exact hmore _ h
+  | create created => exact hmore _ h
+  | update stored updated => exact ⟨hmore _ h.1, hmore _ h.2⟩
+
+/--
+An update cannot touch an entity the policy does not allow. Writing allowed
+values over someone else's entity is refused.
+-/
+theorem allowsEntity_stored_of_update
+    (h : policy.AllowsOperation context actor (.update stored updated)) :
+    policy.AllowsEntity context actor stored :=
   h.1
 
 /--
-An update cannot leave behind an entity the actor is not permitted. Moving
+An update cannot leave behind an entity the policy does not allow. Moving
 an entity out of the actor's own reach is refused.
 -/
-theorem permitsEntity_updated_of_update
-    (h : permission.PermitsOperation context actor (.update stored updated)) :
-    permission.PermitsEntity context actor updated :=
+theorem allowsEntity_updated_of_update
+    (h : policy.AllowsOperation context actor (.update stored updated)) :
+    policy.AllowsEntity context actor updated :=
   h.2
+
+/--
+**An exclusion holds on both sides of an update.** An update is refused
+when the exclusion permits the stored entity, and when it permits the
+entity to be written. So an actor can neither change an excluded entity
+into one they may keep, nor turn an entity into an excluded one.
+-/
+theorem not_allowsOperation_update_of_excluded
+    (hexcluded : excluded.Permits (Facts.collect context actor stored) ∨
+      excluded.Permits (Facts.collect context actor updated)) :
+    ¬ (base.excluding excluded).AllowsOperation context actor (.update stored updated) :=
+  fun h => hexcluded.elim (fun hstored => not_allows_excluding_of_permits hstored h.1)
+    (fun hupdated => not_allows_excluding_of_permits hupdated h.2)
 
 variable [DecidableEq Value]
 
 /--
 **A list shows exactly the readable entities.** An entity is shown when the
-store returned it and the actor is permitted to read it, and never
+store returned it and the policy allows the actor to read it, and never
 otherwise.
 -/
 theorem mem_visible_iff :
-    entity ∈ permission.visible context actor entities ↔
-      entity ∈ entities ∧ permission.PermitsEntity context actor entity := by
+    entity ∈ policy.visible context actor entities ↔
+      entity ∈ entities ∧ policy.AllowsEntity context actor entity := by
   simp only [visible, List.mem_filter, decide_eq_true_eq]
 
-/-- **Default deny.** With the empty permission a list shows nothing. -/
-theorem visible_nil : visible ([] : Permission Value) context actor entities = [] := by
+/-- **Default deny.** A policy that grants no pattern shows nothing in a list. -/
+theorem visible_of_grants_eq_nil (hnone : policy.grants = []) :
+    policy.visible context actor entities = [] := by
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro entity hmem
-  exact not_permitsEntity_nil (mem_visible_iff.mp hmem).2
+  exact not_allowsEntity_of_grants_eq_nil hnone (mem_visible_iff.mp hmem).2
 
-/-- **Grants only add.** With more patterns a list shows at least the same entities. -/
-theorem mem_visible_mono (hmem : entity ∈ permission.visible context actor entities)
-    (hsub : permission ⊆ larger) : entity ∈ larger.visible context actor entities :=
-  let ⟨hin, hpermits⟩ := mem_visible_iff.mp hmem
-  mem_visible_iff.mpr ⟨hin, hpermits.mono hsub⟩
+/-- A policy that allows more messages shows at least the same entities in a list. -/
+theorem mem_visible_mono (hmem : entity ∈ policy.visible context actor entities)
+    (hmore : ∀ message, policy.Allows message → other.Allows message) :
+    entity ∈ other.visible context actor entities :=
+  let ⟨hin, hallows⟩ := mem_visible_iff.mp hmem
+  mem_visible_iff.mpr ⟨hin, hmore _ hallows⟩
 
-end Permission
+/-- **An excluded entity is never listed.** -/
+theorem not_mem_visible_of_excluded
+    (hexcluded : excluded.Permits (Facts.collect context actor entity)) :
+    entity ∉ (base.excluding excluded).visible context actor entities :=
+  fun hmem => not_allows_excluding_of_permits hexcluded (mem_visible_iff.mp hmem).2
+
+end Policy
 
 namespace Allowances
 
@@ -205,11 +240,14 @@ def findEntity? (allowances : Allowances Value Data) (context actor : Message Va
     (entity : Entity Value) : Option (Allowance Value Data) :=
   allowances.find? (Facts.collect context actor entity)
 
-/-- Something is found for an entity exactly when the entity is permitted. -/
+/--
+Something is found for an entity exactly when a grant of the allowances'
+patterns allows the entity.
+-/
 theorem findEntity?_isSome_iff {allowances : Allowances Value Data}
     {context actor : Message Value} {entity : Entity Value} :
     (allowances.findEntity? context actor entity).isSome ↔
-      allowances.permission.PermitsEntity context actor entity :=
+      (Policy.grant allowances.permission).AllowsEntity context actor entity :=
   find?_isSome_iff
 
 end Allowances
