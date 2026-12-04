@@ -1,8 +1,14 @@
 # SenecaAccess specification
 
 A [Lean 4](https://lean-lang.org) specification of the core of the
-SenecaAccess permission model: a set of key and value facts checked against
-sets of patterns.
+SenecaAccess permission model: a query checked against sets of patterns.
+
+Its patterns, the queries they are matched against, what it is for a
+pattern to match, and the found value are patrun's. They are taken from
+[patrun's own Lean definition](https://github.com/rjrodger/patrun/tree/master/spec),
+which this package requires. A name under `Patrun`, such as
+`Patrun.Matches`, comes from that definition. Every other name is this
+specification's own.
 
 It covers whether an actor may call a message, how the permissions an actor
 holds are merged and excluded from, and how the same check applies to
@@ -15,39 +21,54 @@ role-based, attribute-based and relationship-based systems, see
 An actor may call a Seneca message only with permission, and the answer is
 always yes or no.
 
-A permission is a set of patterns of the kind patrun uses. It permits a
-message that matches at least one of its patterns. A permission only
-grants.
+The message is put to the rule as a query. A permission is a set of
+patterns of the kind patrun uses. It permits a query that matches at least
+one of its patterns. A permission only grants.
 
 A policy answers the call. It merges the permissions the actor holds, and
 takes exclusions away. Which permissions an actor holds is worked out
 before the policy is asked: a policy has no actor in it, and looks nothing
 up.
 
-| Concept    | Lean                 | Meaning                                                |
-| ---------- | -------------------- | ------------------------------------------------------ |
-| Message    | `Message`            | A map from string keys to values.                      |
-| Pattern    | `Pattern`            | A partial message: the properties a message must have. |
-| Within     | `Message.Within`     | Every property of one map is a property of the other.  |
-| Match      | `Pattern.Matches`    | The pattern is within the message.                     |
-| Permission | `Permission`         | A set of patterns. It only grants.                     |
-| Permit     | `Permission.Permits` | At least one pattern in the set matches the message.   |
-| Policy     | `Policy`             | Permissions merged, with exclusions taken away.        |
-| The rule   | `Policy.Allows`      | The policy allows the message.                         |
+| Concept    | Lean                 | Whose     | Meaning                                                  |
+| ---------- | -------------------- | --------- | -------------------------------------------------------- |
+| Query      | `Patrun.Query`       | patrun    | A value, or none, for each key.                          |
+| Pattern    | `Patrun.Pattern`     | patrun    | A list of key/value pairs.                               |
+| Star       | `Patrun.star`        | patrun    | The pattern value `*`, which takes any value.            |
+| Within     | `Within`             | this spec | Every value of one query is a value of the other, at the same key. |
+| Match      | `Patrun.Matches`     | patrun    | The query has every pair's value, or any value for a star. |
+| Permission | `Permission`         | this spec | A set of patterns. It only grants.                       |
+| Permit     | `Permission.Permits` | this spec | At least one pattern in the set matches the query.       |
+| Policy     | `Policy`             | this spec | Permissions merged, with exclusions taken away.          |
+| The rule   | `Policy.Allows`      | this spec | The policy allows the query.                             |
 
 With every definition unfolded, what a permission permits reads
 (`Permission.permits_iff`):
 
 ```lean
-permission.Permits message ↔
+permission.Permits query ↔
   ∃ pattern ∈ permission,
-    ∀ (key : String) (value : Value),
-      pattern[key]? = some value → message[key]? = some value
+    ∀ pair ∈ pattern, ∃ value, query pair.1 = some value ∧ (pair.2 = star ∨ pair.2 = value)
 ```
 
-Messages and patterns are maps, as JavaScript objects are. A key is a
-string and has at most one value. Values are a type parameter: all the rule
-does with a value is compare it for equality.
+A query gives each key a value or none. Keys and values are strings. A
+Seneca message gives a query as patrun reads one (patrun's reference page
+[What patterns and queries hold](https://rjrodger.github.io/patrun/reference/values.html)):
+a key has a value when it is the message's own top-level property and
+holds a string, a number or a boolean. A number or a boolean is matched as
+the text JavaScript gives it, so `{ id: 7 }` gives `id` the value `"7"`.
+Anything else, `null`, an object or an array among them, is no value. The
+message itself has to be a plain object, such as a literal or what
+`JSON.parse` returns: for anything else, an instance of a class among them,
+patrun finds nothing. The Lean does not model this reading: it starts from
+the query. Below, a fact is a key and its value in a query.
+
+A pattern pair whose value is the star, `*`, asks only that the query has a
+value for the key (`matches_star_iff`). So a grant can ask that a fact is
+present. An exclusion with the star refuses every query that has a value
+for its key, so a policy can require that a fact is absent
+(`Policy.allows_excluding_star_iff`). The cost is that the text `*` cannot
+be asked for as an exact value.
 
 ## Policies
 
@@ -60,17 +81,18 @@ A policy is built in three ways, and `Policy.Allows` says what each allows.
 | An exclusion | `base.excluding excluded` | What `base` allows and `excluded` does not permit. |
 
 ```lean
-def Allows : Policy Value → Message Value → Prop
-  | .grant permission, message => permission.Permits message
-  | .union first second, message => first.Allows message ∨ second.Allows message
-  | .excluding base excluded, message => base.Allows message ∧ ¬ excluded.Permits message
+def Allows : Policy → Query → Prop
+  | .grant permission, query => permission.Permits query
+  | .union first second, query => first.Allows query ∨ second.Allows query
+  | .excluding base excluded, query => base.Allows query ∧ ¬ excluded.Permits query
 ```
 
 - **A single grant is the permission.** A policy with no exclusions is one
   permission, the union of its grants (`Policy.allows_iff_permits_grants`).
-- **A merge allows what any part allows**, in any order and grouping
-  (`Policy.allows_merge`). This is how permissions from several sources
-  become what one actor may do.
+- **A merge allows what any part allows** (`Policy.allows_merge`), in any
+  order and grouping (`Policy.allows_union_comm`,
+  `Policy.allows_union_assoc`). This is how permissions from several
+  sources become what one actor may do.
 - **An exclusion is a permission too**: a set of patterns. It only takes
   away, and it wins over everything granted inside it
   (`Policy.not_allows_excluding_of_permits`).
@@ -91,16 +113,17 @@ exclusion can turn a yes into a no (`Policy.Allows.extend_of_not_excluded`).
 An entity is a record of fields. Its fields are not in the message that
 asks for it, so they are known only after it has been loaded. The check is
 the same rule applied to more facts: those of the context, the actor and
-the loaded entity, gathered into one set and put to the policy.
+the loaded entity, each a query, gathered into one query and put to the
+policy.
 
-| Concept          | Lean                       | Meaning                                              |
-| ---------------- | -------------------------- | ---------------------------------------------------- |
-| Entity           | `Entity`                   | A record: a map from field names to values.          |
-| Facts            | `Facts`, `Facts.collect`   | What is known for one decision, from three sources.  |
-| Entity check     | `Policy.AllowsEntity`      | The policy allows the gathered facts.                |
-| Operation        | `EntityOperation`          | `load`, `remove`, `create` or `update`.              |
-| Operation check  | `Policy.AllowsOperation`   | What each operation must have allowed.               |
-| List             | `Policy.visible`           | The entities of a result that the actor may read.    |
+| Concept                | Lean                     | Meaning                                           |
+| ---------------------- | ------------------------ | ------------------------------------------------- |
+| Context, actor, entity | `Patrun.Query`           | Each is a query. The entity's holds its fields.   |
+| Gathered query         | `gather`                 | The three put together, for one decision.         |
+| Entity check           | `Policy.AllowsEntity`    | The policy allows the gathered query.             |
+| Operation              | `EntityOperation`        | `load`, `remove`, `create` or `update`.           |
+| Operation check        | `Policy.AllowsOperation` | What each operation must have allowed.            |
+| List                   | `Policy.visible`         | The entities of a result that the actor may read. |
 
 What each operation checks:
 
@@ -114,25 +137,65 @@ What each operation checks:
 
 ## The found value
 
-A pattern can carry data, as it does in patrun. An `Allowance` is a pattern
-with data, and `Allowances.find?` gives the one found for a set of facts.
-The pattern with the most keys wins, and alphabetical order of the keys
-only breaks ties. Which one is found never changes the yes or no answer.
+A pattern can hold data, as it does in patrun. Patterns that hold data are
+a patrun router (`Patrun.Router`), and the found value is what the router's
+`find` answers (`Patrun.Router.find`). It never changes the yes or no
+answer: something is found exactly when the router's patterns, taken as a
+permission (`Permission.ofRouter`), permit the query (`find_isSome_iff`).
+The theorem asks for a valid router (`Patrun.Router.Valid`), and every
+router made by adding patterns to an empty one is valid
+(`Patrun.Router.empty_valid`, `Patrun.Router.add_valid`).
+
+Which pattern is found is patrun's to say, and patrun proves it. `find`
+gives the data of the matching pattern that comes before every other match
+(`Patrun.Router.find_spec`). The order (`Patrun.Before`) puts more pairs
+first, and a pair with the star counts as a pair. Two matching patterns
+with as many pairs are compared pair by pair, each with its keys in the
+router's key order. At the first pair where they differ, the pattern whose
+key comes first comes first (`Patrun.Before.of_key_lt`). When the key is
+the same, the pattern with an exact value there comes first, and not the
+one with the star (`Patrun.Before.of_exact_star`). Two different patterns
+that match one query are never level (`Patrun.Before.total`). So two
+routers with the same key order, whose patterns hold the same data, find
+the same value, in whatever order the patterns were added
+(`Patrun.Router.find_eq_of_table_eq`). A pattern holds the data added to
+it last, whatever is added to other patterns
+(`Patrun.Router.get_add_same`, `Patrun.Router.get_add_other`).
+
+A permission can be held in a router. The rule gives every list of pairs a
+meaning, but a router stores a pattern in canonical form (`Patrun.canon`):
+each key once, the value given last winning, in the router's key order. It
+refuses a pattern with an empty key. So a list that gives one key two
+different exact values asks for both and matches nothing, while stored it
+is the pattern with the value given last. For a pattern that gives each key
+once, as an object does, the stored form matches the same queries
+(`matches_canon_iff`). If the pattern also has no empty key, adding it to a
+router adds exactly the queries it matches (`permits_ofRouter_add_iff`).
+
+The router that holds a permission (`Permission.toRouter`) is valid with
+any key order (`Permission.toRouter_valid`). A permission is well keyed
+(`Permission.WellKeyed`) when each of its patterns gives each key once and
+has no empty key. The router that holds a well keyed permission finds
+something exactly when the permission permits
+(`Permission.find_toRouter_isSome_iff`).
 
 ## What is proved
 
 | Property                                      | Where                                                  |
 | --------------------------------------------- | ------------------------------------------------------ |
-| Keys are unique                               | by construction: messages and patterns are maps        |
+| A key has one value in a query                | by construction: a query is a function                 |
 | Binary: the answer can be computed            | the `Decidable` instances for `Permission.Permits` and `Policy.Allows` |
 | Default deny                                  | `Permission.not_permits_nil`, `Policy.not_allows_of_grants_eq_nil` |
 | Grants only add, none takes away              | `Permission.Permits.mono`, `Policy.Allows.grant_mono`, `Policy.Allows.union_left` |
 | A permission is a set                         | `Permission.permits_congr`, `Permission.permits_append` |
-| Specificity does not matter to the answer     | `Permission.permits_cons_of_within`                    |
-| Asking for less matches more                  | `Pattern.Matches.weaken`                               |
-| A permission ignores extra message properties | `Pattern.Matches.extend`, `Pattern.matches_congr`, `Permission.Permits.extend` |
-| The empty pattern matches everything          | `Pattern.matches_empty`, `Permission.permits_of_empty_mem` |
-| A message is nothing more than its properties | `Message.Within.antisymm`                              |
+| The order of a pattern's pairs does not matter | `matches_congr_pairs`                                 |
+| Specificity does not matter to the answer     | `Permission.permits_cons_of_contains`                  |
+| Asking for less matches more                  | `Patrun.Matches.of_contains`                           |
+| A permission ignores values for extra keys    | `matches_of_within`, `matches_congr`, `Permission.Permits.extend` |
+| The empty pattern matches everything          | `matches_nil`, `Permission.permits_of_empty_mem`       |
+| An exact value asks for that value            | `matches_single_iff`                                   |
+| The star asks only that the key has a value   | `matches_star_iff`, `Permission.permits_star_iff`      |
+| A query is nothing more than its values       | `Within.antisymm`                                      |
 | A single grant is the permission              | `Policy.allows_grant`                                  |
 | A merge allows what any part allows           | `Policy.allows_merge`, `Policy.allows_grant_append`    |
 | The order of a merge does not matter          | `Policy.allows_union_comm`, `Policy.allows_union_assoc` |
@@ -141,43 +204,53 @@ only breaks ties. Which one is found never changes the yes or no answer.
 | An exclusion only takes away, and it wins     | `Policy.Allows.of_excluding`, `Policy.not_allows_excluding_of_permits` |
 | An exclusion around a merge reaches every part | `Policy.allows_excluding_union`, `Policy.Allows.excluding_one` |
 | Every policy is a flat list of clauses        | `Policy.allows_iff_clauses`                            |
-| Only an exclusion can turn a yes into a no    | `Policy.Allows.extend_of_not_excluded`, `Policy.Allows.extend` |
+| When facts are added, only an exclusion can turn a yes into a no | `Policy.Allows.extend_of_not_excluded`, `Policy.Allows.extend` |
 | A missing fact can escape an exclusion        | `Policy.exception_exists`                              |
-| A policy sees a message only through its patterns | `Policy.allows_congr`                              |
+| A policy sees a query only through its patterns | `Policy.allows_congr`                                |
+| Gathering takes the context first, then the actor, then the entity | `gather_apply`, `gather_queryOf` |
 | A list shows exactly the readable entities    | `Policy.mem_visible_iff`                               |
 | An update needs the stored entity allowed     | `Policy.allowsEntity_stored_of_update`                 |
 | An update needs the written entity allowed    | `Policy.allowsEntity_updated_of_update`                |
-| An exclusion holds on both sides of an update | `Policy.not_allowsOperation_update_of_excluded`        |
-| An excluded entity is never listed            | `Policy.not_mem_visible_of_excluded`                   |
-| Allowing more messages allows more operations | `Policy.AllowsOperation.mono`, `Policy.mem_visible_mono` |
-| The found value never changes the answer      | `Allowances.find?_isSome_iff`                          |
-| The longest pattern is the one found          | `Allowances.size_le_of_find?`                          |
-| Alphabetical order only breaks ties           | `Allowances.not_keys_lt_of_find?`                      |
-| The order of adding does not matter           | `Allowances.find?_pattern_eq`                          |
+| An exclusion around a policy holds on both sides of an update | `Policy.not_allowsOperation_update_of_excluded` |
+| An entity that an exclusion around a policy excludes is never listed | `Policy.not_mem_visible_of_excluded` |
+| Allowing more queries allows more operations  | `Policy.AllowsOperation.mono`, `Policy.mem_visible_mono` |
+| The found value never changes the answer      | `find_isSome_iff`, `find_gather_isSome_iff`            |
+| patrun's: `find` answers as defined, in whatever order different patterns were added | `Patrun.Router.find_spec`, `Patrun.Before.total`, `Patrun.Router.find_eq_of_table_eq` |
+| The stored form of a pattern that gives each key once matches the same queries | `matches_canon_iff` |
+| Adding a pattern that gives each key once, and has no empty key, adds what it matches | `permits_ofRouter_add_iff` |
+| A well keyed permission can be held in a router | `Permission.toRouter_valid`, `Permission.find_toRouter_isSome_iff` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
-| Access lists are a special case               | `Permission.permits_ofValues_iff`                      |
+| Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
 | First-match rule lists are a special case     | `Policy.ofRules_allows_iff`                            |
 | A permission cannot express an exception      | `Permission.no_exception`                              |
-| Absence cannot be required                    | `Permission.no_permission_requires_absence`, `Policy.no_policy_requires_absence` |
+| A permission cannot require absence           | `Permission.no_permission_requires_absence`            |
+| A policy can require absence                  | `Policy.allows_excluding_star_iff`, `Policy.absence_exists` |
+| A policy cannot tell apart values it does not write | `Policy.allows_congr_unwritten`                  |
 | Two facts cannot be related                   | `Policy.no_policy_relates_two_keys`                    |
+| The text `*` cannot be asked for              | `Policy.no_policy_asks_for_star_text`                  |
 
 Every theorem is proved in full. There is no `sorry`. The worked examples
 are proofs as well.
 
-The map type comes from Lean's standard library, and with it come Lean's
-three standard axioms: `propext`, `Classical.choice` and `Quot.sound`. No
-theorem here depends on anything beyond those.
+No theorem here, and none of patrun's that the table cites, depends on
+anything beyond Lean's three standard axioms: `propext`,
+`Classical.choice` and `Quot.sound`. Many depend on none of them. Lean's
+`#print axioms` shows which.
 
 ## Scope
 
-- Pattern values are literal, and are compared for exact equality.
+- Keys and values are strings. A pattern value is compared for exact
+  equality, unless it is the star, which takes any value. The text `*`
+  cannot be asked for as an exact value.
 - Only the top-level properties of a message are visible.
 - Permissions only allow. Exclusions belong to a policy, and a policy has
   no other way to refuse.
 - A policy only merges and excludes. It has no hook for other kinds of
-  rule. A richer test, such as a range, would be a change to patterns and
-  not to policies.
+  rule. A richer test, such as a range, would be a change to patterns,
+  which are patrun's, and not to policies. patrun's definition covers exact
+  values and the star. The globs and intervals a patrun router can be given
+  are outside it, and outside this spec.
 - An exclusion tests only the facts it is given. If a caller can leave a
   property out of a message and have it do the same thing, an exclusion on
   that property can be escaped. Facts about an entity come from the store,
@@ -185,9 +258,10 @@ theorem here depends on anything beyond those.
 - Entity fields come from the store. A value the caller writes in a
   message is never taken as a fact about a stored entity.
 - Permissions on individual fields are not covered. Nor is a key used by
-  more than one of the context, the actor and the entity: `Facts.collect`
-  takes the context's value first, then the actor's. Such a clash can stand
-  in for a field a grant asks for, and can hide a field an exclusion tests.
+  more than one of the context, the actor and the entity: `gather` takes
+  the context's value first, then the actor's, then the entity's. Such a
+  clash can stand in for a field a grant asks for, and can hide a field an
+  exclusion tests.
 - Which permissions an actor holds, from roles, groups or anything else, is
   worked out before the policy is asked, and is outside this spec.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
@@ -196,14 +270,18 @@ theorem here depends on anything beyond those.
   specific. An implementation conforms when its answers agree with
   `Policy.Allows` and `Policy.AllowsOperation`. One without exclusions has
   only to agree with them for a single grant, which is `Permission.Permits`.
-- The found value belongs to one set of patterns, as in one patrun. It
-  follows patrun's intended rule, and patrun 7.3.0 does not always return
-  it. See [docs/models.md](docs/models.md).
-- patrun always checks keys in alphabetical order. The maps here keep
-  their keys in that order too, and matching visits them in it. No yes or
-  no answer depends on the order. (Lean orders strings by code point and
-  JavaScript by UTF-16 code unit. The two agree except on some characters
-  outside Unicode's Basic Multilingual Plane.)
+- The rule gives every list of pairs a meaning. A pattern as a router
+  holds it gives each key once, as an object's properties do, and has no
+  empty key, which patrun refuses.
+- The found value is the answer of one router. An implementation that uses
+  the found value, or the star, needs patrun 8.0.0 or later: patrun 7.3.0
+  finds another pattern for some queries, and reads `*` as an exact value.
+  See [docs/models.md](docs/models.md).
+- In patrun a router has a key order: the keys it is told come first, and
+  then every other key in the order of its text. Both of patrun's ports
+  order text by code point, as its definition does. The key order matters
+  only between two matching patterns with as many pairs. No yes or no
+  answer depends on it.
 
 ## Reading the Lean
 
@@ -211,14 +289,22 @@ theorem here depends on anything beyond those.
   definitions.
 - A `Prop` is a statement that is either true or false. `Within`,
   `Matches`, `Permits` and `Allows` are statements of this kind.
-- `policy.Allows message` is a function applied to two arguments. It is
-  short for `Policy.Allows policy message`: Lean finds `Allows` in the
+- `policy.Allows query` is a function applied to two arguments. It is
+  short for `Policy.Allows policy query`: Lean finds `Allows` in the
   namespace of the type of `policy`. It is not a field of the policy.
 - An `inductive` type lists the ways a value can be built. A `Policy` is a
   `grant`, a `union` or an `excluding`, and a definition over policies has
   one line for each.
-- `m[k]?` looks the key `k` up in the map `m`. The answer is `some value`,
-  or `none` when the map has no such key.
+- `open Patrun` near the top of each file lets it use patrun's names
+  without the prefix: there `Matches` is `Patrun.Matches`.
+- A `Query` is a function. `query key` is the value the query gives the
+  key: `some value`, or `none` when it gives it none.
+- A pattern is written as its list of pairs, such as
+  `[("cmd", "load"), ("name", "*")]`, and a permission as a list of
+  patterns.
+- In the examples, `queryOf [...]` is patrun's way to write a finite query
+  from its pairs. A key it does not list has no value, and a key listed
+  twice takes its first value. The examples list each key once.
 - An `instance : Decidable …` is the procedure that computes whether such a
   statement is true. It is what makes the rule executable.
 - An `example` is a proved fact that is not given a name. Each one in
@@ -228,7 +314,10 @@ theorem here depends on anything beyond those.
 
 ## Checking the spec
 
-The Lean version is pinned in `lean-toolchain`. With Lean installed:
+The Lean version is pinned in `lean-toolchain`, and patrun's definition is
+checked with the same version. The build fetches patrun's definition from
+GitHub, at the commit `lake-manifest.json` pins, so the first build needs
+the network. With Lean installed:
 
 ```bash
 cd spec
@@ -241,3 +330,4 @@ warnings into failures, so a proof left as `sorry` fails the build.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
+- [Patterns, queries and the found value taken from patrun's definition](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

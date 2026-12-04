@@ -6,5 +6,13 @@ defaultTargets = ["SenecaAccess"]
 [leanOptions]
 autoImplicit = false
 
+# patrun's definition: patterns, queries, matching and find. It is the spec/
+# directory of patrun's repository, at the commit that is pinned here.
+[[require]]
+name = "patrun-spec"
+git = "https://github.com/rjrodger/patrun"
+rev = "66a1be3f2837f1ca10757ff7b9a018aac05f55d5"
+subDir = "spec"
+
 [[lean_lib]]
 name = "SenecaAccess"
