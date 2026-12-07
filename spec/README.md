@@ -160,7 +160,15 @@ routers with the same key order, whose patterns hold the same data, find
 the same value, in whatever order the patterns were added
 (`Patrun.Router.find_eq_of_table_eq`). A pattern holds the data added to
 it last, whatever is added to other patterns
-(`Patrun.Router.get_add_same`, `Patrun.Router.get_add_other`).
+(`Patrun.Router.get_add_same`, `Patrun.Router.get_add_other`), and
+nothing once it is removed (`Patrun.Router.get_remove_same`).
+
+The found value is one pattern's data. Every pattern that matches is
+patrun's to give as well. `matches` answers each of them once, with its
+data, in the order `Patrun.Before` (`Patrun.Router.matches`,
+`Patrun.Router.matches_spec`), and its first entry holds the found value
+(`Patrun.Router.find_eq_matches_head`). Both theorems ask for a valid
+router.
 
 A permission can be held in a router. The rule gives every list of pairs a
 meaning, but a router stores a pattern in canonical form (`Patrun.canon`):
@@ -216,6 +224,7 @@ something exactly when the permission permits
 | Allowing more queries allows more operations  | `Policy.AllowsOperation.mono`, `Policy.mem_visible_mono` |
 | The found value never changes the answer      | `find_isSome_iff`, `find_gather_isSome_iff`            |
 | patrun's: `find` answers as defined, in whatever order different patterns were added | `Patrun.Router.find_spec`, `Patrun.Before.total`, `Patrun.Router.find_eq_of_table_eq` |
+| patrun's: `matches` answers every matching pattern with its data, and the found value is the data of the first | `Patrun.Router.matches_spec`, `Patrun.Router.find_eq_matches_head` |
 | The stored form of a pattern that gives each key once matches the same queries | `matches_canon_iff` |
 | Adding a pattern that gives each key once, and has no empty key, adds what it matches | `permits_ofRouter_add_iff` |
 | A well keyed permission can be held in a router | `Permission.toRouter_valid`, `Permission.find_toRouter_isSome_iff` |
@@ -276,7 +285,8 @@ anything beyond Lean's three standard axioms: `propext`,
 - The found value is the answer of one router. An implementation that uses
   the found value, or the star, needs patrun 8.0.0 or later: patrun 7.3.0
   finds another pattern for some queries, and reads `*` as an exact value.
-  See [docs/models.md](docs/models.md).
+  The releases are checked up to patrun 10.0.0, which changes how a router
+  is called. See [docs/models.md](docs/models.md).
 - In patrun a router has a key order: the keys it is told come first, and
   then every other key in the order of its text. Both of patrun's ports
   order text by code point, as its definition does. The key order matters
@@ -330,4 +340,4 @@ warnings into failures, so a proof left as `sorry` fails the build.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

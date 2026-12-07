@@ -257,9 +257,14 @@ example : (((Router.empty [] : Router String)
     |>.add [("a", "*"), ("b", "x")] (some "any a, b x")).find
       (queryOf [("a", "1"), ("b", "x"), ("c", "x")]) = some "a 1, c x" := by decide
 
--- Adding a pattern with no data removes it.
-example : (sources.add [("sys", "entity"), ("cmd", "load")] none).find
+-- Removing a pattern leaves it holding nothing, so nothing is found for a query that
+-- only it matched. `held` is what `remove` answers in patrun's ports: whether the
+-- pattern held data.
+example : (sources.remove [("sys", "entity"), ("cmd", "load")]).find
     (queryOf [("sys", "entity"), ("cmd", "load")]) = none := by decide
+example : sources.held [("sys", "entity"), ("cmd", "load")] = true := by decide
+example : (sources.remove [("sys", "entity"), ("cmd", "load")]).held
+    [("sys", "entity"), ("cmd", "load")] = false := by decide
 
 /-!
 ## A permission held in a router

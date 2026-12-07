@@ -6,12 +6,14 @@ defaultTargets = ["SenecaAccess"]
 [leanOptions]
 autoImplicit = false
 
-# patrun's definition: patterns, queries, matching and find. It is the spec/
-# directory of patrun's repository, at the commit that is pinned here.
+# patrun's definition: patterns, queries, matching, and what a router
+# answers. It is the spec/ directory of patrun's repository, at the commit
+# that is pinned here, which has the definition as it is for patrun 10.0.0
+# on npm and 0.5.0 of its Go module.
 [[require]]
 name = "patrun-spec"
 git = "https://github.com/rjrodger/patrun"
-rev = "66a1be3f2837f1ca10757ff7b9a018aac05f55d5"
+rev = "3a56f552aec10f47d2198a30e908e75e8942054e"
 subDir = "spec"
 
 [[lean_lib]]

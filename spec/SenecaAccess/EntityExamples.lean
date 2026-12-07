@@ -189,9 +189,10 @@ def sources : Router String :=
 def source (entity : Query) : Option String :=
   sources.find (gather reading alice entity)
 
--- These three answers, and the one for a router told that `org` comes first, are what
--- the published patrun 7.3.0, 8.0.0, 8.1.0 and 9.0.0 answer for the same router (the
--- `order` option exists from 8.0.0).
+-- These three answers are what the published patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and
+-- 10.0.0 answer for the same router. The one for a router told that `org` comes first is
+-- what each release from 8.0.0 answers: the `order` option exists from 8.0.0, and 7.3.0
+-- takes no notice of it and answers `share n1`.
 
 -- Only the three-pair pattern matches.
 example : source outside = some "role reader" := by decide
@@ -227,25 +228,25 @@ def found (stored : List (Pattern × String)) (pairs : List (Key × Value)) : Op
   (stored.foldl (fun router entry => router.add entry.1 (some entry.2))
     (Router.empty [] : Router String)).find (queryOf pairs)
 
--- patrun 7.3.0 answers `A`. patrun 8.0.0, 8.1.0 and 9.0.0 answer `BC`, as the definition
--- does.
+-- patrun 7.3.0 answers `A`. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `BC`, as the
+-- definition does.
 example : found [([("a", "1")], "A"), ([("b", "1"), ("c", "1")], "BC")]
     [("a", "1"), ("b", "1"), ("c", "1")] = some "BC" := by decide
 
--- patrun 7.3.0 answers `ROOT`. patrun 8.0.0, 8.1.0 and 9.0.0 answer `C`, as the definition
--- does.
+-- patrun 7.3.0 answers `ROOT`. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `C`, as the
+-- definition does.
 example : found [([], "ROOT"), ([("c", "1")], "C"), ([("a", "1"), ("b", "1")], "AB")]
     [("a", "1"), ("c", "1")] = some "C" := by decide
 
 -- Patterns with as many pairs: with no key order, the key that comes first in the order
--- of their text decides. patrun 7.3.0, 8.0.0, 8.1.0 and 9.0.0 all answer `A`.
+-- of their text decides. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 all answer `A`.
 example : found [([("c", "1")], "C"), ([("a", "1")], "A")]
     [("a", "1"), ("c", "1")] = some "A" := by decide
 
 -- At the same key, an exact value is found before the star, in whatever order they
--- were added. patrun 8.0.0, 8.1.0 and 9.0.0 answer `ONE`, `ONE` and `STAR`, as the
--- definition does. patrun 7.3.0 reads the star as an exact value, and answers nothing
--- for the third.
+-- were added. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `ONE`, `ONE` and `STAR`, as
+-- the definition does. patrun 7.3.0 reads the star as an exact value, and answers
+-- nothing for the third.
 example : found [([("a", "*")], "STAR"), ([("a", "1")], "ONE")] [("a", "1")] = some "ONE" := by
   decide
 example : found [([("a", "1")], "ONE"), ([("a", "*")], "STAR")] [("a", "1")] = some "ONE" := by
