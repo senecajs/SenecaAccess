@@ -27,9 +27,10 @@ it is needed, with nothing cached, and for one entity at a time.
 
 ## What the application does
 
-The rule answers one question: does this policy allow this query? Two
-things come before the question, and the specification leaves both to the
-application. An analysis may use them only as far as this section allows.
+The rule answers one question: does this policy allow this query? The
+specification leaves to the application what comes before the question,
+and which questions are asked. An analysis may use that only as far as this
+section allows.
 
 **It builds the policy of the actor.** The policy is built from the records
 that say what the actor holds: roles, memberships, shares, grants, tokens.
@@ -39,6 +40,9 @@ that say what the actor holds: roles, memberships, shares, grants, tokens.
   patterns that name that organisation. This is how "their own" is said:
   the rule cannot relate two facts (`Policy.no_policy_relates_two_keys`),
   so the policy of each actor names the actor.
+- A record may take away as well as give. A suspension gives an exclusion,
+  and so does a review the actor has already written, where the model
+  allows one review of a product.
 - A stored link may be followed from one record to the next: from a team to
   its parent team, from a role to the roles it includes.
 - The entity being checked is never used to build the policy.
@@ -53,17 +57,30 @@ put as a query.
   force.
 - A fact may be one stored on a record the entity points to, such as the
   visibility of the channel a message is in. The application looks it up
-  and passes it on as it is stored.
-- A question about part of an entity is a question of its own, with the
-  part named in the context. So is an action the model names, such as
-  archiving a channel: it is a message of its own, checked against the
-  stored entity.
+  and passes it on as it is stored. It may follow a stored link from that
+  record in turn, as from a folder to the folder it is in.
+- A key has one value, so a list is passed as one fact for each member,
+  with the member named in the key: `in_channel_c1: yes` for each channel a
+  person is in. The records that point to an entity may be passed this way,
+  as a person's memberships are.
 - The three queries use different keys. `gather` takes the context's value
   for a key first, then the actor's, then the entity's.
 
-Neither step compares two values, counts, does arithmetic, matches part of
-a text, or reads the clock. A rule that needs one of those needs a computed
-fact.
+**It asks, and may ask more than once.**
+
+- An action the model names, such as archiving a channel, is a message of
+  its own, checked against the stored entity.
+- A question about part of an entity is a question of its own, with the
+  part named in the context.
+- One action can bear on several records: an update on the stored entity
+  and on the written one, a push on each set of rules that applies to the
+  branch. Each is a question of its own, and the action goes ahead only
+  when every answer is yes. Answers are not combined in any other way
+  outside the rule.
+
+None of these steps compares two values, counts, does arithmetic, matches
+part of a text, or reads the clock. A rule that needs one of those needs a
+computed fact.
 
 ## Rules
 
@@ -101,7 +118,7 @@ the answer itself, so that the policy would only repeat it. It is not
 covered either when the answer wanted is not a yes or a no about one
 message.
 
-Two conventions keep the classes the same from one analysis to the next.
+Three conventions keep the classes the same from one analysis to the next.
 
 - **A small fixed set is written out.** The roles of a model, or the states
   of an order, are listed value by value, and a rule that needs that is
@@ -109,6 +126,10 @@ Two conventions keep the classes the same from one analysis to the next.
 - **A number or a time is not written out.** A threshold on a number could
   be listed when it is small. It is classed as needing a computed fact all
   the same.
+- **A limit of one is not a count.** "One review of a product" is said by
+  the record the actor already holds, which gives an exclusion, and a rule
+  that needs that is covered. A limit above one is a count, and needs a
+  computed fact.
 
 ## The share
 
@@ -157,6 +178,7 @@ the Lean shows it; the failings; and the share.
 
 | Model | Analysis | Lean | Rules | Covered | With computed facts |
 | ----- | -------- | ---- | ----- | ------- | ------------------- |
+| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
 
 ## Sessions
 
