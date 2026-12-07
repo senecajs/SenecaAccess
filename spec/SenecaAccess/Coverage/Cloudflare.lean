@@ -10,7 +10,7 @@ to single resources, member policies that allow or deny, user groups,
 Organizations and their tiers, user API tokens, account API tokens, the
 Global API Key, R2 bucket scopes and temporary credentials, and the sign-in
 an account or an email domain requires. `docs/coverage/cloudflare.md`
-lists the 65 rules and the pages they come from; this file has a section
+lists the 66 rules and the pages they come from; this file has a section
 for each.
 
 **The world.** The accounts `acme`, `beta` and `eta` are on the Enterprise
@@ -468,6 +468,14 @@ def roleExclusions : Role → Permission
       superAdministratorActions ++ changesTo securityAreas
   | _ => []
 
+/-- What a role's grant leaves to others, which a deny of the role therefore
+does not take away. A Super Administrator's verified email address is not
+such a thing: it is a condition on the member, and a deny of the role
+refuses members and domain groups whatever the address. -/
+def roleExceptions : Role → Permission
+  | .superAdministrator => [[("cmd", "moveAccount")]]
+  | role => roleExclusions role
+
 /-- Whether a role is Super Administrator. -/
 def isSuperAdministrator : Role → Bool
   | .superAdministrator => true
@@ -483,6 +491,19 @@ def MemberPolicy.allows (policy : MemberPolicy) : Bool :=
 def MemberPolicy.givesSuper (policy : MemberPolicy) : Bool :=
   policy.allows && policy.roles.any isSuperAdministrator
 
+/-- Whether a member policy denies the Super Administrator role on the whole
+account. -/
+def MemberPolicy.deniesSuper (policy : MemberPolicy) : Bool :=
+  !policy.allows && policy.roles.any isSuperAdministrator &&
+    match policy.scope with
+    | .account => true
+    | _ => false
+
+/-- Whether a membership's policies make a Super Administrator: one allows
+the role, and none denies it on the account, since a deny wins. -/
+def holdsSuper (policies : List MemberPolicy) : Bool :=
+  policies.any MemberPolicy.givesSuper && !policies.any MemberPolicy.deniesSuper
+
 /-- Whether a plan is Enterprise. -/
 def Plan.isEnterprise : Plan → Bool
   | .enterprise => true
@@ -492,6 +513,12 @@ def Plan.isEnterprise : Plan → Bool
 def OrgKind.isEnterprise : OrgKind → Bool
   | .enterprise => true
   | _ => false
+
+/-- The value an Organization's kind is written as. -/
+def OrgKind.name : OrgKind → Value
+  | .enterprise => "enterprise"
+  | .distributor => "distributor"
+  | .mssp => "mssp"
 
 /-- The value a level is written as. -/
 def Level.name : Level → Value
@@ -616,17 +643,26 @@ def allowedPart (world : World) (user account : Value) (policy : MemberPolicy) :
       (Policy.grant (roleGrants user account location role)).excluding
         (roleExclusions role ++ reservedActions))
 
-/-- What a denying member policy refuses: the grants of its roles at its
-places, and at the list key of each zone it names, so that a question
-about a list of zones meets it too. -/
-def deniedPatterns (world : World) (user account : Value) (policy : MemberPolicy) :
+/-- What a denying member policy refuses for one of its roles: the role's
+grants at the policy's places, and at the list key of each zone it names,
+so that a question about a list of zones meets it too. -/
+def deniedGrants (world : World) (user account : Value) (scope : Scope) (role : Role) :
     Permission :=
-  policy.roles.flatMap fun role =>
-    ((locationsOf world.domainGroups account policy.scope) ++
-      (listKeysOf world.zones account
-        (zonesOfScope world.domainGroups account policy.scope)).map
-        fun key => [("account", account), (key, "yes")]).flatMap fun location =>
-      roleGrants user account location role
+  ((locationsOf world.domainGroups account scope) ++
+    (listKeysOf world.zones account (zonesOfScope world.domainGroups account scope)).map
+      fun key => [("account", account), (key, "yes")]).flatMap fun location =>
+    roleGrants user account location role
+
+/-- A denying member policy, applied to what is allowed: for each role, what
+the role grants is taken away, apart from the role's own exceptions
+(`roleExceptions`), which it never granted and so does not deny. -/
+def applyDenial (world : World) (user account : Value) (policy : MemberPolicy)
+    (allowed : Policy) : Policy :=
+  policy.roles.foldl (fun base role =>
+    let refused := base.excluding (deniedGrants world user account policy.scope role)
+    match roleExceptions role with
+    | [] => refused
+    | exceptions => refused.union (Policy.both base (.grant exceptions))) allowed
 
 /-- The policies a membership holds: its own, and those of its account's
 user groups it is in, found by following the group links. -/
@@ -659,7 +695,7 @@ def accountOf (world : World) (membership : Membership) : List Account :=
 Administrator. -/
 def isSuperMembership (world : World) (membership : Membership) : Bool :=
   match membership.status with
-  | .accepted => (membershipPolicies world membership).any MemberPolicy.givesSuper
+  | .accepted => holdsSuper (membershipPolicies world membership)
   | .pending => false
 
 /-- The patterns of creating an Enterprise Organization, which a Super
@@ -688,16 +724,16 @@ def membershipPolicy (world : World) (membership : Membership) : Policy :=
   | .pending =>
     let accept : Policy := .grant
       [[("cmd", "accept"), ("area", "members"), ("account", account), ("member", user)]]
-    if policies.any MemberPolicy.givesSuper then accept
+    if holdsSuper policies then accept
     else accept.excluding twoFactorExclusion
   | .accepted =>
     let allowed := Policy.merge
       ((policies.filter MemberPolicy.allows).map (allowedPart world user account))
-    let denied := (policies.filter fun policy => !policy.allows).flatMap
-      (deniedPatterns world user account)
+    let kept := (policies.filter fun policy => !policy.allows).foldl
+      (fun base policy => applyDenial world user account policy base) allowed
     let leaving : Policy := .grant [[("cmd", "remove"), ("area", "members"),
       ("object", "member"), ("account", account), ("member", user)]]
-    ((((allowed.excluding denied).union leaving).excluding twoFactorExclusion).excluding
+    (((kept.union leaving).excluding twoFactorExclusion).excluding
       (apiExclusion account membership.apiAccess)).union
         (.grant (organisationCreation world membership))
 
@@ -710,9 +746,11 @@ def organisationTree (organisations : List Organisation) : Nat → Value → Lis
       organisation :: organisation.children.flatMap (organisationTree organisations depth)
 
 /-- What an Organization Super Administrator may do with any Organization
-of their tree: manage it and its members. -/
+of their tree: manage it, as of the kind its record stores, and its
+members. -/
 def organisationGrants (organisation : Organisation) : Permission :=
-  [ [("area", "organisations"), ("organisation", organisation.id)],
+  [ [("area", "organisations"), ("organisation", organisation.id),
+      ("orgKind", organisation.kind.name)],
     [("area", "orgMembers"), ("organisation", organisation.id)] ]
 
 /-- What an Organization Super Administrator may do by the Organization's
@@ -837,14 +875,17 @@ def userTokenPolicy (world : World) (token : UserToken) : Policy :=
         (restrictions token.ipFilter token.dated)).union
       (.grant [[("cmd", "verifyToken"), ("token", token.id)] ++
         restrictions false token.dated])).union
-      (.grant [[("cmd", "accept"), ("area", "orgMembers"), ("member", token.owner)]]))
+      (.grant [[("cmd", "accept"), ("area", "orgMembers"), ("member", token.owner)] ++
+        restrictions token.ipFilter token.dated]))
     (userPolicy world token.owner)
 
 /-- The policy of an account token: its own permissions, in its own account
-only. -/
+only, and verifying itself there, held to its filter and its dates. -/
 def accountTokenPolicy (token : AccountToken) : Policy :=
-  tokenPermissions token.id token.policies
-    (("account", token.account) :: restrictions token.ipFilter token.dated)
+  (tokenPermissions token.id token.policies
+    (("account", token.account) :: restrictions token.ipFilter token.dated)).union
+  (.grant [[("cmd", "verifyToken"), ("token", token.id), ("account", token.account)] ++
+    restrictions token.ipFilter token.dated])
 
 /-- The patterns of a temporary credential: its operations on its bucket,
 limited to its objects or its prefixes, within its time. -/
@@ -1042,6 +1083,9 @@ def world : World where
       member "sam" "acme" [allowing [.sslTlsCaching] .account],
       member "dave" "acme" [allowing [.domainAdministrator] (.domain "z1")],
       member "mia" "acme" [allowing [.dns] .account, denying [.domainDns] (.domain "z2")],
+      member "nina" "acme" [allowing [.dns] .account, denying [.sslTlsCaching] .account],
+      member "axel" "acme" [allowing [.administrator] .account,
+        denying [.superAdministrator] .account],
       member "zed" "acme" [allowing [.domainDns] (.domain "z1"),
         allowing [.domainDns] (.domain "z2"), allowing [.domainDns] (.domain "z3")],
       member "tara" "acme" [allowing [.apiTokenProvisioning, .dns] .account],
@@ -1053,6 +1097,8 @@ def world : World where
       member "boris" "beta" [allowing [.superAdministrator] .account],
       member "alex" "beta" [allowing [.administrator] .account],
       member "dex" "beta" [denying [.superAdministrator] .account, allowing [.dns] .account],
+      member "sid" "beta" [allowing [.superAdministrator] .account,
+        denying [.superAdministrator] .account],
       invited "pia" "beta" [allowing [.dns] .account],
       invited "paul" "beta" [allowing [.superAdministrator] .account],
       member "otto" "eta" [allowing [.superAdministrator] .account],
@@ -1086,6 +1132,7 @@ def world : World where
       ⟨"t4", "sara", [allowOn [.r2BucketItemWrite] [.bucket "acme_default_b1"]], false, false⟩,
       ⟨"t11", "olga", [allowOn [.accountSettingsWrite] [.allAccounts]], false, false⟩,
       ⟨"tp", "pete", [], false, false⟩,
+      ⟨"tq", "pete", [], true, true⟩,
       ⟨"tb1", "boris", [allowOn [.userDetailsWrite] [.user]], false, false⟩,
       ⟨"tb2", "boris", [allowOn [.dnsWrite] [.zonesOf "beta"]], false, false⟩ ]
   accountTokens :=
@@ -1512,6 +1559,25 @@ example : ¬ (policy (.session "dex")).AllowsOperation (context "update" "dns") 
     (.update (dnsRecord "zb" "beta") (dnsRecord "zb" "beta")) := by decide
 example : ¬ (policy (.session "dex")).AllowsOperation (context "create" "organisations")
     (actor "dex") (.create (newOrganisation "enterprise")) := by decide
+-- Sid's policies allow and deny Super Administrator on `beta`: the deny wins.
+example : ¬ (policy (.session "sid")).AllowsOperation (context "create" "organisations")
+    (actor "sid") (.create (newOrganisation "enterprise")) := by decide
+example : (policy (.session "boris")).AllowsOperation (context "create" "organisations")
+    (actor "boris") (.create (newOrganisation "enterprise")) := by decide
+-- Nina has DNS, and a denying SSL/TLS policy: it denies what that role grants, and the
+-- role's own exception, DNS, stays hers.
+example : (policy (.session "nina")).AllowsOperation (context "update" "dns") (actor "nina")
+    (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
+example : ¬ (policy (.session "nina")).AllowsOperation (context "update" "ssl")
+    (actor "nina") (.update (zoneResource "ssl" "z1") (zoneResource "ssl" "z1")) := by decide
+-- Axel is an Administrator denied Super Administrator: nothing is left. A Super
+-- Administrator's verified email is a condition, not an exception of the role, so the
+-- domain groups are not his to read while his own email is unverified either.
+example : ¬ (policy (.session "axel")).AllowsOperation (context "update" "dns") (actor "axel")
+    (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
+example : ¬ (policy (.session "axel")).AllowsOperation (context "load" "domainGroups")
+    (actor "axel" (verified := "no")) (.load (accountResource "domainGroups" "acme")) := by
+  decide
 
 /-! ### Rule 21: A SCIM-synced user group and its members change only through SCIM (Covered) -/
 
@@ -1648,7 +1714,25 @@ example : ¬ (policy (.session "olga")).AllowsOperation (context "create" "orgMe
 example : (policy (.session "dina")).AllowsOperation (context "create" "orgMembers")
     (actor "dina") (.create (orgMemberEntity "newbie" "mssp")) := by decide
 
-/-! ### Rule 27: Through the API, managing an Organization takes the Global API Key (Covered) -/
+/-! ### Rule 27: An Organization's kind is set when it is created (Covered) -/
+
+/-!
+An update is two questions, one on the stored Organization and one on the
+updated one, and no pattern says that a fact keeps its value
+(`Policy.AllowsOperation.update_mix`). The grant writes the kind the
+Organization's record stores, followed from the membership's link, so the
+updated Organization must have it too.
+-/
+
+example : (policy (.session "olga")).AllowsOperation (context "update" "organisations")
+    (actor "olga")
+    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "enterprise")) := by
+  decide
+example : ¬ (policy (.session "olga")).AllowsOperation (context "update" "organisations")
+    (actor "olga") (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "mssp")) := by
+  decide
+
+/-! ### Rule 28: Through the API, managing an Organization takes the Global API Key (Covered) -/
 
 /-!
 No permission group grants reading, updating or deleting an Organization,
@@ -1669,7 +1753,7 @@ example : ¬ (policy (.userToken "t11")).AllowsOperation
     (apiContext "create" "orgMembers" "userToken")
     (actor "olga") (.create (orgMemberEntity "newbie" "orgAcme")) := by decide
 
-/-! ### Rule 28: Accepting or creating an Organization takes two-factor or SSO (Computed fact) -/
+/-! ### Rule 29: Accepting or creating an Organization takes two-factor or SSO (Computed fact) -/
 
 /-!
 The pending Organization membership, and a Super Administrator membership
@@ -1693,7 +1777,7 @@ example : (policy (.session "boris")).AllowsOperation (context "create" "organis
 example : ¬ (policy (.session "boris")).AllowsOperation (context "create" "organisations")
     (actor "boris" (twoFactor := "no")) (.create (newOrganisation "enterprise")) := by decide
 
-/-! ### Rule 29: The invitee's own user token accepts, with no further permission (Covered) -/
+/-! ### Rule 30: The invitee's own user token accepts, with no further permission (Covered) -/
 
 -- Pete's token `tp` holds no permission.
 example : (policy (.userToken "tp")).AllowsEntity (apiContext "accept" "orgMembers" "userToken")
@@ -1702,7 +1786,7 @@ example : ¬ (policy (.userToken "tp")).AllowsEntity
     (apiContext "accept" "orgMembers" "userToken")
     (actor "pete") (orgMemberEntity "newbie" "orgAcme") := by decide
 
-/-! ### Rule 30: Only Enterprise Super Administrators create Organizations (Covered) -/
+/-! ### Rule 31: Only Enterprise Super Administrators create Organizations (Covered) -/
 
 example : (policy (.session "boris")).AllowsOperation (context "create" "organisations")
     (actor "boris") (.create (newOrganisation "enterprise")) := by decide
@@ -1712,7 +1796,7 @@ example : ¬ (policy (.session "bea")).AllowsOperation (context "create" "organi
 example : ¬ (policy (.session "alex")).AllowsOperation (context "create" "organisations")
     (actor "alex") (.create (newOrganisation "enterprise")) := by decide
 
-/-! ### Rule 31: No Organization is made by one whose Enterprise account is in one (Covered) -/
+/-! ### Rule 32: No Organization is made by one whose Enterprise account is in one (Covered) -/
 
 -- Sara's Enterprise account `acme` is in `orgAcme`; the record of it takes the right away.
 example : ¬ (policy (.session "sara")).AllowsOperation (context "create" "organisations") sara
@@ -1730,7 +1814,7 @@ example : (policyOf worldAcmeAlone (.session "sara")).AllowsOperation
 example : (policy (.session "carl")).AllowsOperation (context "create" "organisations")
     (actor "carl") (.create (newOrganisation "enterprise")) := by decide
 
-/-! ### Rule 32: A user creates one Enterprise Organization at most (Covered) -/
+/-! ### Rule 33: A user creates one Enterprise Organization at most (Covered) -/
 
 -- Otto runs `eta`, an Enterprise account in no Organization, and has created `orgOtto`.
 example : ¬ (policy (.session "otto")).AllowsOperation (context "create" "organisations")
@@ -1745,7 +1829,7 @@ example : (policyOf worldWithoutOrgOtto (.session "otto")).AllowsOperation
     (context "create" "organisations") (actor "otto")
     (.create (newOrganisation "enterprise")) := by decide
 
-/-! ### Rule 33: A company has one Enterprise Organization at most (Covered) -/
+/-! ### Rule 34: A company has one Enterprise Organization at most (Covered) -/
 
 /-!
 The new Organization is for the company of the accounts it is made for, a
@@ -1760,7 +1844,7 @@ example : (policy (.session "boris")).AllowsOperation (context "create" "organis
 example : ¬ (policy (.session "boris")).AllowsOperation (context "create" "organisations")
     (actor "boris") (.create (newOrganisation "enterprise" none (some "orgAcme"))) := by decide
 
-/-! ### Rule 34: Through the API, an Organization is created by key or User Details (Covered) -/
+/-! ### Rule 35: Through the API, an Organization is created by key or User Details (Covered) -/
 
 example : (policy (.globalKey "boris")).AllowsOperation
     (apiContext "create" "organisations" "globalKey") (actor "boris")
@@ -1773,14 +1857,14 @@ example : ¬ (policy (.userToken "tb2")).AllowsOperation
     (apiContext "create" "organisations" "userToken") (actor "boris")
     (.create (newOrganisation "enterprise")) := by decide
 
-/-! ### Rule 35: A Distributor creates child MSSP Organizations (Covered) -/
+/-! ### Rule 36: A Distributor creates child MSSP Organizations (Covered) -/
 
 example : (policy (.session "dina")).AllowsOperation (context "create" "organisations")
     (actor "dina") (.create (newOrganisation "mssp" (some "dist"))) := by decide
 example : ¬ (policy (.session "mona")).AllowsOperation (context "create" "organisations")
     (actor "mona") (.create (newOrganisation "mssp" (some "dist"))) := by decide
 
-/-! ### Rule 36: An MSSP nests sub-Organizations five levels deep at most (Computed fact) -/
+/-! ### Rule 37: An MSSP nests sub-Organizations five levels deep at most (Computed fact) -/
 
 /-!
 The application works out `withinNestingLimit`: the depth of the new
@@ -1795,7 +1879,7 @@ example : ¬ (policy (.session "mona")).AllowsOperation
     (context "create" "organisations" [("withinNestingLimit", "no")]) (actor "mona")
     (.create (newOrganisation "mssp" (some "mssp"))) := by decide
 
-/-! ### Rule 37: An Enterprise Organization creates five Free accounts at most (Computed fact) -/
+/-! ### Rule 38: An Enterprise Organization creates five Free accounts at most (Computed fact) -/
 
 /-!
 The application counts the accounts created, and passes
@@ -1813,7 +1897,7 @@ example : ¬ (policy (.session "olga")).AllowsOperation
     (context "create" "accounts" [("belowFreeAccountLimit", "no")]) (actor "olga")
     (.create newAcmeAccount) := by decide
 
-/-! ### Rule 38: An MSSP's Super Administrators create its customer accounts (Covered) -/
+/-! ### Rule 39: An MSSP's Super Administrators create its customer accounts (Covered) -/
 
 /-- A new account in an MSSP Organization under `dist`. -/
 def newMsspAccount (organisation : Value) : Query :=
@@ -1830,7 +1914,7 @@ example : ¬ (policy (.session "olga")).AllowsOperation
     (context "create" "accounts" [("belowFreeAccountLimit", "no")]) (actor "olga")
     (.create (newMsspAccount "mssp")) := by decide
 
-/-! ### Rule 39: API and OAuth tokens do not create accounts in an Organization (Covered) -/
+/-! ### Rule 40: API and OAuth tokens do not create accounts in an Organization (Covered) -/
 
 -- Olga's token, on all accounts, changes an account's settings.
 example : (policy (.userToken "t11")).AllowsOperation
@@ -1845,11 +1929,11 @@ example : (policy (.session "olga")).AllowsOperation
     (context "create" "accounts" [("channel", "api"), ("belowFreeAccountLimit", "yes")])
     (actor "olga") (.create newAcmeAccount) := by decide
 
-/-! ### Rule 40: An account's Super Administrator adds it to an Organization if in none (Covered) -/
+/-! ### Rule 41: An account's Super Administrator adds it to an Organization if in none (Covered) -/
 
 /-!
 Adding an account bears on two records, the account and the Organization,
-and each is asked on its own (rules 40 and 41). This is the account's
+and each is asked on its own (rules 41 and 42). This is the account's
 question: its Super Administrator, while it has no `organisation`.
 -/
 
@@ -1861,7 +1945,7 @@ example : ¬ (policy (.session "bea")).AllowsEntity (context "addToOrganisation"
 example : ¬ (policy (.session "alex")).AllowsEntity (context "addToOrganisation" "accounts")
     (actor "alex") (accountEntity "beta") := by decide
 
-/-! ### Rule 41: Only the target Organization's Super Administrator adds an account (Covered) -/
+/-! ### Rule 42: Only the target Organization's Super Administrator adds an account (Covered) -/
 
 example : (policy (.session "olga")).AllowsEntity (context "addAccount" "organisations")
     (actor "olga") (orgEntity "orgAcme" "enterprise") := by decide
@@ -1869,7 +1953,7 @@ example : (policy (.session "olga")).AllowsEntity (context "addAccount" "organis
 example : ¬ (policy (.session "bea")).AllowsEntity (context "addAccount" "organisations")
     (actor "bea") (orgEntity "orgAcme" "enterprise") := by decide
 
-/-! ### Rule 42: MSSP and Distributor Organizations take in no existing account (Covered) -/
+/-! ### Rule 43: MSSP and Distributor Organizations take in no existing account (Covered) -/
 
 -- An Enterprise Organization takes one in; an MSSP or a Distributor does not.
 example : (policy (.session "olga")).AllowsEntity (context "addAccount" "organisations")
@@ -1885,7 +1969,7 @@ example : ¬ (policy (.session "bea")).AllowsEntity
 example : ¬ (policy (.session "bea")).AllowsEntity (context "receiveAccount" "organisations")
     (actor "bea") (orgEntity "msspB" "mssp" (some "dist")) := by decide
 
-/-! ### Rule 43: A Distributor moves accounts between its MSSP Organizations (Covered) -/
+/-! ### Rule 44: A Distributor moves accounts between its MSSP Organizations (Covered) -/
 
 /-!
 A move bears on the account and on the Organization that receives it, each
@@ -1916,7 +2000,7 @@ example : ¬ (policy (.session "gus")).AllowsEntity (moving "dist") (actor "gus"
 example : ¬ (policy (.session "olga")).AllowsEntity (moving "dist") (actor "olga")
     (accountEntity "acme" (inOrganisation "orgAcme" "enterprise")) := by decide
 
-/-! ### Rule 44: A move stays within one Distributor (Covered) -/
+/-! ### Rule 45: A move stays within one Distributor (Covered) -/
 
 -- Dina also runs `dist2`, with `mssp3`; `gamma` is under `dist`.
 example : (policy (.session "dina")).AllowsEntity (context "receiveAccount" "organisations")
@@ -1926,7 +2010,7 @@ example : ¬ (policy (.session "dina")).AllowsEntity (moving "dist2") (actor "di
 
 /-! ## API tokens -/
 
-/-! ### Rule 45: A token acts only on the accounts and zones it includes (Covered) -/
+/-! ### Rule 46: A token acts only on the accounts and zones it includes (Covered) -/
 
 example : (policy (.userToken "t5")).AllowsOperation
     (apiContext "update" "dns" "userToken" [("withinValidity", "yes")]) sara
@@ -1935,7 +2019,7 @@ example : ¬ (policy (.userToken "t5")).AllowsOperation
     (apiContext "update" "dns" "userToken" [("withinValidity", "yes")]) sara
     (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
 
-/-! ### Rule 46: A resource a token policy excludes is out of its reach (Covered) -/
+/-! ### Rule 47: A resource a token policy excludes is out of its reach (Covered) -/
 
 -- `t1` includes all zones of `acme` and excludes `z2`.
 example : (policy (.userToken "t1")).AllowsOperation
@@ -1945,7 +2029,7 @@ example : ¬ (policy (.userToken "t1")).AllowsOperation
     (apiContext "update" "dns" "userToken" [("clientIpAllowed", "yes")]) sara
     (.update (dnsRecord "z2" "acme") (dnsRecord "z2" "acme")) := by decide
 
-/-! ### Rule 47: A denying token policy refuses what its other policies allow (Covered) -/
+/-! ### Rule 48: A denying token policy refuses what its other policies allow (Covered) -/
 
 -- `t6` allows DNS and analytics on `acme`, and denies DNS on `z3`.
 example : (policy (.userToken "t6")).AllowsOperation
@@ -1956,7 +2040,7 @@ example : (policy (.userToken "t6")).AllowsOperation (apiContext "update" "dns" 
 example : ¬ (policy (.userToken "t6")).AllowsOperation (apiContext "update" "dns" "userToken")
     sara (.update (dnsRecord "z3" "acme") (dnsRecord "z3" "acme")) := by decide
 
-/-! ### Rule 48: A permission group grants its area at its level, with Read or Edit (Covered) -/
+/-! ### Rule 49: A permission group grants its area at its level, with Read or Edit (Covered) -/
 
 -- `t7` holds Analytics Read, a zone group.
 example : (policy (.userToken "t7")).AllowsOperation
@@ -1983,7 +2067,7 @@ example : ¬ (policy (.userToken "t5")).AllowsOperation
     (apiContext "create" "apiTokens" "userToken" [("withinValidity", "yes")]) sara
     (.create (userTokenEntity "t13" "sara")) := by decide
 
-/-! ### Rule 49: A token's user permissions act on its own user only (Covered) -/
+/-! ### Rule 50: A token's user permissions act on its own user only (Covered) -/
 
 example : (policy (.userToken "t8")).AllowsOperation (apiContext "load" "apiTokens" "userToken")
     sara (.load (userTokenEntity "t5" "sara")) := by decide
@@ -1991,7 +2075,7 @@ example : ¬ (policy (.userToken "t8")).AllowsOperation
     (apiContext "load" "apiTokens" "userToken") sara
     (.load (userTokenEntity "t9" "ivan")) := by decide
 
-/-! ### Rule 50: A user token does no more than its user, while a member (Covered) -/
+/-! ### Rule 51: A user token does no more than its user, while a member (Covered) -/
 
 -- Ivan's token is on all zones of `acme`; Ivan has DNS on `z1` only.
 example : (policy (.userToken "t9")).AllowsOperation (apiContext "update" "dns" "userToken")
@@ -2003,7 +2087,7 @@ example : ¬ (policy (.userToken "t10")).AllowsOperation
     (apiContext "update" "dns" "userToken")
     (actor "rex") (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
 
-/-! ### Rule 51: A Global API Key has its user's access, once the email is verified (Covered) -/
+/-! ### Rule 52: A Global API Key has its user's access, once the email is verified (Covered) -/
 
 example : (policy (.globalKey "sara")).AllowsOperation (apiContext "update" "dns" "globalKey")
     sara (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
@@ -2014,7 +2098,7 @@ example : (policy (.session "sven")).AllowsOperation (context "update" "dns")
     (actor "sven" (verified := "no"))
     (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
 
-/-! ### Rule 52: A filtered token is used only from an allowed address (Computed fact) -/
+/-! ### Rule 53: A filtered token is used only from an allowed address (Computed fact) -/
 
 /-!
 The application works out `clientIpAllowed`: `yes` when the client's
@@ -2033,6 +2117,13 @@ example : ¬ (policy (.userToken "t1")).AllowsOperation
 example : (policy (.userToken "t1")).AllowsEntity
     (apiContext "verifyToken" "apiTokens" "userToken" [("clientIpAllowed", "no")]) sara
     (userTokenEntity "t1" "sara") := by decide
+-- Accepting an invitation with a token is held to the filter: Pete's `tq` has one.
+example : (policy (.userToken "tq")).AllowsEntity (apiContext "accept" "orgMembers" "userToken"
+    [("clientIpAllowed", "yes"), ("withinValidity", "yes")]) (actor "pete")
+    (orgMemberEntity "pete" "orgAcme") := by decide
+example : ¬ (policy (.userToken "tq")).AllowsEntity (apiContext "accept" "orgMembers" "userToken"
+    [("clientIpAllowed", "no"), ("withinValidity", "yes")]) (actor "pete")
+    (orgMemberEntity "pete" "orgAcme") := by decide
 
 /-- **No policy checks an address against a range.** No policy allows
 exactly the queries in which the client's address (`clientIp`) is below the
@@ -2043,7 +2134,7 @@ theorem no_policy_checks_address_range :
           address < rangeEnd :=
   Policy.no_policy_orders_two_keys (by decide) unary unary_injective
 
-/-! ### Rule 53: A token or credential is used only between its start and end (Computed fact) -/
+/-! ### Rule 54: A token or credential is used only between its start and end (Computed fact) -/
 
 /-!
 The application works out `withinValidity`: `yes` when the time now is not
@@ -2061,6 +2152,13 @@ example : ¬ (policy (.userToken "t5")).AllowsOperation
 example : ¬ (policy (.userToken "t5")).AllowsEntity
     (apiContext "verifyToken" "apiTokens" "userToken" [("withinValidity", "no")]) sara
     (userTokenEntity "t5" "sara") := by decide
+-- Accepting an invitation with a token is held to its dates: Pete's `tq` has them.
+example : (policy (.userToken "tq")).AllowsEntity (apiContext "accept" "orgMembers" "userToken"
+    [("clientIpAllowed", "yes"), ("withinValidity", "yes")]) (actor "pete")
+    (orgMemberEntity "pete" "orgAcme") := by decide
+example : ¬ (policy (.userToken "tq")).AllowsEntity (apiContext "accept" "orgMembers" "userToken"
+    [("clientIpAllowed", "yes"), ("withinValidity", "no")]) (actor "pete")
+    (orgMemberEntity "pete" "orgAcme") := by decide
 example : (policy (.tempCredential "tc1")).AllowsEntity
     (s3Context "GetObject" [("withinValidity", "yes")]) sara
     (r2Object "acme_default_b1" "key:shared/manifest.json") := by decide
@@ -2068,14 +2166,14 @@ example : ¬ (policy (.tempCredential "tc1")).AllowsEntity
     (s3Context "GetObject" [("withinValidity", "no")]) sara
     (r2Object "acme_default_b1" "key:shared/manifest.json") := by decide
 
-/-! ### Rule 54: API Token Provisioning or Super Administrator creates account tokens (Covered) -/
+/-! ### Rule 55: API Token Provisioning or Super Administrator creates account tokens (Covered) -/
 
 example : (policy (.session "tara")).AllowsOperation (context "create" "accountTokens")
     (actor "tara") (.create (accountTokenEntity "at4" "tara")) := by decide
 example : ¬ (policy (.session "adam")).AllowsOperation (context "create" "accountTokens")
     (actor "adam") (.create (accountTokenEntity "at4" "adam")) := by decide
 
-/-! ### Rule 55: A member gives a token a named resource only if they hold it (Covered) -/
+/-! ### Rule 56: A member gives a token a named resource only if they hold it (Covered) -/
 
 /-!
 Making a token bears on each of its permissions, and each is a question of
@@ -2102,7 +2200,7 @@ example : ¬ (policy (.session "tara")).AllowsEntity (delegating "analytics") (a
     (queryOf ([("area", "analytics"), ("level", "zone"), ("zone", "z1")] ++
       accountFacts "acme")) := by decide
 
-/-! ### Rule 56: A member gives a token all zones only if they hold it on the account (Covered) -/
+/-! ### Rule 57: A member gives a token all zones only if they hold it on the account (Covered) -/
 
 /-!
 A permission on all zones of an account names the account, and the zones of
@@ -2142,7 +2240,7 @@ example : (policy (.session "beth")).AllowsEntity delegating (actor "beth")
 example : ¬ (policy (.session "dora")).AllowsEntity delegating (actor "dora")
     (dnsAllZones "beta") := by decide
 
-/-! ### Rule 57: Super Administrators manage all account tokens, others their own (Covered) -/
+/-! ### Rule 58: Super Administrators manage all account tokens, others their own (Covered) -/
 
 example : (policy (.session "tara")).AllowsOperation (context "update" "accountTokens")
     (actor "tara")
@@ -2153,7 +2251,7 @@ example : ¬ (policy (.session "tara")).AllowsOperation (context "update" "accou
 example : (policy (.session "sara")).AllowsOperation (context "update" "accountTokens") sara
     (.update (accountTokenEntity "at1" "rex") (accountTokenEntity "at1" "rex")) := by decide
 
-/-! ### Rule 58: An account token acts in its own account only, whoever made it (Covered) -/
+/-! ### Rule 59: An account token acts, and verifies itself, in its own account only (Covered) -/
 
 -- `at1` was made by Rex, who has left `acme`.
 example : (policy (.accountToken "at1")).AllowsOperation
@@ -2166,17 +2264,24 @@ example : (policy (.accountToken "at3")).AllowsOperation
 example : ¬ (policy (.accountToken "at3")).AllowsOperation
     (apiContext "update" "dns" "accountToken") (queryOf [])
     (.update (dnsRecord "zb" "beta") (dnsRecord "zb" "beta")) := by decide
+-- `at1` verifies itself through its account, and verifies no other token.
+example : (policy (.accountToken "at1")).AllowsEntity
+    (apiContext "verifyToken" "accountTokens" "accountToken") (queryOf [])
+    (accountTokenEntity "at1" "rex") := by decide
+example : ¬ (policy (.accountToken "at1")).AllowsEntity
+    (apiContext "verifyToken" "accountTokens" "accountToken") (queryOf [])
+    (accountTokenEntity "at2" "tara") := by decide
 
 /-! ## Resources in an account -/
 
-/-! ### Rule 59: A token scoped to R2 buckets acts on those buckets only (Covered) -/
+/-! ### Rule 60: A token scoped to R2 buckets acts on those buckets only (Covered) -/
 
 example : (policy (.userToken "t4")).AllowsEntity (s3Context "PutObject"
     [("credential", "userToken")]) sara (r2Object "acme_default_b1" "key:a.png") := by decide
 example : ¬ (policy (.userToken "t4")).AllowsEntity (s3Context "PutObject"
     [("credential", "userToken")]) sara (r2Object "acme_default_b2" "key:a.png") := by decide
 
-/-! ### Rule 60: R2 bucket permissions work only through the S3 API (Covered) -/
+/-! ### Rule 61: R2 bucket permissions work only through the S3 API (Covered) -/
 
 example : (policy (.userToken "t4")).AllowsEntity (s3Context "PutObject"
     [("credential", "userToken")]) sara (r2Object "acme_default_b1" "key:a.png") := by decide
@@ -2184,7 +2289,7 @@ example : ¬ (policy (.userToken "t4")).AllowsEntity
     (apiContext "PutObject" "r2objects" "userToken") sara
     (r2Object "acme_default_b1" "key:a.png") := by decide
 
-/-! ### Rule 61: A temporary credential keeps to its bucket, actions and objects (Covered) -/
+/-! ### Rule 62: A temporary credential keeps to its bucket, actions and objects (Covered) -/
 
 example : (policy (.tempCredential "tc1")).AllowsEntity
     (s3Context "GetObject" [("withinValidity", "yes")]) sara
@@ -2218,7 +2323,7 @@ example : ¬ (policy (.tempCredential "tc3")).AllowsEntity
     (s3Context "GetObject" [("withinValidity", "yes")]) (queryOf [])
     (r2Object "acme_default_b2" "key:a.png") := by decide
 
-/-! ### Rule 62: A prefix-limited credential acts only on keys with its prefixes (Computed fact) -/
+/-! ### Rule 63: A prefix-limited credential acts only on keys with its prefixes (Computed fact) -/
 
 /-!
 The application works out `withinPrefixes`: `yes` when the object key
@@ -2242,7 +2347,7 @@ theorem no_policy_checks_prefix :
 
 /-! ## Sign-in -/
 
-/-! ### Rule 63: Users of an SSO email domain sign in through its provider (Computed fact) -/
+/-! ### Rule 64: Users of an SSO email domain sign in through its provider (Computed fact) -/
 
 /-!
 The application works out `emailDomain`, the part of the user's email
@@ -2302,7 +2407,7 @@ theorem no_policy_checks_email_domain (key : Key) {domain : List Char}
       · rw [ite_eq_right ha] at hhead
         exact ha hhead
 
-/-! ### Rule 64: An SSO domain is enabled on one account at a time (Covered) -/
+/-! ### Rule 65: An SSO domain is enabled on one account at a time (Covered) -/
 
 /-!
 The domain is a record of its own. It names the connector enabled for it,
@@ -2318,7 +2423,7 @@ example : ¬ (policy (.session "boris")).AllowsEntity
     (context "enableConnector" "ssoConnectors") (actor "boris")
     (connectorEntity "beta" "acme.example" "verified" (some "acmeConnector")) := by decide
 
-/-! ### Rule 65: An SSO connector is enabled only once its domain is verified (Covered) -/
+/-! ### Rule 66: An SSO connector is enabled only once its domain is verified (Covered) -/
 
 example : (policy (.session "boris")).AllowsEntity (context "enableConnector" "ssoConnectors")
     (actor "boris") (connectorEntity "beta" "beta.example" "verified") := by decide

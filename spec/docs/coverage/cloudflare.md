@@ -4,8 +4,8 @@ This analysis takes who may do what to a Cloudflare account and its
 resources: members and their invitations, roles and scopes, user groups,
 the settings only a Super Administrator changes, Organizations and their
 tiers, API tokens, the Global API Key, R2 bucket scopes and temporary
-credentials, and the sign-in an account or an email domain requires. Of 65
-rules, 57 are covered: 88%. With computed facts, 65 of 65: 100%.
+credentials, and the sign-in an account or an email domain requires. Of 66
+rules, 58 are covered: 88%. With computed facts, 66 of 66: 100%.
 
 The classes, and what the application may do before the rule is asked, are
 set out in [the method](README.md).
@@ -64,7 +64,7 @@ Left out:
 - Removing an account from an Organization, which only Cloudflare Support
   does.
 - Each product role and each permission group one by one. There are more
-  than a hundred, and they differ in the product named. Rules 14 and 48
+  than a hundred, and they differ in the product named. Rules 14 and 49
   stand for them, with DNS, Firewall, Billing, Cloudflare Access and R2 in
   the Lean, and rule 15 for the roles that state exceptions. Other roles
   with exceptions, such as Email Configuration Admin (no action on emails,
@@ -77,7 +77,7 @@ Left out:
   says may also set up a connector. Rule 2 decides who among the members
   may.
 - Rolling a token, the formats of secrets, presigned R2 URLs and OAuth
-  clients, apart from rule 39. These are how a credential is issued, and
+  clients, apart from rule 40. These are how a credential is issued, and
   not who may do what.
 - What the dashboard shows, such as the effective permissions view.
 
@@ -94,7 +94,19 @@ Readings taken where the pages leave room:
 - The pages state that a deny overrides an allow for tokens ("deny →
   allow → implicit deny"). The member policies page says only that a policy
   may allow or deny. The Lean applies the token order to members too: a
-  denying member policy wins.
+  denying member policy wins. A denying policy takes away what its roles
+  grant, and so not a role's own stated exceptions: denying the SSL/TLS
+  role leaves DNS, which that role never grants. A Super Administrator's
+  verified email address is a condition on the member and not such an
+  exception, so denying that role refuses members and domain groups
+  whatever the address. A Super Administrator role denied on the whole
+  account makes no Super Administrator, even where another policy allows
+  it.
+- The IP filter is "not applied to the Verify Token endpoint", which the
+  restrict tokens page links for user tokens. The account token page names
+  a separate endpoint to verify an account token, and says nothing of the
+  filter there. The Lean holds verifying an account token to its filter
+  and its dates.
 - The SSL/TLS, Caching, Performance, Page Rules, and Customization role
   "can edit most Cloudflare settings except for DNS and Firewall". The Lean
   reads "most settings" as every area of the account apart from DNS,
@@ -121,8 +133,8 @@ Readings taken where the pages leave room:
   denied. Holding it on each zone today, one by one, is not enough.
 - A user token on all accounts: when a member gives a token a permission
   on all accounts, the question is asked once for each account the member
-  is in, each as in rule 56. An account the member is not in gives the
-  token nothing, by rule 50.
+  is in, each as in rule 57. An account the member is not in gives the
+  token nothing, by rule 51.
 - The company of an account. The Organizations errors table says "Every
   company is limited to one Organization for all business units". The Lean
   takes the company as a record of its own, which the accounts link to and
@@ -144,7 +156,7 @@ Read on 7 December 2026.
   the last active member (rule 5).
 - [Roles](https://developers.cloudflare.com/fundamentals/manage-members/roles/):
   the account-scoped, domain-scoped and resource-scoped roles and what each
-  allows, the SSL/TLS role's exceptions among them (rules 9 to 18, 54).
+  allows, the SSL/TLS role's exceptions among them (rules 9 to 18, 55).
 - [Role scopes](https://developers.cloudflare.com/fundamentals/manage-members/scope/):
   account, domain, domain group and resource scopes; which kind of role
   each takes; only Super Administrators with a verified email create domain
@@ -157,12 +169,12 @@ Read on 7 December 2026.
   by hand (rules 19, 21).
 - [Create account member (API reference)](https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/create/):
   a member policy's `access` is `allow` or `deny`; a member's status is
-  `pending` or `accepted`; the permission the call takes (rules 3, 20, 48).
+  `pending` or `accepted`; the permission the call takes (rules 3, 20, 49).
 - [Set up dashboard SSO](https://developers.cloudflare.com/fundamentals/manage-members/dashboard-sso/):
   only Super Administrators set it up; SSO is enforced for every user of
   the email domain; a connector is enabled after its domain is verified; a
   domain enabled on another account is not enabled until disabled there
-  (rules 2, 63 to 65).
+  (rules 2, 64 to 66).
 - [Two-factor authentication](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/):
   only Super Administrators turn on enforcement; enforcement requires all
   members to use 2FA; a member who is not a Super Administrator turns on
@@ -184,8 +196,9 @@ Read on 7 December 2026.
   and [Limitations and troubleshooting](https://developers.cloudflare.com/fundamentals/organizations/limitations/):
   implicit Super Administrator access, the Enterprise, Distributor and
   MSSP Organizations, invitations, creating Organizations and accounts,
-  one Organization for each company, adding and moving accounts within one
-  Distributor, the credential each API call takes (rules 24 to 44).
+  one Organization for each company, an Organization's type set at
+  creation, adding and moving accounts within one Distributor, the
+  credential each API call takes (rules 24 to 45).
 - [Create API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/):
   token policies, Include and Exclude, Read and Edit, restrictions (rules
   45, 46, 48).
@@ -193,31 +206,32 @@ Read on 7 December 2026.
   `effect` and its order, the resources a policy names, all zones of an
   account, user resources naming only the token's user, permission groups
   scoped to a level, the permission that creates user tokens, Account
-  Settings Edit for managing members (rules 20, 45 to 49, 56).
+  Settings Edit for managing members (rules 20, 46 to 50, 57).
 - [Restrict tokens](https://developers.cloudflare.com/fundamentals/api/how-to/restrict-tokens/):
   the client IP filter, the dates, and that verifying a token is not held
-  to the IP filter (rules 52, 53).
+  to the IP filter (rules 53, 54).
 - [Account API tokens](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/):
   user tokens act for their user; who creates account tokens; a subset of
   the creator's permissions; who manages them; their scopes, R2 buckets
-  among them (rules 16, 17, 50, 54 to 58).
+  among them; verifying an account token through its account (rules 16,
+  17, 51, 55 to 59).
 - [Troubleshooting](https://developers.cloudflare.com/fundamentals/api/troubleshooting/):
-  a token cannot exceed its creator's permission (rules 55, 56).
+  a token cannot exceed its creator's permission (rules 56, 57).
 - [Get Global API key](https://developers.cloudflare.com/fundamentals/api/get-started/keys/):
   the key has the user's permissions on all resources, after the email is
-  verified (rule 51).
+  verified (rule 52).
 - [API token permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/):
-  user, account and zone permission groups, and their levels (rule 48).
+  user, account and zone permission groups, and their levels (rule 49).
 - [API token templates](https://developers.cloudflare.com/fundamentals/api/reference/template/):
-  the Create Additional Tokens template (rule 48).
+  the Create Additional Tokens template (rule 49).
 - [R2 authentication](https://developers.cloudflare.com/r2/api/tokens/):
   bucket-scoped permissions; Object permissions work only through the
   S3-compatible API; account tokens for R2; user tokens become inactive
-  when the user is removed (rules 50, 59 to 61).
+  when the user is removed (rules 51, 60 to 62).
 - [R2 temporary credentials](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/):
   one bucket, preset scope or listed actions, object keys and prefixes, a
   lifetime, from an existing R2 API token, and no more than the parent
-  token (rules 53, 61, 62).
+  token (rules 54, 62, 63).
 
 ## The facts
 
@@ -252,7 +266,7 @@ names, bucket names and email domains are taken never to be `*`.
 | `channel` | context | `dashboard`, `api`, `s3` or `scim`. |
 | `signIn` | context | How the session signed in: `sso`, `password`, `social`, `passkey`, ... |
 | `credential` | context | `session`, `userToken`, `accountToken`, `globalKey`, `tempCredential` or `oauth`. |
-| `purpose` | context | `delegate` when a permission of a token being made is asked about (rules 55, 56). No pattern tests it. |
+| `purpose` | context | `delegate` when a permission of a token being made is asked about (rules 56, 57). No pattern tests it. |
 | `targetDistributor` | context, the target Organization's record | The Distributor above the Organization an account is moved to. |
 | `clientIpAllowed` | context, computed | The client's address passes the token's IP filter. |
 | `withinValidity` | context, computed | The time now is within the token's or the credential's dates. |
@@ -270,7 +284,7 @@ names, bucket names and email domains are taken never to be `*`.
 | `level` | entity | `user`, `account`, `zone` or `bucket`. |
 | `account` | entity | The account the entity is in, as stored. |
 | `zone` | entity | The zone the entity is in. |
-| `inZone_<zone>` | entity, the account's zones | `yes` for each zone of the account, when a question is about all of them (rule 56). |
+| `inZone_<zone>` | entity, the account's zones | `yes` for each zone of the account, when a question is about all of them (rule 57). |
 | `resource` | entity | The id of a resource with a scope of its own. |
 | `bucket` | entity | The R2 bucket, as `<account>_<jurisdiction>_<name>`. |
 | `objectKey` | entity | The key of an R2 object, as `key:` and the key. |
@@ -312,25 +326,30 @@ an SSO domain requires.
   Administrator's of `members`, `accountTokens`, changes to
   `billingProfile` and to the four security settings, and putting the
   account in an Organization; the SSL/TLS role's of DNS, Firewall and the
-  Administrator's. No role grants `cmd: accept`. A denying policy excludes
-  the grants of its roles at its places, and at the `inZone_<zone>` key of
-  each zone it names (the zone's record is followed). An accepted
-  membership also lets the member remove it. Two-factor enforcement and the
+  Administrator's. No role grants `cmd: accept`. A denying policy excludes,
+  role by role, the grants of the role at its places, and at the
+  `inZone_<zone>` key of each zone it names (the zone's record is
+  followed); what falls within the role's own exceptions is put back by
+  `Policy.both` with a grant of them (`roleExceptions`: the role's
+  exclusions, without the Super Administrator's email condition). An
+  accepted membership also lets the member remove it. Two-factor enforcement and the
   member's API access setting are excluded from the whole membership. A
   pending membership gives only the pattern of accepting it, with
   two-factor authentication under enforcement unless it allows Super
   Administrator.
 - **A user group.** The membership follows its links to its account's
   groups, and takes their policies as its own.
-- **A Super Administrator membership of an Enterprise account.** Only an
-  allowing policy makes one. It gives creating an Enterprise Organization,
+- **A Super Administrator membership of an Enterprise account.** An
+  allowing policy makes one, unless a policy denies the role on the whole
+  account. It gives creating an Enterprise Organization,
   with `twoFactor: yes` or with `ssoDomainUser: yes`. The account's plan
   is followed from the membership's link to the account.
 - **An Organization membership.** It follows the Organization down its
   child links, and gives Super Administrator on each account of each
   Organization it reaches, under the account's two-factor enforcement and
-  API access setting, and the management of each of those Organizations
-  and their members. By kind: an Enterprise Organization creates accounts
+  API access setting, and the management of each of those Organizations,
+  as of the kind its record stores (`orgKind`), and of their members. By
+  kind: an Enterprise Organization creates accounts
   with `belowFreeAccountLimit: yes` and takes in existing ones; a
   Distributor creates MSSP Organizations under it, and moves accounts
   between the MSSP Organizations below it, writing its own id as both
@@ -351,10 +370,12 @@ an SSO domain requires.
   that policy; denying policies from the whole token. A filter or dates add
   `clientIpAllowed: yes` or `withinValidity: yes` to each pattern.
   Verifying the token takes the dates but not the filter, and accepting
-  the owner's own Organization invitation takes no permission. The token's
+  the owner's own Organization invitation takes no permission, but the
+  filter and the dates. The token's
   policy is `Policy.both` of these and its owner's policy.
 - **An account token.** The same, without an owner, and with the token's
-  account added to every pattern.
+  account added to every pattern. It verifies itself, through its
+  account, held to its filter and its dates.
 - **A temporary credential.** Its operations on its bucket, at its object
   keys or with `withinPrefixes: yes`, with `withinValidity: yes`, put by
   `Policy.both` with its parent token's policy, a user token or an account
@@ -383,9 +404,9 @@ or the credential with the id asked about.
 
 Where one action bears on several records, each is asked as its own
 question, and the action goes ahead only if every answer is yes: adding an
-account to an Organization (rules 40 and 41), moving an account (rules 43
+account to an Organization (rules 41 and 42), moving an account (rules 44
 and 44), and making a token, one question for each of its permissions
-(rules 55 and 56).
+(rules 56 and 57).
 
 ## Rules
 
@@ -417,7 +438,7 @@ and 44), and making a token, one question for each of its permissions
 | 17 | Administrator Read Only reads all of the account apart from members and account tokens, and changes nothing. | Covered | `load` at `account`, excluding two areas |
 | 18 | A Domain Administrator has all of its domains, and reads the account-wide Firewall, Access and Workers resources. | Covered | Grant at `zone`, and `load` on three areas at `level: account` |
 | 19 | A member has every policy given to them and every policy of their account's user groups they are in. | Covered | Merge; group links followed |
-| 20 | A denying member policy refuses what the member's other policies allow, and a denied Super Administrator role makes no Super Administrator. | Covered | Exclusion of the denied grants around the membership; only allowing policies count |
+| 20 | A denying member policy refuses what the member's other policies allow, apart from its roles' own exceptions; a Super Administrator role denied on the account makes no Super Administrator. | Covered | Exclusion of the denied grants around the membership, with the exceptions put back by `Policy.both`; the membership's own policies read for a deny |
 | 21 | A user group synced by SCIM, and who is in it, is not changed from the dashboard or the API. | Covered | Exclusion of `source: scim` with `channel` dashboard or API |
 | 22 | Cloudflare's account team edits an account only while the editing permission a Super Administrator turned on lasts. | Computed fact | `editingWindowOpen`: the time now before the end |
 | 23 | Cloudflare's account team does nothing that only a Super Administrator may do. | Covered | The Administrator's exclusions on the team's grant |
@@ -429,64 +450,65 @@ and 44), and making a token, one question for each of its permissions
 | 24 | An Organization Super Administrator is Super Administrator of every account in the Organization, without membership of it, under each account's two-factor enforcement and API access setting. | Covered | Organization record followed to its accounts; Super Administrator's grant at each, with the account's exclusions |
 | 25 | A Distributor Organization's access reaches its child Organizations and their accounts. | Covered | Child links followed |
 | 26 | An Organization Super Administrator manages the Organization, and invites and removes its Super Administrators, and those of the Organizations below it. | Covered | Grants on `organisations` and `orgMembers` for each Organization reached |
-| 27 | Through the API, reading, updating or deleting an Organization, and managing its members, take the Global API Key. | Covered | Default deny: no permission group grants these, so no token is allowed them |
-| 28 | Accepting an Organization invitation, and creating an Organization, take two-factor authentication or SSO. | Computed fact | `twoFactor: yes`, or `ssoDomainUser: yes`, which rests on part of the address |
-| 29 | The invitee's own user token accepts an Organization invitation, with no further permission. | Covered | Token pattern `cmd: accept` with `member` the token's owner, put with the owner's policy |
-| 30 | Only a Super Administrator of an Enterprise account creates an Enterprise Organization. | Covered | Pattern from a Super Administrator membership of an account whose plan is Enterprise |
-| 31 | A user one of whose Enterprise accounts is already in an Organization creates none. | Covered | The account's record, followed from the membership, gives an exclusion when Enterprise and in an Organization |
-| 32 | A user creates one Enterprise Organization at most. | Covered | The Organization record that names the user as creator gives an exclusion |
-| 33 | A company has one Enterprise Organization at most. | Covered | `companyOrganisation`, followed from the company's record; one exclusion with the star |
-| 34 | Through the API, an Organization is created with the Global API Key, or a user token holding User Details Write. | Covered | User Details Write grants creating an Organization; other groups do not |
-| 35 | A Distributor Organization's Super Administrators create MSSP Organizations under it. | Covered | Grant of `create` with `orgKind: mssp` and `parentOrganisation` the Distributor |
-| 36 | An MSSP Organization nests sub-Organizations five levels deep at most. | Computed fact | `withinNestingLimit`: a depth compared with five |
-| 37 | An Enterprise Organization creates five Free accounts at most. | Computed fact | `belowFreeAccountLimit`: a count compared with five |
-| 38 | The Super Administrators of an MSSP Organization, and of its Distributor, create customer accounts in it, without that limit. | Covered | Grant of `create` on `accounts` with the `organisation`, by kind |
-| 39 | API tokens and OAuth tokens do not create accounts in an Organization. | Covered | Exclusion of `credential` with `organisation: *` |
-| 40 | An account's Super Administrator adds it to an Organization, only if it belongs to none. | Covered | Exclusion of `organisation: *`, the key's absence; the Administrator's exclusion of `addToOrganisation` |
-| 41 | Only a Super Administrator of the Organization that takes the account adds it. | Covered | `addAccount` with `orgKind: enterprise`, granted by the Organization membership |
-| 42 | MSSP and Distributor Organizations take in no existing account, by adding it or by a move. | Covered | `addAccount` granted only for `orgKind: enterprise`; `moveAccount` only for `organisationKind: mssp` |
-| 43 | A Distributor's Super Administrators move accounts between its MSSP Organizations; an account of an Enterprise Organization does not move. | Covered | `moveAccount` on the account and `receiveAccount` on the Organization, granted from a Distributor membership with `organisationKind: mssp` and `orgKind: mssp` |
-| 44 | A move stays within one Distributor. | Covered | The Distributor's id written as both `distributor` and `targetDistributor` |
+| 27 | An Organization's kind is set when it is created, and is not changed. | Covered | The kind the Organization's record stores written into the grant, so both sides of an update must have it |
+| 28 | Through the API, reading, updating or deleting an Organization, and managing its members, take the Global API Key. | Covered | Default deny: no permission group grants these, so no token is allowed them |
+| 29 | Accepting an Organization invitation, and creating an Organization, take two-factor authentication or SSO. | Computed fact | `twoFactor: yes`, or `ssoDomainUser: yes`, which rests on part of the address |
+| 30 | The invitee's own user token accepts an Organization invitation, with no further permission. | Covered | Token pattern `cmd: accept` with `member` the token's owner and the token's restrictions, put with the owner's policy |
+| 31 | Only a Super Administrator of an Enterprise account creates an Enterprise Organization. | Covered | Pattern from a Super Administrator membership of an account whose plan is Enterprise |
+| 32 | A user one of whose Enterprise accounts is already in an Organization creates none. | Covered | The account's record, followed from the membership, gives an exclusion when Enterprise and in an Organization |
+| 33 | A user creates one Enterprise Organization at most. | Covered | The Organization record that names the user as creator gives an exclusion |
+| 34 | A company has one Enterprise Organization at most. | Covered | `companyOrganisation`, followed from the company's record; one exclusion with the star |
+| 35 | Through the API, an Organization is created with the Global API Key, or a user token holding User Details Write. | Covered | User Details Write grants creating an Organization; other groups do not |
+| 36 | A Distributor Organization's Super Administrators create MSSP Organizations under it. | Covered | Grant of `create` with `orgKind: mssp` and `parentOrganisation` the Distributor |
+| 37 | An MSSP Organization nests sub-Organizations five levels deep at most. | Computed fact | `withinNestingLimit`: a depth compared with five |
+| 38 | An Enterprise Organization creates five Free accounts at most. | Computed fact | `belowFreeAccountLimit`: a count compared with five |
+| 39 | The Super Administrators of an MSSP Organization, and of its Distributor, create customer accounts in it, without that limit. | Covered | Grant of `create` on `accounts` with the `organisation`, by kind |
+| 40 | API tokens and OAuth tokens do not create accounts in an Organization. | Covered | Exclusion of `credential` with `organisation: *` |
+| 41 | An account's Super Administrator adds it to an Organization, only if it belongs to none. | Covered | Exclusion of `organisation: *`, the key's absence; the Administrator's exclusion of `addToOrganisation` |
+| 42 | Only a Super Administrator of the Organization that takes the account adds it. | Covered | `addAccount` with `orgKind: enterprise`, granted by the Organization membership |
+| 43 | MSSP and Distributor Organizations take in no existing account, by adding it or by a move. | Covered | `addAccount` granted only for `orgKind: enterprise`; `moveAccount` only for `organisationKind: mssp` |
+| 44 | A Distributor's Super Administrators move accounts between its MSSP Organizations; an account of an Enterprise Organization does not move. | Covered | `moveAccount` on the account and `receiveAccount` on the Organization, granted from a Distributor membership with `organisationKind: mssp` and `orgKind: mssp` |
+| 45 | A move stays within one Distributor. | Covered | The Distributor's id written as both `distributor` and `targetDistributor` |
 
 ### API tokens
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 45 | A token acts only on the resources its policies include: one account, all accounts, one zone, all zones of an account, or all zones. | Covered | Token grant at `account`, `zone` or the star |
-| 46 | A resource a token policy excludes is out of that policy's reach. | Covered | Exclusion inside the token policy |
-| 47 | A denying token policy refuses what the token's allowing policies allow. | Covered | Exclusion around the token |
-| 48 | A permission group grants its area on resources of its own level (user, account, zone, bucket), with Read or with Edit: Account Settings Edit manages members, and API Tokens Edit creates user tokens. | Covered | `area` and `level` in the pattern; commands of Read or Edit |
-| 49 | A token's user permissions act on its own user only. | Covered | `ownerUser` written as the token's owner |
-| 50 | A user token does no more than its user may, and nothing once the user has left the account. | Covered | `Policy.both` with the owner's policy, built fresh |
-| 51 | A Global API Key has all its user's access, once the user's email address is verified. | Covered | `Policy.both` of the user's policy and `emailVerified: yes` |
-| 52 | A token with a client IP address filter is used only from an address the filter allows, apart from verifying the token. | Computed fact | `clientIpAllowed`: the address within the ranges |
-| 53 | A token, verifying it included, or an R2 temporary credential, is used only between its start and its end. | Computed fact | `withinValidity`: the time now between two times |
-| 54 | Only a Super Administrator, or a member with API Token Provisioning, creates account tokens. | Covered | Role table: `create` on `accountTokens` |
-| 55 | A member gives a token a permission on a named resource only if they hold it there. | Covered | Each permission of the token asked as its own question |
-| 56 | A member gives a token a permission on all zones of an account only if they hold it on the account, with no zone of it denied. | Covered | The account's zones listed as `inZone_<zone>: yes`; denials written at those keys too |
-| 57 | A Super Administrator manages every account token; another member, only those they created. | Covered | `createdBy` written as the member |
-| 58 | An account token acts with its own permissions in its own account only, whoever made it. | Covered | The token's account in every pattern; no `Policy.both` with the creator |
+| 46 | A token acts only on the resources its policies include: one account, all accounts, one zone, all zones of an account, or all zones. | Covered | Token grant at `account`, `zone` or the star |
+| 47 | A resource a token policy excludes is out of that policy's reach. | Covered | Exclusion inside the token policy |
+| 48 | A denying token policy refuses what the token's allowing policies allow. | Covered | Exclusion around the token |
+| 49 | A permission group grants its area on resources of its own level (user, account, zone, bucket), with Read or with Edit: Account Settings Edit manages members, and API Tokens Edit creates user tokens. | Covered | `area` and `level` in the pattern; commands of Read or Edit |
+| 50 | A token's user permissions act on its own user only. | Covered | `ownerUser` written as the token's owner |
+| 51 | A user token does no more than its user may, and nothing once the user has left the account. | Covered | `Policy.both` with the owner's policy, built fresh |
+| 52 | A Global API Key has all its user's access, once the user's email address is verified. | Covered | `Policy.both` of the user's policy and `emailVerified: yes` |
+| 53 | A token with a client IP address filter is used only from an address the filter allows, accepting an invitation included, apart from verifying a user token. | Computed fact | `clientIpAllowed`: the address within the ranges |
+| 54 | A token, verifying it and accepting an invitation included, or an R2 temporary credential, is used only between its start and its end. | Computed fact | `withinValidity`: the time now between two times |
+| 55 | Only a Super Administrator, or a member with API Token Provisioning, creates account tokens. | Covered | Role table: `create` on `accountTokens` |
+| 56 | A member gives a token a permission on a named resource only if they hold it there. | Covered | Each permission of the token asked as its own question |
+| 57 | A member gives a token a permission on all zones of an account only if they hold it on the account, with no zone of it denied. | Covered | The account's zones listed as `inZone_<zone>: yes`; denials written at those keys too |
+| 58 | A Super Administrator manages every account token; another member, only those they created. | Covered | `createdBy` written as the member |
+| 59 | An account token acts with its own permissions in its own account only, whoever made it, and verifies itself there. | Covered | The token's account in every pattern, the verifying one included; no `Policy.both` with the creator |
 
 ### Resources in an account
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 59 | A token scoped to named R2 buckets acts on the objects of those buckets only. | Covered | Token grant at `bucket` |
-| 60 | R2 bucket permissions act only through the S3-compatible API, not the REST API. | Covered | `channel: s3` in every pattern of a bucket group |
-| 61 | An R2 temporary credential acts on its one bucket, with its operations, on its object keys, and no more than its parent token, a user or an account token. | Covered | Grant at `bucket` with listed `cmd` and `objectKey`; `Policy.both` with the parent |
-| 62 | An R2 temporary credential limited to prefixes acts on the objects whose keys start with one of them. | Computed fact | `withinPrefixes`: a prefix of the key |
+| 60 | A token scoped to named R2 buckets acts on the objects of those buckets only. | Covered | Token grant at `bucket` |
+| 61 | R2 bucket permissions act only through the S3-compatible API, not the REST API. | Covered | `channel: s3` in every pattern of a bucket group |
+| 62 | An R2 temporary credential acts on its one bucket, with its operations, on its object keys, and no more than its parent token, a user or an account token. | Covered | Grant at `bucket` with listed `cmd` and `objectKey`; `Policy.both` with the parent |
+| 63 | An R2 temporary credential limited to prefixes acts on the objects whose keys start with one of them. | Computed fact | `withinPrefixes`: a prefix of the key |
 
 ### Sign-in
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 63 | A user whose email address is in a domain with an enabled SSO connector uses the dashboard only signed in through its identity provider. | Computed fact | `ssoDomainUser`, which rests on part of the address; then a grant of `signIn: sso` |
-| 64 | An SSO connector is enabled only if no other account has one enabled for the same email domain. | Covered | `domainConnector`, followed from the domain's record; one exclusion of `enableConnector` with the star |
-| 65 | An SSO connector is enabled only once its domain is verified. | Covered | Exclusion of `enableConnector` with `verification: pending` |
+| 64 | A user whose email address is in a domain with an enabled SSO connector uses the dashboard only signed in through its identity provider. | Computed fact | `ssoDomainUser`, which rests on part of the address; then a grant of `signIn: sso` |
+| 65 | An SSO connector is enabled only if no other account has one enabled for the same email domain. | Covered | `domainConnector`, followed from the domain's record; one exclusion of `enableConnector` with the star |
+| 66 | An SSO connector is enabled only once its domain is verified. | Covered | Exclusion of `enableConnector` with `verification: pending` |
 
 ## Failings
 
-**No order: times and addresses.** Rules 22, 52 and 53. The rule would
+**No order: times and addresses.** Rules 22, 53 and 54. The rule would
 have to say that the time now is before a token's end, after its start, or
 before the end of the account team's window, and that a client's address
 lies in a range. No policy puts two numbers in order
@@ -495,18 +517,18 @@ lies in a range. No policy puts two numbers in order
 The way round: the application compares, and passes `withinValidity`,
 `editingWindowOpen` or `clientIpAllowed`.
 
-**Counting.** Rules 36 and 37. The rule would have to count the levels an
+**Counting.** Rules 37 and 38. The rule would have to count the levels an
 MSSP sub-Organization sits below its MSSP, and the Free accounts an
 Enterprise Organization has created, and compare each with five. A count is
 not stored, and a limit above one is a number, which is not written out
 (`Policy.no_policy_orders_two_keys`). The way round: the application
 counts, and passes `withinNestingLimit` or `belowFreeAccountLimit`. The
 limits of one Enterprise Organization for each user and for each company
-(rules 32 and 33), and of one enabled connector for each domain (rule 64),
+(rules 33 and 34), and of one enabled connector for each domain (rule 65),
 are not counts: the user's own record gives the exclusion, or the record
 that names the one passes it as a stored fact.
 
-**Part of a text.** Rules 28, 62 and 63. The rule would have to ask
+**Part of a text.** Rules 29, 63 and 64. The rule would have to ask
 whether an object key starts with a prefix, and whether an email address
 ends with a domain that has an enabled SSO connector. A policy tests a
 value for equality and nothing else: no policy asks for a prefix
@@ -516,7 +538,7 @@ the end of an address (`no_policy_checks_email_domain`, from
 out `withinPrefixes`, and `emailDomain`, which it follows to the domain's
 record to pass `ssoDomainUser`.
 
-**The star is not a value.** Rule 61. An R2 object key may be the text
+**The star is not a value.** Rule 62. An R2 object key may be the text
 `*`. Written from a record into a pattern, `*` is read as the star, and
 the pattern takes any object: no policy asks for the text `*` itself
 (`Policy.no_policy_asks_for_star`). The way round, taken here: the
@@ -528,12 +550,12 @@ The rule stays covered on that term.
 
 | Class | Rules | Count |
 | ----- | ----- | ----- |
-| Covered | 1 to 21, 23 to 27, 29 to 35, 38 to 51, 54 to 61, 64, 65 | 57 |
-| Computed fact | 22, 28, 36, 37, 52, 53, 62, 63 | 8 |
+| Covered | 1 to 21, 23 to 28, 30 to 36, 39 to 52, 55 to 62, 65, 66 | 58 |
+| Computed fact | 22, 29, 37, 38, 53, 54, 63, 64 | 8 |
 | Not covered | none | 0 |
 
-57 of 65 rules are covered: 57 / 65 = 87.69%, so 88%. With computed facts,
-65 of 65: 65 / 65 = 100%.
+58 of 66 rules are covered: 58 / 66 = 87.88%, so 88%. With computed facts,
+66 of 66: 66 / 66 = 100%.
 
 ## Checking
 
