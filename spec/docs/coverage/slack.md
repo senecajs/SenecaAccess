@@ -2,8 +2,8 @@
 
 The permission model of one Slack workspace, with its guests, Slack Connect
 channels, apps, workflows and the Enterprise organisation above it, built
-with the access rule as it stands. Of 70 rules, 64 are covered: 91%. With
-computed facts, all 70 are decided: 100%.
+with the access rule as it stands. Of 71 rules, 63 are covered: 89%. With
+computed facts, all 71 are decided: 100%.
 
 The classes, and what the application may do before the rule is asked, are set out in [the method](README.md).
 
@@ -30,7 +30,8 @@ In scope:
 - **Direct messages.** Within an organisation, with guests, and with people
   of other organisations, one to one and in groups. A direct message is
   outside channels: it is not archived, deleted or managed, and anyone in a
-  group direct message names it.
+  group direct message names it. Adding people starts a new group direct
+  message, and a group direct message may be made a private channel.
 - **Slack Connect.** The organisation that owns a shared channel, who sends
   and who approves an invitation, what an external organisation may do, who
   removes an organisation, and who removes an app from a shared channel.
@@ -50,9 +51,11 @@ In scope:
 Each "who may" setting of a workspace is a set of boxes, one for each role
 type: Workspace Owners, Workspace Admins, Full Members, Multi-Channel
 Guests, Single-Channel Guests, and Org Owners and Org Admins together. A
-setting is passed as one fact for each role type, as its boxes are. Where a
-table marks a box "Available only if a Workspace Owner chooses", the box is
-read as not ticked by default, in every table.
+setting is passed as one fact for each role type, as its boxes are. The
+organisation's setting of who creates a channel for several workspaces is
+passed the same way. Where a table marks a box "Available only if a
+Workspace Owner chooses", the box is read as not ticked by default, in
+every table.
 
 Left out, and why:
 
@@ -65,6 +68,20 @@ Left out, and why:
   as rule 33 is, with a computed fact. They are capacities, and are not
   listed one by one. The cap of nine people in a group direct message is
   used by rule 43.
+- **Channel management tools** of the Business+ and Enterprise plans.
+  [Use channel management tools](https://slack.com/help/articles/360047512554-Use-channel-management-tools)
+  and
+  [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454-Manage-permissions-for-channel-management-tools)
+  give owners and admins a dashboard, from which they act on channels they
+  are not in: Workspace Owners and Admins on the public channels of their
+  workspace, and the Primary Owner and those given the permission on
+  private channels too. The actions are adding members, the posting
+  permission, renaming, converting, archiving, unarchiving, deleting and
+  assigning Channel Managers. Each would be a grant by role, workspace and
+  visibility, as the grants of rules 7, 22 and 24 across a workspace are.
+  Without the dashboard an owner or admin archives or unarchives a channel,
+  sets its posting permission and assigns its managers only as someone in
+  it, and that is what rules 20, 27 and 29 decide.
 - **System roles and custom roles** of Business+ and Enterprise plans
   (Channels Admin, Security Admin, Users Admin and others), and **Frontline
   Members**. Each is a role with a table of its own, built as the roles here
@@ -74,24 +91,28 @@ Left out, and why:
 - **What is not access:** the warning shown before a mention in a channel of
   six or more, notifications, retention, exports, legal holds, huddles,
   canvases, profile fields, and what a screen shows.
-- **Making a group direct message a private channel.**
-  [Understand direct messages](https://slack.com/help/articles/212281468-Understand-direct-messages)
-  names it, and does not say who may. The Lean allows no one.
+- **The settings of Slack Connect direct messages.**
+  [Manage settings and permissions for Slack Connect direct messages](https://slack.com/help/articles/360060326994-Manage-settings-and-permissions-for-Slack-Connect-direct-messages)
+  has four: whether such direct messages are on, who sends and accepts
+  invitations to them, invitations from organisations that are not
+  verified, and whether a group direct message with people of another
+  organisation may be made a channel. Each is a setting of the workspace or
+  the organisation, passed as a fact as the settings here are. Rule 42
+  takes an accepted invitation as given.
 
 ### Where the pages are silent
 
 Each point the pages read do not settle, and the answer the Lean gives.
 
 - **A Channel Manager who is not in the channel.** The assignment holds all
-  the same: they archive and rename the channel and add people to it.
-  Reading and posting in a private channel still take being in it.
+  the same: they archive and rename the channel, add people to it and
+  remove them. Reading and posting in a private channel still take being
+  in it. So does assigning managers, which the page gives "for channels
+  they're a member of" (rule 27).
 - **Adding people to a channel one is not in.** Owners and admins add
   people to any public channel of their workspace. Anyone else adds people
   only to a channel they are in or manage, and so does an owner or admin
   where the channel is private.
-- **Inviting teammates to a shared channel one is not in.** Where an
-  external organisation may post and invite, any of its accounts that is
-  not a guest invites teammates, in the channel or not (rule 49).
 - **An owner or admin and a private channel they are not in.** They neither
   delete nor rename it. They do not read it either (rules 15 and 22).
 - **A Workspace Admin and an Org Owner.** A workspace's tables go by the
@@ -106,6 +127,39 @@ Each point the pages read do not settle, and the answer the Lean gives.
   60 gives reading only.
 - **Leaving a direct message, `@channel` in a group direct message, and an
   app in a direct message.** Each is decided as it is for a channel.
+- **The organisation's roles and a guest in one workspace.**
+  [Change a member's role](https://slack.com/help/articles/218124397-Change-a-members-role)
+  says "If a guest belongs to multiple workspaces, Org Owners and Admins
+  can change them to a regular member", and gives the workspace's owners
+  and admins the same change for a guest in one. The Lean lets the
+  organisation's roles make any guest a member. It gives them no other
+  change of a guest role: the page has them make a member a guest "by
+  deactivating their account, then reactivating them as a guest", which is
+  not a change of role (rule 9).
+- **An Org Admin and a Workspace Owner.** The page on changing roles says
+  "Org Owners and Admins can manage workspace-level administrative roles".
+  Its note on what they may not do names Org Owners alone: "Org Owners can
+  only demote Workspace Owners, not a Workspace Primary Owner". Read: an
+  Org Admin demotes a Workspace Owner as an Org Owner does (rule 69).
+- **Making a group direct message a private channel, and creating private
+  channels.**
+  [Convert a group direct message to a private channel](https://slack.com/help/articles/217555437-Convert-a-group-direct-message-to-a-private-channel)
+  says "Owners and admins can restrict permissions for creating private
+  channels and converting DMs with external people", and does not say that
+  the first stops the conversion.
+  [Adjust channel management permissions](https://slack.com/help/articles/115004988303-Adjust-channel-management-permissions)
+  lists "Convert group direct messages to private channels" as a permission
+  of its own. Read: that permission decides it, and the permission to
+  create private channels is not asked for as well (rule 71).
+- **A group direct message with people of another organisation, made a
+  channel.** Owners and admins can restrict it, by a setting left out of
+  scope above. Rule 71 decides it as it does any other group direct
+  message.
+- **The workspaces of a channel made for several.** The pages do not say
+  which they may be. Where the organisation's setting names a workspace
+  role, the Lean asks that the person's own workspace is among those the
+  channel lists; the organisation's roles make one in any workspaces of
+  the organisation (rule 14).
 
 ### Where the pages disagree
 
@@ -126,9 +180,41 @@ Each disagreement, and the reading taken.
   table marks it "only if a Workspace Owner chooses". Read as the mark is
   read throughout: not ticked by default.
 - **Who changes the `@channel` setting.** The page on managing who can
-  notify opens with "owners and admins can adjust" it, and then, under
-  "Available permissions", says "Owners can choose who can use @channel and
-  @here". Read: Workspace Owners only (rule 67).
+  notify opens with "owners and admins can adjust" it, and says, at the
+  workspace level, "If an org policy hasn't been set, Workspace Owners and
+  Workspace Admins can adjust messaging permissions". Under "Available
+  permissions" it says "Owners can choose who can use @channel and @here",
+  and at its foot "Workspace Owners and Org Owners can set permissions for
+  this feature. Workspace Admins have limited access." The same list gives
+  admins one thing, "Owners and admins can choose if a warning message will
+  display", which is what limited access would be. Its tip, that "owners
+  and admins can change who can use @here or @channel to notify members in
+  any channel other than the general channel", links to the page on one
+  channel's posting permission, and is about that (rules 29 and 32).
+  [Adjust channel management permissions](https://slack.com/help/articles/115004988303-Adjust-channel-management-permissions)
+  lists "Notify a channel or workspace" among what "Workspace Owners and
+  Org Owners can adjust". Read: Workspace Owners only (rule 67).
+- **Changing a member to a guest.** The guest roles page says "Workspace
+  Owners and Admins can switch any member to a guest role".
+  [Change a member's role](https://slack.com/help/articles/218124397-Change-a-members-role)
+  says they can "if the member only belongs to one workspace". Read: the
+  page on changing roles (rule 9).
+- **Who makes a channel for several workspaces.**
+  [Manage multi-workspace channels](https://slack.com/help/articles/115004485887-Manage-multi-workspace-channels)
+  has Org Owners and Org Admins "Choose who can create new multi-workspace
+  channels", and names no default. The organisation table of Permissions by
+  role ticks "Create a multi-workspace channel" for Org Owners and Org
+  Admins. For Workspace Owners, Workspace Admins and members it has a mark
+  that its key gives as "Only if an Org Owner/Admin is also a member of the
+  workspace", which does not fit those columns. Read: a setting of role
+  types, with only the box of the organisation's roles ticked by default
+  (rule 14).
+- **Removing people from a channel one is not in.**
+  [Remove someone from a channel](https://slack.com/help/articles/201898668-Remove-someone-from-a-channel)
+  says "Workspace Owners and Admins can remove people from public
+  channels". The settings are named "Remove other members from public
+  channels they're a member of", and the same for private channels. Read:
+  the settings' names, so removing takes being in the channel (rule 19).
 - **Unarchiving.**
   [Adjust channel management permissions](https://slack.com/help/articles/115004988303-Adjust-channel-management-permissions)
   lists unarchiving among what members may do, if the workspace permits it,
@@ -193,6 +279,13 @@ Slack's help centre:
   people and external invitations.
 - [Create a channel](https://slack.com/help/articles/201402297-Create-a-channel):
   who creates public and private channels.
+- [Manage multi-workspace channels](https://slack.com/help/articles/115004485887-Manage-multi-workspace-channels):
+  the organisation's setting of who creates a channel for several
+  workspaces.
+- [Use channel management tools](https://slack.com/help/articles/360047512554-Use-channel-management-tools)
+  and
+  [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454-Manage-permissions-for-channel-management-tools):
+  the dashboard left out of scope above, what it does and who uses it.
 - [Join a channel](https://slack.com/help/articles/205239967-Join-a-channel):
   public channels for members, private channels by being added.
 - [Add people to a channel](https://slack.com/help/articles/201980108-Add-people-to-a-channel):
@@ -228,13 +321,22 @@ Slack's help centre:
   direct and group direct messages, "conversations in Slack that happen
   outside of channels", of up to nine people, and giving a group direct
   message a name.
+- [Add people to a direct message](https://slack.com/help/articles/1500002969782-Add-people-to-a-direct-message):
+  adding people, which makes "a new group DM that includes the new
+  members".
+- [Convert a group direct message to a private channel](https://slack.com/help/articles/217555437-Convert-a-group-direct-message-to-a-private-channel):
+  who makes a group direct message a private channel: "By default, all
+  members and Multi-Channel Guests".
+- [Manage settings and permissions for Slack Connect direct messages](https://slack.com/help/articles/360060326994-Manage-settings-and-permissions-for-Slack-Connect-direct-messages):
+  the settings left out of scope above.
 - [Slack Connect guide](https://slack.com/help/articles/115004151203-Slack-Connect-guide--Work-with-external-organizations):
   channel ownership, what only the owning organisation does, direct
   messages across organisations by a shared channel or an invitation, group
   direct messages across organisations, and removing an app another
   organisation added.
 - [Use Slack Connect to work with other companies in channels](https://slack.com/help/articles/360035092414-Use-Slack-Connect-to-work-with-other-companies-in-channels):
-  inviting, "Can post & invite" and "Can only post".
+  inviting, "Can post & invite" and "Can only post", and people who "can
+  only access the channels they've been invited to join".
 - [Manage Slack Connect channel approval settings and invitation requests](https://slack.com/help/articles/115005912706-Manage-Slack-Connect-channel-approval-settings-and-invitation-requests):
   who approves invitation requests.
 - [Remove organizations from a Slack Connect channel](https://slack.com/help/articles/360026489273-Remove-organizations-from-a-Slack-Connect-channel):
@@ -276,7 +378,8 @@ Slack's developer documentation:
 - [`conversations.history`](https://docs.slack.dev/reference/methods/conversations.history/):
   the scopes for reading each kind of channel.
 
-Read on 7 December 2026.
+Read on 7 December 2026. Quotations are word for word, with Slack's curly
+apostrophes written plain.
 
 ## The facts
 
@@ -289,7 +392,7 @@ Read on 7 December 2026.
 | `mention` | context | the part of a message asked about: `channel` (for `@channel` and `@here`) or `everyone` |
 | `inviteApproval` | context | the setting: whether invitations need admin approval |
 | `appApproval` | context | the setting: whether app approval is on |
-| `<setting>.<type>` | context | one box of a "who may" setting: `yes` when it is ticked for the role type, absent when not. The settings: `createPublic`, `createPrivate`, `archive`, `unarchive`, `convertToPrivate`, `convertToPublic`, `deleteChannel`, `rename`, `removeFromPublic`, `removeFromPrivate`, `setPosting`, `mentionChannel`, `mentionEveryone`, `deleteOwn`, `connectInvite`. The types: `owner`, `admin`, `member`, `multiGuest`, `singleGuest`, `orgAdmin` |
+| `<setting>.<type>` | context | one box of a "who may" setting: `yes` when it is ticked for the role type, absent when not. The settings: `createPublic`, `createPrivate`, `archive`, `unarchive`, `convertToPrivate`, `convertToPublic`, `deleteChannel`, `rename`, `removeFromPublic`, `removeFromPrivate`, `setPosting`, `mentionChannel`, `mentionEveryone`, `deleteOwn`, `connectInvite`, `convertGroupDm`, and the organisation's `createMultiWorkspace`. The types: `owner`, `admin`, `member`, `multiGuest`, `singleGuest`, `orgAdmin` |
 | `orgMentionChannelLocked` | context | `yes` when the organisation has set a policy for `@channel` and not let workspaces edit it, `no` otherwise |
 | `orgMentionChannel.<type>` | context | one box of that organisation policy |
 | `app`, `appWhere`, `appAllowed.<channel>`, `appBlocked.<channel>` | context, for `addApp`, stored on the app | the app added to the channel; where it may be added: `all`, `only` or `except`; one fact for each channel listed |
@@ -299,15 +402,16 @@ Read on 7 December 2026.
 | `tokenLive` | context, computed | whether the workflow token is within its 15 minutes |
 | `actor` | actor | the person's id |
 | `expired` | actor, computed | for a guest, or a workflow token a guest ran, whether the guest's deactivation date has passed |
-| `channel`, `visibility`, `general`, `archived`, `postingBy`, `ownerOrg`, `multiWorkspace` | entity, or the channel a message, membership or app placement is in | the channel; `public`, `private`, `dm` or `groupDm`; the general channel; archived; who posts (`everyone`, `admins`, `listed`); the organisation that owns it; whether it is in several workspaces |
+| `channel`, `visibility`, `general`, `archived`, `postingBy`, `ownerOrg` | entity, or the channel a message, membership or app placement is in | the channel; `public`, `private`, `dm` or `groupDm`; the general channel; archived; who posts (`everyone`, `admins`, `listed`); the organisation that owns it |
 | `workspace.<workspace>` | entity, as above | one fact for each workspace the channel is in |
+| `multiWorkspace` | entity, computed | for a new channel, whether it lists more than one workspace, a count |
 | `invitesRestricted`, `archiveRestricted`, `externalInvitesRestricted` | entity, as above | the channel's restrictions on adding people, on archiving by members, and on inviting external people |
 | `allowChannelMentions`, `allowEveryoneMentions` | entity, as above | whether the channel's posting permission allows `@channel` and `@here`, and `@everyone` |
 | `author`, `authorKind` | entity | who sent the message, and whether a `person` or a `bot` |
 | `memberRole` | the account a membership is for | the role of the person added or removed |
 | `guestChannel` | the account a membership is for | for a Single-Channel Guest, the channel they are already in, absent when there is none |
 | `account`, `role`, `orgRole`, `workspace`, `ownerOrg` | entity | the account acted on, its workspace role, its organisation role, its workspace and organisation |
-| `personIn.<workspace>` | entity, the accounts of the person | for an account whose role changes, one fact for each workspace of the organisation the person has an account in |
+| `oneWorkspace` | entity, computed | for an account whose role changes, whether its person has an account in one workspace only, a count |
 | `peer`, `peerRole`, `peerOrg` | entity | for a new direct or group direct message, the person written to, their role and their organisation |
 | `peerIn.<channel>`, `peerWorkspace.<workspace>` | entity | one fact for each channel and each workspace the person written to is in |
 | `groupSize` | entity, computed | for a new group direct message as a whole, the number of other people, a count from 1 to 8 |
@@ -324,14 +428,12 @@ Read on 7 December 2026.
 
 The application always passes `general`, `archived` and `visibility` for a
 channel, and for a message, membership or app placement in one,
-`workspace.<workspace>` for each workspace a channel is in,
-`personIn.<workspace>` for each workspace the person whose role changes is
-in, `guestChannel` when a Single-Channel Guest has a channel,
-`orgResolution` when the organisation has resolved an app, and
-`appBlocked.<channel>` for each channel an app is kept out of. Exclusions
-test them, and an exclusion fails open when its fact is missing. It also
-always passes `orgMentionChannelLocked`; the grants ask for its value,
-`yes` or `no`, so that one fails closed.
+`guestChannel` when a Single-Channel Guest has a channel, `orgResolution`
+when the organisation has resolved an app, and `appBlocked.<channel>` for
+each channel an app is kept out of. Exclusions test them, and an exclusion
+fails open when its fact is missing. It also always passes
+`orgMentionChannelLocked`, `oneWorkspace` and `multiWorkspace`; the grants
+ask for their values, `yes` or `no`, so those fail closed.
 
 A list is passed as one fact for each member, with the list's name and the
 member joined in the key: the list's name, a dot, and the member's id
@@ -352,19 +454,18 @@ in that workspace.
 
 | Record | Gives |
 | ------ | ----- |
-| account role | the role's fixed table, with the account's workspace, organisation or id written in: changing roles and deactivating or removing by the role of the account acted on, inviting, joining and reading public channels of the workspace, creating channels under the boxes of the role's types, for owners and admins adding people to its public channels, removing people from them, and deleting, renaming and converting them to private, `@everyone`, editing and deleting own messages, direct and group direct messages by the organisation, role and workspace of the person written to, a group as a whole all of the account's organisation, removing organisations and approving Slack Connect requests, installing, using and building |
+| account role | the role's fixed table, with the account's workspace, organisation or id written in: changing roles and deactivating or removing by the role of the account acted on, inviting, joining and reading public channels of the workspace, creating channels under the boxes of the role's types, and a channel in several workspaces, its own among them, under the organisation's box, for owners and admins adding people to its public channels, and deleting, renaming and converting them to private, `@everyone`, editing and deleting own messages, direct and group direct messages by the organisation, role and workspace of the person written to, a group as a whole all of the account's organisation, removing organisations and approving Slack Connect requests, installing, using and building |
 | account status | a deactivated account gives nothing; an invited one only accepting its invitations |
 | guest role | everything else only with `expired: no`, by `Policy.both` |
-| channel membership | reading the channel, posting under `postingBy: everyone` (and `admins` for owners and admins), leaving, naming a group direct message, adding and removing people, archiving, unarchiving, deleting, renaming, converting and setting the posting permission by the boxes, restricting and assigning managers and deleting others' messages for owners and admins, deleting bot messages and removing apps the account's organisation added for members, Slack Connect invitations, adding apps, a guest's direct messages with people in that channel, and a group as a whole all in that channel |
-| Channel Manager assignment | archiving, renaming, assigning managers, adding and removing people, setting the posting permission, restricting adding people, archiving and external invitations, Slack Connect invitations, and converting to private together with the role's own box to create a private channel (`Permission.both`) |
+| channel membership | reading the channel, posting under `postingBy: everyone` (and `admins` for owners and admins), leaving, naming a group direct message and making it a private channel by the box, adding and removing people, archiving, unarchiving, deleting, renaming, converting and setting the posting permission by the boxes, restricting and assigning managers and deleting others' messages for owners and admins, assigning managers for the organisation's roles, deleting bot messages and removing apps the account's organisation added for members, Slack Connect invitations, adding apps, a guest's direct messages with people in that channel, and a group as a whole all in that channel |
+| Channel Manager assignment | archiving, renaming, adding and removing people, setting the posting permission, restricting adding people, archiving and external invitations, Slack Connect invitations, converting to private together with the role's own box to create a private channel (`Permission.both`), and assigning managers, put with the person's memberships by `Permission.both` |
 | posting grant | posting where `postingBy: listed`, put with the person's memberships by `Permission.both` |
 | delegation | app manager: installing apps not yet reviewed and resolving apps; Slack Connect approver: approving requests |
 | managed workflow | editing it and changing its permissions |
 | contact | direct messages with that person of another organisation |
 | invitation | accepting it while `invitationLive: yes` |
-| organisation, followed to its connections | for an account that is not a guest, `inviteTeammate` in each channel where the organisation may post and invite; direct and group direct messages with each organisation it shares a channel with |
-| organisation, followed to its workspaces | exclusions, one set for each other workspace of the organisation. Around the account's own grants (`otherWorkspaces`): creating a channel that is in it, and changing a member to a guest or a guest to a member for a person who has an account in it. Around the organisation role's grants (`orgOtherWorkspaces`): changing a member to a guest for a person who has an account in a second workspace |
-| organisation role | deactivating at the organisation level by the target's organisation role, changing workspace roles across the organisation, changing organisation roles by the organisation role of the account, approving and restricting apps for the organisation, creating channels in several workspaces, and setting the organisation's policy |
+| organisation, followed to its connections | for an account that is not a guest, `inviteTeammate` in each channel where the organisation may post and invite, put with the account's memberships by `Permission.both`; direct and group direct messages with each organisation it shares a channel with |
+| organisation role | deactivating at the organisation level by the target's organisation role, changing the administrative workspace roles across the organisation and making a guest a member, changing organisation roles by the organisation role of the account, approving and restricting apps for the organisation, creating public and private channels in several workspaces under the organisation's box, and setting the organisation's policy |
 | the mention setting | `@channel` under the organisation's policy with `orgMentionChannelLocked: yes`, or under the workspace's with `orgMentionChannelLocked: no`; changing the workspace setting with `orgMentionChannelLocked: no` |
 | bot | `Permission.both` of its scopes and its reach: the channels it is in, and with `chat:write.public` every public channel of its workspace; and deleting its own messages |
 | user token | `Policy.both` of the person's policy and the token's scopes |
@@ -384,8 +485,11 @@ once for each step, as the step's own question (rule 65).
 The records are taken as Slack keeps them. A guest holds no organisation
 role. An account lists channels of its own workspace, and of Slack Connect
 channels its organisation is connected to. The workspaces a channel lists
-are workspaces of the organisation that owns it, and `multiWorkspace` says
-whether there are several.
+are workspaces of the organisation that owns it.
+
+The builder compares no two values. So it does not leave an account's own
+workspace out of a list of the organisation's workspaces, and rules 9 and
+14, which ask for no workspace other than this one, take a computed fact.
 
 Seven properties of `policyOf` are proved for every input, not only in the
 examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
@@ -408,7 +512,7 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 | 6 | A guest whose deactivation date has passed may do nothing. | Computed fact | `expired`, put with every grant by `Policy.both` |
 | 7 | Owners and admins add guests to the public channels of their workspace and to the channels they are in; a member adds only a Multi-Channel Guest, and only to a private channel they are in. | Covered | grants on `memberRole`, from the role and the membership |
 | 8 | A Single-Channel Guest is added to a channel only while in no other. | Covered | an exclusion of `guestChannel: *` around the whole policy |
-| 9 | A workspace changes a guest to a member, or a member to a guest, only if the person is in one workspace; Org Owners and Org Admins make a guest a member whatever the workspaces, and a member a guest by a change of role only if the person is in one. | Covered | the organisation's record followed to its workspaces; one exclusion for each other workspace, on `personIn.<workspace>` |
+| 9 | The owners and admins of a workspace change a guest to a member, or a member to a guest, only if the person is in one workspace; Org Owners and Org Admins make a guest a member whatever the workspaces, and make no one a guest by a change of role. | Computed fact | `oneWorkspace`, a count of the person's accounts; the organisation role's grant of `newRole: member` |
 | 10 | Members invite new members, unless invitations need admin approval; owners and admins always may; guests never. | Covered | `inviteApproval: off` in the member's grant |
 | 11 | Only owners and admins invite guests. | Covered | grants on `invitationRole` for owners and admins |
 | 12 | An invitation is accepted only within 30 days of being sent or resent. | Computed fact | `invitationLive`, a time |
@@ -418,12 +522,12 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
 | 13 | Members see and join any public channel of their workspace; guests do not. | Covered | grants on `visibility: public` and `workspace.<workspace>` for non-guest roles |
-| 14 | Org Owners and Org Admins create channels in several workspaces of the organisation; members of each of those workspaces see and join them. | Covered | the organisation role's grant on `multiWorkspace: yes`; the list `workspace.<workspace>`; around every other grant, an exclusion of creating in each other workspace of the organisation |
+| 14 | Who creates a channel in several workspaces of the organisation is a setting of role types, by default Org Owners and Org Admins; members of each of those workspaces see and join it. Anyone else creates a channel in their own workspace and in no other. | Computed fact | `multiWorkspace`, a count of the workspaces a new channel lists; `createMultiWorkspace.<type>` in the grants on `multiWorkspace: yes`; the list `workspace.<workspace>` |
 | 15 | A private channel, a direct message and a group direct message are reached only by their members. | Covered | each membership names its `channel` |
 | 16 | Who creates a public or a private channel is a setting of role types; by default owners, admins and members. | Covered | one pattern for each of the actor's role types, on `createPublic.<type>` and `createPrivate.<type>` |
 | 17 | A member of a channel adds people to it, unless the channel restricts invitations; then only owners, admins and its managers. Only people of the owning organisation. | Covered | `invitesRestricted: no` and `ownerOrg` in the membership's grant |
 | 18 | Owners, admins and Channel Managers restrict who adds people to a channel. | Covered | the membership's grant for owners and admins; the assignment's |
-| 19 | Who removes people from public and from private channels is a setting of role types; by default owners and admins from public channels, and members from private ones; a channel's managers from theirs. | Covered | `removeFromPublic.<type>`, `removeFromPrivate.<type>`; the assignment's grant |
+| 19 | Who removes people from public and from private channels they are in is a setting of role types; by default owners and admins from public channels, and members from private ones; a channel's managers from theirs. | Covered | `removeFromPublic.<type>`, `removeFromPrivate.<type>` in the membership's grant; the assignment's grant |
 | 20 | Members archive and unarchive channels they are in, if a setting ticks their role type. | Covered | `archive.<type>` and `unarchive.<type>` in the membership's grant |
 | 21 | In an Enterprise organisation, a Channel Manager may keep members from archiving the channel; owners, admins and managers still may. | Covered | `archiveRestricted: no` in the plain types' grant |
 | 22 | Who deletes and who renames a channel are settings of role types, by default owners and admins: across the public channels of their workspace, and otherwise the channels they are in. | Covered | `deleteChannel.<type>` and `rename.<type>`, with `workspace.<workspace>` and `visibility: public`, or with the membership's `channel` and `ownerOrg` |
@@ -431,7 +535,7 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 | 24 | Who converts a public channel to private is a setting of role types, by default owners and admins; a Channel Manager may, if their role may create a private channel. | Covered | `convertToPrivate.<type>`; `Permission.both` of the assignment and `createPrivate.<type>` |
 | 25 | Who converts a private channel to public is a setting of role types, by default Workspace Owners, and Org Owners and Org Admins. | Covered | `convertToPublic.<type>`, the organisation types with `ownerOrg` |
 | 26 | The general channel is not archived, deleted, made private or left, no one is removed from it, and no external people are invited to it. | Covered | an exclusion around the whole policy |
-| 27 | Owners, admins and Channel Managers assign Channel Managers for channels they are in. | Covered | the membership's grant for owners and admins; the assignment's |
+| 27 | Workspace Owners and Admins, Org Owners and Org Admins, and Channel Managers assign Channel Managers for channels they are in. | Covered | the membership's grant for owners, admins and the organisation's roles; the assignment's, put with the memberships by `Permission.both` |
 
 ### Messages
 
@@ -458,9 +562,11 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 | 41 | A Multi-Channel Guest starts a group direct message only with people who each share a channel with them; a Single-Channel Guest starts none. | Covered | the patterns of rule 39, asked once for each other person |
 | 42 | A person starts a direct message with someone of another organisation only if the organisations share a Slack Connect channel, or one of the two accepted the other's invitation; a group direct message needs the shared channel. | Covered | `peerOrg` for each organisation followed from the stored connections; `peer` for each contact the account holds |
 | 43 | In a group direct message across organisations, everyone must be in at least one channel together. | Computed fact | `groupSize`, a count; slots `p<n>.in.<channel>`, one pattern for each channel of the actor and each size |
-| 70 | A direct message or group direct message is outside channels: it is not archived, deleted or managed, it has no posting permission, and no one is added to it or removed from it. Anyone in a group direct message names it. | Covered | an exclusion of each such action with `visibility: dm` or `groupDm` around the whole policy; the membership's grant of `rename` with `visibility: groupDm` |
+| 70 | A direct message or group direct message is outside channels: it is not archived, deleted or managed, it has no posting permission, and no one is removed from it. Adding people makes a new group direct message, and is asked as starting one (rules 40 to 43). Anyone in a group direct message names it. | Covered | an exclusion of each such action with `visibility: dm` or `groupDm` around the whole policy; the membership's grant of `rename` with `visibility: groupDm` |
+| 71 | Who makes a group direct message a private channel is a setting of role types, by default owners, admins, members and Multi-Channel Guests; it takes being in the group direct message. | Covered | `convertGroupDm.<type>` and `visibility: groupDm` in the membership's grant |
 
-Rule 70 was added after the others had their numbers, and keeps its own.
+Rules 70 and 71 were added after the others had their numbers, and keep
+their own.
 
 ### Slack Connect
 
@@ -471,7 +577,7 @@ Rule 70 was added after the others had their numbers, and keeps its own.
 | 46 | A member sends a Slack Connect invitation to a channel of their organisation that they are in, if a setting ticks their role type; guests never. | Covered | `ownerOrg` and `connectInvite.<type>` in the membership's grant |
 | 47 | A Channel Manager may keep members from inviting external people; owners, admins and managers still may. | Covered | `externalInvitesRestricted: no` in the plain types' grant |
 | 48 | Owners, admins and those they name approve Slack Connect invitation requests sent from their organisation. | Covered | `fromOrg` in the role's and the delegation's grant |
-| 49 | People of an external organisation invite their teammates to a channel only where their organisation may post and invite; its guests do not. | Covered | the organisation's connection, followed, for accounts that are not guests |
+| 49 | People of an external organisation invite their teammates to a channel they are in, only where their organisation may post and invite; its guests do not. | Covered | the organisation's connection, followed, for accounts that are not guests, put with the memberships by `Permission.both` |
 | 50 | Only people of the organisation that added an app remove it from a Slack Connect channel. | Covered | `addedBy` with the account's organisation written in, in the membership's grant |
 
 ### Apps and tokens
@@ -506,7 +612,7 @@ Rule 70 was added after the others had their numbers, and keeps its own.
 | 66 | An organisation's policy, set by Org Owners, overrides the workspace's setting, unless it lets workspaces edit the setting. | Covered | `orgMentionChannelLocked: yes` in the organisation's grant, `no` in the workspace's |
 | 67 | Workspace Owners change the setting only while the organisation has not locked it. | Covered | `orgMentionChannelLocked: no` in the change's grant |
 | 68 | Org Admins and Org Owners deactivate accounts up to Workspace Owners; only the Org Primary Owner deactivates Org Owners and Org Admins; no one a Primary Owner. | Covered | grants on `role` and `orgRole`; an exclusion around the whole |
-| 69 | Org Admins promote people to Org Admin; Org Owners also promote to Org Owner and demote Org Admins; the Org Primary Owner also demotes Org Owners. Org Owners and Org Admins change workspace roles in every workspace of the organisation. | Covered | the organisation role's table of `orgRole` and `newOrgRole` pairs, and of `role` and `newRole`, with `ownerOrg` |
+| 69 | Org Admins promote people to Org Admin; Org Owners also promote to Org Owner and demote Org Admins; the Org Primary Owner also demotes Org Owners. Org Owners and Org Admins change the administrative workspace roles, owner, admin and member, in every workspace of the organisation, and demote no Workspace Primary Owner. | Covered | the organisation role's table of `orgRole` and `newOrgRole` pairs, and of `role` and `newRole`, with `ownerOrg` |
 
 ## Failings
 
@@ -525,18 +631,19 @@ and passes `largeChannel`. Rule 8 is not of this kind: a Single-Channel
 Guest has at most one channel, stored on the account, and an exclusion of
 `guestChannel: *` refuses the addition while there is one.
 
-**Another workspace.** Rules 9 and 14. A guest becomes a member only if the
-person is in no workspace other than this one, and a member's new channel
-is in no workspace other than their own. The workspaces can be passed one
-fact each, but a pattern names the workspaces it asks about. Saying "a
-workspace other than this one" in one pattern relates the listed
-workspaces to this one, and no policy relates two facts
-(`Policy.no_policy_relates_two_keys`). Both rules are covered all the same,
-one workspace at a time: the organisation's record lists its workspaces,
-the builder follows it, and writes an exclusion for each one other than
-the account's own. The policy grows with the number of workspaces, and the
-application must pass every workspace of the person or of the channel,
-since an exclusion fails open when its fact is missing.
+**No other workspace.** Rules 9 and 14. A workspace's owners and admins
+make a guest a member only if the person is in no workspace other than
+this one, and a member's new channel is in no workspace other than their
+own. The workspaces can be passed one fact each, but a pattern asks only
+for the facts it names, so a grant on this workspace does not stop at a
+second one. An exclusion would have to name each other workspace. Saying
+which are other relates the listed workspaces to this one, and no policy
+relates two facts (`Policy.no_policy_relates_two_keys`). The builder
+compares no two values either, so it cannot write the organisation's
+workspaces in with this one left out. The way round: the application
+counts, and passes `oneWorkspace` for the person and `multiWorkspace` for
+the channel. The Lean shows the policy resting on the count: a channel in
+two workspaces, passed as in one, is allowed to a member.
 
 **One channel common to all.** Rule 43. In a group direct message across
 organisations, everyone must be in one channel together. The rule cannot
@@ -574,13 +681,13 @@ both, and goes ahead only when both answer yes.
 
 | Class | Rules | Count |
 | ----- | ----- | ----- |
-| Covered | 1 to 5, 7 to 11, 13 to 32, 34, 36 to 42, 44 to 58, 60 to 70 | 64 |
-| Computed fact | 6, 12, 33, 35, 43, 59 | 6 |
+| Covered | 1 to 5, 7, 8, 10, 11, 13, 15 to 32, 34, 36 to 42, 44 to 58, 60 to 71 | 63 |
+| Computed fact | 6, 9, 12, 14, 33, 35, 43, 59 | 8 |
 | Not covered | none | 0 |
 
-Covered: 5 + 5 + 20 + 1 + 7 + 15 + 11 = 64. 64 of 70 rules are covered:
-64 / 70 = 0.914, 91%. With computed facts, 64 + 6 = 70 of 70:
-70 / 70 = 1.00, 100%.
+Covered: 5 + 2 + 2 + 1 + 18 + 1 + 7 + 15 + 12 = 63. 63 of 71 rules are
+covered: 63 / 71 = 0.887, 89%. With computed facts, 63 + 8 = 71 of 71:
+71 / 71 = 1.00, 100%.
 
 ## Checking
 

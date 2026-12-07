@@ -4,14 +4,15 @@ import SenecaAccess.Coverage.Basic
 # Coverage: the permission model of Slack
 
 The permission model of Slack, as its public documentation states it, read
-on 7 December 2026, tried on the access rule as it stands. Of 69 rules, 62
-are covered (90%), and with computed facts all 69 are decided (100%).
+on 7 December 2026, tried on the access rule as it stands. Of 71 rules, 63
+are covered (89%), and with computed facts all 71 are decided (100%).
 `docs/coverage/slack.md` lists the pages, the rules, and the share.
 
 ## The world
 
 The workspace `w-acme` of the organisation `acme`, part of an Enterprise
-organisation that also has the workspace `w-two`, with the organisations
+organisation that also has the workspaces `w-two` and `w-other`, with the
+organisations
 `globex` (workspace `w-globex`) and `initech` (workspace `w-initech`) in a
 Slack Connect channel that `acme` owns, and `zeta`, which shares no channel
 with `acme`. The context says `enterprise: yes`. Rules 3 and 40 also try
@@ -22,8 +23,9 @@ with `acme`. The context says `enterprise: yes`. Rules 3 and 40 also try
   requests and the workflow `wf-1`), `gina` a Multi-Channel Guest, `sam` a
   Single-Channel Guest, `dora` a deactivated member, `nina` invited and not
   yet joined, `oscar` an Org Owner, `oona` an Org Admin, `opal` the Org
-  Primary Owner, `xena` of `globex`, `gus` an admin of `globex`, `ivan` of
-  `initech`, and `zed` of `zeta`.
+  Primary Owner, `wes` a member of `w-two`, `gail` a Multi-Channel Guest of
+  `w-other`, `xena` of `globex`, `gus` an admin of `globex`, `gwen` a guest
+  of `globex`, `ivan` of `initech`, and `zed` of `zeta`.
 * Channels: `c-general` the general channel, `c-eng` and `c-design` public,
   `c-plans` private, `c-board` private with invitations restricted, `c-deal`
   public and shared with `globex` and `initech`, `c-theirs` owned by
@@ -133,7 +135,8 @@ inductive RoleType where
   | orgAdmin
   deriving DecidableEq
 
-/-- The "who may" settings of a workspace, each a choice of role types. -/
+/-- The "who may" settings of a workspace, and one of the organisation, each a
+choice of role types. -/
 inductive Setting where
   /-- Create public channels. -/
   | createPublic
@@ -165,6 +168,10 @@ inductive Setting where
   | deleteOwn
   /-- Send Slack Connect invitations. -/
   | connectInvite
+  /-- Convert group direct messages to private channels. -/
+  | convertGroupDm
+  /-- Create new multi-workspace channels, a setting of the organisation. -/
+  | createMultiWorkspace
 
 /-- A duty that an owner or admin has given to a member. -/
 inductive Delegation where
@@ -193,15 +200,12 @@ structure Connection where
   /-- The other organisations in the channel. -/
   organisations : List Value
 
-/-- An organisation, the Slack Connect channels it is in, and its
-workspaces. -/
+/-- An organisation, and the Slack Connect channels it is in. -/
 structure Organisation where
   /-- The organisation's id. -/
   id : Value
   /-- The Slack Connect channels it owns or has joined. -/
   connections : List Connection
-  /-- Its workspaces. -/
-  workspaces : List Value
 
 /-- What a person holds in one workspace. A person in several workspaces of
 an organisation holds one such record for each. -/
@@ -414,6 +418,18 @@ def settingKey : Setting → RoleType → Key
   | .connectInvite, .multiGuest => "connectInvite.multiGuest"
   | .connectInvite, .singleGuest => "connectInvite.singleGuest"
   | .connectInvite, .orgAdmin => "connectInvite.orgAdmin"
+  | .convertGroupDm, .owner => "convertGroupDm.owner"
+  | .convertGroupDm, .admin => "convertGroupDm.admin"
+  | .convertGroupDm, .member => "convertGroupDm.member"
+  | .convertGroupDm, .multiGuest => "convertGroupDm.multiGuest"
+  | .convertGroupDm, .singleGuest => "convertGroupDm.singleGuest"
+  | .convertGroupDm, .orgAdmin => "convertGroupDm.orgAdmin"
+  | .createMultiWorkspace, .owner => "createMultiWorkspace.owner"
+  | .createMultiWorkspace, .admin => "createMultiWorkspace.admin"
+  | .createMultiWorkspace, .member => "createMultiWorkspace.member"
+  | .createMultiWorkspace, .multiGuest => "createMultiWorkspace.multiGuest"
+  | .createMultiWorkspace, .singleGuest => "createMultiWorkspace.singleGuest"
+  | .createMultiWorkspace, .orgAdmin => "createMultiWorkspace.orgAdmin"
 
 /-- The key of the fact that says whether the organisation's policy for `@channel` lets a
 role type use it. -/
@@ -446,7 +462,10 @@ def settingDefaults : List (Key × Value) :=
     ("mentionEveryone.member", "yes"), ("deleteOwn.owner", "yes"), ("deleteOwn.admin", "yes"),
     ("deleteOwn.member", "yes"), ("deleteOwn.multiGuest", "yes"),
     ("deleteOwn.singleGuest", "yes"), ("connectInvite.owner", "yes"),
-    ("connectInvite.admin", "yes"), ("connectInvite.member", "yes")]
+    ("connectInvite.admin", "yes"), ("connectInvite.member", "yes"),
+    ("convertGroupDm.owner", "yes"), ("convertGroupDm.admin", "yes"),
+    ("convertGroupDm.member", "yes"), ("convertGroupDm.multiGuest", "yes"),
+    ("createMultiWorkspace.orgAdmin", "yes")]
 
 /-- The key of one member of a list: the list's name, a dot, and the member.
 The application passes a list stored on an entity as one fact for each
@@ -461,10 +480,9 @@ def bySetting (setting : Setting) (types : List RoleType) (pattern : Pattern) : 
 /-- The non-guest roles, as stored values. -/
 def fullRoles : List Value := ["primaryOwner", "owner", "admin", "member"]
 
-/-- The changes of role each role may make: the role the account has, and
-the role it is given. Between a member and a guest, the change is made only
-for a person in no other workspace, which the exclusions `otherWorkspaces`
-and `orgOtherWorkspaces` say (rule 9). -/
+/-- The changes of role each role may make: the role the account has, the
+role it is given, and, between a member and a guest, that the person is in
+one workspace only, which the application works out (rule 9). -/
 def roleChanges : Role → List (List (Key × Value))
   | .admin => adminChanges
   | .owner => ownerChanges
@@ -475,10 +493,10 @@ where
   roles. -/
   adminChanges : List (List (Key × Value)) :=
     [[("role", "member"), ("newRole", "admin")],
-      [("role", "member"), ("newRole", "multiGuest")],
-      [("role", "member"), ("newRole", "singleGuest")],
-      [("role", "multiGuest"), ("newRole", "member")],
-      [("role", "singleGuest"), ("newRole", "member")],
+      [("role", "member"), ("newRole", "multiGuest"), ("oneWorkspace", "yes")],
+      [("role", "member"), ("newRole", "singleGuest"), ("oneWorkspace", "yes")],
+      [("role", "multiGuest"), ("newRole", "member"), ("oneWorkspace", "yes")],
+      [("role", "singleGuest"), ("newRole", "member"), ("oneWorkspace", "yes")],
       [("role", "multiGuest"), ("newRole", "singleGuest")],
       [("role", "singleGuest"), ("newRole", "multiGuest")]]
   /-- What an owner may change: also promote to owner, and demote an admin. -/
@@ -489,6 +507,14 @@ where
   primaryChanges : List (List (Key × Value)) :=
     ownerChanges ++ [[("role", "owner"), ("newRole", "admin")],
       [("role", "owner"), ("newRole", "member")]]
+
+/-- The changes among the administrative roles of a workspace, which Org
+Owners and Org Admins make in every workspace of the organisation (rule
+69). They change no guest role, but to make a guest a member (rule 9). -/
+def administrativeChanges : List (List (Key × Value)) :=
+  [[("role", "member"), ("newRole", "admin")], [("role", "member"), ("newRole", "owner")],
+    [("role", "admin"), ("newRole", "owner")], [("role", "admin"), ("newRole", "member")],
+    [("role", "owner"), ("newRole", "admin")], [("role", "owner"), ("newRole", "member")]]
 
 /-- The changes of organisation role each organisation role may make: the
 organisation role the account has, and the one it is given. -/
@@ -633,9 +659,15 @@ def rolePatterns (account : Account) : Permission :=
     (act "create" "channel" [inWs, ("visibility", "public"), ("multiWorkspace", "no")]) ++
   bySetting .createPrivate types
     (act "create" "channel" [inWs, ("visibility", "private"), ("multiWorkspace", "no")]) ++
-  -- rules 19, 22 and 24: owners and admins, across their workspace
-  bySetting .removeFromPublic (adminTypes types)
-    (act "remove" "membership" [inWs, ("visibility", "public")]) ++
+  -- rule 14: a channel in several workspaces, the account's own among them, where the
+  -- organisation's setting names the account's role type
+  (if role.isGuest then [] else
+    ["public", "private"].flatMap fun visibility =>
+      bySetting .createMultiWorkspace [role.roleType]
+        (act "create" "channel"
+          [inWs, ("ownerOrg", organisation), ("visibility", visibility),
+            ("multiWorkspace", "yes")])) ++
+  -- rules 22 and 24: owners and admins, across their workspace
   bySetting .deleteChannel (adminTypes types)
     (act "remove" "channel" [inWs, ("visibility", "public")]) ++
   bySetting .rename (adminTypes types)
@@ -706,6 +738,9 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
     act "create" "message" [ch, ("author", own), ("postingBy", "everyone")],
     -- rule 70: anyone in a group direct message names it
     act "rename" "channel" [ch, ("visibility", "groupDm")]] ++
+  -- rule 71: making a group direct message a private channel
+  bySetting .convertGroupDm types
+    (act "convertToPrivate" "channel" [ch, ("visibility", "groupDm")]) ++
   (if role.isAdmin then [act "create" "message" [ch, ("author", own), ("postingBy", "admins")]]
   else []) ++
   -- leaving, which rule 26 refuses in the general channel
@@ -753,6 +788,8 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
     (["public", "private", "groupDm"].map fun visibility =>
       act "remove" "message" [ch, org, ("visibility", visibility)])
   else []) ++
+  -- rule 27: Org Owners and Org Admins assign managers too
+  (account.orgRole.roleTypes.map fun _ => act "assignManager" "channel" [ch, org]) ++
   -- rules 38 and 50
   (if role.isGuest then [] else
     (["public", "private"].map fun visibility =>
@@ -775,14 +812,14 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
       act "create" "channel" ([("visibility", "groupDm"), ("groupSize", slots.1)] ++
         slots.2.map fun slot => (listKey slot (listKey "in" channel), "yes")))
 
-/-- What a Channel Manager assignment gives (rules 17 to 19, 21, 23, 24, 27,
-29 and 47). -/
+/-- What a Channel Manager assignment gives (rules 17 to 19, 21, 23, 24, 29
+and 47). Assigning managers is apart (`managerAssigning`). -/
 def managerPatterns (account : Account) (channel : Value) : Permission :=
   let types := roleTypes account
   let ch : Key × Value := ("channel", channel)
   let org : Key × Value := ("ownerOrg", account.organisation.id)
   [act "archive" "channel" [ch], act "rename" "channel" [ch],
-    act "assignManager" "channel" [ch], act "remove" "membership" [ch],
+    act "remove" "membership" [ch],
     act "setPosting" "channel" [ch, org], act "restrictArchiving" "channel" [ch],
     act "restrictInvites" "channel" [ch], act "restrictExternalInvites" "channel" [ch]] ++
   (fullRoles.map fun added => act "create" "membership" [ch, ("memberRole", added)]) ++
@@ -790,6 +827,12 @@ def managerPatterns (account : Account) (channel : Value) : Permission :=
   Permission.both [act "convertToPrivate" "channel" [ch, ("visibility", "public")]]
     (bySetting .createPrivate types []) ++
   bySetting .connectInvite types (act "connectInvite" "channel" [ch, org])
+
+/-- What a Channel Manager assignment gives for assigning managers (rule
+27). It is put with the memberships by `Permission.both`, so it holds only
+in a channel the manager is in. -/
+def managerAssigning (channel : Value) : Permission :=
+  [act "assignManager" "channel" [("channel", channel)]]
 
 /-- What a posting grant on a channel gives (rule 28). It is put with the
 memberships by `Permission.both`, so it holds only in a channel the person
@@ -805,8 +848,9 @@ def delegationPatterns (account : Account) : Delegation → Permission
   | .connectApprover => [act "approve" "connectInvitation" [("fromOrg", account.organisation.id)]]
 
 /-- What a Slack Connect connection of the account's organisation gives an
-account that is not a guest (rule 49). A guest gets nothing from it: a guest
-adds people only as the guest table allows. -/
+account that is not a guest (rule 49). It is put with the memberships by
+`Permission.both`, so it holds only in a channel the account is in. A guest
+gets nothing from it: a guest adds people only as the guest table allows. -/
 def connectionPatterns (connection : Connection) : Permission :=
   match connection.level with
   | .postAndInvite => [act "inviteTeammate" "channel" [("channel", connection.channel)]]
@@ -843,10 +887,13 @@ where
         [("enterprise", "yes"), org, ("role", target), ("orgRole", "none")]) ++
     (["multiGuest", "singleGuest"].map fun guest =>
       act "changeRole" "account" [org, ("role", guest), ("newRole", "member")]) ++
-    (roleChanges.primaryChanges.map fun change => act "changeRole" "account" (org :: change)) ++
+    (administrativeChanges.map fun change => act "changeRole" "account" (org :: change)) ++
     (orgRoleChanges orgRole).map (fun change => act "changeOrgRole" "account" (org :: change)) ++
-    [act "orgApprove" "app" [org], act "orgRestrict" "app" [org],
-      act "create" "channel" [org, ("multiWorkspace", "yes")]]
+    [act "orgApprove" "app" [org], act "orgRestrict" "app" [org]] ++
+    -- rule 14: a channel in several workspaces, under the organisation's setting
+    (["public", "private"].flatMap fun visibility =>
+      bySetting .createMultiWorkspace [.orgAdmin]
+        (act "create" "channel" [org, ("multiWorkspace", "yes"), ("visibility", visibility)]))
   /-- Setting the organisation's policy for `@channel`. -/
   setting (org : Key × Value) : Permission :=
     [act "changeSetting" "setting" [("setting", "orgMentionChannel"), org]]
@@ -903,59 +950,26 @@ def appPlacementPolicy (account : Account) : Policy :=
         act "addApp" "channel" [ch, ("appWhere", "except")]]).excluding
       [[("appWhere", "except"), (listKey "appBlocked" channel, "yes")]])
 
-/-- The changes of role between a member and a guest, as the role an account
-has and the role it is given. -/
-def memberGuestChanges : List (Value × Value) :=
-  [("member", "multiGuest"), ("member", "singleGuest"), ("multiGuest", "member"),
-    ("singleGuest", "member")]
-
-/-- What the workspace role of an account never gives, for each other
-workspace of its organisation: a new channel in that workspace, and a
-change between member and guest for a person who is in that workspace too.
-The builder follows the stored link from the account to its organisation,
-and writes in each of its other workspaces. Only an organisation role makes
-a channel for several workspaces (rule 14), so a member cannot write one in
-by naming two. And "no workspace other than this one" (rule 9) is said one
-workspace at a time, where one pattern could not relate the two. -/
-def otherWorkspaces (account : Account) : Permission :=
-  (account.organisation.workspaces.filter (· ≠ account.workspace)).flatMap fun other =>
-    act "create" "channel" [(listKey "workspace" other, "yes")] ::
-      memberGuestChanges.map fun change =>
-        act "changeRole" "account"
-          [("role", change.1), ("newRole", change.2), (listKey "personIn" other, "yes")]
-
-/-- What an organisation role never gives: a member made a guest by a change
-of role while the person is in another workspace too. An organisation role
-is tied to no workspace, so the organisation's workspaces are written in
-two by two: the one the account is in, and another the person is in. A
-guest is made a member whatever workspaces the person is in (rule 9). -/
-def orgOtherWorkspaces (organisation : Organisation) : Permission :=
-  organisation.workspaces.flatMap fun own =>
-    (organisation.workspaces.filter (· ≠ own)).flatMap fun other =>
-      ["multiGuest", "singleGuest"].map fun guest =>
-        act "changeRole" "account"
-          [("workspace", own), ("role", "member"), ("newRole", guest),
-            (listKey "personIn" other, "yes")]
-
-/-- What an active account gives. What the workspace role and the records
-give is under the exclusions of the other workspaces, and what the
-organisation role gives under its own. -/
+/-- What an active account gives. What holds only in a channel the account
+is in is put with its memberships by `Permission.both`: assigning managers,
+a posting grant, and inviting teammates to a shared channel. -/
 def activePolicy (account : Account) : Policy :=
+  let inChannels : Permission := account.channels.map fun channel => [("channel", channel)]
   let grants : Permission :=
     rolePatterns account ++
     account.channels.flatMap (membershipPatterns account) ++
     account.managed.flatMap (managerPatterns account) ++
-    Permission.both (account.posting.flatMap (postingPatterns account.id))
-      (account.channels.map fun channel => [("channel", channel)]) ++
+    Permission.both (account.managed.flatMap managerAssigning) inChannels ++
+    Permission.both (account.posting.flatMap (postingPatterns account.id)) inChannels ++
     account.delegations.flatMap (delegationPatterns account) ++
     (if account.role.isGuest then []
-      else account.organisation.connections.flatMap connectionPatterns) ++
+      else Permission.both (account.organisation.connections.flatMap connectionPatterns)
+        inChannels) ++
     account.workflows.flatMap workflowPatterns ++
-    account.contacts.flatMap contactPatterns
-  Policy.merge [(Policy.grant grants).excluding (otherWorkspaces account),
-    (Policy.grant (orgRolePatterns account.organisation.id account.orgRole)).excluding
-      (orgOtherWorkspaces account.organisation),
-    mentionPolicy account, appApprovalPolicy account, appPlacementPolicy account]
+    account.contacts.flatMap contactPatterns ++
+    orgRolePatterns account.organisation.id account.orgRole
+  Policy.merge [.grant grants, mentionPolicy account, appApprovalPolicy account,
+    appPlacementPolicy account]
 
 /-- What one account record gives a person who is signed in, before the
 exclusions that hold for everyone. -/
@@ -1187,19 +1201,17 @@ def Role.value : Role → Value
 
 /-- The organisation of the workspace. It owns `c-deal`, shared with
 `globex` and `initech`. -/
-def acme : Organisation :=
-  ⟨"acme", [⟨"c-deal", .owner, ["globex", "initech"]⟩], ["w-acme", "w-two", "w-other"]⟩
+def acme : Organisation := ⟨"acme", [⟨"c-deal", .owner, ["globex", "initech"]⟩]⟩
 
 /-- An organisation that may post and invite in `c-deal`. -/
 def globex : Organisation :=
-  ⟨"globex", [⟨"c-deal", .postAndInvite, ["acme", "initech"]⟩], ["w-globex"]⟩
+  ⟨"globex", [⟨"c-deal", .postAndInvite, ["acme", "initech"]⟩]⟩
 
 /-- An organisation that may only post in `c-deal`. -/
-def initech : Organisation :=
-  ⟨"initech", [⟨"c-deal", .postOnly, ["acme", "globex"]⟩], ["w-initech"]⟩
+def initech : Organisation := ⟨"initech", [⟨"c-deal", .postOnly, ["acme", "globex"]⟩]⟩
 
 /-- An organisation that shares no channel with `acme`. -/
-def zeta : Organisation := ⟨"zeta", [], ["w-zeta"]⟩
+def zeta : Organisation := ⟨"zeta", []⟩
 
 /-- An active account of `acme` in `w-acme` with no records beyond its role. -/
 def plain (id : Value) (role : Role) : Account :=
@@ -1317,13 +1329,17 @@ def ctx (cmd kind : Value) (extra : List (Key × Value) := []) : Query :=
 
 /-! ### Entities -/
 
-/-- The stored facts of a channel. The workspaces it is in are a list, one
-fact for each. -/
+/-- Whether a list has more than one member, as the application counts it. -/
+def several (list : List Value) : Value := if list.length > 1 then "yes" else "no"
+
+/-- The facts of a channel. The workspaces it is in are a list, one fact
+for each, and `multiWorkspace` says whether there is more than one, which
+the application counts. -/
 def channelFacts (channel visibility : Value) (general archived : Value := "no")
     (postingBy : Value := "everyone")
     (invitesRestricted archiveRestricted externalInvitesRestricted : Value := "no")
     (allowChannelMentions allowEveryoneMentions : Value := "yes")
-    (workspaces : List Value := ["w-acme"]) (multiWorkspace : Value := "no")
+    (workspaces : List Value := ["w-acme"]) (multiWorkspace : Value := several workspaces)
     (ownerOrg : Value := "acme") : List (Key × Value) :=
   [("channel", channel), ("visibility", visibility), ("general", general),
     ("archived", archived), ("postingBy", postingBy), ("multiWorkspace", multiWorkspace),
@@ -1369,7 +1385,6 @@ def notices := channelFacts "c-notices" "public" (postingBy := "admins")
 def cx := channelFacts "c-x" "public" (workspaces := ["w-two"])
 /-- A public channel shared to both workspaces of the organisation. -/
 def everywhere := channelFacts "c-all" "public" (workspaces := ["w-acme", "w-two"])
-  (multiWorkspace := "yes")
 /-- A direct message between `mia` and `ben`. -/
 def dmMiaBen := channelFacts "d-mb" "dm"
 /-- A group direct message. -/
@@ -1390,12 +1405,13 @@ def membership (facts : List (Key × Value)) (role : Value) (guestChannel : List
   queryOf (("memberRole", role) :: (guestChannel.map fun c => ("guestChannel", c)) ++ facts)
 
 /-- An account of `w-acme`, with its workspace and organisation roles, and
-the workspaces its person has an account in, one fact each. -/
+whether its person is in one workspace only. The application works that
+out by counting the workspaces the person has an account in. -/
 def account (role : Value) (orgRole : Value := "none") (personIn : List Value := ["w-acme"]) :
     Query :=
-  queryOf ([("account", "someone"), ("role", role), ("orgRole", orgRole),
-    ("workspace", "w-acme"), ("ownerOrg", "acme")] ++
-    personIn.map fun workspace => (listKey "personIn" workspace, "yes"))
+  queryOf [("account", "someone"), ("role", role), ("orgRole", orgRole),
+    ("workspace", "w-acme"), ("ownerOrg", "acme"),
+    ("oneWorkspace", if several personIn = "yes" then "no" else "yes")]
 
 /-- A new direct or group direct message with one person: their id, role and
 organisation, and their workspaces and channels, one fact each. -/
@@ -1580,20 +1596,18 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ctx "create" "membersh
 example : ¬ (policyOf (.person [ben])).AllowsOperation (ctx "create" "membership")
     (personActor ben) (.create (membership eng "singleGuest")) := by decide
 
-/-! ### Rule 9: A guest becomes a member only if in one workspace (Covered)
+/-! ### Rule 9: A guest becomes a member only if in one workspace (Computed fact)
 
-A workspace changes a guest to a member, or a member to a guest, only if
-the person is in one workspace. Org Owners and Org Admins make a guest a
-member whatever the number of workspaces, and make a member a guest by a
-change of role only if the person is in one.
+The owners and admins of a workspace change a guest to a member, or a
+member to a guest, only if the person is in one workspace. Org Owners and
+Org Admins make a guest a member whatever the workspaces, and make no one a
+guest by a change of role.
 
-The workspaces a person has an account in are passed one fact each
-(`personIn.w-two: yes`). One pattern cannot say that none of them is other
-than this one: that relates two facts (`Policy.no_policy_relates_two_keys`).
-The builder says it one workspace at a time. It follows the account to its
-organisation and the organisation to its workspaces, and excludes the
-change for each other workspace the person may be in (`otherWorkspaces`,
-`orgOtherWorkspaces`).
+That the person is in no workspace other than this one relates each of
+their workspaces to this one, and no policy relates two facts
+(`Policy.no_policy_relates_two_keys`). The builder compares no two values
+either, so it cannot leave this workspace out of a list. The application
+counts the person's accounts and passes `oneWorkspace`.
 -/
 
 /-- An account of `w-acme` whose person is in `w-two` as well. -/
@@ -1612,16 +1626,24 @@ example : ¬ (policyOf (.person [adam])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "singleGuest")])
     (personActor adam) (inTwo "member") := by decide
 -- Oscar, an Org Owner, makes a guest a member whatever workspaces the person is in. He
--- makes a member a guest by a change of role only for a person in one workspace.
+-- makes no one a guest by a change of role, in one workspace or in several.
 example : (policyOf (.person [oscar])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "member")])
     (personActor oscar) (inTwo "multiGuest") := by decide
 example : (policyOf (.person [oscar])).AllowsEntity
+    (ctx "changeRole" "account" [("newRole", "member")])
+    (personActor oscar) (account "singleGuest") := by decide
+example : ¬ (policyOf (.person [oscar])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "multiGuest")])
     (personActor oscar) (account "member") := by decide
 example : ¬ (policyOf (.person [oscar])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "multiGuest")])
     (personActor oscar) (inTwo "member") := by decide
+-- With the fact missing, an admin changes no one between member and guest.
+example : ¬ (policyOf (.person [adam])).AllowsEntity
+    (ctx "changeRole" "account" [("newRole", "member")]) (personActor adam)
+    (queryOf [("account", "someone"), ("role", "multiGuest"), ("orgRole", "none"),
+      ("workspace", "w-acme"), ("ownerOrg", "acme")]) := by decide
 -- The change between the two guest roles asks for no such thing.
 example : (policyOf (.person [adam])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "singleGuest")])
@@ -1681,12 +1703,21 @@ example : (policyOf (.person [ben])).AllowsEntity (ctx "load" "message") (person
 example : ¬ (policyOf (.person [gina])).AllowsEntity (ctx "load" "message")
     (guestActor gina "no") (message design "mia") := by decide
 
-/-! ### Rule 14: Org Owners and Org Admins make channels for several workspaces (Covered)
+/-! ### Rule 14: A setting says who makes a channel for several workspaces (Computed fact)
 
 A channel of an Enterprise organisation may be in several of its
-workspaces, a list passed one fact each (`workspace.w-two: yes`). Org
-Owners and Org Admins create such a channel; the members of each of its
-workspaces see and join it.
+workspaces, a list passed one fact each (`workspace.w-two: yes`). The
+organisation's setting says which role types create such a channel: by
+default Org Owners and Org Admins. The members of each of its workspaces
+see and join it. Anyone else creates a channel in their own workspace and
+in no other.
+
+A member's grant names their own workspace. It cannot say that the channel
+lists no workspace other than that one: a pattern asks only for the facts
+it names, an exclusion would have to name each other workspace, and the
+builder compares no two values to tell which those are
+(`Policy.no_policy_relates_two_keys`). The application counts the
+workspaces a new channel lists and passes `multiWorkspace`.
 -/
 
 /-- A member of the workspace `w-two`. -/
@@ -1702,14 +1733,48 @@ example : (policyOf (.person [oscar])).AllowsOperation (ctx "create" "channel")
     (personActor oscar) (.create (channel everywhere)) := by decide
 example : ¬ (policyOf (.person [ben])).AllowsOperation (ctx "create" "channel")
     (personActor ben) (.create (channel everywhere)) := by decide
--- Ben names two workspaces and writes that the channel is in one: refused all the same,
--- by the exclusion of his organisation's other workspaces. Oscar is not under it.
+example : (policyOf (.person [ben])).AllowsOperation (ctx "create" "channel")
+    (personActor ben) (.create (channel (channelFacts "c-new" "public"))) := by decide
+-- Ben names two workspaces: the application counts them, and he is refused.
 example : ¬ (policyOf (.person [ben])).AllowsOperation (ctx "create" "channel")
     (personActor ben)
     (.create (channel (channelFacts "c-new" "public" (workspaces := ["w-acme", "w-two"])))) := by
   decide
+-- The policy rests on that count. Were the same channel passed with `multiWorkspace: no`,
+-- Ben's grant on his own workspace would allow it.
 example : (policyOf (.person [ben])).AllowsOperation (ctx "create" "channel")
-    (personActor ben) (.create (channel (channelFacts "c-new" "public"))) := by decide
+    (personActor ben)
+    (.create (channel (channelFacts "c-new" "public" (workspaces := ["w-acme", "w-two"])
+      (multiWorkspace := "no")))) := by decide
+-- Wes, of `w-two`, creates no channel of `w-acme` alone.
+example : ¬ (policyOf (.person [wes])).AllowsOperation (ctx "create" "channel")
+    (personActor wes) (.create (channel (channelFacts "c-new" "public"))) := by decide
+-- An organisation role makes channels for several workspaces, and no direct message.
+example : ¬ (policyOf (.person [oscar])).AllowsOperation (ctx "create" "channel")
+    (personActor oscar)
+    (.create (channel (channelFacts "d-all" "dm" (workspaces := ["w-acme", "w-two"])))) := by
+  decide
+-- The setting is a choice of role types. With the box of the organisation's roles
+-- unticked, Oscar is refused; with the members' box ticked, Ben creates the channel.
+example : ¬ (policyOf (.person [oscar])).AllowsOperation
+    (ctx "create" "channel" [("createMultiWorkspace.orgAdmin", "no")])
+    (personActor oscar) (.create (channel everywhere)) := by decide
+example : (policyOf (.person [ben])).AllowsOperation
+    (ctx "create" "channel" [("createMultiWorkspace.member", "yes")])
+    (personActor ben) (.create (channel everywhere)) := by decide
+-- Ben's own workspace is among those the channel lists. Wes, of `w-two`, creates no
+-- channel of `w-acme` and `w-other`, and a guest none under any box.
+example : ¬ (policyOf (.person [wes])).AllowsOperation
+    (ctx "create" "channel" [("createMultiWorkspace.member", "yes")])
+    (personActor wes)
+    (.create (channel (channelFacts "c-new" "public" (workspaces := ["w-acme", "w-other"])))) := by
+  decide
+example : ¬ (policyOf (.person [gina])).AllowsOperation
+    (ctx "create" "channel"
+      [("createMultiWorkspace.multiGuest", "yes"), ("createPrivate.multiGuest", "yes")])
+    (guestActor gina "no")
+    (.create (channel (channelFacts "c-new" "private" (workspaces := ["w-acme", "w-two"])))) := by
+  decide
 
 /-! ### Rule 15: Private channels and direct messages are reached by their members (Covered)
 
@@ -1797,13 +1862,16 @@ example : ¬ (policyOf (.person [mia])).AllowsEntity (ctx "restrictInvites" "cha
 
 /-! ### Rule 19: Who removes people depends on the channel's type, settings and managers (Covered)
 
-Two settings, for public and for private channels, tick role types; by
-default owners and admins remove people from public channels, and members of
-a private channel from it. A Channel Manager removes people from the
-channels assigned to them.
+Two settings, for public and for private channels, tick role types, each
+for the channels a person is in; by default owners and admins remove people
+from public channels, and members of a private channel from it. A Channel
+Manager removes people from the channels assigned to them.
 -/
 
 example : (policyOf (.person [adam])).AllowsOperation (ctx "remove" "membership")
+    (personActor adam) (.remove (membership eng "member")) := by decide
+-- Adam is not in `c-design`: the setting is for "public channels they're a member of".
+example : ¬ (policyOf (.person [adam])).AllowsOperation (ctx "remove" "membership")
     (personActor adam) (.remove (membership design "member")) := by decide
 example : ¬ (policyOf (.person [ben])).AllowsOperation (ctx "remove" "membership")
     (personActor ben) (.remove (membership eng "member")) := by decide
@@ -1977,6 +2045,19 @@ example : (policyOf (.person [mia])).AllowsEntity (ctx "assignManager" "channel"
     (personActor mia) (channel eng) := by decide
 example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "assignManager" "channel")
     (personActor ben) (channel eng) := by decide
+-- A Channel Manager of `c-board` who is not in it assigns no manager there, and still
+-- renames it.
+example : ¬ (policyOf (.person [{ ben with managed := ["c-board"] }])).AllowsEntity
+    (ctx "assignManager" "channel") (personActor ben) (channel board) := by decide
+example : (policyOf (.person [{ ben with managed := ["c-board"] }])).AllowsEntity
+    (ctx "rename" "channel") (personActor ben) (channel board) := by decide
+-- An Org Owner or Org Admin assigns managers in a channel they are in, and in no other.
+example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).AllowsEntity
+    (ctx "assignManager" "channel") (personActor oscar) (channel eng) := by decide
+example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).AllowsEntity
+    (ctx "assignManager" "channel") (personActor oona) (channel eng) := by decide
+example : ¬ (policyOf (.person [oscar])).AllowsEntity
+    (ctx "assignManager" "channel") (personActor oscar) (channel eng) := by decide
 
 /-! ### Rule 28: A member of a channel posts in it, under the channel's posting permission (Covered)
 
@@ -2443,13 +2524,18 @@ example : ¬ (policyOf (.person [adam])).AllowsEntity (ctx "approve" "connectInv
 /-! ### Rule 49: An external organisation invites teammates only if it may invite (Covered)
 
 The connection gives this to the accounts of the organisation that are not
-guests. A guest adds people only as the guest table allows.
+guests, each in a channel it is in: "people can only access the channels
+they've been invited to join". A guest adds people only as the guest table
+allows.
 -/
 
 example : (policyOf (.person [xena])).AllowsEntity (ctx "inviteTeammate" "channel")
     (personActor xena) (channel deal) := by decide
 example : ¬ (policyOf (.person [ivan])).AllowsEntity (ctx "inviteTeammate" "channel")
     (personActor ivan) (channel deal) := by decide
+-- Xena's teammate who is not in `c-deal` invites no one to it.
+example : ¬ (policyOf (.person [{ xena with channels := [] }])).AllowsEntity
+    (ctx "inviteTeammate" "channel") (personActor xena) (channel deal) := by decide
 -- Gwen is a guest of `globex`, which may post and invite: she invites no teammate.
 example : ¬ (policyOf (.person [gwen])).AllowsEntity (ctx "inviteTeammate" "channel")
     (guestActor gwen "no") (channel deal) := by decide
@@ -2809,8 +2895,9 @@ example : ¬ (policyOf (.person [opal])).AllowsEntity (ctx "deactivate" "account
 
 Org Admins promote people to Org Admin; Org Owners also promote to Org
 Owner and demote Org Admins; the Org Primary Owner also demotes Org
-Owners. Org Owners and Org Admins also change workspace roles in every
-workspace of the organisation, as a Primary Owner does in one.
+Owners. Org Owners and Org Admins also change the administrative roles of
+a workspace, owner, admin and member, in every workspace of the
+organisation, and demote no Workspace Primary Owner.
 -/
 
 example : (policyOf (.person [oona])).AllowsEntity
@@ -2831,6 +2918,12 @@ example : (policyOf (.person [opal])).AllowsEntity
 example : (policyOf (.person [oona])).AllowsEntity
     (ctx "changeRole" "account" [("newRole", "admin")]) (personActor oona)
     (account "member") := by decide
+example : (policyOf (.person [oona])).AllowsEntity
+    (ctx "changeRole" "account" [("newRole", "member")]) (personActor oona)
+    (account "owner") := by decide
+example : ¬ (policyOf (.person [oona])).AllowsEntity
+    (ctx "changeRole" "account" [("newRole", "admin")]) (personActor oona)
+    (account "primaryOwner") := by decide
 example : ¬ (policyOf (.person [ben])).AllowsEntity
     (ctx "changeOrgRole" "account" [("newOrgRole", "orgAdmin")]) (personActor ben)
     (account "member") := by decide
@@ -2839,10 +2932,12 @@ example : ¬ (policyOf (.person [ben])).AllowsEntity
 
 It belongs with rules 39 to 43. A direct message and a group direct message
 are conversations outside channels. One is not archived, deleted or managed,
-it has no posting permission, and no one is added to it or removed from it
-(`direct_message_outside_channels`): to add a person is to start a group
-direct message with everyone in it (rules 40 to 43). Anyone in a group
-direct message names it, guests included. A direct message has no name.
+it has no posting permission, and no one is removed from it
+(`direct_message_outside_channels`). Adding people makes "a new group DM
+that includes the new members", so it is asked as starting that group
+direct message (rules 40 to 43), and never as adding to this one. Anyone in
+a group direct message names it, guests included. A direct message has no
+name.
 -/
 
 -- Adam, an admin in the group direct message `g-mbg`, does to it none of what he does to
@@ -2875,5 +2970,34 @@ example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "rename" "channel") (p
 -- A guest in a group direct message names it too.
 example : (policyOf (.person [{ gina with channels := ["c-eng", "g-mbg"] }])).AllowsEntity
     (ctx "rename" "channel") (guestActor gina "no") (channel groupDm) := by decide
+
+/-! ### Rule 71: Who makes a group direct message a private channel is a setting (Covered)
+
+It belongs with rules 39 to 43 and 70. A setting ticks the role types that
+may make a group direct message a private channel: by default owners,
+admins, members and Multi-Channel Guests. It takes being in the group
+direct message. A direct message of two is not made a channel.
+-/
+
+example : (policyOf (.person [ben])).AllowsEntity (ctx "convertToPrivate" "channel")
+    (personActor ben) (channel groupDm) := by decide
+-- Olga, an owner who is not in it, does not.
+example : ¬ (policyOf (.person [olga])).AllowsEntity (ctx "convertToPrivate" "channel")
+    (personActor olga) (channel groupDm) := by decide
+-- A Multi-Channel Guest in it does by default, and a Single-Channel Guest does not.
+example : (policyOf (.person [{ gina with channels := ["c-eng", "g-mbg"] }])).AllowsEntity
+    (ctx "convertToPrivate" "channel") (guestActor gina "no") (channel groupDm) := by decide
+example : ¬ (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).AllowsEntity
+    (ctx "convertToPrivate" "channel") (guestActor sam "no") (channel groupDm) := by decide
+-- With the box for members unticked, Ben does not, and Adam, an admin in it, still does.
+example : ¬ (policyOf (.person [ben])).AllowsEntity
+    (ctx "convertToPrivate" "channel" [("convertGroupDm.member", "no")])
+    (personActor ben) (channel groupDm) := by decide
+example : (policyOf (.person [adam])).AllowsEntity
+    (ctx "convertToPrivate" "channel" [("convertGroupDm.member", "no")])
+    (personActor adam) (channel groupDm) := by decide
+-- No one makes a direct message of two a channel.
+example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "convertToPrivate" "channel")
+    (personActor ben) (channel dmMiaBen) := by decide
 
 end SenecaAccess.Coverage.Slack
