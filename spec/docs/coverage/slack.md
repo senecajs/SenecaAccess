@@ -44,9 +44,9 @@ In scope:
 - **Enterprise organisation.** Org Owners, Org Admins and the Org Primary
   Owner and who changes those roles; an organisation policy that overrides
   a workspace setting unless the workspaces may edit it; removal from a
-  workspace; deactivation at the organisation level. A person holds a role
-  in each workspace of the organisation they are in, and holds each only
-  there.
+  workspace; deactivation at the organisation level; Slack Connect managed
+  by the organisation's roles. A person holds a role in each workspace of
+  the organisation they are in, and holds each only there.
 
 Each "who may" setting of a workspace is a set of boxes, one for each role
 type: Workspace Owners, Workspace Admins, Full Members, Multi-Channel
@@ -99,6 +99,13 @@ Left out, and why:
   organisation may be made a channel. Each is a setting of the workspace or
   the organisation, passed as a fact as the settings here are. Rule 42
   takes an accepted invitation as given.
+- **Workflows used by another organisation.**
+  [Guide to Slack Workflow Builder](https://slack.com/help/articles/360035692513-Guide-to-Slack-Workflow-Builder)
+  has admins "Allow or prevent external organizations from using workflows
+  built by members of your workspace or org in Slack Connect
+  conversations". It is a setting of the workspace or the organisation,
+  passed as a fact as the settings here are. Rule 64 gives a workflow to
+  people of the organisation it belongs to.
 
 ### Where the pages are silent
 
@@ -160,6 +167,38 @@ Each point the pages read do not settle, and the answer the Lean gives.
   role, the Lean asks that the person's own workspace is among those the
   channel lists; the organisation's roles make one in any workspaces of
   the organisation (rule 14).
+- **A message of one's own in a channel one is no longer in.** The pages do
+  not say whether a person still edits or deletes it. The Lean lets them,
+  in a channel of their workspace; in a Slack Connect channel of another
+  organisation, only while they are in it (rules 35 and 36). The mention
+  check reaches as far (rule 31).
+- **A Slack Connect channel: whose role, settings and plan.** The pages do
+  not say which decide `@channel`, or deleting one's own message, for a
+  person of another organisation. The Lean takes the person's own: the
+  role they hold in their own workspace, its settings, and their
+  organisation's plan (rules 31, 33 and 36).
+- **An Org Owner or Org Admin, and `@channel`.** The settings tick role
+  types of the workspace and, in one box, the organisation's roles. The
+  page on notifying says "only owners and admins can use @channel and
+  @here" in a channel of 10,000 or more, and does not say whether an Org
+  Owner who is a member of the workspace is one of them. The Lean goes by
+  the workspace role, unless the setting ticks the box of the
+  organisation's roles (rules 31 and 33).
+- **A bot and a channel of 10,000 or more.** The pages speak of owners and
+  admins, and say nothing of a bot. The Lean does not hold a bot to the
+  limit; a user token is held to its person's (rules 31 and 33).
+- **A guest and a workflow.** The workflow guide says "members and guests
+  can use them", and does not say whether a guest uses a workflow built in
+  a workspace they are not in, or copies one. The Lean lets a guest run a
+  workflow of their organisation as a member does, and copy none: a copy
+  is a new workflow, and "all Full Members can create workflows" (rules 62
+  and 64).
+- **The "members with permission" who remove an organisation.**
+  [Remove organizations from a Slack Connect channel](https://slack.com/help/articles/360026489273-Remove-organizations-from-a-Slack-Connect-channel)
+  gives removing to "members with permission", and does not name the
+  permission. The approval settings have one setting for both: "Who can
+  approve requests and manage Slack Connect channels". Read: the people
+  named to approve requests also remove organisations (rules 45 and 48).
 
 ### Where the pages disagree
 
@@ -338,10 +377,14 @@ Slack's help centre:
   inviting, "Can post & invite" and "Can only post", and people who "can
   only access the channels they've been invited to join".
 - [Manage Slack Connect channel approval settings and invitation requests](https://slack.com/help/articles/115005912706-Manage-Slack-Connect-channel-approval-settings-and-invitation-requests):
-  who approves invitation requests.
+  who approves invitation requests: on the Pro and Business+ plans
+  "Workspace Owners and Admins (and anyone else they've granted permission
+  to)", on the Enterprise plans "Org Owners and Org Admins (and anyone else
+  they've granted permission to)".
 - [Remove organizations from a Slack Connect channel](https://slack.com/help/articles/360026489273-Remove-organizations-from-a-Slack-Connect-channel):
-  removing other organisations, leaving as an organisation, and direct
-  messages that go on while another channel is shared.
+  removing other organisations, leaving as an organisation, who does so on
+  each plan, and direct messages that go on while another channel is
+  shared.
 - [Add apps to your Slack workspace](https://slack.com/help/articles/202035138-Add-apps-to-your-Slack-workspace):
   installing, app approval, restricted apps.
 - [Manage app approval for your workspace](https://slack.com/help/articles/222386767-Manage-app-approval-for-your-workspace):
@@ -352,9 +395,11 @@ Slack's help centre:
   apps, scopes, and adding apps to channels.
 - [Manage apps in an Enterprise organization](https://slack.com/help/articles/360000281563-Manage-apps-in-an-Enterprise-organization):
   Org Owners and Org Admins approving and restricting apps for the
-  organisation, who may use an app, and where it may be added.
+  organisation, who may use an app, "all members and guests in the
+  workspace where they're installed" by default, and where it may be added.
 - [Guide to Slack Workflow Builder](https://slack.com/help/articles/360035692513-Guide-to-Slack-Workflow-Builder):
-  who builds and uses workflows, and who manages them.
+  who builds and uses workflows, "anyone in your workspace or Enterprise
+  organization", and who manages them.
 - [Edit and manage your workflows](https://slack.com/help/articles/360054495774-Edit-and-manage-your-workflows):
   workflow managers, and who may use and copy a workflow.
 
@@ -387,7 +432,7 @@ apostrophes written plain.
 | --- | ---- | ----- |
 | `cmd` | context | `load`, `create`, `remove`, `update`, or a named action such as `archive`, `mention` or `run` |
 | `kind` | context | the kind of entity: `channel`, `message`, `membership`, `account`, `invitation`, `app`, `channelApp`, `workflow`, `connection`, `connectInvitation`, `setting`, `workspace` |
-| `enterprise` | context | whether the workspace is part of an Enterprise organisation |
+| `enterprise` | context | whether the actor's own workspace is part of an Enterprise organisation |
 | `newRole`, `newOrgRole` | context | the workspace role, or the organisation role, a change of role gives |
 | `mention` | context | the part of a message asked about: `channel` (for `@channel` and `@here`) or `everyone` |
 | `inviteApproval` | context | the setting: whether invitations need admin approval |
@@ -422,7 +467,7 @@ apostrophes written plain.
 | `app`, `addedBy` | entity | an app's placement in a channel, and the organisation that added it |
 | `app`, `workspace`, `ownerOrg`, `approval`, `orgResolution` | entity | the app; its workspace and organisation; `approved`, `restricted` or `none` in the workspace; the organisation's resolution, absent when it has none |
 | `appUse`, `appUser.<person>` | entity | who may use the app: `everyone`, `listed` or `none`; one fact for each person listed |
-| `workflow`, `workflowUse`, `workflowCopy` | entity | the workflow, and who may use and who may copy it: `everyone` or `listed` |
+| `workflow`, `workspace`, `ownerOrg`, `workflowUse`, `workflowCopy` | entity | the workflow, its workspace and organisation, and who may use and who may copy it: `everyone` or `listed` |
 | `workflowUser.<person>`, `workflowCopier.<person>` | entity | one fact for each person listed |
 | `setting` | entity | the setting changed |
 
@@ -431,9 +476,14 @@ channel, and for a message, membership or app placement in one,
 `guestChannel` when a Single-Channel Guest has a channel, `orgResolution`
 when the organisation has resolved an app, and `appBlocked.<channel>` for
 each channel an app is kept out of. Exclusions test them, and an exclusion
-fails open when its fact is missing. It also always passes
+fails open when its fact is missing. It also always passes `enterprise`,
 `orgMentionChannelLocked`, `oneWorkspace` and `multiWorkspace`; the grants
 ask for their values, `yes` or `no`, so those fail closed.
+
+`enterprise` is the plan of the actor's own organisation, whoever owns the
+channel. In a Slack Connect channel that an Enterprise organisation owns, a
+person of an organisation on another plan is asked under their own (rules
+33, 45 and 48).
 
 A list is passed as one fact for each member, with the list's name and the
 member joined in the key: the list's name, a dot, and the member's id
@@ -450,23 +500,31 @@ a workflow token. It goes record by record, and puts the whole inside the
 exclusions that hold for everyone (`globalExclusions`). A person holds one
 account record for each workspace they are in, and the policies of those
 records are merged (`Policy.ofRoles`), so each workspace's role holds only
-in that workspace.
+in that workspace. The grants of a record are written with its workspace,
+its organisation or one that shares a channel with it, a channel the
+account is in, or another record the account holds. What Slack gives across
+an organisation is written with the organisation: direct messages (rules 40
+to 43), workflows (rule 64), and Slack Connect where the organisation is
+one workspace (rules 44, 45 and 48). Everything else a workspace role
+decides is held to its workspace or to a channel the account is in. The
+Lean shows it for a person with a different role in each of two workspaces
+(rules 33, 36 and 37).
 
 | Record | Gives |
 | ------ | ----- |
-| account role | the role's fixed table, with the account's workspace, organisation or id written in: changing roles and deactivating or removing by the role of the account acted on, inviting, joining and reading public channels of the workspace, creating channels under the boxes of the role's types, and a channel in several workspaces, its own among them, under the organisation's box, for owners and admins adding people to its public channels, and deleting, renaming and converting them to private, `@everyone`, editing and deleting own messages, direct and group direct messages by the organisation, role and workspace of the person written to, a group as a whole all of the account's organisation, removing organisations and approving Slack Connect requests, installing, using and building |
+| account role | the role's fixed table, with the account's workspace, organisation or id written in: changing roles and deactivating or removing by the role of the account acted on, inviting, joining and reading public channels of the workspace, creating channels under the boxes of the role's types, and a channel in several workspaces, its own among them, under the organisation's box, for owners and admins adding people to its public channels, and deleting, renaming and converting them to private, `@everyone`, editing and deleting own messages in a channel of the workspace or one the account is in (`Permission.both`), direct and group direct messages by the organisation, role and workspace of the person written to, a group as a whole all of the account's organisation, for owners and admins with `enterprise: no` removing organisations and approving Slack Connect requests, installing apps and using those of the workspace, building workflows, running those of the organisation, and for an account that is not a guest copying them |
 | account status | a deactivated account gives nothing; an invited one only accepting its invitations |
 | guest role | everything else only with `expired: no`, by `Policy.both` |
 | channel membership | reading the channel, posting under `postingBy: everyone` (and `admins` for owners and admins), leaving, naming a group direct message and making it a private channel by the box, adding and removing people, archiving, unarchiving, deleting, renaming, converting and setting the posting permission by the boxes, restricting and assigning managers and deleting others' messages for owners and admins, assigning managers for the organisation's roles, deleting bot messages and removing apps the account's organisation added for members, Slack Connect invitations, adding apps, a guest's direct messages with people in that channel, and a group as a whole all in that channel |
 | Channel Manager assignment | archiving, renaming, adding and removing people, setting the posting permission, restricting adding people, archiving and external invitations, Slack Connect invitations, converting to private together with the role's own box to create a private channel (`Permission.both`), and assigning managers, put with the person's memberships by `Permission.both` |
 | posting grant | posting where `postingBy: listed`, put with the person's memberships by `Permission.both` |
-| delegation | app manager: installing apps not yet reviewed and resolving apps; Slack Connect approver: approving requests |
+| delegation | for an account that is not a guest. App manager: installing apps not yet reviewed and resolving apps; Slack Connect approver: approving requests and removing organisations |
 | managed workflow | editing it and changing its permissions |
 | contact | direct messages with that person of another organisation |
 | invitation | accepting it while `invitationLive: yes` |
 | organisation, followed to its connections | for an account that is not a guest, `inviteTeammate` in each channel where the organisation may post and invite, put with the account's memberships by `Permission.both`; direct and group direct messages with each organisation it shares a channel with |
-| organisation role | deactivating at the organisation level by the target's organisation role, changing the administrative workspace roles across the organisation and making a guest a member, changing organisation roles by the organisation role of the account, approving and restricting apps for the organisation, creating public and private channels in several workspaces under the organisation's box, and setting the organisation's policy |
-| the mention setting | `@channel` under the organisation's policy with `orgMentionChannelLocked: yes`, or under the workspace's with `orgMentionChannelLocked: no`; changing the workspace setting with `orgMentionChannelLocked: no` |
+| organisation role | deactivating at the organisation level by the target's organisation role, changing the administrative workspace roles across the organisation and making a guest a member, changing organisation roles by the organisation role of the account, approving and restricting apps for the organisation, removing organisations and approving Slack Connect requests, creating public and private channels in several workspaces under the organisation's box, and setting the organisation's policy |
+| the mention setting | `@channel` under the organisation's policy with `orgMentionChannelLocked: yes`, or under the workspace's with `orgMentionChannelLocked: no`, in a channel of the account's workspace or one the account is in (`Permission.both`); changing the workspace setting with `orgMentionChannelLocked: no` |
 | bot | `Permission.both` of its scopes and its reach: the channels it is in, and with `chat:write.public` every public channel of its workspace; and deleting its own messages |
 | user token | `Policy.both` of the person's policy and the token's scopes |
 | workflow token | `Policy.both` of `tokenLive: yes` with the bot's scopes, put by `Permission.both` with the bot's reach and with reading the channels it was tripped from or that were picked in its form, when the person who ran it is in them, and for a guest who ran it, while `expired: no` |
@@ -483,8 +541,10 @@ group as a whole (rule 43). Running a workflow asks once for the run and
 once for each step, as the step's own question (rule 65).
 
 The records are taken as Slack keeps them. A guest holds no organisation
-role. An account lists channels of its own workspace, and of Slack Connect
-channels its organisation is connected to. The workspaces a channel lists
+role, and no duty: Slack names members to those, and the builder gives a
+guest nothing from a delegation. A person's organisation role is on each of
+their account records. An account lists channels of its own workspace, and
+of Slack Connect channels its organisation is connected to. The workspaces a channel lists
 are workspaces of the organisation that owns it.
 
 The builder compares no two values. So it does not leave an account's own
@@ -544,12 +604,12 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 | 28 | A member of a channel posts in it, in their own name, under its posting permission: everyone, owners and admins, or the people listed, who must also be in the channel. | Covered | `postingBy` and `author` in the membership's grant; the posting grant put with the memberships by `Permission.both` |
 | 29 | Who sets a channel's posting permission is a setting of role types, by default owners, admins and members, and the channel's managers; in a Slack Connect channel only people of the owning organisation. | Covered | `setPosting.<type>` and `ownerOrg` in the membership's grant |
 | 30 | An archived channel is closed to new activity: no posting, editing, deleting messages, mentions, adding or removing people, joining or leaving, renaming, converting, restricting, setting posting, invitations or apps. It is still read, unarchived and deleted by those who may. | Covered | an exclusion of each such action with `archived: yes` around the whole policy |
-| 31 | `@channel` and `@here` follow a setting of role types, by default owners, admins and members; a bot or token with `chat:write` uses them where it may post. | Covered | `mentionChannel.<type>`; the scope's grant |
+| 31 | `@channel` and `@here` follow a setting of role types, by default owners, admins and members, by the role a person holds in the channel's workspace, or in their own for a Slack Connect channel they are in; a bot or token with `chat:write` uses them where it may post. | Covered | `mentionChannel.<type>`, in a channel of the account's workspace or one the account is in; the scope's grant |
 | 32 | A channel's posting permission may turn off `@channel` and `@here`, and in the general channel `@everyone`. | Covered | `allowChannelMentions: yes` and `allowEveryoneMentions: yes` in every grant |
-| 33 | In an Enterprise organisation, in a channel of 10,000 members or more, only owners and admins use `@channel` and `@here`. | Computed fact | `largeChannel`, a count |
+| 33 | In an Enterprise organisation, in a channel of 10,000 members or more, only owners and admins use `@channel` and `@here`, each where their role holds (rule 31). | Computed fact | `largeChannel`, a count, or `enterprise: no` |
 | 34 | `@everyone` is used only in the general channel, under a setting of role types. | Covered | grants on `general: yes` and `mentionEveryone.<type>` |
-| 35 | A person edits their own message any time, never, or within the time the workspace sets. | Computed fact | `editWindowOpen`, a time |
-| 36 | A person deletes their own message if a setting ticks their role type. | Covered | `author` and `deleteOwn.<type>` |
+| 35 | A person edits their own message any time, never, or within the time the workspace sets. | Computed fact | `editWindowOpen`, a time; `author`, in a channel of the account's workspace or one the account is in |
+| 36 | A person deletes their own message if a setting ticks their role type: the role they hold in the channel's workspace, or in their own for a Slack Connect channel they are in. | Covered | `author` and `deleteOwn.<type>`, in a channel of the account's workspace or one the account is in |
 | 37 | Owners and admins delete other people's messages in public and private channels and group direct messages of their organisation that they are in, and not in a direct message; only where they hold that role. | Covered | the membership's grant on `visibility` and `ownerOrg`, from the record of that workspace |
 | 38 | Members delete bot messages in channels they are in; guests do not. | Covered | `authorKind: bot` in the membership's grant for non-guests |
 
@@ -573,10 +633,10 @@ their own.
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
 | 44 | Only the organisation that owns a Slack Connect channel removes other organisations from it. | Covered | `ownerOrg` with the account's organisation written in |
-| 45 | An organisation's owners and admins remove their own organisation from a shared channel. | Covered | `connectedOrg` with the account's organisation written in |
+| 45 | Those who manage Slack Connect for an organisation remove it from a shared channel, and other organisations under rule 44: a workspace's owners and admins, in an Enterprise organisation Org Owners and Org Admins instead, and in both the members they name. | Covered | `connectedOrg` with the account's organisation written in, in the workspace role's grant with `enterprise: no`, the organisation role's grant, and the delegation's |
 | 46 | A member sends a Slack Connect invitation to a channel of their organisation that they are in, if a setting ticks their role type; guests never. | Covered | `ownerOrg` and `connectInvite.<type>` in the membership's grant |
 | 47 | A Channel Manager may keep members from inviting external people; owners, admins and managers still may. | Covered | `externalInvitesRestricted: no` in the plain types' grant |
-| 48 | Owners, admins and those they name approve Slack Connect invitation requests sent from their organisation. | Covered | `fromOrg` in the role's and the delegation's grant |
+| 48 | The people of rule 45 approve Slack Connect invitation requests sent from their organisation. | Covered | `fromOrg` in the same three grants |
 | 49 | People of an external organisation invite their teammates to a channel they are in, only where their organisation may post and invite; its guests do not. | Covered | the organisation's connection, followed, for accounts that are not guests, put with the memberships by `Permission.both` |
 | 50 | Only people of the organisation that added an app remove it from a Slack Connect channel. | Covered | `addedBy` with the account's organisation written in, in the membership's grant |
 
@@ -587,7 +647,7 @@ their own.
 | 51 | Members install apps; with app approval on, only approved apps, and owners, admins and app managers also apps not yet reviewed; no one an app restricted in the workspace or by the organisation; guests none. | Covered | grants on `appApproval` and `approval`; exclusions of `approval: restricted` and `orgResolution: restricted` around the whole |
 | 52 | Workspace Owners and app managers approve or restrict an app that the organisation has not resolved. | Covered | an exclusion of `orgResolution: *` on that grant |
 | 53 | Org Owners and Org Admins approve or restrict an app for the organisation. | Covered | the organisation role's grant with `ownerOrg` |
-| 54 | The organisation chooses who uses an app: everyone, no one, or the people listed. | Covered | `appUse`, and the account's id in `appUser.<person>` |
+| 54 | An app is used in the workspace it is installed in, by those the organisation chooses: everyone, no one, or the people listed. | Covered | `workspace` with the account's workspace written in, `appUse`, and the account's id in `appUser.<person>` |
 | 55 | The organisation chooses where an app is added: all channels, some, or all but some; a person adds it to a channel they are in. | Covered | `appWhere`, and each membership's channel in `appAllowed.<channel>`, or excluded in `appBlocked.<channel>` |
 | 56 | A bot reads and posts within its scopes, in the channels it is in, and with `chat:write.public` posts in any public channel of its workspace; it posts only where anyone may post. | Covered | `Permission.both` of scopes and reach, with `workspace.<workspace>` and `postingBy: everyone` |
 | 57 | A bot deletes only the messages it posted. | Covered | `author` with the bot's id written in |
@@ -602,7 +662,7 @@ their own.
 | - | ---- | ----- | ----------------- |
 | 62 | Full members build workflows; guests do not. | Covered | a grant of the non-guest roles |
 | 63 | The creator and the workflow managers edit a workflow, and change who manages, uses and copies it. | Covered | each managed workflow names its `workflow` |
-| 64 | Who uses and who copies a workflow is each its own permission: everyone, or the people listed. | Covered | `workflowUse` and `workflowCopy`, and the account's id in `workflowUser.<person>` and `workflowCopier.<person>` |
+| 64 | Who uses and who copies a workflow is each its own permission: everyone of the organisation it belongs to, or the people of it listed. A guest copies none. | Covered | `ownerOrg` with the account's organisation written in, `workflowUse` and `workflowCopy`, and the account's id in `workflowUser.<person>` and `workflowCopier.<person>`; the copy's grant for the non-guest roles |
 | 65 | A guest runs a workflow only if they may use it and may do each of its steps. | Covered | the run and each step asked as its own question |
 
 ### The Enterprise organisation
@@ -664,16 +724,18 @@ both and Slack's does not.
 **What an edit changes.** Rule 35, beside its time. An edit is two checks,
 of the message as stored and as written, and the rule does not relate them
 (`Policy.AllowsOperation.update_mix`). The grant holds `author` to the
-person on both sides, and nothing else: an edit that moves a message into
-another channel, even a private one the person is not in, passes, as an
-example in the Lean shows. Slack's edit changes the text alone. The way
-round: the application checks that only the text changes, a computed fact
-on which fields an update changes.
+person on both sides, and each side's channel to one in a workspace the
+person has an account in, or one they are in, and nothing else: an edit
+that moves a message into another such channel, even a private one the
+person is not in, passes, as an example in the Lean shows. Slack's edit
+changes the text alone. The way round: the application checks that only the
+text changes, a computed fact on which fields an update changes.
 
 **A message with a mention is two checks.** Rules 28 and 31. Posting a
 message with `@channel` asks whether the person may post it, and whether
-they may use the mention. The mention check alone does not ask that the
-person is in the channel: the Lean shows `ben` allowed the mention in
+they may use the mention. The mention check alone asks that the channel
+is in a workspace the person has an account in, or is one they are in, and
+not that the person is in it: the Lean shows `ben` allowed the mention in
 `c-plans`, which he is not in, and refused the post. The application asks
 both, and goes ahead only when both answer yes.
 

@@ -15,8 +15,8 @@ organisation that also has the workspaces `w-two` and `w-other`, with the
 organisations
 `globex` (workspace `w-globex`) and `initech` (workspace `w-initech`) in a
 Slack Connect channel that `acme` owns, and `zeta`, which shares no channel
-with `acme`. The context says `enterprise: yes`. Rules 3 and 40 also try
-`enterprise: no`, a workspace that is not part of one.
+with `acme`. The context says `enterprise: yes`. Rules 3, 33, 40, 44, 45 and
+48 also try `enterprise: no`, a workspace that is not part of one.
 
 * People: `paula` the Primary Owner, `olga` a Workspace Owner, `adam` a
   Workspace Admin, `mia` and `ben` members (`mia` manages `c-eng`, app
@@ -177,7 +177,8 @@ inductive Setting where
 inductive Delegation where
   /-- An app manager, who reviews app requests. -/
   | appManager
-  /-- One who may approve Slack Connect invitation requests. -/
+  /-- One named to approve Slack Connect invitation requests and manage Slack
+  Connect channels. -/
   | connectApprover
   deriving DecidableEq
 
@@ -214,7 +215,7 @@ structure Account where
   id : Value
   /-- The workspace role. -/
   role : Role
-  /-- The organisation role. -/
+  /-- The organisation role, the same on each of the person's records. -/
   orgRole : OrgRole
   /-- Where the account stands. -/
   status : Status
@@ -317,6 +318,10 @@ def RoleType.isAdmin : RoleType → Bool
 /-- The role types an account holds. -/
 def roleTypes (account : Account) : List RoleType :=
   account.role.roleType :: account.orgRole.roleTypes
+
+/-- The duties an account holds. Slack names members to them, so a guest holds none. -/
+def duties (account : Account) : List Delegation :=
+  if account.role.isGuest then [] else account.delegations
 
 /-- The owner and admin role types among some. -/
 def adminTypes (types : List RoleType) : List RoleType := types.filter RoleType.isAdmin
@@ -616,6 +621,23 @@ channel with, by its stored connections. -/
 def connectedOrgs (account : Account) : List Value :=
   account.organisation.connections.flatMap (·.organisations)
 
+/-- Where an account's role holds for a message: in a channel of the account's
+workspace, or in a channel the account is in, which may be a Slack Connect
+channel of another organisation. A role in one workspace decides nothing in
+another. -/
+def messageReach (account : Account) : Permission :=
+  [(listKey "workspace" account.workspace, "yes")] ::
+    account.channels.map fun channel => [("channel", channel)]
+
+/-- Rules 44, 45 and 48: managing Slack Connect for an organisation: removing
+another organisation from a channel the organisation owns, removing the
+organisation itself from a channel, and approving an invitation request sent
+from it. -/
+def connectManagement (organisation : Value) (more : List (Key × Value) := []) : Permission :=
+  [act "remove" "connection" (("ownerOrg", organisation) :: more),
+    act "remove" "connection" (("connectedOrg", organisation) :: more),
+    act "approve" "connectInvitation" (("fromOrg", organisation) :: more)]
+
 /-- What the role of an account gives, with the account's workspace,
 organisation or id written in. -/
 def rolePatterns (account : Account) : Permission :=
@@ -626,6 +648,7 @@ def rolePatterns (account : Account) : Permission :=
   let ws : Key × Value := ("workspace", account.workspace)
   let inWs : Key × Value := (listKey "workspace" account.workspace, "yes")
   let ownOrg : Key × Value := ("peerOrg", organisation)
+  let org : Key × Value := ("ownerOrg", organisation)
   -- rule 1
   (if role = .primaryOwner then
     [act "deleteWorkspace" "workspace" [ws], act "transferOwnership" "workspace" [ws]]
@@ -680,10 +703,11 @@ def rolePatterns (account : Account) : Permission :=
   -- rule 34
   bySetting .mentionEveryone types (act "mention" "message"
     [inWs, ("mention", "everyone"), ("general", "yes"), ("allowEveryoneMentions", "yes")]) ++
-  -- rule 35
-  [act "update" "message" [("author", own), ("editWindowOpen", "yes")]] ++
-  -- rule 36
-  bySetting .deleteOwn types (act "remove" "message" [("author", own)]) ++
+  -- rules 35 and 36: the account's own messages, where its role holds
+  Permission.both
+    ([act "update" "message" [("author", own), ("editWindowOpen", "yes")]] ++
+      bySetting .deleteOwn types (act "remove" "message" [("author", own)]))
+    (messageReach account) ++
   -- rules 40 to 42: direct and group direct messages of full members
   (if role.isGuest then [] else
     (["dm", "groupDm"].flatMap fun visibility =>
@@ -702,28 +726,28 @@ def rolePatterns (account : Account) : Permission :=
     groupSlots.map fun slots =>
       act "create" "channel" ([("visibility", "groupDm"), ("groupSize", slots.1)] ++
         slots.2.map fun slot => (listKey slot "org", organisation))) ++
-  -- rules 44, 45 and 48
-  (if role.isAdmin then
-    [act "remove" "connection" [("ownerOrg", organisation)],
-      act "remove" "connection" [("connectedOrg", organisation)],
-      act "approve" "connectInvitation" [("fromOrg", organisation)]]
-  else []) ++
+  -- rules 44, 45 and 48: a workspace's owners and admins, where the workspace is not
+  -- part of an Enterprise organisation
+  (if role.isAdmin then connectManagement organisation [("enterprise", "no")] else []) ++
   -- rule 51
   (if role.isGuest then [] else
     [act "install" "app" [ws, ("appApproval", "off")],
       act "install" "app" [ws, ("appApproval", "on"), ("approval", "approved")]]) ++
   (if role.isAdmin then [act "install" "app" [ws, ("appApproval", "on"), ("approval", "none")]]
   else []) ++
-  -- rule 54
-  [act "use" "app" [("appUse", "everyone")],
-    act "use" "app" [("appUse", "listed"), (listKey "appUser" own, "yes")]] ++
+  -- rule 54: an app installed in the account's workspace
+  [act "use" "app" [ws, ("appUse", "everyone")],
+    act "use" "app" [ws, ("appUse", "listed"), (listKey "appUser" own, "yes")]] ++
   -- rule 62
   (if role.isGuest then [] else [act "create" "workflow" [ws]]) ++
-  -- rule 64
-  [act "run" "workflow" [("workflowUse", "everyone")],
-    act "run" "workflow" [("workflowUse", "listed"), (listKey "workflowUser" own, "yes")],
-    act "copy" "workflow" [("workflowCopy", "everyone")],
-    act "copy" "workflow" [("workflowCopy", "listed"), (listKey "workflowCopier" own, "yes")]]
+  -- rule 64: a workflow of the account's organisation; a copy is a new workflow, and a
+  -- guest builds none (rule 62)
+  [act "run" "workflow" [org, ("workflowUse", "everyone")],
+    act "run" "workflow" [org, ("workflowUse", "listed"), (listKey "workflowUser" own, "yes")]] ++
+  (if role.isGuest then [] else
+    [act "copy" "workflow" [org, ("workflowCopy", "everyone")],
+      act "copy" "workflow"
+        [org, ("workflowCopy", "listed"), (listKey "workflowCopier" own, "yes")]])
 
 /-- What a membership of a channel gives, by the role of the account. -/
 def membershipPatterns (account : Account) (channel : Value) : Permission :=
@@ -840,12 +864,12 @@ is in. -/
 def postingPatterns (own channel : Value) : Permission :=
   [act "create" "message" [("channel", channel), ("author", own), ("postingBy", "listed")]]
 
-/-- What a delegation gives (rules 48, 51 and 52). -/
+/-- What a delegation gives (rules 44, 45, 48, 51 and 52). -/
 def delegationPatterns (account : Account) : Delegation → Permission
   | .appManager =>
     [act "install" "app" [("workspace", account.workspace), ("appApproval", "on"),
       ("approval", "none")]]
-  | .connectApprover => [act "approve" "connectInvitation" [("fromOrg", account.organisation.id)]]
+  | .connectApprover => connectManagement account.organisation.id
 
 /-- What a Slack Connect connection of the account's organisation gives an
 account that is not a guest (rule 49). It is put with the memberships by
@@ -865,8 +889,8 @@ def workflowPatterns (workflow : Value) : Permission :=
 def contactPatterns (person : Value) : Permission :=
   [act "create" "channel" [("visibility", "dm"), ("peer", person)]]
 
-/-- What an organisation role gives (rules 9, 14, 53, 66, 68 and 69), with
-the organisation written in. -/
+/-- What an organisation role gives (rules 9, 14, 44, 45, 48, 53, 66, 68 and
+69), with the organisation written in. -/
 def orgRolePatterns (organisation : Value) (orgRole : OrgRole) : Permission :=
   let org : Key × Value := ("ownerOrg", organisation)
   match orgRole with
@@ -890,6 +914,8 @@ where
     (administrativeChanges.map fun change => act "changeRole" "account" (org :: change)) ++
     (orgRoleChanges orgRole).map (fun change => act "changeOrgRole" "account" (org :: change)) ++
     [act "orgApprove" "app" [org], act "orgRestrict" "app" [org]] ++
+    -- rules 44, 45 and 48: Slack Connect, in an Enterprise organisation
+    connectManagement org.2 ++
     -- rule 14: a channel in several workspaces, under the organisation's setting
     (["public", "private"].flatMap fun visibility =>
       bySetting .createMultiWorkspace [.orgAdmin]
@@ -903,27 +929,33 @@ Rules 31, 32, 33, 66 and 67: `@channel` and `@here` under the setting in
 force, and the change of that setting. The organisation's policy is used
 when it is locked against the workspaces' edits
 (`orgMentionChannelLocked: yes`); the workspace's setting only when it is
-not (`orgMentionChannelLocked: no`), so a missing fact allows neither. A
-role type that is not an owner or admin type also needs `largeChannel: no`.
+not (`orgMentionChannelLocked: no`), so a missing fact allows neither. In an
+Enterprise organisation a role type that is not an owner or admin type uses
+the mention only in a channel that is not large: its grant asks for
+`largeChannel: no` or for `enterprise: no`. The grants hold where the
+account's role does (`messageReach`), so a role in one workspace decides no
+mention in another.
 -/
 def mentionPolicy (account : Account) : Policy :=
   let types := roleTypes account
-  let base (roleType : RoleType) : List (Key × Value) :=
-    [("mention", "channel"), ("allowChannelMentions", "yes")] ++
-      (if roleType.isAdmin then [] else [("largeChannel", "no")])
-  let underOrg := types.map fun roleType =>
-    act "mention" "message"
-      (base roleType ++ [("orgMentionChannelLocked", "yes"), (orgMentionKey roleType, "yes")])
-  let underWorkspace := types.map fun roleType =>
-    act "mention" "message" (base roleType ++
-      [("orgMentionChannelLocked", "no"), (settingKey .mentionChannel roleType, "yes")])
+  let sizes (roleType : RoleType) : List (List (Key × Value)) :=
+    if roleType.isAdmin then [[]] else [[("largeChannel", "no")], [("enterprise", "no")]]
+  let grants (roleType : RoleType) (setting : List (Key × Value)) : Permission :=
+    (sizes roleType).map fun size =>
+      act "mention" "message"
+        ([("mention", "channel"), ("allowChannelMentions", "yes")] ++ size ++ setting)
+  let underOrg := types.flatMap fun roleType =>
+    grants roleType [("orgMentionChannelLocked", "yes"), (orgMentionKey roleType, "yes")]
+  let underWorkspace := types.flatMap fun roleType =>
+    grants roleType
+      [("orgMentionChannelLocked", "no"), (settingKey .mentionChannel roleType, "yes")]
   let changing : Permission :=
     if account.role.isOwner then
       [act "changeSetting" "setting"
         [("setting", "mentionChannel"), ("workspace", account.workspace),
           ("orgMentionChannelLocked", "no")]]
     else []
-  .grant (underOrg ++ underWorkspace ++ changing)
+  .grant (Permission.both (underOrg ++ underWorkspace) (messageReach account) ++ changing)
 
 /-- Rule 52: approving and restricting apps, by owners and by each app manager
 delegation, for an app of their workspace that the organisation has not
@@ -935,7 +967,7 @@ def appApprovalPolicy (account : Account) : Policy :=
     | .appManager => resolving
     | .connectApprover => []
   (Policy.grant ((if account.role.isOwner then resolving else []) ++
-      account.delegations.flatMap byDelegation)).excluding [[("orgResolution", star)]]
+      (duties account).flatMap byDelegation)).excluding [[("orgResolution", star)]]
 
 /-- Rule 55: adding an app to a channel the person is in, where the app may
 be used: all channels, the channels listed, or all but those listed. The
@@ -961,7 +993,7 @@ def activePolicy (account : Account) : Policy :=
     account.managed.flatMap (managerPatterns account) ++
     Permission.both (account.managed.flatMap managerAssigning) inChannels ++
     Permission.both (account.posting.flatMap (postingPatterns account.id)) inChannels ++
-    account.delegations.flatMap (delegationPatterns account) ++
+    (duties account).flatMap (delegationPatterns account) ++
     (if account.role.isGuest then []
       else Permission.both (account.organisation.connections.flatMap connectionPatterns)
         inChannels) ++
@@ -1226,6 +1258,9 @@ def olga : Account := { plain "olga" .owner with channels := ["c-general", "c-pl
 /-- A Workspace Admin. -/
 def adam : Account := { plain "adam" .admin with channels := ["c-general", "c-eng", "g-mbg"] }
 
+/-- `adam`'s own record in `w-two`, where he is a member. -/
+def adamInTwo : Account := { plain "adam" .member with workspace := "w-two", channels := ["c-x"] }
+
 /-- A member who manages `c-eng`, is listed to post in `c-news` (which she is
 not in), manages app requests, and manages the workflow `wf-1`. -/
 def mia : Account :=
@@ -1239,6 +1274,9 @@ def mia : Account :=
 /-- A member with no other duty. -/
 def ben : Account :=
   { plain "ben" .member with channels := ["c-general", "c-eng", "d-mb", "g-mbg"] }
+
+/-- `ben`, named to approve Slack Connect requests and manage its channels. -/
+def benApprover : Account := { ben with delegations := [.connectApprover] }
 
 /-- A Multi-Channel Guest. -/
 def gina : Account := { plain "gina" .multiGuest with channels := ["c-eng", "c-plans"] }
@@ -1448,10 +1486,11 @@ def app (approval : Value) (more : List (Key × Value) := []) : Query :=
   queryOf ([("app", "a1"), ("workspace", "w-acme"), ("ownerOrg", "acme"),
     ("approval", approval)] ++ more)
 
-/-- A workflow, with who may use and copy it, the people listed one fact each. -/
+/-- A workflow of `acme`, with who may use and copy it, the people listed one fact each. -/
 def workflowEntity (id use copy : Value) (users copiers : List Value := []) : Query :=
-  queryOf ([("workflow", id), ("workspace", "w-acme"), ("workflowUse", use),
-    ("workflowCopy", copy)] ++ users.map (fun user => (listKey "workflowUser" user, "yes")) ++
+  queryOf ([("workflow", id), ("workspace", "w-acme"), ("ownerOrg", "acme"),
+    ("workflowUse", use), ("workflowCopy", copy)] ++
+    users.map (fun user => (listKey "workflowUser" user, "yes")) ++
     copiers.map fun copier => (listKey "workflowCopier" copier, "yes"))
 
 /-- Whether a person may run a workflow: the run itself, and one question
@@ -2157,9 +2196,11 @@ example : (policyOf (.person [adamInOld])).AllowsOperation (ctx "remove" "channe
 /-! ### Rule 31: `@channel` and `@here` follow a setting of role types (Covered)
 
 By default owners, admins and members, and not guests. A bot or a token with
-`chat:write` uses them where it may post. A message with a mention is two
-checks, the post and the mention: the mention check alone does not ask that
-the person is in the channel.
+`chat:write` uses them where it may post. The role is the one the person
+holds in the channel's workspace, or in their own for a Slack Connect
+channel they are in. A message with a mention is two checks, the post and
+the mention: the mention check alone does not ask that the person is in the
+channel.
 -/
 
 /-- The context of `@channel` in a channel of fewer than 10,000. -/
@@ -2210,9 +2251,10 @@ example : (policyOf (.person [ben])).AllowsEntity
 /-! ### Rule 33: In channels of 10,000 or more only admins use `@channel` (Computed fact)
 
 In an Enterprise organisation, in a channel of 10,000 members or more, only
-owners and admins use `@channel` and `@here`. The application counts the
-channel's members and passes `largeChannel`: a count against a threshold,
-and no policy puts two numbers in order (`Policy.no_policy_orders_two_keys`).
+owners and admins use `@channel` and `@here`, each where their role holds
+(rule 31). The application counts the channel's members and passes
+`largeChannel`: a count against a threshold, and no policy puts two numbers
+in order (`Policy.no_policy_orders_two_keys`).
 -/
 
 example : (policyOf (.person [adam])).AllowsEntity
@@ -2221,6 +2263,27 @@ example : (policyOf (.person [adam])).AllowsEntity
 example : ¬ (policyOf (.person [ben])).AllowsEntity
     (ctx "mention" "message" [("mention", "channel"), ("largeChannel", "yes")])
     (personActor ben) (message eng "ben") := by decide
+-- Where the workspace is not part of an Enterprise organisation, a member uses it in a
+-- large channel too.
+example : (policyOf (.person [ben])).AllowsEntity
+    (ctx "mention" "message"
+      [("mention", "channel"), ("largeChannel", "yes"), ("enterprise", "no")])
+    (personActor ben) (message eng "ben") := by decide
+-- A role holds in its own workspace. Adam is an admin in `w-acme` and a member in `w-two`:
+-- in a large channel of `w-two` he may post, and may not use `@channel`.
+example : (policyOf (.person [adam, adamInTwo])).AllowsOperation (ctx "create" "message")
+    (personActor adam) (.create (message cx "adam")) := by decide
+example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity
+    (ctx "mention" "message" [("mention", "channel"), ("largeChannel", "yes")])
+    (personActor adam) (message cx "adam") := by decide
+example : (policyOf (.person [adam, adamInTwo])).AllowsEntity
+    (ctx "mention" "message" [("mention", "channel"), ("largeChannel", "yes")])
+    (personActor adam) (message eng "adam") := by decide
+-- Nor does his admin role there decide the setting of `w-two`: with the members' box
+-- unticked he is refused in `c-x`.
+example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity
+    (mentioning [("mentionChannel.member", "no")]) (personActor adam) (message cx "adam") := by
+  decide
 
 /-! ### Rule 34: `@everyone` is only for the general channel, by a setting (Covered)
 
@@ -2261,8 +2324,16 @@ example : ¬ (policyOf (.person [ben])).AllowsOperation
 example : (policyOf (.person [ben])).AllowsOperation
     (ctx "update" "message" [("editWindowOpen", "yes")]) (personActor ben)
     (.update (message eng "ben") (message plans "ben")) := by decide
+-- Ben holds no account in `w-two`, and edits no message there, even one that names him.
+example : ¬ (policyOf (.person [ben])).AllowsOperation
+    (ctx "update" "message" [("editWindowOpen", "yes")]) (personActor ben)
+    (.update (message cx "ben") (message cx "ben")) := by decide
 
-/-! ### Rule 36: A person deletes their own message if a setting ticks their role type (Covered) -/
+/-! ### Rule 36: A person deletes their own message if a setting ticks their role type (Covered)
+
+The role is the one the person holds in the channel's workspace, or in their
+own for a Slack Connect channel they are in.
+-/
 
 example : (policyOf (.person [gina])).AllowsOperation (ctx "remove" "message")
     (guestActor gina "no") (.remove (message eng "gina")) := by decide
@@ -2271,6 +2342,17 @@ example : ¬ (policyOf (.person [gina])).AllowsOperation
     (.remove (message eng "gina")) := by decide
 example : ¬ (policyOf (.person [gina])).AllowsOperation (ctx "remove" "message")
     (guestActor gina "no") (.remove (message eng "ben")) := by decide
+-- A role holds in its own workspace. With the members' box unticked, Adam, an admin in
+-- `w-acme` and a member in `w-two`, deletes his own message in `c-eng` and not in `c-x`.
+example : (policyOf (.person [adam, adamInTwo])).AllowsOperation
+    (ctx "remove" "message" [("deleteOwn.member", "no")]) (personActor adam)
+    (.remove (message eng "adam")) := by decide
+example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsOperation
+    (ctx "remove" "message" [("deleteOwn.member", "no")]) (personActor adam)
+    (.remove (message cx "adam")) := by decide
+-- Xena, of another organisation, deletes her own message in the shared channel she is in.
+example : (policyOf (.person [xena])).AllowsOperation (ctx "remove" "message")
+    (personActor xena) (.remove (message deal "xena")) := by decide
 
 /-! ### Rule 37: Owners and admins delete others' messages, but not in a DM (Covered)
 
@@ -2284,9 +2366,6 @@ def adamInDm : Account := { adam with channels := ["c-eng", "g-mbg", "d-mb"] }
 
 /-- `adam`, admin of `w-acme`, as if one record held his channel in `w-two`. -/
 def adamOneRecord : Account := { adam with channels := ["c-eng", "c-x"] }
-
-/-- `adam`'s own record in `w-two`, where he is a member. -/
-def adamInTwo : Account := { plain "adam" .member with workspace := "w-two", channels := ["c-x"] }
 
 example : (policyOf (.person [adam])).AllowsOperation (ctx "remove" "message")
     (personActor adam) (.remove (message groupDm "ben")) := by decide
@@ -2445,23 +2524,55 @@ example : answers [miaPairs, xenaPairs, ivanPairs] = answers [miaPairs, xenaPair
     commonChannel [miaPairs, xenaPairs, ivanPairs] = false ∧
     commonChannel [miaPairs, xenaPairs, ivanAll] = true := by decide
 
-/-! ### Rule 44: Only the owning organisation removes others from a channel (Covered) -/
+/-! ### Rule 44: Only the owning organisation removes others from a channel (Covered)
+
+Those who manage Slack Connect for it do so (rule 45).
+-/
 
 /-- The connection of an organisation to `c-deal`. -/
 def connection (organisation : Value) : Query :=
   queryOf [("channel", "c-deal"), ("ownerOrg", "acme"), ("connectedOrg", organisation)]
 
-example : (policyOf (.person [adam])).AllowsOperation (ctx "remove" "connection")
+/-- The context of removing an organisation, for a workspace that is not part of an
+Enterprise organisation. -/
+def removing : Query := ctx "remove" "connection" [("enterprise", "no")]
+
+example : (policyOf (.person [oona])).AllowsOperation (ctx "remove" "connection")
+    (personActor oona) (.remove (connection "globex")) := by decide
+example : (policyOf (.person [adam])).AllowsOperation removing
     (personActor adam) (.remove (connection "globex")) := by decide
-example : ¬ (policyOf (.person [gus])).AllowsOperation (ctx "remove" "connection")
+example : ¬ (policyOf (.person [gus])).AllowsOperation removing
     (personActor gus) (.remove (connection "initech")) := by decide
 
-/-! ### Rule 45: An organisation removes itself from a shared channel (Covered) -/
+/-! ### Rule 45: Who manages Slack Connect for an organisation, by its plan (Covered)
 
-example : (policyOf (.person [gus])).AllowsOperation (ctx "remove" "connection")
+A workspace's owners and admins, where the workspace is not part of an
+Enterprise organisation; Org Owners and Org Admins in one; and in both the
+people they name. They remove their own organisation from a shared channel,
+and other organisations under rule 44.
+-/
+
+example : (policyOf (.person [gus])).AllowsOperation removing
     (personActor gus) (.remove (connection "globex")) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsOperation (ctx "remove" "connection")
+example : ¬ (policyOf (.person [xena])).AllowsOperation removing
     (personActor xena) (.remove (connection "globex")) := by decide
+-- In an Enterprise organisation a workspace's admin does not, and an Org Admin does.
+example : ¬ (policyOf (.person [adam])).AllowsOperation (ctx "remove" "connection")
+    (personActor adam) (.remove (connection "globex")) := by decide
+example : ¬ (policyOf (.person [olga])).AllowsOperation (ctx "remove" "connection")
+    (personActor olga) (.remove (connection "globex")) := by decide
+example : (policyOf (.person [oscar])).AllowsOperation (ctx "remove" "connection")
+    (personActor oscar) (.remove (connection "initech")) := by decide
+-- Someone named to manage Slack Connect does, in either.
+example : (policyOf (.person [benApprover])).AllowsOperation (ctx "remove" "connection")
+    (personActor ben) (.remove (connection "globex")) := by decide
+example : (policyOf (.person [benApprover])).AllowsOperation removing
+    (personActor ben) (.remove (connection "globex")) := by decide
+example : ¬ (policyOf (.person [ben])).AllowsOperation removing
+    (personActor ben) (.remove (connection "globex")) := by decide
+-- Slack names members: a guest holds no such duty, even with the record.
+example : ¬ (policyOf (.person [{ gina with delegations := [.connectApprover] }])).AllowsOperation
+    removing (guestActor gina "no") (.remove (connection "globex")) := by decide
 
 /-! ### Rule 46: A member invites another organisation, if a setting ticks their role type (Covered)
 
@@ -2500,13 +2611,10 @@ example : (policyOf (.person [adamInDeal])).AllowsEntity
 example : ¬ (policyOf (.person [mia])).AllowsEntity (ctx "restrictExternalInvites" "channel")
     (personActor mia) (channel deal) := by decide
 
-/-! ### Rule 48: Owners, admins and those named approve Slack Connect requests (Covered)
+/-! ### Rule 48: Those who manage Slack Connect approve its invitation requests (Covered)
 
-Only requests sent from their own organisation.
+The people of rule 45, and only requests sent from their own organisation.
 -/
-
-/-- `ben`, named to approve Slack Connect invitations. -/
-def benApprover : Account := { ben with delegations := [.connectApprover] }
 
 /-- An invitation request sent by a member of `acme`. -/
 def request : Query := queryOf [("request", "r1"), ("fromOrg", "acme")]
@@ -2514,12 +2622,25 @@ def request : Query := queryOf [("request", "r1"), ("fromOrg", "acme")]
 /-- An invitation request sent by a member of `globex`. -/
 def theirRequest : Query := queryOf [("request", "r2"), ("fromOrg", "globex")]
 
+/-- The context of approving a request, for a workspace that is not part of an
+Enterprise organisation. -/
+def approving : Query := ctx "approve" "connectInvitation" [("enterprise", "no")]
+
 example : (policyOf (.person [benApprover])).AllowsEntity (ctx "approve" "connectInvitation")
     (personActor ben) request := by decide
 example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "approve" "connectInvitation")
     (personActor ben) request := by decide
+example : (policyOf (.person [adam])).AllowsEntity approving (personActor adam) request := by
+  decide
+example : ¬ (policyOf (.person [adam])).AllowsEntity approving (personActor adam)
+    theirRequest := by decide
+-- In an Enterprise organisation its roles approve, and a workspace's admin does not.
+example : (policyOf (.person [oona])).AllowsEntity (ctx "approve" "connectInvitation")
+    (personActor oona) request := by decide
 example : ¬ (policyOf (.person [adam])).AllowsEntity (ctx "approve" "connectInvitation")
-    (personActor adam) theirRequest := by decide
+    (personActor adam) request := by decide
+example : ¬ (policyOf (.person [oona])).AllowsEntity (ctx "approve" "connectInvitation")
+    (personActor oona) theirRequest := by decide
 
 /-! ### Rule 49: An external organisation invites teammates only if it may invite (Covered)
 
@@ -2601,6 +2722,9 @@ example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "approve" "app") (pers
     (app "none") := by decide
 example : ¬ (policyOf (.person [olga])).AllowsEntity (ctx "restrict" "app") (personActor olga)
     orgApproved := by decide
+-- App managers are members: a guest holds no such duty, even with the record.
+example : ¬ (policyOf (.person [{ gina with delegations := [.appManager] }])).AllowsEntity
+    (ctx "approve" "app") (guestActor gina "no") (app "none") := by decide
 
 /-! ### Rule 53: Org Owners and Org Admins resolve an app for the organisation (Covered) -/
 
@@ -2611,10 +2735,10 @@ example : (policyOf (.person [oscar])).AllowsEntity (ctx "orgApprove" "app")
 example : ¬ (policyOf (.person [olga])).AllowsEntity (ctx "orgApprove" "app")
     (personActor olga) (app "none") := by decide
 
-/-! ### Rule 54: The organisation chooses who uses an app (Covered)
+/-! ### Rule 54: An app is used in its workspace, by those the organisation chooses (Covered)
 
 Everyone, no one, or the people listed, passed one fact each
-(`appUser.mia: yes`).
+(`appUser.mia: yes`). The app is one installed in the person's workspace.
 -/
 
 example : (policyOf (.person [ben])).AllowsEntity (ctx "use" "app") (personActor ben)
@@ -2625,6 +2749,14 @@ example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "use" "app") (personAc
     (app "approved" [("appUse", "listed"), ("appUser.mia", "yes")]) := by decide
 example : ¬ (policyOf (.person [ben])).AllowsEntity (ctx "use" "app") (personActor ben)
     (app "approved" [("appUse", "none")]) := by decide
+-- The app is installed in `w-acme`: a guest of it uses it, and no one of another workspace
+-- or organisation does.
+example : (policyOf (.person [gina])).AllowsEntity (ctx "use" "app") (guestActor gina "no")
+    (app "approved" [("appUse", "everyone")]) := by decide
+example : ¬ (policyOf (.person [adamInTwo])).AllowsEntity (ctx "use" "app") (personActor adam)
+    (app "approved" [("appUse", "everyone")]) := by decide
+example : ¬ (policyOf (.person [xena])).AllowsEntity (ctx "use" "app") (personActor xena)
+    (app "approved" [("appUse", "everyone")]) := by decide
 
 /-! ### Rule 55: The organisation chooses where an app is added (Covered)
 
@@ -2792,7 +2924,8 @@ example : (policyOf (.person [mia])).AllowsEntity (ctx "changePermissions" "work
 /-! ### Rule 64: Who uses and who copies a workflow, each by its own permission (Covered)
 
 Everyone, or the people listed, passed one fact each, the list named in the
-key, so the same person may be in both lists.
+key, so the same person may be in both lists. The workflow is one of the
+person's organisation.
 -/
 
 /-- A workflow that lists `ben` both to use and to copy. -/
@@ -2810,6 +2943,20 @@ example : (policyOf (.person [ben])).AllowsEntity (ctx "copy" "workflow") (perso
     wfBoth := by decide
 example : (policyOf (.person [ben])).AllowsEntity (ctx "run" "workflow") (personActor ben)
     wfBoth := by decide
+-- A workflow of `acme` open to everyone: a member of another workspace of the organisation
+-- runs it. With Slack's setting on other organisations left out, a member of another
+-- organisation neither runs nor copies it.
+example : (policyOf (.person [adamInTwo])).AllowsEntity (ctx "run" "workflow")
+    (personActor adam) (workflowEntity "wf-5" "everyone" "everyone") := by decide
+example : ¬ (policyOf (.person [xena])).AllowsEntity (ctx "run" "workflow") (personActor xena)
+    (workflowEntity "wf-5" "everyone" "everyone") := by decide
+example : ¬ (policyOf (.person [xena])).AllowsEntity (ctx "copy" "workflow") (personActor xena)
+    (workflowEntity "wf-5" "everyone" "everyone") := by decide
+-- A guest runs it and does not copy it: a copy is a new workflow.
+example : (policyOf (.person [gina])).AllowsEntity (ctx "run" "workflow") (guestActor gina "no")
+    (workflowEntity "wf-5" "everyone" "everyone") := by decide
+example : ¬ (policyOf (.person [gina])).AllowsEntity (ctx "copy" "workflow")
+    (guestActor gina "no") (workflowEntity "wf-5" "everyone" "everyone") := by decide
 
 /-! ### Rule 65: A guest runs a workflow only if they may do each of its steps (Covered)
 
