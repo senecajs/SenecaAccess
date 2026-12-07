@@ -167,6 +167,13 @@ has what more than one analysis uses. It adds nothing to the rule.
 - **No order.** No policy allows exactly the queries in which one number is
   less than another (`Policy.no_policy_orders_two_keys`). So none says that
   a time is past, or that an amount is within a limit.
+- **The star is not a value.** Written into a pattern, the text `*` asks
+  only that the key has a value, so no policy asks for that text itself
+  (`Policy.no_policy_asks_for_star`). A stored value of `*`, such as the
+  name of a file or a rule for every branch, is read as the star in a
+  pattern built from it. Where a stored value may be `*`, the application
+  writes an id instead, or puts a fixed mark before every value, the same
+  way in the query and in the pattern.
 
 ## Reading an analysis
 
@@ -179,6 +186,7 @@ the Lean shows it; the failings; and the share.
 | Model | Analysis | Lean | Rules | Covered | With computed facts |
 | ----- | -------- | ---- | ----- | ------- | ------------------- |
 | An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
+| A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | 49 | 80% | 100% |
 
 ## Sessions
 

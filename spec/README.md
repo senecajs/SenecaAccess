@@ -314,6 +314,7 @@ states limits that the analyses meet:
 | A value is tested for equality, and for nothing else | `Policy.no_policy_tests_property` |
 | No policy asks for the start of a value | `Policy.no_policy_tests_prefix` |
 | No policy puts two numbers in order | `Policy.no_policy_orders_two_keys` |
+| No policy asks for the text `*` itself | `Policy.no_policy_asks_for_star` |
 
 ## Reading the Lean
 
