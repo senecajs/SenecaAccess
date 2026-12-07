@@ -7,6 +7,7 @@ import SenecaAccess.Entity
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.Coverage.Basic
+import SenecaAccess.Coverage.Ecommerce
 
 /-!
 # SenecaAccess specification
@@ -48,4 +49,5 @@ The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
 
 * `SenecaAccess.Coverage.Basic`: what the analyses share, and the limits they meet.
+* `SenecaAccess.Coverage.Ecommerce`: an online shop, with visitors, guests, customers, staff and admins.
 -/

@@ -178,6 +178,7 @@ the Lean shows it; the failings; and the share.
 
 | Model | Analysis | Lean | Rules | Covered | With computed facts |
 | ----- | -------- | ---- | ----- | ------- | ------------------- |
+| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
 
 ## Sessions
 
