@@ -93,9 +93,9 @@ inductive Record where
   | account (customer email staff : Value)
   /-- A product the customer has received, from a delivered order. -/
   | purchase (customer product : Value)
-  /-- A review the customer has written of a product. It takes away: one review of a
-  product is the limit. -/
-  | review (customer product : Value)
+  /-- A review the customer has written of a product, with the review's id. It gives
+  the editing of that review, and it takes away: one review of a product is the limit. -/
+  | review (id customer product : Value)
   /-- A return of the customer's that is open, for an order. It takes away: one open
   return of an order is the limit. -/
   | openReturn (order : Value)
@@ -199,9 +199,12 @@ def recordPolicy : Record → Policy
   | .purchase customer product =>
     .grant
       [ onEntity "create" "review"
-          [("customer", customer), ("product", product), ("status", "pending")],
-        onEntity "update" "review"
           [("customer", customer), ("product", product), ("status", "pending")] ]
+  | .review id customer product =>
+    .grant
+      [ onEntity "update" "review"
+          [("id", id), ("customer", customer), ("product", product),
+            ("status", "pending")] ]
   | .orderToken order =>
     (Policy.grant
       [ onEntity "load" "order" [("id", order), ("token_valid", "yes")],
@@ -215,7 +218,7 @@ def recordPolicy : Record → Policy
 
 /-- What a record takes away, outside the staff roles. -/
 def recordExclusions : Record → Permission
-  | .review customer product =>
+  | .review _ customer product =>
     [onEntity "create" "review" [("customer", customer), ("product", product)]]
   | .openReturn order => [onEntity "create" "return" [("order", order)]]
   | _ => []
@@ -325,7 +328,7 @@ def policyOf (actor : Actor) : Policy :=
 and has a return open for the order `o17`. -/
 def aliceRecords : List Record :=
   [ .account "alice" "alice@example.com" "no", .purchase "alice" "p1",
-    .purchase "alice" "p4", .review "alice" "p4", .openReturn "o17" ]
+    .purchase "alice" "p4", .review "r8" "alice" "p4", .openReturn "o17" ]
 
 /-- A visitor, browsing in the session `s1`. -/
 def visitor : Actor := ⟨"s1", "anonymous", [.session "s1"], []⟩
@@ -1139,10 +1142,22 @@ example : ¬ (policyOf guest).AllowsOperation (internalPart [("token_valid", "ye
 example : (policyOf guest).AllowsOperation (byToken "load") guest.query
     (.load guestOrder) := by decide
 
-/-! ### Rule 35: No member of staff, an admin included, reads card details (Covered) -/
+/-! ### Rule 35: No staff role, the admin's included, gives a customer's card details (Covered)
+
+The exclusion is around the staff part, so it holds whatever roles are
+held (`staffPolicy_refuses_card`). A member of staff who shops reads the
+card details of their own payment method as any customer does, through
+their account record, and nobody else's.
+-/
 
 example : ¬ (policyOf sue).AllowsOperation (context "load" "payment" [("part", "card")])
     sue.query (.load alicePayment) := by decide
+example : (policyOf alice).AllowsOperation
+    (context "load" "payment_method" [("part", "card")]) alice.query (.load aliceCard) := by
+  decide
+example : (policyOf sue).AllowsOperation
+    (context "load" "payment_method" [("part", "card")]) sue.query
+    (.load (queryOf [("id", "m7"), ("customer", "sue")])) := by decide
 example : ¬ (policyOf ada).AllowsOperation
     (context "load" "payment_method" [("part", "card")]) ada.query (.load aliceCard) := by
   decide
@@ -1291,16 +1306,29 @@ example : (policyOf alice).AllowsOperation writingReview alice.query
 example : ¬ (policyOf alice).AllowsOperation writingReview alice.query
     (.create (review "r7" "alice" "p4" "pending")) := by decide
 
-/-! ### Rule 45: A customer edits their own review while it waits, not its state (Covered) -/
+/-! ### Rule 45: A customer edits their own waiting review, not its state or product (Covered)
+
+The review record gives the editing of that one review, with its id and
+its product written in, on both sides. So an edit cannot approve the
+review, nor make it a review of another product, even one the customer has
+received. The purchase record gives the writing only. Alice's review of
+`p4` is `r8`.
+-/
 
 example : (policyOf alice).AllowsOperation (context "update" "review") alice.query
-    (.update (review "r2" "alice" "p1" "pending") (review "r2" "alice" "p1" "pending")) := by
+    (.update (review "r8" "alice" "p4" "pending") (review "r8" "alice" "p4" "pending")) := by
   decide
 example : ¬ (policyOf alice).AllowsOperation (context "update" "review") alice.query
-    (.update (review "r2" "alice" "p1" "pending") (review "r2" "alice" "p1" "approved")) := by
+    (.update (review "r8" "alice" "p4" "pending") (review "r8" "alice" "p4" "approved")) := by
   decide
 example : ¬ (policyOf alice).AllowsOperation (context "update" "review") alice.query
-    (.update (review "r6" "alice" "p1" "approved") (review "r6" "alice" "p1" "pending")) := by
+    (.update (review "r8" "alice" "p4" "approved") (review "r8" "alice" "p4" "pending")) := by
+  decide
+example : ¬ (policyOf alice).AllowsOperation (context "update" "review") alice.query
+    (.update (review "r8" "alice" "p4" "pending") (review "r8" "alice" "p1" "pending")) := by
+  decide
+example : ¬ (policyOf alice).AllowsOperation (context "update" "review") alice.query
+    (.update (review "r2" "alice" "p1" "pending") (review "r2" "alice" "p4" "pending")) := by
   decide
 
 /-! ### Rule 46: A customer removes their own review (Covered) -/

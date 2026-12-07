@@ -28,7 +28,7 @@ whether one actor may do one thing to one entity:
 - a review only of a product the customer received, and one review of
   each product (rules 43, 44);
 - a refund above an amount needing a higher role (rule 37);
-- parts of an entity: staff not reading card details (rule 35), and
+- parts of an entity: staff not reading customers' card details (rule 35), and
   customers and guests not reading the staff part of an order (rule 34);
 - a customer not changing the total, prices or state of their own order
   through an update (rule 30), nor the verified email of their profile,
@@ -159,8 +159,8 @@ looks at the entity being checked.
 | none | what anyone may: read published products and categories, approved reviews and shared wishlists; put a product with no age limit in a cart; read a guest order with `email_matches: yes` |
 | `session s` | the cart of session `s`, placing a guest order in it while guest checkout is on, and redeeming a public coupon; none of it on an entity that names a customer |
 | `account c e s` | customer `c`'s addresses, payment methods, carts and wishlists, none of them in a session; the profile, with the verified email `e` and the staff mark `s` held on update; exporting and erasing; orders, payments, returns, reviews and coupons of `c`; the guest orders placed with `e`; a product restricted by age with `of_age: yes`; updates of an order before it ships with `changes: delivery`; a return, as requested, of a delivered order of `c` with `return_window: open` |
-| `purchase c p` | writing a review of product `p`, and editing it while it waits |
-| `review c p` | takes away: writing another review of product `p` |
+| `purchase c p` | writing a review of product `p` |
+| `review r c p` | editing review `r` of product `p` while it waits; takes away: writing another review of product `p` |
 | `openReturn o` | takes away: opening another return of order `o` |
 | `orderToken o` | reading order `o`, cancelling it before it ships, and opening a return of it once delivered, with `token_valid: yes`; none of it on an entity that names a customer |
 | `role r` | the table of each role `r` includes: an admin includes all four |
@@ -254,7 +254,7 @@ exclusion, as a review does in rule 44, and no count is needed.
 | 32 | Fulfilment staff ship a paid order, and mark a shipped order delivered. | Covered | `ship` and `deliver` actions on the stored state |
 | 33 | Support staff read any customer's profile, addresses, carts, orders, payments and returns. | Covered | support table |
 | 34 | Staff read the staff part of an order, and no customer or guest does. | Covered | exclusion of `part: internal` on orders around the shopper part |
-| 35 | No member of staff, an admin included, reads the card details of a payment or payment method. | Covered | exclusion of `part: card` around the staff part |
+| 35 | No staff role, the admin's included, gives the card details of a customer's payment or payment method. A member of staff who shops reads their own, as any customer does. | Covered | exclusion of `part: card` around the staff part |
 | 36 | Support staff refund an order that is paid or delivered. | Covered | `refund` grants on `status: paid` and `delivered` |
 | 37 | A refund above the limit for support needs an admin. | Computed fact | `refund_size`: the amount against the limit |
 
@@ -274,7 +274,7 @@ exclusion, as a review does in rule 44, and no count is needed.
 | - | ---- | ----- | ----------------- |
 | 43 | A customer writes a review only of a product they have received. | Covered | purchase record: grant on `product` written in |
 | 44 | A customer writes one review of a product, and no more. | Covered | review record: exclusion of another review of the product |
-| 45 | A customer edits their own review while it waits, and cannot approve it. | Covered | `update` grant on `status: pending`, both sides |
+| 45 | A customer edits their own review while it waits, and cannot approve it or make it a review of another product. | Covered | review record: `update` grant with the review's `id` and `product` written in and `status: pending`, both sides |
 | 46 | A customer removes their own review. | Covered | `remove` grant on `customer` written in |
 | 47 | Catalogue staff approve or reject a review that waits. | Covered | catalogue table on `status: pending` |
 
@@ -331,7 +331,8 @@ The stored and the written entity are checked each on its own
 fact, `changes`, naming which fields the update changes. A move of state
 is covered as a named action instead (rules 27, 28, 32, 36). Where the
 value to hold is one the actor's own record gives, such as the verified
-email of a profile, writing it into the grant holds it (rule 4).
+email of a profile or the product of a review, writing it into the grant
+holds it (rules 4 and 45).
 
 **A value the caller gives against a stored one** (rule 25). The rule
 would have to say that the email the guest types is the order's. No
