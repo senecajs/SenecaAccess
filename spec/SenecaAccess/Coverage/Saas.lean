@@ -178,7 +178,9 @@ def memberContent (scope : Pattern) (user : Value) : Permission :=
 
 /-- What an owner or an admin does to the projects they reach: change the
 visibility, archive and unarchive, delete, copy within the organisation,
-share, name people on it, and remove its comments. -/
+share, name people on it, and remove its comments. A comment is content, so
+its removal asks for a project that is not archived, as every write of
+content does. -/
 def manageContent (org : Value) (scope : Pattern) : Permission :=
   [ writing "setVisibility" "project" scope,
     writing "archive" "project" scope,
@@ -189,7 +191,7 @@ def manageContent (org : Value) (scope : Pattern) : Permission :=
     ending "remove" "share" scope,
     saving "projectMember" scope,
     ending "remove" "projectMember" scope,
-    writing "remove" "comment" scope ]
+    writing "remove" "comment" (live scope) ]
 
 /-- The roles a role may offer to a new member. -/
 def offers : Role → List Value
@@ -847,6 +849,8 @@ def secretDoc := acmeContent "secret" "private" "no" [("id", "d2")]
 def secretDocMoved := acmeContent "roadmap" "open" "no" [("id", "d2")]
 /-- `carol`'s comment in `roadmap`. -/
 def carolComment := acmeContent "roadmap" "open" "no" [("id", "c1"), ("author", "carol")]
+/-- `carol`'s comment in `roadmap` while it is archived. -/
+def archivedComment := acmeContent "roadmap" "open" "yes" [("id", "c1"), ("author", "carol")]
 /-- `bob`'s comment in `roadmap`. -/
 def bobComment := acmeContent "roadmap" "open" "no" [("id", "c2"), ("author", "bob")]
 /-- `carol`'s comment in `secret`. -/
@@ -1338,6 +1342,9 @@ example : ¬ (policyOf carol).AllowsOperation (context "save" "document") carolI
     (.update archivedDoc archivedDoc) := by decide
 example : ¬ (policyOf carol).AllowsOperation (context "save" "project") carolIn
     (.update roadmapArchived roadmapArchived) := by decide
+-- Nor does a manager remove a comment there, until the project is unarchived.
+example : ¬ (policyOf bob).AllowsOperation (context "remove" "comment") bobIn
+    (.remove archivedComment) := by decide
 
 /-! ### Rule 27: Access to a folder reaches all that is under it, to any depth (Covered)
 

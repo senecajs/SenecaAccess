@@ -319,7 +319,7 @@ worked out wrongly, is outside them.
 | 26 | An archived project's content is read-only | Covered | `archived: no` in every write of content |
 | 27 | Access to a folder reaches all that is under it, to any depth | Covered | `under_<folder>: yes`, which the application gathers by following the stored links from the entity's folder up through each parent |
 | 28 | Only its author edits or deletes a comment, member or guest | Covered | `author` written as the actor, in every reading scope |
-| 29 | Managers remove any comment in the projects they reach | Covered | `remove` of a comment, in the manager's scopes |
+| 29 | Managers remove any comment in the projects they reach, while the project is not archived | Covered | `remove` of a comment, in the manager's scopes, with `archived: no` |
 
 ### Guests
 
