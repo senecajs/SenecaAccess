@@ -10,6 +10,7 @@ import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
 import SenecaAccess.Coverage.GitHub
+import SenecaAccess.Coverage.Cloudflare
 
 /-!
 # SenecaAccess specification
@@ -56,4 +57,5 @@ from outside, and say how much of each it decides:
 * `SenecaAccess.Coverage.Saas`: a B2B SaaS of closed organisations, with members and invited guests.
 * `SenecaAccess.Coverage.GitHub`: GitHub's repositories, organisations, teams, branch rules
   and tokens.
+* `SenecaAccess.Coverage.Cloudflare`: Cloudflare's members, roles, Organizations and tokens.
 -/
