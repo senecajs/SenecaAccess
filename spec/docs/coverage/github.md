@@ -81,6 +81,24 @@ Readings taken where the pages leave a choice:
   follow the rule's own settings, since the page says force pushes, once
   allowed, are for "everyone with at least write permissions ...,
   including those with admin permissions".
+- **A force push is a push too.** "About protected branches" says
+  "Enabling force pushes will not override any other branch protection
+  rules", and "Available rules for rulesets" says the same of a ruleset's
+  other rules. Here a force push is asked about twice, as a push and as a
+  force push, of every set of rules that applies, and goes ahead only when
+  every answer is yes (`forcePushSays`). The patterns for a force push say
+  only that the rules let force pushes through. Mia may not force push to
+  a branch whose rule allows force pushes for everyone and restricts
+  pushes to named people.
+- **An approval that counts, and a review.** The repository roles table
+  gives every role "Submit reviews on pull requests", and write and above
+  "Approve or request changes to a pull request with required reviews".
+  "Approving a pull request with required reviews" shows the approvals of
+  other reviewers apart, as ones that "do not affect whether the pull
+  request can be merged". Here `approve` is the approval that counts, and
+  `review` is submitting a review, with what it decides passed as
+  `decision`. Oscar, with read, may submit a review that approves, and
+  gives no approval that counts.
 - **Admins are "always able to push to a protected branch".** The same
   page says so in the part on restricting who may push. Here that is read
   as admins being among those a restriction on pushes lets push, under the
@@ -191,9 +209,10 @@ Read on 7 December 2026.
 
 | Key | From | Means |
 | --- | ---- | ----- |
-| `cmd` | context | The action: `read`, `push`, `merge`, `approve`, `delete`, `transfer`, `blockUser`, `addMember` and so on. |
+| `cmd` | context | The action: `read`, `push`, `merge`, `review`, `approve`, `delete`, `transfer`, `blockUser`, `addMember` and so on. |
 | `kind` | context | `repository`, `organisation`, `team` or `user`. |
 | `branch` | context | The branch an action on a branch names. |
+| `decision` | context | For `review`, what the review decides: `comment`, `approve` or `requestChanges`. |
 | `team` | context | For adding a person to a team, the team the message names. |
 | `account` and the organisation's settings | context | For creating a repository, adding a person to a team, or blocking or unblocking a person, the organisation the message is for, its settings as stored. |
 | `targetAccount` | context | The account a transfer is to, as the message names it. |
@@ -276,18 +295,21 @@ and a protection rule by its stored id.
 | Repository role, as a member | The role's column on that repository. A custom role follows the link to the role it inherits. An admin's deletion, transfer, visibility change and invitation ask for the organisation's setting. |
 | Repository role, as an outside collaborator | The role's column on that repository, without the actions the settings give members. |
 | Team | The roles of the team and of every team above it, following the link to the parent, on each repository and on its private forks, and a transfer for each admin role. |
-| Team on a ruleset's bypass list | Every move past that ruleset, held by `Policy.both` to the repositories the person may write to by any route. |
+| Team on a ruleset's bypass list | Every move past that ruleset, held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
 | Team maintained | Managing that team, and adding a person whose facts hold the key of the team's organisation, which the record reaches by the team's link to it. |
-| Allowance on a protected branch | A push or merge where the rule restricts pushes, or a force push where it allows them for named people, the rule named by its id. Held by `Policy.both` to the repositories the person may write to. |
+| Allowance on a protected branch | A push or merge where the rule restricts pushes, or a force push where it allows them for named people, the rule named by its id. Held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
 | Block by an organisation, as an exclusion | No fork, issue, comment, pull request or merge in the organisation's repositories. A block for a time asks for `blockLive: yes`. |
 
 These are put together as follows.
 
-- A person's records as a member, their teams' bypasses and allowances,
-  and a transfer are under the exclusions their memberships give, and,
-  for a person signed in, an exclusion for single sign-on. Their outside
-  collaborations are not under it, since single sign-on does not ask for
-  them.
+- A person's records as a member, a transfer, and their teams' bypasses
+  and their allowances on the repositories they may write to as a member
+  are under the exclusions their memberships give, and, for a person
+  signed in, an exclusion for single sign-on. Their outside
+  collaborations are not under it, and nor are their bypasses and
+  allowances on the repositories those collaborations let them write to,
+  since single sign-on does not ask an outside collaborator for a
+  session.
 - All of a person's records are under an exclusion for two-factor
   authentication.
 - Anyone signed in may read, fork, open issues on and comment on a public
@@ -313,13 +335,15 @@ These are put together as follows.
   repository where the organisation forbids it, every request from outside
   an IP allow list, and the actions an interaction limit covers. A
   person's own exclusion, and that of their tokens, refuses approving a
-  pull request they wrote, and what the blocks on them refuse. A deploy
+  pull request they wrote, in an approval that counts or in a review, and
+  what the blocks on them refuse. A deploy
   key's own exclusion refuses every repository of an organisation that
   disables deploy keys.
 - A branch is asked about once for each ruleset that targets it and once
   for the one protection rule of highest priority, or once as
   unprotected, and the action goes ahead only when every answer is yes
-  (`eachSays`).
+  (`eachSays`). A force push is asked about in this way twice, as a push
+  and as a force push (`forcePushSays`).
 
 ## Rules
 
@@ -334,7 +358,7 @@ These are put together as follows.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 3 | An organisation owner administers it and all its repositories | Covered | The owner membership's grants on `account` |
+| 3 | An organisation owner administers it and all its repositories | Covered | The owner membership's grants on `account`, with the actions of each other organisation role |
 | 4 | A member creates private or public repositories where the organisation allows | Covered | The member grant asks for `createPrivate` or `createPublic` to be `members`, from the stored settings in the context |
 | 5 | A member creates internal repositories only where the organisation allows | Covered | The member grant asks for `createInternal: members` |
 | 6 | A member creates a team only where the organisation allows it | Covered | The member grant asks for `membersCreateTeams: yes` |
@@ -379,7 +403,7 @@ These are put together as follows.
 | 25 | An admin deletes, changes visibility or invites only with leave | Covered | The admin grant asks for `adminsDelete`, `adminsVisibility` or `adminsInvite` |
 | 26 | A transfer needs leave from the source and from the target | Covered | `Policy.both` of transfers out (by any admin route) and transfers in, with `targetAccount`, `visibility` and the target's setting for it |
 | 27 | Under required two-factor, a person without it reaches nothing | Covered | Exclusion on `twoFactorRule: required` and `twoFactor: off` |
-| 28 | Under enforced single sign-on, a member needs a live session | Computed fact | `ssoActive`: compares the session's start with the time now |
+| 28 | Under enforced single sign-on, a member needs a live session | Computed fact | `ssoActive`: compares the session's start with the time now. An outside collaborator is not asked, on a branch they are named to push to either |
 | 29 | Under an IP allow list, an address outside it is refused | Computed fact | `ipAllowed`: matches the address against ranges |
 | 30 | An enterprise's enforced base permission overrides the organisation's | Covered | The builder takes the enterprise's enforced value over the organisation's |
 | 31 | Where an organisation disables deploy keys, none works | Covered | A deploy key's exclusion on `deployKeys: disabled` |
@@ -388,11 +412,11 @@ These are put together as follows.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 32 | A protected branch takes no force push or deletion, unless allowed | Covered | The write grant asks for `forcePushes: everyone` or `deletions: allowed`. An allowance for named people |
+| 32 | A protected branch takes no force push or deletion, unless allowed | Covered | The write grant asks for `forcePushes: everyone` or `deletions: allowed`. An allowance for named people. A force push is asked about as a push too (`forcePushSays`) |
 | 33 | A locked branch takes no push, force push or deletion | Covered | The write grant asks for `locked: no` |
 | 34 | A rule that restricts pushes lets only the people it names, and admins, push | Covered | The write grant asks for `restrictPush: no`. An allowance names the rule by id, held to write access. The admin grant asks for `restrictPush: yes` with the rule's other conditions |
 | 35 | With required reviews, changes come by an approved pull request | Computed fact | `approvals`: counts approvals and compares with the number required |
-| 36 | The author of a pull request may not approve it | Covered | Each person's exclusion on `prAuthor` with their own name |
+| 36 | The author of a pull request may not approve it | Covered | Each person's exclusion on `prAuthor` with their own name, for `approve` and for a `review` whose `decision` is `approve` |
 | 37 | The last push needs approval from someone else, if asked | Computed fact | `lastPush`: some later approval by someone other than the pusher |
 | 38 | A code owner must approve a change to their files, if asked | Computed fact | `codeOwners`: matches paths against the `CODEOWNERS` patterns |
 | 39 | An admin who requests changes must approve before a merge | Computed fact | `adminChanges`: orders each admin's reviews in time |
@@ -410,7 +434,7 @@ These are put together as follows.
 | - | ---- | ----- | ----------------- |
 | 47 | A token acting for a person is held to both it and the person | Covered | `Policy.both` of the person's policy and the token's grants |
 | 48 | A fine-grained token reaches its chosen repositories, and public ones | Covered | The token's grants on `account` and each `repo`, and on `visibility: public` |
-| 49 | An organisation may block tokens or require their approval | Covered | Exclusion on `classicTokens` or `fineTokens: blocked`; the grant asks for `fineApproval: off` or `tokenApproval: approved` |
+| 49 | An organisation may block tokens or require their approval | Covered | Exclusion on `classicTokens` or `fineTokens: blocked`, which for a classic token covers the organisation and its teams as well as its private and internal repositories; the grant asks for `fineApproval: off` or `tokenApproval: approved` |
 | 50 | A token past its expiry is no longer used | Computed fact | `tokenLive`: compares the expiry with the time now |
 | 51 | A token whose lifetime breaks the maximum is blocked | Computed fact | `lifetimeOk`: compares the lifetime with the maximum |
 | 52 | A classic token reaches a single sign-on organisation once authorised, without a web session | Covered | The token's reach: `sso: off`, reading or forking a public repository, or an authorised `account`; the owner's policy without the single sign-on exclusion |
@@ -495,8 +519,9 @@ lake build --wfail SenecaAccess.Coverage.GitHub
 Each rule has a section in `SenecaAccess/Coverage/GitHub.lean`, with a
 case allowed and a case refused, each proved `by decide`. The theorems
 `ip_list_refuses_everyone` and `archived_refuses_push` hold for every
-actor the builder can be given, and `author_never_approves` for every
-person, and not only for those of the world.
+actor the builder can be given, and `author_never_approves` and
+`author_never_reviews_approving` for every person, and not only for those
+of the world.
 
 The Lean is
 [`SenecaAccess/Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean).
