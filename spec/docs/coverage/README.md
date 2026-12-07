@@ -188,6 +188,7 @@ the Lean shows it; the failings; and the share.
 | ----- | -------- | ---- | ----- | ------- | ------------------- |
 | An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
 | A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | 49 | 80% | 100% |
+| Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | 70 | 91% | 100% |
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 77% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | 66 | 88% | 100% |
 
