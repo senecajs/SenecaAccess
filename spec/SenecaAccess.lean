@@ -9,6 +9,7 @@ import SenecaAccess.EntityExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
+import SenecaAccess.Coverage.Slack
 import SenecaAccess.Coverage.GitHub
 import SenecaAccess.Coverage.Cloudflare
 
@@ -55,6 +56,7 @@ from outside, and say how much of each it decides:
 * `SenecaAccess.Coverage.Ecommerce`: an online shop, with visitors, guests, customers, staff
   and admins.
 * `SenecaAccess.Coverage.Saas`: a B2B SaaS of closed organisations, with members and invited guests.
+* `SenecaAccess.Coverage.Slack`: Slack's workspace, channels, guests, Slack Connect and apps.
 * `SenecaAccess.Coverage.GitHub`: GitHub's repositories, organisations, teams, branch rules
   and tokens.
 * `SenecaAccess.Coverage.Cloudflare`: Cloudflare's members, roles, Organizations and tokens.
