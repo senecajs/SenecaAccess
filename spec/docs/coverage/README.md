@@ -74,9 +74,10 @@ put as a query.
   part named in the context.
 - One action can bear on several records: an update on the stored entity
   and on the written one, a push on each set of rules that applies to the
-  branch. Each is a question of its own, and the action goes ahead only
-  when every answer is yes. Answers are not combined in any other way
-  outside the rule.
+  branch. One action can also be two at once, as a force push is a push
+  that also rewrites the branch's history. Each is a question of its own,
+  and the action goes ahead only when every answer is yes. Answers are not
+  combined in any other way outside the rule.
 
 None of these steps compares two values, counts, does arithmetic, matches
 part of a text, or reads the clock. A rule that needs one of those needs a
@@ -187,6 +188,7 @@ the Lean shows it; the failings; and the share.
 | ----- | -------- | ---- | ----- | ------- | ------------------- |
 | An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
 | A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | 49 | 80% | 100% |
+| GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 77% | 100% |
 
 ## Sessions
 
