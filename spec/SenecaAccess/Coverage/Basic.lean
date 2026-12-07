@@ -33,6 +33,10 @@ they are.
   such as starting with given text (`Policy.no_policy_tests_prefix`). And no
   policy puts two numbers in order (`Policy.no_policy_orders_two_keys`), so
   none says that a time is past, or that an amount is within a limit.
+* **The star is not a value.** The text `*` in a query is taken as any value
+  a policy does not write is (`Policy.allows_star_value_iff`), so no policy
+  asks for that text itself (`Policy.no_policy_asks_for_star`). A stored
+  value of `*`, written into a pattern, is read as the star.
 -/
 
 namespace SenecaAccess
@@ -103,7 +107,8 @@ theorem allows_both_iff {first second : Policy} {query : Query} :
     have hboth := Permission.permits_both_iff.mp hgranted
     exact ⟨⟨left, hleft, hboth.1, fun h => hclear (Permission.permits_append.mpr (.inl h))⟩,
       ⟨right, hright, hboth.2, fun h => hclear (Permission.permits_append.mpr (.inr h))⟩⟩
-  · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩, ⟨right, hright, hgrantedRight, hclearRight⟩⟩
+  · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩,
+      ⟨right, hright, hgrantedRight, hclearRight⟩⟩
     exact ⟨_, List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
       Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩,
       fun h => (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
@@ -150,7 +155,9 @@ that holds of some value outside any finite list of values, and fails of
 another.
 
 A property that only finitely many values have, or only finitely many lack,
-is not of this kind: those values can be written out, one pattern each.
+is not of this kind: those values can be written out, one pattern each. The
+one value that cannot be written out is the text `*`
+(`Policy.no_policy_asks_for_star`).
 -/
 theorem no_policy_tests_property (key : Key) (holds : Value → Prop)
     (hholds : ∀ values : List Value, ∃ value, value ∉ values ∧ holds value)
@@ -319,6 +326,82 @@ theorem no_policy_orders_two_keys {first second : Key} (hne : first ≠ second)
   have hallowed := (hexact bound (bound + 1)).mpr (Nat.lt_succ_self bound)
   have := (hexact (bound + 1) bound).mp (hswap.mp hallowed)
   omega
+
+/-- There is always a value outside a given list. -/
+theorem exists_not_mem (values : List Value) : ∃ value : Value, value ∉ values :=
+  ⟨String.ofList
+      (List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a'),
+    not_mem_of_longer (by
+      simp only [String.toList_ofList, List.length_replicate]
+      omega)⟩
+
+/--
+**The star is not a value.** A query that holds the text `*` at a key is
+allowed exactly when it would be with any value there that the policy does
+not write: a pattern that takes the one takes the other. So `*` written
+into a pattern does not ask for that text. It asks only that the key has a
+value.
+-/
+theorem allows_star_value_iff {policy : Policy} {key : Key} {value : Value}
+    {first second : Query}
+    (hsame : ∀ name, name ≠ key → first name = second name)
+    (hfirst : first key = some star) (hsecond : second key = some value)
+    (hunwritten : ¬ policy.Writes key value) :
+    policy.Allows first ↔ policy.Allows second := by
+  refine allows_congr_unwritten ?_ ?_
+  · intro name
+    by_cases hname : name = key
+    · simp [hname, hfirst, hsecond]
+    · rw [hsame name hname]
+  · intro name written hdiff hor hwrites
+    by_cases hname : name = key
+    · rw [hname] at hor hwrites
+      rcases hor with hget | hget
+      · rw [hfirst] at hget
+        exact hwrites.1 (Option.some.inj hget).symm
+      · rw [hsecond] at hget
+        cases Option.some.inj hget
+        exact hunwritten hwrites
+    · exact hdiff (hsame name hname)
+
+/--
+**No pattern asks for the text `*`.** No policy allows exactly the queries
+in which a key holds the text `*`. The other limits on values are about
+values there is no end of. This one is about a single value: the one value
+that cannot be written out.
+
+So a stored value of `*`, such as the name of a file or a rule for every
+branch, is read as the star when a pattern is built from it, and the
+pattern takes any value. An application keeps `*` out of the values it
+writes into patterns: it writes an id, or puts a fixed mark before every
+value, the same way in the query and in the pattern.
+-/
+theorem no_policy_asks_for_star (key : Key) :
+    ¬ ∃ policy : Policy, ∀ value : Value,
+        policy.Allows (queryOf [(key, value)]) ↔ value = star := by
+  intro ⟨policy, hexact⟩
+  -- a value that is not the star, and that the policy does not write
+  obtain ⟨fresh, hfresh⟩ := exists_not_mem
+    (star :: policy.patterns.flatMap fun pattern => pattern.map (·.2))
+  have hlookup : ∀ value : Value, ∀ name,
+      queryOf [(key, value)] name = if name = key then some value else none := by
+    intro value name
+    by_cases hname : name = key
+    · subst hname
+      simp [queryOf, List.lookup]
+    · have hn : (name == key) = false := by simpa using hname
+      simp [queryOf, List.lookup, hn, hname]
+  -- the policy cannot tell the star, as a value, from it
+  have hsame :
+      policy.Allows (queryOf [(key, star)]) ↔ policy.Allows (queryOf [(key, fresh)]) := by
+    refine allows_star_value_iff (key := key) (value := fresh) ?_ ?_ ?_ ?_
+    · intro name hname
+      simp [hlookup, hname]
+    · simp [hlookup]
+    · simp [hlookup]
+    · exact fun hwrites => hfresh (List.mem_cons_of_mem _ (mem_values_of_writes hwrites))
+  have hstar : fresh = star := (hexact fresh).mp (hsame.mp ((hexact star).mpr rfl))
+  exact hfresh (by rw [hstar]; exact List.mem_cons_self)
 
 end Policy
 

@@ -167,6 +167,13 @@ has what more than one analysis uses. It adds nothing to the rule.
 - **No order.** No policy allows exactly the queries in which one number is
   less than another (`Policy.no_policy_orders_two_keys`). So none says that
   a time is past, or that an amount is within a limit.
+- **The star is not a value.** Written into a pattern, the text `*` asks
+  only that the key has a value, so no policy asks for that text itself
+  (`Policy.no_policy_asks_for_star`). A stored value of `*`, such as the
+  name of a file or a rule for every branch, is read as the star in a
+  pattern built from it. Where a stored value may be `*`, the application
+  writes an id instead, or puts a fixed mark before every value, the same
+  way in the query and in the pattern.
 
 ## Reading an analysis
 
