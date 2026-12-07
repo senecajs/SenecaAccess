@@ -1,0 +1,325 @@
+import SenecaAccess.Entity
+import SenecaAccess.Expressiveness
+
+/-!
+# Coverage: what the analyses share
+
+The modules under `SenecaAccess.Coverage` try the access rule on permission
+models from outside: each one builds a model with the rule as it stands, and
+says how much of the model the rule decides. `docs/coverage/README.md` has
+the method.
+
+This module holds what more than one of them uses. It adds nothing to the
+rule. Each statement is about `Permission`, `Policy` and the entity check as
+they are.
+
+* **Both.** A policy has no constructor for "what both of these allow", and
+  it needs none: `Policy.both` builds that policy from the three
+  constructors there are (`Policy.allows_both_iff`). This is what a token
+  needs, which may do only what its own grants and its owner's both allow.
+* **An update is two separate checks.** The stored entity and the written
+  entity are each checked on their own, so the rule cannot relate one to the
+  other. Whatever change it allows, it allows the change back
+  (`Policy.allowsOperation_update_comm`), and it allows any stored entity it
+  lets an actor touch to be rewritten into any entity it lets them leave
+  behind (`Policy.AllowsOperation.update_mix`). So "this field may not
+  change" and "only from this state to that one" cannot be said of an
+  update.
+* **A value is tested for equality, and for nothing else.** A policy cannot
+  tell apart two values that none of its patterns writes
+  (`Policy.allows_congr_unwritten`). Three limits follow, beside the two of
+  `SenecaAccess.Expressiveness`. No policy decides a property that some
+  unwritten value has and another lacks (`Policy.no_policy_tests_property`),
+  such as starting with given text (`Policy.no_policy_tests_prefix`). And no
+  policy puts two numbers in order (`Policy.no_policy_orders_two_keys`), so
+  none says that a time is past, or that an amount is within a limit.
+-/
+
+namespace SenecaAccess
+
+open Patrun
+
+/-- Two patterns put end to end match a query exactly when each of them
+matches it. -/
+theorem matches_append {first second : Pattern} {query : Query} :
+    Matches (first ++ second) query ↔ Matches first query ∧ Matches second query := by
+  constructor
+  · intro h
+    exact ⟨fun pair hmem => h pair (List.mem_append.mpr (.inl hmem)),
+      fun pair hmem => h pair (List.mem_append.mpr (.inr hmem))⟩
+  · intro ⟨hfirst, hsecond⟩ pair hmem
+    exact (List.mem_append.mp hmem).elim (hfirst pair) (hsecond pair)
+
+namespace Permission
+
+/--
+The permission that permits what two permissions both permit: every pattern
+of the first put end to end with every pattern of the second.
+-/
+def both (first second : Permission) : Permission :=
+  first.flatMap fun left => second.map fun right => left ++ right
+
+/-- `both` permits a query exactly when each of the two permissions does. -/
+theorem permits_both_iff {first second : Permission} {query : Query} :
+    (both first second).Permits query ↔ first.Permits query ∧ second.Permits query := by
+  constructor
+  · intro ⟨pattern, hmem, hmatch⟩
+    obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
+    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmem
+    have hboth := matches_append.mp hmatch
+    exact ⟨⟨left, hleft, hboth.1⟩, ⟨right, hright, hboth.2⟩⟩
+  · intro ⟨⟨left, hleft, hmatchLeft⟩, ⟨right, hright, hmatchRight⟩⟩
+    exact ⟨left ++ right,
+      List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
+      matches_append.mpr ⟨hmatchLeft, hmatchRight⟩⟩
+
+end Permission
+
+namespace Policy
+
+/--
+The policy that allows what two policies both allow. Each clause of the
+first is put with each clause of the second: the grants by
+`Permission.both`, and the exclusions of both together.
+-/
+def both (first second : Policy) : Policy :=
+  merge (first.clauses.flatMap fun left => second.clauses.map fun right =>
+    (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2))
+
+/--
+**A policy can ask for both.** `both` allows a query exactly when each of
+the two policies allows it. The rule has no constructor for this, and needs
+none.
+-/
+theorem allows_both_iff {first second : Policy} {query : Query} :
+    (both first second).Allows query ↔ first.Allows query ∧ second.Allows query := by
+  unfold both
+  rw [allows_merge, allows_iff_clauses, allows_iff_clauses]
+  constructor
+  · intro ⟨policy, hmem, hallows⟩
+    obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
+    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmem
+    obtain ⟨hgranted, hclear⟩ := hallows
+    have hboth := Permission.permits_both_iff.mp hgranted
+    exact ⟨⟨left, hleft, hboth.1, fun h => hclear (Permission.permits_append.mpr (.inl h))⟩,
+      ⟨right, hright, hboth.2, fun h => hclear (Permission.permits_append.mpr (.inr h))⟩⟩
+  · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩, ⟨right, hright, hgrantedRight, hclearRight⟩⟩
+    exact ⟨_, List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
+      Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩,
+      fun h => (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
+
+/-- The same for an entity. -/
+theorem allowsEntity_both_iff {first second : Policy} {context actor entity : Query} :
+    (both first second).AllowsEntity context actor entity ↔
+      first.AllowsEntity context actor entity ∧ second.AllowsEntity context actor entity :=
+  allows_both_iff
+
+variable {policy : Policy} {context actor : Query}
+
+/--
+**An update can be turned round.** The rule checks the stored entity and
+the written entity each on its own, so it allows a change exactly when it
+allows the change back. No policy allows `pending` to become `cancelled`
+and refuses `cancelled` becoming `pending`, for the same context and actor.
+-/
+theorem allowsOperation_update_comm {stored updated : Query} :
+    policy.AllowsOperation context actor (.update stored updated) ↔
+      policy.AllowsOperation context actor (.update updated stored) :=
+  And.comm
+
+/--
+**An update cannot relate what is stored to what is written.** If an actor
+may change one entity, and may change another, then they may rewrite the
+first as it stands into what the second becomes. So a policy that lets a
+field hold either of two values lets an update change the one into the
+other: no policy says that a field keeps the value it has.
+-/
+theorem AllowsOperation.update_mix {stored updated otherStored otherUpdated : Query}
+    (h : policy.AllowsOperation context actor (.update stored updated))
+    (hother : policy.AllowsOperation context actor (.update otherStored otherUpdated)) :
+    policy.AllowsOperation context actor (.update stored otherUpdated) :=
+  ⟨h.1, hother.2⟩
+
+/-! ## What a policy cannot test -/
+
+/--
+**A value is tested for equality, and for nothing else.** A policy cannot
+tell apart two values that none of its patterns writes
+(`Policy.allows_congr_unwritten`). So no policy decides a property of a value
+that holds of some value outside any finite list of values, and fails of
+another.
+
+A property that only finitely many values have, or only finitely many lack,
+is not of this kind: those values can be written out, one pattern each.
+-/
+theorem no_policy_tests_property (key : Key) (holds : Value → Prop)
+    (hholds : ∀ values : List Value, ∃ value, value ∉ values ∧ holds value)
+    (hfails : ∀ values : List Value, ∃ value, value ∉ values ∧ ¬ holds value) :
+    ¬ ∃ policy : Policy, ∀ value : Value,
+        policy.Allows (queryOf [(key, value)]) ↔ holds value := by
+  intro ⟨policy, hexact⟩
+  -- a value with the property, and a value without it, that the policy does not write
+  obtain ⟨yes, hyes, hholdsYes⟩ :=
+    hholds (policy.patterns.flatMap fun pattern => pattern.map (·.2))
+  obtain ⟨no, hno, hfailsNo⟩ :=
+    hfails (policy.patterns.flatMap fun pattern => pattern.map (·.2))
+  have hlookup : ∀ value : Value, ∀ name,
+      queryOf [(key, value)] name = if name = key then some value else none := by
+    intro value name
+    by_cases hname : name = key
+    · subst hname
+      simp [queryOf, List.lookup]
+    · have hn : (name == key) = false := by simpa using hname
+      simp [queryOf, List.lookup, hn, hname]
+  -- the policy cannot tell the two apart
+  have hsame : policy.Allows (queryOf [(key, yes)]) ↔ policy.Allows (queryOf [(key, no)]) := by
+    refine allows_congr_unwritten ?_ ?_
+    · intro name
+      rw [hlookup, hlookup]
+      split <;> rfl
+    · intro name value hdiff hor hwrites
+      have hmem := mem_values_of_writes hwrites
+      rw [hlookup, hlookup] at hdiff hor
+      by_cases hname : name = key
+      · simp only [hname, ↓reduceIte, Option.some.injEq] at hor
+        rcases hor with rfl | rfl
+        · exact hyes hmem
+        · exact hno hmem
+      · simp [hname] at hdiff
+  exact hfailsNo ((hexact no).mp (hsame.mp ((hexact yes).mpr hholdsYes)))
+
+/-- A value longer than all the values of a list put together is not one of
+them. -/
+theorem not_mem_of_longer {values : List Value} {value : Value}
+    (hlonger : (values.map fun member => member.toList.length).sum < value.toList.length) :
+    value ∉ values := by
+  intro hmem
+  induction values with
+  | nil => cases hmem
+  | cons head tail ih =>
+    simp only [List.map_cons, List.sum_cons] at hlonger
+    rcases List.mem_cons.mp hmem with rfl | hmem
+    · omega
+    · exact ih (by omega) hmem
+
+/--
+**No prefix.** No policy allows exactly the values that start with given
+text, unless the text is empty. So a wildcard on part of a name, such as
+`release/*` for a branch, is not something a policy can ask for. The star
+is no help: it takes any value whole.
+-/
+theorem no_policy_tests_prefix (key : Key) {start : List Char} (hstart : start ≠ []) :
+    ¬ ∃ policy : Policy, ∀ value : Value,
+        policy.Allows (queryOf [(key, value)]) ↔ start <+: value.toList := by
+  refine no_policy_tests_property key (fun value => start <+: value.toList) ?_ ?_
+  · intro values
+    refine ⟨String.ofList
+      (start ++ List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a'),
+      not_mem_of_longer ?_, ?_⟩
+    · simp only [String.toList_ofList, List.length_append, List.length_replicate]
+      omega
+    · simp only [String.toList_ofList]
+      exact List.prefix_append _ _
+  · intro values
+    obtain ⟨head, rest, rfl⟩ := List.exists_cons_of_ne_nil hstart
+    refine ⟨String.ofList (List.replicate
+      ((values.map fun member => member.toList.length).sum + 1)
+      (if head = 'a' then 'b' else 'a')),
+      not_mem_of_longer ?_, ?_⟩
+    · simp only [String.toList_ofList, List.length_replicate]
+      omega
+    · simp only [String.toList_ofList, List.replicate_succ, List.cons_prefix_cons]
+      intro ⟨hhead, _⟩
+      by_cases ha : head = 'a'
+      · rw [ite_eq_left ha] at hhead
+        rw [ha] at hhead
+        exact absurd hhead (by decide)
+      · rw [ite_eq_right ha] at hhead
+        exact ha hhead
+
+/-- However numbers are written as text, the numbers written in a given list
+of values have a bound, as long as two numbers are never written alike. -/
+theorem exists_bound_of_written (write : Nat → Value)
+    (hwrite : ∀ first second, write first = write second → first = second)
+    (values : List Value) : ∃ bound, ∀ number, write number ∈ values → number < bound := by
+  induction values with
+  | nil => exact ⟨0, fun _ hmem => nomatch hmem⟩
+  | cons head tail ih =>
+    obtain ⟨bound, hbound⟩ := ih
+    by_cases hhead : ∃ number, write number = head
+    · obtain ⟨written, hwritten⟩ := hhead
+      refine ⟨bound + written + 1, fun number hmem => ?_⟩
+      rcases List.mem_cons.mp hmem with heq | hmem
+      · have := hwrite number written (heq.trans hwritten.symm)
+        omega
+      · have := hbound number hmem
+        omega
+    · refine ⟨bound, fun number hmem => ?_⟩
+      rcases List.mem_cons.mp hmem with heq | hmem
+      · exact absurd ⟨number, heq⟩ hhead
+      · exact hbound number hmem
+
+/--
+**No order.** No policy allows exactly the queries in which the number at
+one key is less than the number at another. This holds however the numbers
+are written as text, as long as two numbers are never written alike.
+
+So no policy says that a time is past, that an amount is within a limit, or
+that one rank is above another, when both are facts. Where one of the two is
+fixed and small, the values on one side of it can be written out.
+-/
+theorem no_policy_orders_two_keys {first second : Key} (hne : first ≠ second)
+    (write : Nat → Value) (hwrite : ∀ low high, write low = write high → low = high) :
+    ¬ ∃ policy : Policy, ∀ low high : Nat,
+        policy.Allows (queryOf [(first, write low), (second, write high)]) ↔ low < high := by
+  intro ⟨policy, hexact⟩
+  -- two numbers that the policy does not write
+  obtain ⟨bound, hbound⟩ := exists_bound_of_written write hwrite
+    (policy.patterns.flatMap fun pattern => pattern.map (·.2))
+  have hlow : write bound ∉ policy.patterns.flatMap fun pattern => pattern.map (·.2) :=
+    fun hmem => Nat.lt_irrefl _ (hbound _ hmem)
+  have hhigh : write (bound + 1) ∉ policy.patterns.flatMap fun pattern => pattern.map (·.2) :=
+    fun hmem => by have := hbound _ hmem; omega
+  have hsecond : (second == first) = false := by simpa using Ne.symm hne
+  have hlookup : ∀ one two : Value, ∀ key,
+      queryOf [(first, one), (second, two)] key =
+        if key = first then some one else if key = second then some two else none := by
+    intro one two key
+    by_cases hfirst : key = first
+    · subst hfirst
+      simp [queryOf, List.lookup]
+    · by_cases hsec : key = second
+      · simp [queryOf, List.lookup, hsec, hsecond, Ne.symm hne]
+      · have hf : (key == first) = false := by simpa using hfirst
+        have hs : (key == second) = false := by simpa using hsec
+        simp [queryOf, List.lookup, hf, hs, hfirst, hsec]
+  -- the policy cannot tell the two numbers in one order from the same two in the other
+  have hswap : policy.Allows (queryOf [(first, write bound), (second, write (bound + 1))]) ↔
+      policy.Allows (queryOf [(first, write (bound + 1)), (second, write bound)]) := by
+    refine allows_congr_unwritten ?_ ?_
+    · intro key
+      rw [hlookup, hlookup]
+      split <;> (try split) <;> rfl
+    · intro key value hdiff hor hwrites
+      have hmem := mem_values_of_writes hwrites
+      rw [hlookup, hlookup] at hdiff hor
+      by_cases hfirst : key = first
+      · rw [ite_eq_left hfirst, ite_eq_left hfirst] at hor
+        simp only [Option.some.injEq] at hor
+        rcases hor with rfl | rfl
+        · exact hlow hmem
+        · exact hhigh hmem
+      · by_cases hsec : key = second
+        · rw [ite_eq_right hfirst, ite_eq_left hsec, ite_eq_right hfirst, ite_eq_left hsec] at hor
+          simp only [Option.some.injEq] at hor
+          rcases hor with rfl | rfl
+          · exact hhigh hmem
+          · exact hlow hmem
+        · simp [hfirst, hsec] at hdiff
+  have hallowed := (hexact bound (bound + 1)).mpr (Nat.lt_succ_self bound)
+  have := (hexact (bound + 1) bound).mp (hswap.mp hallowed)
+  omega
+
+end Policy
+
+end SenecaAccess

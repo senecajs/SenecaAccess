@@ -14,7 +14,8 @@ It covers whether an actor may call a message, how the permissions an actor
 holds are merged and excluded from, and how the same check applies to
 entities. For what this can and cannot express, and how it compares with
 role-based, attribute-based and relationship-based systems, see
-[docs/models.md](docs/models.md).
+[docs/models.md](docs/models.md). For how much of a permission model from
+outside it decides, see [docs/coverage](docs/coverage/README.md).
 
 ## The rule
 
@@ -293,6 +294,27 @@ anything beyond Lean's three standard axioms: `propext`,
   only between two matching patterns with as many pairs. No yes or no
   answer depends on it.
 
+## Coverage
+
+[docs/coverage](docs/coverage/README.md) tries the rule on permission
+models from outside. Each analysis puts a model as a numbered list of
+rules, builds it with the rule as it stands, and says what share of the
+rules a policy decides. The examples are proofs, under
+`SenecaAccess/Coverage/`.
+
+`SenecaAccess/Coverage/Basic.lean` has what the analyses share. A policy
+that allows what two policies both allow can be built from the three
+constructors there are (`Policy.both`, `Policy.allows_both_iff`). It also
+states limits that the analyses meet:
+
+| Limit | Where |
+| ----- | ----- |
+| An update allowed one way is allowed the other way | `Policy.allowsOperation_update_comm` |
+| An update cannot relate what is stored to what is written | `Policy.AllowsOperation.update_mix` |
+| A value is tested for equality, and for nothing else | `Policy.no_policy_tests_property` |
+| No policy asks for the start of a value | `Policy.no_policy_tests_prefix` |
+| No policy puts two numbers in order | `Policy.no_policy_orders_two_keys` |
+
 ## Reading the Lean
 
 - A `def` is a definition and a `theorem` is a proved fact about the
@@ -340,4 +362,4 @@ warnings into failures, so a proof left as `sorry` fails the build.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

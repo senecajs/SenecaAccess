@@ -1,1 +1,6 @@
 /.lake
+
+# The coverage analyses are sources. The repository's own rule for a
+# test report named coverage does not apply to them.
+!docs/coverage/
+!SenecaAccess/Coverage/

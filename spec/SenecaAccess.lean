@@ -6,6 +6,7 @@ import SenecaAccess.Examples
 import SenecaAccess.Entity
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
+import SenecaAccess.Coverage.Basic
 
 /-!
 # SenecaAccess specification
@@ -42,4 +43,9 @@ The modules, in reading order:
 * `SenecaAccess.Entity`: the gathered query, entity operations, and what each operation checks.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities.
+
+The modules under `SenecaAccess.Coverage` try the rule on permission models
+from outside, and say how much of each it decides:
+
+* `SenecaAccess.Coverage.Basic`: what the analyses share, and the limits they meet.
 -/
