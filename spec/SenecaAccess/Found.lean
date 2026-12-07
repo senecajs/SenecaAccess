@@ -32,9 +32,12 @@ Which pattern is found is patrun's to say, and patrun proves it:
 * `Find` is what `find` answers: the data of the matching pattern that
   comes before every other matching pattern, in the order `Before`.
 * `Before`: more pairs come first, and a pair with the star counts as a
-  pair. Patterns with as many pairs come in the order of `Pattern.rank`:
-  pair by pair, by key in the router's key order, and at the same key an
-  exact value before the star.
+  pair. Between patterns with as many pairs, the first pair at which they
+  have different keys, or one an exact value and the other the star,
+  decides (`Pattern.rank`): the pattern whose key there comes first in the
+  router's key order is first, and with the same key there, the one with
+  the exact value. Two exact values of one key are not told apart, and no
+  two patterns that match one query have them.
 * `Before.of_key_lt`: of two patterns with as many pairs that begin with the
   same pairs, the one whose next key comes first in the router's key order
   comes first.
@@ -54,6 +57,31 @@ Which pattern is found is patrun's to say, and patrun proves it:
 * `Router.get_add_same` and `Router.get_add_other`: a pattern holds the data
   added to it last, whatever is added to other patterns. When two sources
   grant the same pattern, only the data added last is kept.
+* `Router.get_remove_same`: a pattern that is removed (`Router.remove`)
+  holds nothing.
+* `Remove` is what `remove` answers in patrun's ports: whether the pattern
+  held data. `Router.held` computes it (`Router.held_spec`), and for a
+  pattern that was removed it answers that the pattern held none
+  (`Router.held_remove`). Each of these three asks, as
+  `Router.get_add_same` does, for pairs that can make a pattern: none has
+  the empty string as its key (`keyed`).
+
+The found value is one pattern's data. Every pattern that matches is
+patrun's to give as well:
+
+* `Matching` is what `matches` answers: every matching pattern that holds
+  data, with its data, each once, in the order `Before`. So when the data
+  is a note of where a permission came from, the note of every pattern
+  that matches can be read, and not only that of the one that is found.
+* `Matching.unique`: `matches` has one answer.
+* `Router.matches_spec`: a valid router's `matches` gives the answer the
+  definition gives.
+* `Router.find_eq_matches_head`: for a valid router, the found value is
+  the data of the first entry that `matches` answers, or nothing when
+  `matches` answers none.
+* `Router.matches_perm_collect`: for any router, the data that `matches`
+  answers are those that `Router.collect` answers. `collect` gives the
+  data alone, in an order of its own.
 
 The found value is not used to refuse. A refusal carried as data would
 depend on which pattern is found. An exclusion is a set of patterns in the

@@ -193,6 +193,16 @@ exactly when the router's patterns, as a permission, permit the query
 (`find_isSome_iff`). That holds for every router made by adding patterns to
 an empty one.
 
+The found value is one pattern's data. patrun's `matches` answers every
+pattern that matches a query, with its data, each once and in the order
+above (`Patrun.Router.matches`, `Patrun.Router.matches_spec`). Its first
+entry holds the found value (`Patrun.Router.find_eq_matches_head`). Both
+hold for every router made by adding patterns to an empty one. So when the
+data says where a permission came from, that can be read for every pattern
+that matches, and not only for the one that is found. patrun's `collect`
+answers the same data without the patterns, in an order of its own
+(`Patrun.Router.collect`, `Patrun.Router.matches_perm_collect`).
+
 A permission can be kept in a router. The router stores each pattern in
 canonical form (`Patrun.canon`), each key once, and refuses a pattern with
 an empty key. A permission is well keyed (`Permission.WellKeyed`) when each
@@ -213,14 +223,16 @@ policy instead, and its answer does not depend on which pattern is found.
 
 Checked by running the published packages, with routers made by
 `patrun()` with no options, except where an option is named. patrun 8.0.0,
-8.1.0 and 9.0.0 answer as the definition does in every case checked: from
-8.0.0, `find` picks the pattern as the definition says, and `*` is the
-star. patrun 7.3.0 finds another pattern for some queries, as in the two
+8.1.0, 9.0.0 and 10.0.0 answer as the definition does in every case
+checked: from 8.0.0, `find` picks the pattern as the definition says, and
+`*` is the star. patrun's Go module, at 0.5.0, answers the same in these
+cases, with routers made by `New`, or by `NewWith` where an option is
+named. patrun 7.3.0 finds another pattern for some queries, as in the two
 cases below, and reads `*` as an exact value. patrun's
 [change log](https://github.com/rjrodger/patrun/blob/master/ts/CHANGELOG.md)
 has the details.
 
-| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0 |
+| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 |
 | --- | --- | --- | --- | --- |
 | `{a:1}`=A, `{b:1,c:1}`=BC | `{a:1,b:1,c:1}` | BC | A | BC |
 | `{}`=ROOT, `{c:1}`=C, `{a:1,b:1}`=AB | `{a:1,c:1}` | C | ROOT | C |
@@ -243,3 +255,20 @@ What is safe to rely on in 7.3.0, for exact values:
 The single value from `find`, and the star, need patrun 8.0.0 or later.
 The two cases are proved with the definition's answers in
 `SenecaAccess/EntityExamples.lean`.
+
+patrun 10.0.0 changes how a router is called, and no answer in the cases
+checked here:
+
+- **`find` takes the query alone.** The two flags that each earlier
+  release took after the query are removed, and a flag that is set throws
+  a `TypeError`. What `find(query, false, true)` gave, the data of every
+  matching pattern, is `collect(query)`, which patrun has from 9.0.0.
+- **`matches(query)` is new.** It gives each matching pattern with its
+  data, the most specific first, as the definition's `matches` does
+  (`Patrun.Router.matches`).
+- **`add` needs data.** It throws a `TypeError` for a pattern given with
+  no data, which each earlier release named here took. A router that
+  holds a permission gives each pattern some data, as
+  `Permission.toRouter` gives `()`.
+- **`remove` answers whether the pattern held data** (`Patrun.Remove`,
+  `Patrun.Router.held`). Each earlier release named here answered nothing.
