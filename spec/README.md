@@ -33,6 +33,7 @@ up.
 
 | Concept    | Lean                 | Whose     | Meaning                                                  |
 | ---------- | -------------------- | --------- | -------------------------------------------------------- |
+| Value      | `Patrun.Value`       | patrun    | A string, a number or a boolean, which keeps its type.   |
 | Query      | `Patrun.Query`       | patrun    | A value, or none, for each key.                          |
 | Pattern    | `Patrun.Pattern`     | patrun    | A list of key/value pairs.                               |
 | Star       | `Patrun.star`        | patrun    | The pattern value `*`, which takes any value.            |
@@ -52,22 +53,35 @@ permission.Permits query ↔
     ∀ pair ∈ pattern, ∃ value, query pair.1 = some value ∧ (pair.2 = star ∨ pair.2 = value)
 ```
 
-A query gives each key a value or none. Keys and values are strings. A
-Seneca message gives a query as patrun reads one (patrun's reference page
+A query gives each key a value or none. A key is a string. A value is a
+string, a number or a boolean, and it keeps its type: a value is the same
+as another only when both have the same type and are equal in it. So the
+number `7` is not the string `"7"`, and `true` is not the string `"true"`.
+The Lean calls a string value a text (`Value.text`), so the text `*` is the
+string `*`.
+
+A Seneca message gives a query as patrun reads one (patrun's reference page
 [What patterns and queries hold](https://rjrodger.github.io/patrun/reference/values.html)):
 a key has a value when it is the message's own top-level property and
-holds a string, a number or a boolean. A number or a boolean is matched as
-the text JavaScript gives it, so `{ id: 7 }` gives `id` the value `"7"`.
-Anything else, `null`, an object or an array among them, is no value. The
-message itself has to be a plain object, such as a literal or what
-`JSON.parse` returns: for anything else, an instance of a class among them,
-patrun finds nothing. The Lean does not model this reading: it starts from
-the query. Below, a fact is a key and its value in a query.
+holds a string, a number or a boolean. So `{ id: 7 }` gives `id` the number
+`7`, and a pattern written with the string `"7"` does not match it
+(`SenecaAccess/Examples.lean` has the case). Anything else, `null`, `NaN`,
+an infinity, an object or an array among them, is no value. The message
+itself has to be a plain object, such as a literal or what `JSON.parse`
+returns: for anything else, an instance of a class among them, patrun finds
+nothing. The Lean does not model this reading: it starts from the query.
+Below, a fact is a key and its value in a query.
+
+This is patrun's definition as this package requires it. No release of
+patrun answers this way yet. patrun 10.0.0, the latest, reads a number or a
+boolean as its text, as the earlier npm releases named under
+[Scope](#scope) do, so there `7` and `"7"` are one value. patrun's master
+branch, at the commit this package pins, keeps them apart.
 
 A pattern pair whose value is the star, `*`, asks only that the query has a
-value for the key (`matches_star_iff`). So a grant can ask that a fact is
-present. An exclusion with the star refuses every query that has a value
-for its key, so a policy can require that a fact is absent
+value for the key, of any type (`matches_star_iff`). So a grant can ask
+that a fact is present. An exclusion with the star refuses every query that
+has a value for its key, so a policy can require that a fact is absent
 (`Policy.allows_excluding_star_iff`). The cost is that the text `*` cannot
 be asked for as an exact value, and that a value taken from data must not
 reach a pattern as that text: see
@@ -196,6 +210,7 @@ A pattern value of `*` is the star, and nothing written in a pattern
 stands for the text `*` itself: no policy asks for it
 (`Policy.no_policy_asks_for_star_text`, `Policy.no_policy_asks_for_star`).
 In a query, `*` is a value like any other. Only a pattern reads it as the
+star. The star is the string `*` alone: a number or a boolean is never the
 star.
 
 This matters wherever a pattern value comes from data. The calling code is
@@ -237,11 +252,15 @@ Whatever the mechanism, it has to keep four things.
   marked or encoded, every exact value of that key is: in every pattern,
   those the author writes by hand among them, and in the fact wherever it
   is given, in the message, the context, the actor or the entity. A number
-  or a boolean is escaped as the text it is matched as. Where one side is
-  escaped and the other is not, the pattern does not match. A grant then
-  refuses. An exclusion fails open: it lets the query through.
-- **Two values stay two.** If two values are given the same text, a
-  pattern written for one matches the other.
+  or a boolean is never read as the star, so it can be left as it is, on
+  both sides. Where it is escaped, it is escaped on both sides, and it is
+  then the string the escape makes of it. Where one side is escaped and the
+  other is not, the pattern does not match. A grant then refuses. An
+  exclusion fails open: it lets the query through.
+- **Two values stay two.** If an escape writes two values as the same
+  value, a pattern written for one matches the other. An escape that writes
+  the number `7` as the string `"7"`, and leaves the string `"7"` as it is,
+  makes one value of those two.
 
 With these kept, a pattern of one pair asks for exactly the value written
 (`matches_single_iff`), and a grant on a list of values permits exactly
@@ -333,19 +352,22 @@ anything beyond Lean's three standard axioms: `propext`,
 
 ## Scope
 
-- Keys and values are strings. A pattern value is compared for exact
-  equality, unless it is the star, which takes any value. The text `*`
-  cannot be asked for as an exact value. Keeping that text out of the
-  values written into permissions is the calling code's part: see
-  [Escaping the star](#escaping-the-star).
+- A key is a string. A value is a string, a number or a boolean. A pattern
+  value is compared for exact equality, and a value of one type is never
+  equal to a value of another, unless the pattern value is the star, which
+  takes any value of any type. The text `*` cannot be asked for as an exact
+  value. Keeping that text out of the values written into permissions is
+  the calling code's part: see [Escaping the star](#escaping-the-star).
 - Only the top-level properties of a message are visible.
 - Permissions only allow. Exclusions belong to a policy, and a policy has
   no other way to refuse.
 - A policy only merges and excludes. It has no hook for other kinds of
   rule. A richer test, such as a range, would be a change to patterns,
   which are patrun's, and not to policies. patrun's definition covers exact
-  values and the star. The globs and intervals a patrun router can be given
-  are outside it, and outside this spec.
+  values and the star. A number is a value, and it is tested for equality
+  like any other: no policy puts two numbers in order
+  (`Policy.no_policy_orders_two_numbers`). The globs and intervals a patrun
+  router can be given are outside the definition, and outside this spec.
 - An exclusion tests only the facts it is given. If a caller can leave a
   property out of a message and have it do the same thing, an exclusion on
   that property can be escaped. Facts about an entity come from the store,
@@ -373,6 +395,17 @@ anything beyond Lean's three standard axioms: `propext`,
   finds another pattern for some queries, and reads `*` as an exact value.
   The releases are checked up to patrun 10.0.0, which changes how a router
   is called. See [docs/models.md](docs/models.md).
+- A value keeps its type in patrun's definition, and on patrun's master
+  branch at the commit this package pins, in the npm package and in the Go
+  module. No release keeps it yet. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and
+  10.0.0 read a number or a boolean as its text, `NaN` and the infinities
+  among the numbers: on them the number `7` and the string `"7"` are one
+  value. So an implementation on one of them answers as this specification
+  says only where no key is given a number or a boolean in one place, a
+  pattern or a query, and its text in another, and none is given `NaN` or
+  an infinity. The Go module 0.5.0 takes strings alone, so the calling code
+  writes each number or boolean as a string, and the same holds where it
+  writes one as its text. See [docs/models.md](docs/models.md).
 - In patrun a router has a key order: the keys it is told come first, and
   then every other key in the order of its text. Both of patrun's ports
   order text by code point, as its definition does. The key order matters
@@ -397,8 +430,8 @@ states limits that the analyses meet:
 | An update allowed one way is allowed the other way | `Policy.allowsOperation_update_comm` |
 | An update cannot relate what is stored to what is written | `Policy.AllowsOperation.update_mix` |
 | A value is tested for equality, and for nothing else | `Policy.no_policy_tests_property` |
-| No policy asks for the start of a value | `Policy.no_policy_tests_prefix` |
-| No policy puts two numbers in order | `Policy.no_policy_orders_two_keys` |
+| No policy asks for the start of a string | `Policy.no_policy_tests_prefix` |
+| No policy puts two numbers in order, as number values or written another way in which no two are alike | `Policy.no_policy_orders_two_numbers`, `Policy.no_policy_orders_two_keys` |
 | No policy asks for the text `*` itself | `Policy.no_policy_asks_for_star` |
 
 ## Reading the Lean
@@ -420,6 +453,11 @@ states limits that the analyses meet:
 - A pattern is written as its list of pairs, such as
   `[("cmd", "load"), ("name", "*")]`, and a permission as a list of
   patterns.
+- A value is written as what it is. A string literal is a text, `true` and
+  `false` are booleans, and a numeral is a number: patrun's definition says
+  how Lean reads each of them as a value. Lean has to know that a value is
+  meant, so where a list could be a list of something else the examples say
+  what it is, as in `([("a", "2")] : Pattern)`.
 - In the examples, `queryOf [...]` is patrun's way to write a finite query
   from its pairs. A key it does not list has no value, and a key listed
   twice takes its first value. The examples list each key once.
@@ -448,4 +486,4 @@ warnings into failures, so a proof left as `sorry` fails the build.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

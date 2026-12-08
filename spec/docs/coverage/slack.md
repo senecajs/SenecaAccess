@@ -682,7 +682,7 @@ their own.
 deadline: a guest's deactivation date, the end of an invitation's 30 days,
 the end of the editing window, the end of a workflow token's 15 minutes.
 The rule tests a value for equality and puts no two values in order
-(`Policy.no_policy_orders_two_keys`, applied in `no_policy_sees_deadline`).
+(`Policy.no_policy_orders_two_numbers`, applied in `no_policy_sees_deadline`).
 The way round: the application works out the comparison and passes a fact
 (`expired`, `invitationLive`, `editWindowOpen`, `tokenLive`).
 

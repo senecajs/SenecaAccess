@@ -514,7 +514,7 @@ and 44), and making a token, one question for each of its permissions
 have to say that the time now is before a token's end, after its start, or
 before the end of the account team's window, and that a client's address
 lies in a range. No policy puts two numbers in order
-(`Policy.no_policy_orders_two_keys`), and so none checks an expiry
+(`Policy.no_policy_orders_two_numbers`), and so none checks an expiry
 (`no_policy_checks_expiry`) or a range (`no_policy_checks_address_range`).
 The way round: the application compares, and passes `withinValidity`,
 `editingWindowOpen` or `clientIpAllowed`.

@@ -244,7 +244,7 @@ def roleTable : StaffRole → Permission
     onKinds everyOperation ["product", "category", "coupon"] [] ++
     [onEntity "load" "stock" []] ++
     onEach ["approve", "reject"] "review" [("status", "pending")] ++
-    [[("sys", "report"), ("cmd", "view"), ("report", "products")]]
+    ([[("sys", "report"), ("cmd", "view"), ("report", "products")]] : Permission)
   | .admin =>
     [ onEntity "refund" "order" [("status", "paid")],
       onEntity "refund" "order" [("status", "delivered")] ] ++
@@ -254,8 +254,8 @@ def roleTable : StaffRole → Permission
     [ onEntity "create" "role_grant" [],
       onEntity "remove" "role_grant" [("admin_remains", "yes")] ] ++
     onEach ["load", "update"] "settings" [] ++
-    [ [("sys", "report"), ("cmd", "view"), ("report", "*")],
-      onEntity "load" "audit" [] ]
+    ([ [("sys", "report"), ("cmd", "view"), ("report", "*")],
+      onEntity "load" "audit" [] ] : Permission)
 
 /-- The roles a role includes, itself among them. An admin has the reach of every role. -/
 def includes : StaffRole → List StaffRole
@@ -370,11 +370,13 @@ def ada : Actor := ⟨"ada", "active", [.role .admin], []⟩
 /-- The context of an action on an entity of one kind, with the shop open and more
 facts given. -/
 def context (cmd name : Value) (more : List (Key × Value) := []) : Query :=
-  queryOf ([("sys", "entity"), ("cmd", cmd), ("name", name), ("maintenance", "off")] ++ more)
+  queryOf (([("sys", "entity"), ("cmd", cmd), ("name", name), ("maintenance", "off")] :
+    List (Key × Value)) ++ more)
 
 /-- The context of an action while the shop is closed for maintenance. -/
 def closed (cmd name : Value) (more : List (Key × Value) := []) : Query :=
-  queryOf ([("sys", "entity"), ("cmd", cmd), ("name", name), ("maintenance", "on")] ++ more)
+  queryOf (([("sys", "entity"), ("cmd", cmd), ("name", name), ("maintenance", "on")] :
+    List (Key × Value)) ++ more)
 
 /-- A message that is not about an entity, put with the facts of the actor. -/
 def message (pairs : List (Key × Value)) (actor : Actor) : Query :=
@@ -1131,7 +1133,7 @@ no consent, reaches it.
 
 /-- The context of reading the staff part of an order. -/
 def internalPart (actorFacts : List (Key × Value) := []) : Query :=
-  context "load" "order" ([("part", "internal")] ++ actorFacts)
+  context "load" "order" (([("part", "internal")] : List (Key × Value)) ++ actorFacts)
 
 example : (policyOf sue).AllowsOperation (internalPart) sue.query (.load alicePaid) := by
   decide

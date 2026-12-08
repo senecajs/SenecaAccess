@@ -30,9 +30,12 @@ they are.
   (`Policy.allows_congr_unwritten`). Three limits follow, beside the two of
   `SenecaAccess.Expressiveness`. No policy decides a property that some
   unwritten value has and another lacks (`Policy.no_policy_tests_property`),
-  such as starting with given text (`Policy.no_policy_tests_prefix`). And no
-  policy puts two numbers in order (`Policy.no_policy_orders_two_keys`), so
-  none says that a time is past, or that an amount is within a limit.
+  such as being a string that starts with given text
+  (`Policy.no_policy_tests_prefix`). And no policy puts two numbers in
+  order, whether they are number values
+  (`Policy.no_policy_orders_two_numbers`) or are written another way in
+  which no two are alike (`Policy.no_policy_orders_two_keys`), so none says
+  that a time is past, or that an amount is within a limit.
 * **The star is not a value.** The text `*` in a query is taken as any value
   a policy does not write is (`Policy.allows_star_value_iff`), so no policy
   asks for that text itself (`Policy.no_policy_asks_for_star`). A stored
@@ -195,10 +198,10 @@ theorem no_policy_tests_property (key : Key) (holds : Value → Prop)
       · simp [hname] at hdiff
   exact hfailsNo ((hexact no).mp (hsame.mp ((hexact yes).mpr hholdsYes)))
 
-/-- A value longer than all the values of a list put together is not one of
-them. -/
+/-- A text longer than all the texts of a list of values put together is
+not one of them. -/
 theorem not_mem_of_longer {values : List Value} {value : Value}
-    (hlonger : (values.map fun member => member.toList.length).sum < value.toList.length) :
+    (hlonger : (values.map textLength).sum < textLength value) :
     value ∉ values := by
   intro hmem
   induction values with
@@ -210,32 +213,40 @@ theorem not_mem_of_longer {values : List Value} {value : Value}
     · exact ih (by omega) hmem
 
 /--
-**No prefix.** No policy allows exactly the values that start with given
-text, unless the text is empty. So a wildcard on part of a name, such as
+**No prefix.** No policy allows exactly the texts that start with given
+text, unless that text is empty. So a wildcard on part of a name, such as
 `release/*` for a branch, is not something a policy can ask for. The star
 is no help: it takes any value whole.
 -/
 theorem no_policy_tests_prefix (key : Key) {start : List Char} (hstart : start ≠ []) :
-    ¬ ∃ policy : Policy, ∀ value : Value,
-        policy.Allows (queryOf [(key, value)]) ↔ start <+: value.toList := by
-  refine no_policy_tests_property key (fun value => start <+: value.toList) ?_ ?_
+    ¬ ∃ policy : Policy, ∀ text : String,
+        policy.Allows (queryOf [(key, .text text)]) ↔ start <+: text.toList := by
+  intro ⟨policy, hexact⟩
+  -- the property that the policy would decide, of every value
+  let holds : Value → Prop := fun value =>
+    match value with
+    | .text text => start <+: text.toList
+    | other => policy.Allows (queryOf [(key, other)])
+  refine no_policy_tests_property key holds ?_ ?_ ⟨policy, fun value => ?_⟩
   · intro values
-    refine ⟨String.ofList
-      (start ++ List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a'),
+    refine ⟨.text (String.ofList
+      (start ++ List.replicate ((values.map textLength).sum + 1) 'a')),
       not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_append, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_append, List.length_replicate]
       omega
-    · simp only [String.toList_ofList]
+    · show start <+: (String.ofList _).toList
+      simp only [String.toList_ofList]
       exact List.prefix_append _ _
   · intro values
     obtain ⟨head, rest, rfl⟩ := List.exists_cons_of_ne_nil hstart
-    refine ⟨String.ofList (List.replicate
-      ((values.map fun member => member.toList.length).sum + 1)
-      (if head = 'a' then 'b' else 'a')),
+    refine ⟨.text (String.ofList (List.replicate
+      ((values.map textLength).sum + 1)
+      (if head = 'a' then 'b' else 'a'))),
       not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_replicate]
       omega
-    · simp only [String.toList_ofList, List.replicate_succ, List.cons_prefix_cons]
+    · show ¬ (head :: rest) <+: (String.ofList _).toList
+      simp only [String.toList_ofList, List.replicate_succ, List.cons_prefix_cons]
       intro ⟨hhead, _⟩
       by_cases ha : head = 'a'
       · rw [ite_eq_left ha] at hhead
@@ -243,9 +254,14 @@ theorem no_policy_tests_prefix (key : Key) {start : List Char} (hstart : start �
         exact absurd hhead (by decide)
       · rw [ite_eq_right ha] at hhead
         exact ha hhead
+  · cases value with
+    | text text => exact hexact text
+    | number number => exact Iff.rfl
+    | boolean boolean => exact Iff.rfl
 
-/-- However numbers are written as text, the numbers written in a given list
-of values have a bound, as long as two numbers are never written alike. -/
+/-- However numbers are written as values, the numbers written in a given
+list of values have a bound, as long as two numbers are never written
+alike. -/
 theorem exists_bound_of_written (write : Nat → Value)
     (hwrite : ∀ first second, write first = write second → first = second)
     (values : List Value) : ∃ bound, ∀ number, write number ∈ values → number < bound := by
@@ -269,7 +285,8 @@ theorem exists_bound_of_written (write : Nat → Value)
 /--
 **No order.** No policy allows exactly the queries in which the number at
 one key is less than the number at another. This holds however the numbers
-are written as text, as long as two numbers are never written alike.
+are written as values, as number values or as strings of any form, as long
+as two numbers are never written alike.
 
 So no policy says that a time is past, that an amount is within a limit, or
 that one rank is above another, when both are facts. Where one of the two is
@@ -327,12 +344,24 @@ theorem no_policy_orders_two_keys {first second : Key} (hne : first ≠ second)
   have := (hexact (bound + 1) bound).mp (hswap.mp hallowed)
   omega
 
+/--
+**No order, of number values.** A value can be a number, and a pattern can
+ask for one. It is still tested for equality alone: no policy allows
+exactly the queries in which the number at one key is less than the number
+at another. This is `no_policy_orders_two_keys` with each number written as
+the number value it is.
+-/
+theorem no_policy_orders_two_numbers {first second : Key} (hne : first ≠ second) :
+    ¬ ∃ policy : Policy, ∀ low high : Nat,
+        policy.Allows (queryOf [(first, .number low), (second, .number high)]) ↔ low < high :=
+  no_policy_orders_two_keys hne (fun number => .number number)
+    (fun _ _ heq => Rat.natCast_inj.mp (Value.number.inj heq))
+
 /-- There is always a value outside a given list. -/
 theorem exists_not_mem (values : List Value) : ∃ value : Value, value ∉ values :=
-  ⟨String.ofList
-      (List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a'),
+  ⟨.text (String.ofList (List.replicate ((values.map textLength).sum + 1) 'a')),
     not_mem_of_longer (by
-      simp only [String.toList_ofList, List.length_replicate]
+      simp only [textLength, String.toList_ofList, List.length_replicate]
       omega)⟩
 
 /--

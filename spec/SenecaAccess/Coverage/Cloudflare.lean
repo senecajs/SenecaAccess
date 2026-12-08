@@ -387,7 +387,8 @@ def changeCommands : List Value := ["create", "update", "remove", "enableConnect
 def objectReadActions : List Value := ["GetObject", "HeadObject", "ListObjectsV2"]
 
 /-- The S3 operations of reading and writing objects. -/
-def objectWriteActions : List Value := objectReadActions ++ ["PutObject", "DeleteObject"]
+def objectWriteActions : List Value :=
+  objectReadActions ++ (["PutObject", "DeleteObject"] : List Value)
 
 /-- One pattern for each command, with the given pairs. -/
 def onCommands (commands : List Value) (pairs : Pattern) : Permission :=
@@ -441,7 +442,7 @@ def roleGrants (user account : Value) (location : Pattern) : Role → Permission
   | .sslTlsCaching => onCommands editCommands location
   | .domainDns => onCommands editCommands (("area", "dns") :: location)
   | .domainAdministrator =>
-    location :: (["firewall", "access", "workers"].flatMap fun area =>
+    location :: ((["firewall", "access", "workers"] : List Value).flatMap fun area =>
       onCommands readCommands [("area", area), ("level", "account"), ("account", account)])
   | .accessAppAdmin => onCommands editCommands (("area", "access") :: location)
 
@@ -459,12 +460,13 @@ def roleExclusions : Role → Permission
     [[("area", "members"), ("emailVerified", "no")],
       [("area", "domainGroups"), ("emailVerified", "no")], [("cmd", "moveAccount")]]
   | .administrator =>
-    [[("area", "members")], [("area", "accountTokens")], [("cmd", "moveAccount")]] ++
+    ([[("area", "members")], [("area", "accountTokens")], [("cmd", "moveAccount")]] : Permission) ++
       superAdministratorActions ++ changesTo ("billingProfile" :: securityAreas)
   | .administratorReadOnly => [[("area", "members")], [("area", "accountTokens")]]
   | .sslTlsCaching =>
-    [[("area", "dns")], [("area", "firewall")], [("area", "members")],
-      [("area", "accountTokens")], [("area", "billingProfile")], [("cmd", "moveAccount")]] ++
+    ([[("area", "dns")], [("area", "firewall")], [("area", "members")],
+      [("area", "accountTokens")], [("area", "billingProfile")], [("cmd", "moveAccount")]] :
+        Permission) ++
       superAdministratorActions ++ changesTo securityAreas
   | _ => []
 
@@ -685,7 +687,7 @@ def apiExclusion (account : Value) : ApiAccess → Permission
 /-- A pattern for a user with two-factor authentication, and one for a
 user whose email domain has an enabled SSO connector. -/
 def withTwoFactorOrSso (pairs : Pattern) : Permission :=
-  [pairs ++ [("twoFactor", "yes")], pairs ++ [("ssoDomainUser", "yes")]]
+  [pairs ++ ([("twoFactor", "yes")] : Pattern), pairs ++ ([("ssoDomainUser", "yes")] : Pattern)]
 
 /-- The account a membership is of, by following its link. -/
 def accountOf (world : World) (membership : Membership) : List Account :=
@@ -830,8 +832,8 @@ def userPolicy (world : World) (user : Value) : Policy :=
 computed facts that the client's address passes the filter and that the
 token is within its dates. -/
 def restrictions (ipFilter dated : Bool) : Pattern :=
-  (if ipFilter then [("clientIpAllowed", "yes")] else []) ++
-    (if dated then [("withinValidity", "yes")] else [])
+  (if ipFilter then ([("clientIpAllowed", "yes")] : Pattern) else []) ++
+    (if dated then ([("withinValidity", "yes")] : Pattern) else [])
 
 /-- What a permission group grants on a resource: nothing unless the levels
 agree. -/
@@ -873,9 +875,9 @@ def userTokenPolicy (world : World) (token : UserToken) : Policy :=
   Policy.both
     (((tokenPermissions token.owner token.policies
         (restrictions token.ipFilter token.dated)).union
-      (.grant [[("cmd", "verifyToken"), ("token", token.id)] ++
+      (.grant [([("cmd", "verifyToken"), ("token", token.id)] : Pattern) ++
         restrictions false token.dated])).union
-      (.grant [[("cmd", "accept"), ("area", "orgMembers"), ("member", token.owner)] ++
+      (.grant [([("cmd", "accept"), ("area", "orgMembers"), ("member", token.owner)] : Pattern) ++
         restrictions token.ipFilter token.dated]))
     (userPolicy world token.owner)
 
@@ -884,7 +886,7 @@ only, and verifying itself there, held to its filter and its dates. -/
 def accountTokenPolicy (token : AccountToken) : Policy :=
   (tokenPermissions token.id token.policies
     (("account", token.account) :: restrictions token.ipFilter token.dated)).union
-  (.grant [[("cmd", "verifyToken"), ("token", token.id), ("account", token.account)] ++
+  (.grant [([("cmd", "verifyToken"), ("token", token.id), ("account", token.account)] : Pattern) ++
     restrictions token.ipFilter token.dated])
 
 /-- The patterns of a temporary credential: its operations on its bucket,
@@ -894,8 +896,8 @@ def tempPatterns (credential : TempCredential) : Permission :=
     let base : Pattern :=
       [("cmd", action), ("bucket", credential.bucket), ("withinValidity", "yes")]
     if credential.objects.isEmpty && !credential.prefixes then [base]
-    else credential.objects.map (fun key => base ++ [("objectKey", key)]) ++
-      (if credential.prefixes then [base ++ [("withinPrefixes", "yes")]] else [])
+    else credential.objects.map (fun key => base ++ ([("objectKey", key)] : Pattern)) ++
+      (if credential.prefixes then [base ++ ([("withinPrefixes", "yes")] : Pattern)] else [])
 
 /-- The policy of the tokens with an id, user tokens and account tokens. -/
 def parentPolicy (world : World) (id : Value) : Policy :=
@@ -928,20 +930,22 @@ def principalPolicy (world : World) : Principal → Policy
 /-- What is synced by SCIM, a user group or its members, is not changed
 from the dashboard or the API. -/
 def scimLock : Permission :=
-  ["create", "update", "remove"].flatMap fun command => ["dashboard", "api"].map fun channel =>
+  (["create", "update", "remove"] : List Value).flatMap fun command =>
+    (["dashboard", "api"] : List Value).map fun channel =>
     [("cmd", command), ("source", "scim"), ("channel", channel)]
 
 /-- A role is put only in a policy of its own kind of scope: the pairs of
 role kind and scope type that do not fit. -/
 def roleScopeMisfits : Permission :=
-  [ ("account", "domain"), ("account", "domainGroup"), ("account", "resource"),
+  ([ ("account", "domain"), ("account", "domainGroup"), ("account", "resource"),
     ("domain", "account"), ("domain", "resource"),
-    ("resource", "account"), ("resource", "domain"), ("resource", "domainGroup") ].map
+    ("resource", "account"), ("resource", "domain"), ("resource", "domainGroup") ] :
+    List (Value × Value)).map
     fun pair => [("object", "policyRole"), ("roleScope", pair.1), ("scopeType", pair.2)]
 
 /-- API tokens and OAuth tokens do not create accounts in an Organization. -/
 def tokenAccountCreation : Permission :=
-  ["userToken", "accountToken", "oauth"].map fun credential =>
+  (["userToken", "accountToken", "oauth"] : List Value).map fun credential =>
     [("cmd", "create"), ("area", "accounts"), ("organisation", "*"),
       ("credential", credential)]
 
@@ -961,8 +965,8 @@ def connectorExclusions : Permission :=
 as such: it goes when its last member deletes their user. -/
 def globalExclusions : Permission :=
   scimLock ++ roleScopeMisfits ++
-    [[("cmd", "addToOrganisation"), ("organisation", "*")],
-      [("cmd", "remove"), ("area", "accounts")]] ++
+    ([[("cmd", "addToOrganisation"), ("organisation", "*")],
+      [("cmd", "remove"), ("area", "accounts")]] : Permission) ++
     tokenAccountCreation ++ companyLimit ++ connectorExclusions
 
 /-- The sign-in an SSO domain requires: on the dashboard, a user whose email
@@ -1160,18 +1164,19 @@ def policy (principal : Principal) : Policy := policyOf world principal
 signed in by SSO, in a session. Pairs given in `extra` come first, and so
 win. -/
 def context (command area : Value) (extra : List (Key × Value) := []) : Query :=
-  queryOf (extra ++ [("cmd", command), ("area", area), ("channel", "dashboard"),
-    ("signIn", "sso"), ("credential", "session")])
+  queryOf (extra ++ ([("cmd", command), ("area", area), ("channel", "dashboard"),
+    ("signIn", "sso"), ("credential", "session")] : Pattern))
 
 /-- The context of a command sent through the API with a credential. -/
 def apiContext (command area credential : Value) (extra : List (Key × Value) := []) :
     Query :=
-  context command area (extra ++ [("channel", "api"), ("credential", credential)])
+  context command area (extra ++ ([("channel", "api"), ("credential", credential)] : Pattern))
 
 /-- The context of an S3 operation on an R2 object, with a temporary
 credential unless `extra` names another. -/
 def s3Context (action : Value) (extra : List (Key × Value) := []) : Query :=
-  context action "r2objects" (extra ++ [("channel", "s3"), ("credential", "tempCredential")])
+  context action "r2objects"
+    (extra ++ ([("channel", "s3"), ("credential", "tempCredential")] : Pattern))
 
 /-- What is known about a user: verified email, two-factor, the domain of
 their email address, which the application works out, and whether that
@@ -1249,7 +1254,8 @@ def accountEntity (account : Value) (organisation : List (Key × Value) := []) :
 
 /-- An Organization as an entity, with the Distributor above it, if any. -/
 def orgEntity (id kind : Value) (distributor : Option Value := none) : Query :=
-  queryOf ([("id", id), ("area", "organisations"), ("organisation", id), ("orgKind", kind)] ++
+  queryOf (([("id", id), ("area", "organisations"), ("organisation", id), ("orgKind", kind)] :
+    Pattern) ++
     match distributor with
     | some above => [("distributor", above)]
     | none => [])
@@ -1259,8 +1265,8 @@ Enterprise Organization its company already has, if any, is followed from
 the company's record and written as `companyOrganisation`. -/
 def newOrganisation (kind : Value) (parent : Option Value := none)
     (companyOrganisation : Option Value := none) : Query :=
-  queryOf ([("id", "orgNew"), ("area", "organisations"), ("organisation", "orgNew"),
-    ("orgKind", kind)] ++
+  queryOf (([("id", "orgNew"), ("area", "organisations"), ("organisation", "orgNew"),
+    ("orgKind", kind)] : Pattern) ++
     (match parent with
       | some id => [("parentOrganisation", id)]
       | none => []) ++
@@ -1452,8 +1458,8 @@ example : ¬ (policy (.session "rita")).AllowsOperation (context "update" "acces
 /-- A role put in a member policy, with the kind of the role, as stored on
 the role, and the type of the policy's scope. -/
 def policyRole (roleScope scopeType : Value) : Query :=
-  queryOf ([("id", "p1"), ("area", "members"), ("object", "policyRole"),
-    ("roleScope", roleScope), ("scopeType", scopeType)] ++ accountFacts "acme")
+  queryOf (([("id", "p1"), ("area", "members"), ("object", "policyRole"),
+    ("roleScope", roleScope), ("scopeType", scopeType)] : Pattern) ++ accountFacts "acme")
 
 example : (policy (.session "sara")).AllowsOperation (context "create" "members") sara
     (.create (policyRole "domain" "domainGroup")) := by decide
@@ -1589,8 +1595,8 @@ def userGroupEntity (id source : Value) : Query :=
 /-- A user's place in a user group, with where the group comes from, as
 stored on the group. -/
 def groupMemberEntity (group source : Value) : Query :=
-  queryOf ([("id", "dora"), ("area", "members"), ("object", "groupMember"),
-    ("group", group), ("source", source)] ++ accountFacts "acme")
+  queryOf (([("id", "dora"), ("area", "members"), ("object", "groupMember"),
+    ("group", group), ("source", source)] : Pattern) ++ accountFacts "acme")
 
 example : (policy (.session "sara")).AllowsOperation (context "update" "members") sara
     (.update (userGroupEntity "manualOps" "manual") (userGroupEntity "manualOps" "manual")) := by
@@ -1621,24 +1627,15 @@ example : ¬ (policy .accountTeam).AllowsOperation
     (context "update" "dns" [("editingWindowOpen", "no")])
     (queryOf []) (.update (dnsRecord "z1" "acme") (dnsRecord "z1" "acme")) := by decide
 
-/-- Numbers written in unary: a number as so many `1`s. -/
-def unary (number : Nat) : Value := String.ofList (List.replicate number '1')
-
-/-- Two numbers are never written alike in unary. -/
-theorem unary_injective (first second : Nat) (h : unary first = unary second) :
-    first = second := by
-  have hlength := congrArg (fun value : Value => value.toList.length) h
-  simpa [unary, String.toList_ofList] using hlength
-
 /-- **No policy checks an expiry.** No policy allows exactly the queries in
-which the time now (`now`) is before the end time (`expiresOn`). This holds
-for a token's dates, a temporary credential's lifetime and the account
-team's window. -/
+which the time now (`now`) is before the end time (`expiresOn`), each a
+number. This holds for a token's dates, a temporary credential's lifetime
+and the account team's window. -/
 theorem no_policy_checks_expiry :
     ¬ ∃ policy : Policy, ∀ now expiry : Nat,
-        policy.Allows (queryOf [("now", unary now), ("expiresOn", unary expiry)]) ↔
+        policy.Allows (queryOf [("now", .number now), ("expiresOn", .number expiry)]) ↔
           now < expiry :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 23: The account team does nothing only a Super Administrator may (Covered) -/
 
@@ -1805,7 +1802,7 @@ example : ¬ (policy (.session "sara")).AllowsOperation (context "create" "organ
 /-- The world with `acme` in no Organization, and nothing else changed. -/
 def worldAcmeAlone : World :=
   { world with accounts := world.accounts.map fun account =>
-      if account.id == "acme" then { account with organisation := none } else account }
+      if account.id == ("acme" : Value) then { account with organisation := none } else account }
 
 example : (policyOf worldAcmeAlone (.session "sara")).AllowsOperation
     (context "create" "organisations") sara (.create (newOrganisation "enterprise")) := by
@@ -2127,12 +2124,13 @@ example : ¬ (policy (.userToken "tq")).AllowsEntity (apiContext "accept" "orgMe
 
 /-- **No policy checks an address against a range.** No policy allows
 exactly the queries in which the client's address (`clientIp`) is below the
-end of a range (`rangeEnd`). -/
+end of a range (`rangeEnd`), each given as a number. -/
 theorem no_policy_checks_address_range :
     ¬ ∃ policy : Policy, ∀ address rangeEnd : Nat,
-        policy.Allows (queryOf [("clientIp", unary address), ("rangeEnd", unary rangeEnd)]) ↔
+        policy.Allows
+            (queryOf [("clientIp", .number address), ("rangeEnd", .number rangeEnd)]) ↔
           address < rangeEnd :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 54: A token or credential is used only between its start and end (Computed fact) -/
 
@@ -2184,7 +2182,8 @@ answer is yes.
 
 /-- A permission of a token being made, on DNS in one zone of `acme`. -/
 def dnsPart (zone : Value) : Query :=
-  queryOf ([("area", "dns"), ("level", "zone"), ("zone", zone)] ++ accountFacts "acme")
+  queryOf (([("area", "dns"), ("level", "zone"), ("zone", zone)] : Pattern) ++
+    accountFacts "acme")
 
 /-- The context of asking about a permission of a token being made. -/
 def delegating (area : Value := "dns") : Query := context "update" area [("purpose", "delegate")]
@@ -2197,7 +2196,7 @@ example : ¬ (policy (.session "dan")).AllowsEntity delegating (actor "dan") (dn
 example : (policy (.session "tara")).AllowsEntity delegating (actor "tara") (dnsPart "z2") := by
   decide
 example : ¬ (policy (.session "tara")).AllowsEntity (delegating "analytics") (actor "tara")
-    (queryOf ([("area", "analytics"), ("level", "zone"), ("zone", "z1")] ++
+    (queryOf (([("area", "analytics"), ("level", "zone"), ("zone", "z1")] : Pattern) ++
       accountFacts "acme")) := by decide
 
 /-! ### Rule 57: A member gives a token all zones only if they hold it on the account (Covered) -/
@@ -2215,7 +2214,7 @@ user is a member of, each in this form.
 /-- A permission of a token being made, on DNS in all zones of an account,
 with the account's zones listed. -/
 def dnsAllZones (account : Value) : Query :=
-  queryOf ([("area", "dns"), ("level", "zone")] ++
+  queryOf (([("area", "dns"), ("level", "zone")] : Pattern) ++
     (match account with
       | "acme" => [("inZone_z1", "yes"), ("inZone_z2", "yes"), ("inZone_z3", "yes")]
       | _ => [("inZone_zb", "yes")]) ++
@@ -2340,9 +2339,9 @@ example : ¬ (policy (.tempCredential "tc1")).AllowsEntity
 
 /-- **No policy checks a prefix of an object key.** -/
 theorem no_policy_checks_prefix :
-    ¬ ∃ policy : Policy, ∀ value : Value,
-        policy.Allows (queryOf [("objectKey", value)]) ↔
-          "key:uploads/user-123/".toList <+: value.toList :=
+    ¬ ∃ policy : Policy, ∀ text : String,
+        policy.Allows (queryOf [("objectKey", .text text)]) ↔
+          "key:uploads/user-123/".toList <+: text.toList :=
   Policy.no_policy_tests_prefix "objectKey" (by decide)
 
 /-! ## Sign-in -/
@@ -2372,31 +2371,39 @@ example : (policy (.session "dora")).AllowsOperation
     (actor "dora") (.load (dnsRecord "z1" "acme")) := by decide
 
 /-- **No policy checks the domain of an email address.** For every key and
-every domain that is not empty, no policy allows exactly the values that end
+every domain that is not empty, no policy allows exactly the texts that end
 with the domain. -/
 theorem no_policy_checks_email_domain (key : Key) {domain : List Char}
     (hdomain : domain ≠ []) :
-    ¬ ∃ policy : Policy, ∀ value : Value,
-        policy.Allows (queryOf [(key, value)]) ↔ domain <:+ value.toList := by
-  refine Policy.no_policy_tests_property key (fun value => domain <:+ value.toList) ?_ ?_
+    ¬ ∃ policy : Policy, ∀ text : String,
+        policy.Allows (queryOf [(key, .text text)]) ↔ domain <:+ text.toList := by
+  intro ⟨policy, hexact⟩
+  -- the property that the policy would decide, of every value
+  let holds : Value → Prop := fun value =>
+    match value with
+    | .text text => domain <:+ text.toList
+    | other => policy.Allows (queryOf [(key, other)])
+  refine Policy.no_policy_tests_property key holds ?_ ?_ ⟨policy, fun value => ?_⟩
   · intro values
-    refine ⟨String.ofList
-      (List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a' ++ domain),
+    refine ⟨.text (String.ofList
+      (List.replicate ((values.map textLength).sum + 1) 'a' ++ domain)),
       Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_append, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_append, List.length_replicate]
       omega
-    · simp only [String.toList_ofList]
+    · show domain <:+ (String.ofList _).toList
+      simp only [String.toList_ofList]
       exact List.suffix_append _ _
   · intro values
     obtain ⟨last, rest, hlast⟩ :=
       List.exists_cons_of_ne_nil (List.reverse_ne_nil_iff.mpr hdomain)
-    refine ⟨String.ofList (List.replicate
-      ((values.map fun member => member.toList.length).sum + 1)
-      (if last = 'a' then 'b' else 'a')),
+    refine ⟨.text (String.ofList (List.replicate
+      ((values.map textLength).sum + 1)
+      (if last = 'a' then 'b' else 'a'))),
       Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_replicate]
       omega
-    · simp only [String.toList_ofList]
+    · show ¬ domain <:+ (String.ofList _).toList
+      simp only [String.toList_ofList]
       intro hsuffix
       have hprefix := List.reverse_prefix.mpr hsuffix
       rw [hlast, List.reverse_replicate, List.replicate_succ, List.cons_prefix_cons] at hprefix
@@ -2406,6 +2413,10 @@ theorem no_policy_checks_email_domain (key : Key) {domain : List Char}
         exact absurd hhead (by decide)
       · rw [ite_eq_right ha] at hhead
         exact ha hhead
+  · cases value with
+    | text text => exact hexact text
+    | number number => exact Iff.rfl
+    | boolean boolean => exact Iff.rfl
 
 /-! ### Rule 65: An SSO domain is enabled on one account at a time (Covered) -/
 

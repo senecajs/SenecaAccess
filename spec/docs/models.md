@@ -9,13 +9,15 @@ which the spec requires.
 
 ## The core in one paragraph
 
-A decision starts from a query: a value, or none, for each key. For a
-message it is the message. For an entity it is gathered from the context
-of the operation, the actor, and the entity as loaded from the store. A
-key and its value in a query is a fact. A permission is a list of patterns,
-and each pattern asks for some keys to have exact values, or, with the star
-`*`, to have any value. The query is permitted when at least one pattern
-matches it (`Patrun.Matches`). Nothing else is consulted.
+A decision starts from a query: a value, or none, for each key. A value is
+a string, a number or a boolean, and it keeps its type: the number `7` is
+not the string `"7"`. For a message the query is the message. For an entity
+it is gathered from the context of the operation, the actor, and the entity
+as loaded from the store. A key and its value in a query is a fact. A
+permission is a list of patterns, and each pattern asks for some keys to
+have exact values, or, with the star `*`, to have any value. The query is
+permitted when at least one pattern matches it (`Patrun.Matches`). Nothing
+else is consulted.
 
 In logical terms a permission is a positive formula in disjunctive normal
 form over tests of the shapes `key = value` and `key is present`. Three
@@ -26,8 +28,9 @@ properties follow, and they explain everything below.
 - **Monotone in the facts.** What is permitted stays permitted when facts
   are added (`Permission.Permits.extend`).
 - **One fact at a time.** A test looks at one fact. It compares its value
-  with a value written in the pattern, or, with the star, asks only that
-  the fact is there. It never compares two facts with each other.
+  with a value written in the pattern, for equality and for nothing else,
+  or, with the star, asks only that the fact is there. It never compares
+  two facts with each other.
 
 ## Policies in one paragraph
 
@@ -94,7 +97,7 @@ The last two rest on one fact: a policy cannot tell apart two values that
 none of its patterns writes (`Policy.allows_congr_unwritten`). Two queries
 that give values to the same keys, and differ only in values no pattern
 writes, get the same answer. The star writes no value, and there is no end
-of strings.
+of values.
 
 Four consequences for design:
 
@@ -229,13 +232,18 @@ policy instead, and its answer does not depend on which pattern is found.
 ### Which patrun releases answer as the definition does
 
 Checked by running the published packages, with routers made by
-`patrun()` with no options, except where an option is named. patrun 8.0.0,
-8.1.0, 9.0.0 and 10.0.0 answer as the definition does in every case
-checked: from 8.0.0, `find` picks the pattern as the definition says, and
-`*` is the star. patrun's Go module, at 0.5.0, answers the same in these
-cases, with routers made by `New`, or by `NewWith` where an option is
-named. patrun 7.3.0 finds another pattern for some queries, as in the two
-cases below, and reads `*` as an exact value. patrun's
+`patrun()` with no options, except where an option is named. Where no key
+is given a number or a boolean in one place and its text in another, and
+none is given `NaN` or an infinity, patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0
+answer as the definition does in every case checked: from 8.0.0, `find`
+picks the pattern as the definition says, and `*` is the star. patrun's Go
+module, at 0.5.0, answers the same in these cases, with routers made by
+`New`, or by `NewWith` where an option is named. patrun 7.3.0 finds another
+pattern for some queries, as in the two cases below, and reads `*` as an
+exact value. No release named here keeps the type of a value, as the
+definition does: each npm release reads a number or a boolean as its text,
+and the Go module takes strings alone. The second table below has the
+cases. patrun's
 [change log](https://github.com/rjrodger/patrun/blob/master/ts/CHANGELOG.md)
 has the details.
 
@@ -247,12 +255,56 @@ has the details.
 On 7.3.0, in the second row, a pattern that does not match changes which
 matching pattern is returned.
 
+In the two cases above each value is a number wherever it is given. The
+definition keeps the type of a value: the number `1` is not the string
+`'1'`, and `true` is not the string `'true'`. Each npm release named here
+reads a number or a boolean as its text, `NaN` and the infinities among the
+numbers. So it parts from the definition where a key is given a number or
+a boolean in one place and its text in another, and where a key is given
+`NaN` or an infinity.
+
+| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 |
+| --- | --- | --- | --- | --- |
+| `{a:1}`=A | `{a:'1'}` | nothing | A | A |
+| `{a:true}`=T | `{a:'true'}` | nothing | T | T |
+| `{a:1}`=A, then `{a:'1'}`=B | `{a:1}` | A | B | B |
+| `{a:'NaN'}`=N | `{a:NaN}` | nothing | N | N |
+| `{a:'*'}`=S | `{a:NaN}` | nothing | nothing | S |
+| `{a:'null'}`=X | `{a:null}` | nothing | X | nothing |
+
+In the third row those releases hold one pattern, and the definition two.
+In the fourth and fifth, `NaN` is no value in the definition, so the key
+has none in the query, and the same holds of an infinity. From 8.0.0 the
+star takes `NaN` and the infinities, as it takes any number. So on those
+releases a grant written with the star permits a query whose key holds
+`NaN`, and an exclusion written with the star refuses it, where this
+specification does neither. In the sixth row, `null` is no value in the
+definition. patrun 7.3.0 reads every value of a query as its text, `null`,
+an object and an array among them. From 8.0.0 each of those three is no
+value, as in the definition.
+
+The Go module 0.5.0 takes strings alone, so the calling code writes each
+number or boolean as a string. Where it writes one as its text, the number
+and its text are one value there too.
+
+No release keeps the type of a value yet: patrun 10.0.0 and the Go module
+0.5.0 are the latest. patrun's master branch, at the commit this package
+pins, answers as the definition does in all six rows, in the npm package
+and in the Go module, where `nil` stands for `null`, as run on 2026-12-08.
+So on one of the npm releases named here an implementation answers as this
+specification says only where no key is given a number or a boolean in one
+place, a pattern or a query, and its text in another, and none is given
+`NaN` or an infinity.
+
 patrun 7.3.0 reads `*` as an exact value: the pattern `{a:'*'}` matches
-only a query whose `a` is the text `*`. With its `gex` option it reads `*`
-as a glob, which also matches a value that is an object, and the
+only a query whose `a` it reads as the text `*`. With its `gex` option it
+reads `*` as a glob, which also matches a value that is an object, and the
 definition gives such a value no place in a query.
 
-What is safe to rely on in 7.3.0, for exact values:
+What is safe to rely on in 7.3.0, for exact values, where each key of a
+pattern and of the query holds a string, a number other than `NaN` and the
+infinities, or a boolean, and no key is given a number or a boolean in one
+place and its text in another:
 
 - **The yes or no answer.** `find` returned a value whenever some pattern
   matched, and never otherwise.
@@ -260,8 +312,8 @@ What is safe to rely on in 7.3.0, for exact values:
   matching pattern.
 
 The single value from `find`, and the star, need patrun 8.0.0 or later.
-The two cases are proved with the definition's answers in
-`SenecaAccess/EntityExamples.lean`.
+The two cases, and the first three rows on a value's type, are proved with
+the definition's answers in `SenecaAccess/EntityExamples.lean`.
 
 patrun 10.0.0 changes how a router is called, and no answer in the cases
 checked here:

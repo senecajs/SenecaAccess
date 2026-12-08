@@ -455,7 +455,7 @@ with special characters apply in the order they were made, a token has an
 expiry date, and an organisation sets a maximum lifetime. Each rule
 compares two numbers, or two times. No policy allows exactly the queries
 in which one number is less than another
-(`Policy.no_policy_orders_two_keys`, applied in `no_policy_reads_expiry`,
+(`Policy.no_policy_orders_two_numbers`, applied in `no_policy_reads_expiry`,
 `no_policy_checks_account_age`, `no_policy_counts_approvals`,
 `no_policy_orders_rules` and `no_policy_checks_lifetime`). The way round:
 the application makes the comparison and passes the result (`blockLive`,

@@ -29,10 +29,25 @@ example : queryOf [("cmd", "load")] "name" = none := by decide
 -- message has each property once.
 example : queryOf [("cmd", "load"), ("cmd", "save")] "cmd" = some "load" := by decide
 
--- By patrun's reading of an object, the message `{ id: 7, ok: true }` is this query, and a
--- pattern asks for the texts.
-example : Permission.Permits [[("id", "7"), ("ok", "true")]]
-    (queryOf [("id", "7"), ("ok", "true")]) := by decide
+-- By patrun's reading of an object, the message `{ id: 7, ok: true }` is this query: `id`
+-- holds the number and `ok` the boolean. A pattern asks for each as what it is.
+example : Permission.Permits [[("id", 7), ("ok", true)]]
+    (queryOf [("id", 7), ("ok", true)]) := by decide
+
+-- A value keeps its type. A pattern that asks for the string `"7"`, or for the string
+-- `"true"`, does not match that message, and a pattern with the number does not match a
+-- message that holds the string.
+example : ¬ Permission.Permits [[("id", "7")]] (queryOf [("id", 7), ("ok", true)]) := by decide
+example : ¬ Permission.Permits [[("ok", "true")]] (queryOf [("id", 7), ("ok", true)]) := by
+  decide
+example : ¬ Permission.Permits [[("id", 7)]] (queryOf [("id", "7")]) := by decide
+
+-- One number is one value, however it is written: `7.0` is `7`.
+example : Permission.Permits [[("id", 7.0)]] (queryOf [("id", 7)]) := by decide
+
+-- The star is the string `*`, and it takes a value of any type.
+example : Permission.Permits [[("id", "*"), ("ok", "*")]]
+    (queryOf [("id", 7), ("ok", true)]) := by decide
 
 /-!
 ## The core rule: what a permission permits
@@ -180,8 +195,8 @@ example : guarded.Allows (queryOf [("sys", "entity"), ("cmd", "remove"), ("name"
 -- grants of the two clauses, and then what is excluded from each.
 example : guarded.clauses.map (·.1) = [editing, root] := by decide
 example : guarded.clauses.map (·.2) =
-    [ [ [("name", "audit")], [("name", "audit"), ("cmd", "remove")] ],
-      [ [("name", "audit"), ("cmd", "remove")] ] ] := by decide
+    ([ [ [("name", "audit")], [("name", "audit"), ("cmd", "remove")] ],
+      [ [("name", "audit"), ("cmd", "remove")] ] ] : List Permission) := by decide
 
 /-!
 ## Policies: an exclusion needs the facts it tests
@@ -282,12 +297,12 @@ example : ¬ Matches [("a", "1"), ("a", "2")] (queryOf [("a", "2")]) := by decid
 example : Matches [("a", "1"), ("a", "*")] (queryOf [("a", "1")]) := by decide
 
 -- Stored by a router, it is the pattern with the value given last, which does match.
-example : canon [] [("a", "1"), ("a", "2")] = [("a", "2")] := by decide
+example : canon [] [("a", "1"), ("a", "2")] = ([("a", "2")] : Pattern) := by decide
 example : Matches (canon [] [("a", "1"), ("a", "2")]) (queryOf [("a", "2")]) := by decide
 
 -- A router stores the keys of a pattern in its key order, given in any order.
 example : canon [] [("sys", "entity"), ("cmd", "load")] =
-    [("cmd", "load"), ("sys", "entity")] := by decide
+    ([("cmd", "load"), ("sys", "entity")] : Pattern) := by decide
 
 -- Alice's permission is well keyed. A permission with a pattern that gives a key twice
 -- is not.
