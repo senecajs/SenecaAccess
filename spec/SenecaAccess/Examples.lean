@@ -212,20 +212,20 @@ example : ¬ editor.Allows (queryOf [("sys", "entity"), ("cmd", "save"), ("name"
 ## Policies: an exclusion with the star requires absence
 -/
 
-/-- Saving any entity, as long as it is not marked private in any way. -/
-def unmarked : Policy :=
+/-- Saving any entity, as long as it has no `private` key at all. -/
+def unflagged : Policy :=
   (Policy.grant [ [("sys", "entity"), ("cmd", "save")] ]).excluding [ [("private", "*")] ]
 
 -- With no `private` key, the save is allowed.
-example : unmarked.Allows (queryOf [("sys", "entity"), ("cmd", "save"), ("name", "note")]) := by
+example : unflagged.Allows (queryOf [("sys", "entity"), ("cmd", "save"), ("name", "note")]) := by
   decide
 
 -- With a `private` key, whatever its value, it is refused.
-example : ¬ unmarked.Allows
+example : ¬ unflagged.Allows
     (queryOf [("sys", "entity"), ("cmd", "save"), ("private", "yes")]) := by decide
-example : ¬ unmarked.Allows
+example : ¬ unflagged.Allows
     (queryOf [("sys", "entity"), ("cmd", "save"), ("private", "no")]) := by decide
-example : ¬ unmarked.Allows
+example : ¬ unflagged.Allows
     (queryOf [("sys", "entity"), ("cmd", "save"), ("private", "")]) := by decide
 
 /-!

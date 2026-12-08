@@ -1,44 +1,50 @@
+import SenecaAccess.Entity
 import SenecaAccess.Expressiveness
 
 /-!
 # Worked examples: entities
 
-Notes are entities with an `id`, an `owner` and an `org`. The context, the
-actor and each entity are written as queries with patrun's `queryOf`. Each
-example is a proof by `decide`, so the build fails if any of them is false.
+Notes are entities with an `id`, an `owner` and an `org`. The message, the
+facts about the actor and the facts about each entity are written as
+queries with patrun's `queryOf`. A fact is written under its marked key, as
+the core writes it (see the module `SenecaAccess.Key`): `@owner` is the
+field `owner` of the note, and `@actor.user` is the field `user` of the
+record named `actor`. A value keeps its type, so a field that is yes or no
+is the boolean `true` or `false`. Each example is a proof by `decide`, so
+the build fails if any of them is false.
 -/
 
 namespace SenecaAccess.EntityExamples
 
 open Patrun
 
-/-! ## Contexts, actor and entities -/
+/-! ## Messages, actor and entities -/
 
-/-- The context of reading a note. -/
+/-- The message that reads a note. -/
 def reading := queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note")]
 
-/-- The context of saving a note. -/
+/-- The message that saves a note. -/
 def saving := queryOf [("sys", "entity"), ("cmd", "save"), ("name", "note")]
 
-/-- The context of removing a note. -/
+/-- The message that removes a note. -/
 def removing := queryOf [("sys", "entity"), ("cmd", "remove"), ("name", "note")]
 
-/-- What is known about the actor. -/
-def alice := queryOf [("user", "alice")]
+/-- What is known about the actor: the record named `actor`. -/
+def alice := queryOf [("@actor.user", "alice")]
 
 /-- A note alice owns. -/
-def own := queryOf [("id", "n1"), ("owner", "alice"), ("org", "acme")]
+def own := queryOf [("@id", "n1"), ("@owner", "alice"), ("@org", "acme")]
 
 /-- A note in alice's organisation that bob owns. -/
-def colleague := queryOf [("id", "n2"), ("owner", "bob"), ("org", "acme")]
+def colleague := queryOf [("@id", "n2"), ("@owner", "bob"), ("@org", "acme")]
 
 /-- A note in another organisation. -/
-def outside := queryOf [("id", "n3"), ("owner", "carol"), ("org", "zeta")]
+def outside := queryOf [("@id", "n3"), ("@owner", "carol"), ("@org", "zeta")]
 
 /-- The ids of a list of entities. A query is a function, so a list of
 entities is compared by the ids of its entities. -/
 def ids (entities : List Query) : List (Option Value) :=
-  entities.map (· "id")
+  entities.map (· "@id")
 
 /--
 Alice's permission.
@@ -47,11 +53,88 @@ Alice's permission.
 * She may save a note she owns.
 -/
 def permission : Permission :=
-  [ [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")],
-    [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("owner", "alice")] ]
+  [ [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")],
+    [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("@owner", "alice")] ]
 
 /-- Alice's policy: a grant of that permission, and nothing more. -/
 def policy : Policy := .grant permission
+
+/-! ## The keys -/
+
+-- The mark of a key says which source it is read from.
+example : sourceOf "cmd" = .message := by decide
+example : sourceOf "@owner" = .stored := by decide
+example : sourceOf "@actor.user" = .stored := by decide
+example : sourceOf "%member" = .derived := by decide
+example : sourceOf "$meta" = .system := by decide
+
+-- The core writes each key from the names the calling code passes.
+example : entityFacts [("owner", "alice"), ("version", 3)] =
+    ([("@owner", "alice"), ("@version", 3)] : List (Key × Value)) := by decide
+example : recordFacts "actor" [("two_factor", true)] =
+    ([("@actor.two_factor", true)] : List (Key × Value)) := by decide
+example : derivedFacts [("member", true)] = ([("%member", true)] : List (Key × Value)) := by
+  decide
+
+-- All that is passed for one check. For the actor: the fields of the actor's record.
+-- For the entity: its own fields, each other record under its name, and the values
+-- derived for this check.
+example : actorFacts [("user", "alice")] = ([("@actor.user", "alice")] : List (Key × Value)) := by
+  decide
+example : checkedFacts [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])]
+      [("member", true)] =
+    ([("@owner", "bob"), ("@org", "acme"), ("@org.plan", "team"), ("%member", true)] :
+      List (Key × Value)) := by decide
+
+-- Every key alice's policy names is one a policy may name.
+example : policy.WellFormed := by decide
+
+-- A key with a capital letter is not a key of an access pattern, so no policy may name
+-- it. Nor may a policy name a key marked `$`, as none is defined, nor a stored key
+-- with two namespaces.
+example : ¬ (Policy.grant [[("userId", "u1")]]).WellFormed := by decide
+example : ¬ (Policy.grant [[("$meta", "x")]]).WellFormed := by decide
+example : ¬ (Policy.grant [[("@org.owner.name", "x")]]).WellFormed := by decide
+
+-- The grammar of a key allows more than a policy may name. A stored key is `@field` or
+-- `@record.field` and nothing else: not two namespaces, and not a name that ends at
+-- its `.`.
+example : isAccessKey "@a.b.c" = true ∧ isPolicyKey "@a.b.c" = false := by decide
+example : isAccessKey "@a." = true ∧ isPolicyKey "@a." = false := by decide
+example : isAccessKey "$meta" = true ∧ isPolicyKey "$meta" = false := by decide
+
+-- A field name of an entity has no `.` and no capital letter.
+example : isFieldName "two_factor" = true := by decide
+example : isFieldName "org.plan" = false := by decide
+example : isFieldName "ownerId" = false := by decide
+
+-- This is why a field name has no `.`. A field of the entity named `org.plan` would be
+-- written under the key of the field `plan` of the record named `org`, and a policy
+-- could not tell the two apart.
+example : markField "org.plan" = markRecordField "org" "plan" := by decide
+
+-- The names one check is passed are as the grammar says when each field of the entity
+-- has a field name, each record is passed under a field name, no two under one name,
+-- and none is named `actor`. That can be computed from what is passed.
+example : WellNamed [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])] := by
+  decide
+example : ¬ WellNamed [("org.plan", "team")] [] := by decide
+example : ¬ WellNamed [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] := by
+  decide
+example : ¬ WellNamed [] [("actor", [("two_factor", true)])] := by decide
+
+-- What goes wrong where a name is not so. A field of the entity named
+-- `org.two_factor` is read where the field `two_factor` of the record `org` is asked
+-- for, and before it.
+example : gather (queryOf []) (queryOf (actorFacts [("user", "alice")]))
+    (queryOf (checkedFacts [("org.two_factor", false)] [("org", [("two_factor", true)])] []))
+    "@org.two_factor" = some false := by decide
+
+-- And a record named `actor` that is passed with the entity gives the actor a field
+-- that the actor's own record does not have.
+example : gather (queryOf []) (queryOf (actorFacts [("user", "alice")]))
+    (queryOf (checkedFacts [("org", "acme")] [("actor", [("two_factor", true)])] []))
+    "@actor.two_factor" = some true := by decide
 
 /-! ## Load: checked on the stored entity -/
 
@@ -71,13 +154,13 @@ example : policy.visible reading alice [outside] = [] := by decide
 /-! ## Save: the stored entity and the new one must both be allowed -/
 
 /-- Alice's own note with its organisation changed. -/
-def ownMoved := queryOf [("id", "n1"), ("owner", "alice"), ("org", "zeta")]
+def ownMoved := queryOf [("@id", "n1"), ("@owner", "alice"), ("@org", "zeta")]
 
 /-- Alice's own note handed to bob. -/
-def ownGivenAway := queryOf [("id", "n1"), ("owner", "bob"), ("org", "acme")]
+def ownGivenAway := queryOf [("@id", "n1"), ("@owner", "bob"), ("@org", "acme")]
 
 /-- Bob's note rewritten to name alice as its owner. -/
-def colleagueTaken := queryOf [("id", "n2"), ("owner", "alice"), ("org", "acme")]
+def colleagueTaken := queryOf [("@id", "n2"), ("@owner", "alice"), ("@org", "acme")]
 
 -- She may change a note she owns, while she still owns the result.
 example : policy.AllowsOperation saving alice (.update own ownMoved) := by decide
@@ -95,12 +178,13 @@ example : ¬ policy.AllowsOperation saving alice (.create colleague) := by decid
 
 /-! ## Exclusions: what a policy keeps out of reach -/
 
-/-- A note of bob's in alice's organisation, marked private. -/
+/-- A private note of bob's in alice's organisation. -/
 def colleaguePrivate :=
-  queryOf [("id", "n4"), ("owner", "bob"), ("org", "acme"), ("private", "yes")]
+  queryOf [("@id", "n4"), ("@owner", "bob"), ("@org", "acme"), ("@private", true)]
 
-/-- A note of alice's own, marked private. -/
-def ownPrivate := queryOf [("id", "n5"), ("owner", "alice"), ("org", "acme"), ("private", "yes")]
+/-- A private note of alice's own. -/
+def ownPrivate :=
+  queryOf [("@id", "n5"), ("@owner", "alice"), ("@org", "acme"), ("@private", true)]
 
 /--
 Alice's policy once notes can be private.
@@ -110,11 +194,11 @@ Alice's policy once notes can be private.
 -/
 def careful : Policy :=
   ((Policy.grant
-        [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")]]).excluding
-      [[("private", "yes")]]).union
+        [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]]).excluding
+      [[("@private", true)]]).union
     (.grant
-      [ [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("owner", "alice")],
-        [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("owner", "alice")] ])
+      [ [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@owner", "alice")],
+        [("sys", "entity"), ("cmd", "save"), ("name", "note"), ("@owner", "alice")] ])
 
 -- Bob's private note is out of reach. His other note is not.
 example : careful.AllowsOperation reading alice (.load colleague) := by decide
@@ -129,10 +213,11 @@ example : ids (careful.visible reading alice
     ids [own, colleague, ownPrivate] := by decide
 
 /-- Alice's own note, locked. -/
-def ownLocked := queryOf [("id", "n1"), ("owner", "alice"), ("org", "acme"), ("locked", "yes")]
+def ownLocked :=
+  queryOf [("@id", "n1"), ("@owner", "alice"), ("@org", "acme"), ("@locked", true)]
 
 /-- The same policy under a rule for every part of it: a locked note is not saved. -/
-def locking : Policy := careful.excluding [[("cmd", "save"), ("locked", "yes")]]
+def locking : Policy := careful.excluding [[("cmd", "save"), ("@locked", true)]]
 
 -- The exclusion is for saving. She may still read a locked note.
 example : locking.AllowsOperation reading alice (.load ownLocked) := by decide
@@ -143,37 +228,247 @@ example : ¬ locking.AllowsOperation saving alice (.update ownLocked own) := by 
 -- Nor may she lock a note by saving it: the note she would leave behind is excluded.
 example : ¬ locking.AllowsOperation saving alice (.update own ownLocked) := by decide
 
+example : careful.WellFormed := by decide
+example : locking.WellFormed := by decide
+
 /-! ## Exclusions with the star -/
 
 /--
-Alice's policy when any mark of privacy keeps a colleague's note out of
-reach: the exclusion `private: *` refuses a note that has the key at all.
+Alice's policy when a note that has the field `private` at all, whatever
+its value, is out of a colleague's reach: the exclusion `@private: *`
+refuses a note that has the field.
 -/
 def strict : Policy :=
   (Policy.grant
-      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")]]).excluding
-    [[("private", "*")]]
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]]).excluding
+    [[("@private", "*")]]
 
-/-- A note of bob's marked as not private. -/
+/-- A note of bob's whose field `private` is `false`. -/
 def colleagueOpen :=
-  queryOf [("id", "n6"), ("owner", "bob"), ("org", "acme"), ("private", "no")]
+  queryOf [("@id", "n6"), ("@owner", "bob"), ("@org", "acme"), ("@private", false)]
 
--- Only a note with no `private` key is shown: the exclusion asks for its absence.
+-- Only a note with no `private` field is shown: the exclusion asks for its absence.
 example : ids (strict.visible reading alice [colleague, colleaguePrivate, colleagueOpen]) =
     ids [colleague] := by decide
 
-/-! ## Key clashes -/
+/-! ## Each source has its own keys -/
 
-/-- A context that uses a key the entity also uses. -/
-def clashing := queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("private", "no")]
+/-- A message with a key of its own that has the name of a field of the note. -/
+def naming :=
+  queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("private", false)]
 
--- Key clashes are not addressed. The context's value is taken first, so here it hides
--- the field the exclusion tests, and bob's private note is allowed.
-example : careful.AllowsEntity clashing alice colleaguePrivate := by decide
+-- The message's key `private` and the note's field `@private` are two keys. The
+-- exclusion tests the field, so bob's private note stays out of reach.
+example : ¬ careful.AllowsEntity naming alice colleaguePrivate := by decide
+example : gather naming alice colleaguePrivate "@private" = some true := by decide
+example : gather naming alice colleaguePrivate "private" = some false := by decide
 
--- Gathering takes the context's value first, then the actor's, then the entity's.
-example : gather clashing alice colleaguePrivate "private" = some "no" := by decide
-example : gather reading alice colleaguePrivate "private" = some "yes" := by decide
+/-- A message that writes facts under marked keys, as if it could state them. -/
+def forging :=
+  queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+    ("@private", false)]
+
+-- A message cannot state a fact. What it holds under a marked key is never read: the
+-- note of another organisation stays out of reach, and so does bob's private note.
+example : ¬ policy.AllowsOperation forging alice (.load outside) := by decide
+example : ¬ careful.AllowsEntity forging alice colleaguePrivate := by decide
+example : gather forging alice outside "@org" = some "zeta" := by decide
+
+/-- Alice's own note, passed with its fields under their bare names. -/
+def unmarked := queryOf [("id", "n1"), ("owner", "alice"), ("org", "acme")]
+
+-- A fact is read only under its mark. Fields passed with no mark are not facts, and
+-- they are not read as keys of the message either.
+example : ¬ policy.AllowsOperation reading alice (.load unmarked) := by decide
+example : gather reading alice unmarked "org" = none := by decide
+
+-- A key marked `$` has no value, whoever passes one.
+example : gather (queryOf [("$meta", "x")]) (queryOf [("$meta", "x")]) (queryOf [("$meta", "x")])
+    "$meta" = none := by decide
+
+/-! ## Named records -/
+
+/-- What is known about alice once she has set up a second factor. -/
+def aliceSecure := queryOf [("@actor.user", "alice"), ("@actor.two_factor", true)]
+
+/--
+A note of the organisation `acme`, passed with the record of that
+organisation under the name `org`. The organisation asks for a second
+factor. The note's own field `org` is the key `@org`, and the field
+`two_factor` of the record is the key `@org.two_factor`: a field name has
+no `.`, so the two never meet.
+-/
+def guarded :=
+  queryOf [("@id", "n8"), ("@owner", "bob"), ("@org", "acme"), ("@org.two_factor", true)]
+
+/-- A note passed with the record of an organisation that asks for no second factor. -/
+def unguarded :=
+  queryOf [("@id", "n7"), ("@owner", "bob"), ("@org", "acme"), ("@org.two_factor", false)]
+
+/--
+Alice's policy when an organisation can require a second factor. She may
+read a note of `acme` when its organisation does not require one, or when
+she has one.
+-/
+def secure : Policy :=
+  ((Policy.grant
+        [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]]).excluding
+      [[("@org.two_factor", true)]]).union
+    (.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+        ("@actor.two_factor", true)]])
+
+-- Without a second factor alice reads the notes of an organisation that asks for none.
+example : secure.AllowsEntity reading alice unguarded := by decide
+example : ¬ secure.AllowsEntity reading alice guarded := by decide
+
+-- With one she reads both.
+example : secure.AllowsEntity reading aliceSecure guarded := by decide
+example : secure.AllowsEntity reading aliceSecure unguarded := by decide
+
+example : secure.WellFormed := by decide
+
+-- A named record that is left out fails open in an exclusion. `colleague` is a note of
+-- `acme` passed with no record of its organisation. The exclusion then has no
+-- `@org.two_factor` to test, and does not apply: alice reads the note with no second
+-- factor, whatever the organisation asks for. Only a derived value that is missing
+-- counts as met. So the calling code passes every record that an exclusion tests, with
+-- a value for each field tested.
+example : gather reading alice colleague "@org.two_factor" = none := by decide
+example : secure.AllowsEntity reading alice colleague := by decide
+
+/--
+The same rule with the test written as a grant on the safe value, where the
+exclusion was. A grant that tests a field gives nothing when the field is
+missing, so this policy refuses when the organisation's record is left out.
+-/
+def secureGrant : Policy :=
+  .grant
+    [ [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+        ("@org.two_factor", false)],
+      [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+        ("@actor.two_factor", true)] ]
+
+-- It answers as `secure` does when the record is passed with `two_factor` as `true` or
+-- `false`.
+example : secureGrant.AllowsEntity reading alice unguarded := by decide
+example : ¬ secureGrant.AllowsEntity reading alice guarded := by decide
+example : secureGrant.AllowsEntity reading aliceSecure guarded := by decide
+
+-- With the record left out it refuses, where `secure` allows.
+example : ¬ secureGrant.AllowsEntity reading alice colleague := by decide
+
+example : secureGrant.WellFormed := by decide
+
+/-! ## Derived values -/
+
+/--
+Alice's policy when the calling code derives two values for each check:
+`%member`, whether she is a member of the team the note belongs to, and
+`%hold`, whether the note is under a legal hold. She may read a note of a
+team she is a member of, unless it is under a hold.
+-/
+def derived : Policy :=
+  (Policy.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("%member", true)]]).excluding
+    [[("%hold", true)]]
+
+/-- A note of a team alice is in, not under a hold. Both values are derived. -/
+def teamNote := queryOf [("@id", "n9"), ("@team", "t1"), ("%member", true), ("%hold", false)]
+
+/-- A note of a team alice is not in. -/
+def otherTeamNote :=
+  queryOf [("@id", "n10"), ("@team", "t2"), ("%member", false), ("%hold", false)]
+
+/-- A note of alice's team under a hold. -/
+def heldNote := queryOf [("@id", "n11"), ("@team", "t1"), ("%member", true), ("%hold", true)]
+
+/-- The first note with `%hold` left out. -/
+def holdMissing := queryOf [("@id", "n9"), ("@team", "t1"), ("%member", true)]
+
+/-- The first note with `%member` left out. -/
+def memberMissing := queryOf [("@id", "n9"), ("@team", "t1"), ("%hold", false)]
+
+example : derived.AllowsEntity reading alice teamNote := by decide
+example : ¬ derived.AllowsEntity reading alice otherTeamNote := by decide
+example : ¬ derived.AllowsEntity reading alice heldNote := by decide
+
+-- A grant that tests a derived value gives nothing when the value is left out.
+example : ¬ derived.AllowsEntity reading alice memberMissing := by decide
+
+-- An exclusion that tests a derived value applies when the value is left out: a
+-- missing value counts as met. So leaving a value out never helps a request.
+example : ¬ derived.AllowsEntity reading alice holdMissing := by decide
+
+-- The policy as written, where a missing `%hold` does not meet the exclusion, would
+-- allow it. The entity check asks the policy with that pair left out of the exclusion.
+example : derived.Allows (gather reading alice holdMissing) := by decide
+
+example : derived.WellFormed := by decide
+
+-- A derived value is read from the facts about the entity, where the values derived
+-- for the check are passed. One passed with the facts about the actor is not read.
+example : gather reading (queryOf [("@actor.user", "alice"), ("%hold", false)]) holdMissing
+    "%hold" = none := by decide
+example : ¬ derived.AllowsEntity reading (queryOf [("@actor.user", "alice"), ("%hold", false)])
+    holdMissing := by decide
+
+/--
+An exclusion that tests a derived value and a stored field together: a
+note under a hold is out of reach while it is private.
+-/
+def heldPrivate : Policy :=
+  (Policy.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("%member", true)]]).excluding
+    [[("@private", true), ("%hold", true)]]
+
+-- With `%hold` left out, that pair counts as met and the stored field decides.
+example : ¬ heldPrivate.AllowsEntity reading alice
+    (queryOf [("@private", true), ("%member", true)]) := by decide
+example : heldPrivate.AllowsEntity reading alice
+    (queryOf [("@private", false), ("%member", true)]) := by decide
+
+-- A stored field that is left out does not count as met. The note is under a hold, and
+-- with no `private` field the exclusion does not apply.
+example : heldPrivate.AllowsEntity reading alice
+    (queryOf [("%member", true), ("%hold", true)]) := by decide
+
+/--
+An exclusion that tests a derived value with the star. It applies when the
+value is present, whatever it is, and when it is missing. So it refuses
+every entity.
+-/
+def anyHold : Policy :=
+  (Policy.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("%member", true)]]).excluding
+    [[("%hold", "*")]]
+
+example : ¬ anyHold.AllowsEntity reading alice teamNote := by decide
+example : ¬ anyHold.AllowsEntity reading alice heldNote := by decide
+example : ¬ anyHold.AllowsEntity reading alice holdMissing := by decide
+
+/--
+Exclusions at two depths: the policy `derived`, with its exclusion on
+`%hold`, merged with alice's first policy, and all of it under an exclusion
+on `%frozen`.
+-/
+def nested : Policy := (derived.union policy).excluding [[("%frozen", true)]]
+
+/-- A note of alice's team, with every derived value that `nested` tests. -/
+def clearNote :=
+  queryOf [("@id", "n9"), ("@team", "t1"), ("%member", true), ("%hold", false),
+    ("%frozen", false)]
+
+example : nested.AllowsEntity reading alice clearNote := by decide
+
+-- A missing derived value counts as met in an exclusion at any depth. With `%frozen`
+-- left out the outer exclusion applies, and with `%hold` left out the inner one does.
+example : ¬ nested.AllowsEntity reading alice teamNote := by decide
+example : ¬ nested.AllowsEntity reading alice
+    (queryOf [("@id", "n9"), ("@team", "t1"), ("%member", true), ("%frozen", false)]) := by
+  decide
+
+example : heldPrivate.WellFormed ∧ anyHold.WellFormed ∧ nested.WellFormed := by decide
 
 /-! ## The found value: where a permission came from -/
 
@@ -181,18 +476,19 @@ example : gather reading alice colleaguePrivate "private" = some "yes" := by dec
 def sources : Router String :=
   (((Router.empty [] : Router String)
     |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note")] (some "role reader"))
-    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")]
+    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]
       (some "org acme"))
-    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("id", "n1")] (some "share n1")
+    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@id", "n1")]
+      (some "share n1")
 
 /-- The source found for reading an entity. -/
 def source (entity : Query) : Option String :=
   sources.find (gather reading alice entity)
 
 -- These three answers are what the published patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and
--- 10.0.0 answer for the same router. The one for a router told that `org` comes first is
--- what each release from 8.0.0 answers: the `order` option exists from 8.0.0, and 7.3.0
--- takes no notice of it and answers `share n1`.
+-- 10.0.0 answer for the same router. The one for a router told that `@org` comes first
+-- is what each release from 8.0.0 answers: the `order` option exists from 8.0.0, and
+-- 7.3.0 takes no notice of it and answers `share n1`.
 
 -- Only the three-pair pattern matches.
 example : source outside = some "role reader" := by decide
@@ -201,15 +497,15 @@ example : source outside = some "role reader" := by decide
 example : source colleague = some "org acme" := by decide
 
 -- All three match, and two have four pairs. With no key order, keys come in the order
--- of their text: their keys are `cmd, id, name, sys` and `cmd, name, org, sys`, and `id`
--- comes before `name`.
+-- of their text: their keys are `@id, cmd, name, sys` and `@org, cmd, name, sys`, and
+-- `@id` comes before `@org`.
 example : source own = some "share n1" := by decide
 
--- A router told that `org` comes first finds the organisation's grant instead.
-example : (((Router.empty ["org"] : Router String)
-    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("org", "acme")]
+-- A router told that `@org` comes first finds the organisation's grant instead.
+example : (((Router.empty ["@org"] : Router String)
+    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]
       (some "org acme"))
-    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("id", "n1")]
+    |>.add [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@id", "n1")]
       (some "share n1")).find (gather reading alice own) = some "org acme" := by decide
 
 -- Something is found exactly when a grant of the router's patterns allows the entity.
@@ -244,6 +540,16 @@ example : found [([], "ROOT"), ([("c", 1)], "C"), ([("a", 1), ("b", 1)], "AB")]
 -- of their text decides. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 all answer `A`.
 example : found [([("c", 1)], "C"), ([("a", 1)], "A")]
     [("a", 1), ("c", 1)] = some "A" := by decide
+
+-- A mark is part of a key's text. So with no key order a `%` key comes before an `@`
+-- key, and both come before a key of the message: of three matching patterns with one
+-- pair each, the one on the derived value is found, and without it the one on the
+-- stored field. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 all answer the same.
+example : found [([("cmd", "load")], "message"), ([("@id", "n1")], "stored"),
+      ([("%member", true)], "derived")]
+    [("cmd", "load"), ("@id", "n1"), ("%member", true)] = some "derived" := by decide
+example : found [([("cmd", "load")], "message"), ([("@id", "n1")], "stored")]
+    [("cmd", "load"), ("@id", "n1"), ("%member", true)] = some "stored" := by decide
 
 -- At the same key, an exact value is found before the star, in whatever order they
 -- were added. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `ONE`, `ONE` and `STAR`, as

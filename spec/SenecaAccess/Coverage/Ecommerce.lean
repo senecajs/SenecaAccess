@@ -1,4 +1,4 @@
-import SenecaAccess.Coverage.Basic
+import SenecaAccess.Earlier.Basic
 
 /-!
 # Coverage: an online shop

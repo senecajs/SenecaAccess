@@ -116,23 +116,47 @@ theorem allows_both_iff {first second : Policy} {query : Query} :
       Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩,
       fun h => (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
 
-/-- The same for an entity. -/
-theorem allowsEntity_both_iff {first second : Policy} {context actor entity : Query} :
-    (both first second).AllowsEntity context actor entity ↔
-      first.AllowsEntity context actor entity ∧ second.AllowsEntity context actor entity :=
-  allows_both_iff
+/--
+The same for an entity. The exclusions of both are asked of the gathered
+query as each policy's own are, so a derived value that is missing counts
+as met in both.
+-/
+theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Query} :
+    (both first second).AllowsEntity message actor entity ↔
+      first.AllowsEntity message actor entity ∧ second.AllowsEntity message actor entity := by
+  rw [allowsEntity_iff_clauses (policy := first), allowsEntity_iff_clauses (policy := second)]
+  unfold AllowsEntity both
+  rw [asked_merge, allows_merge]
+  constructor
+  · intro ⟨policy, hmem, hallows⟩
+    obtain ⟨written, hwritten, rfl⟩ := List.mem_map.mp hmem
+    obtain ⟨left, hleft, hwritten⟩ := List.mem_flatMap.mp hwritten
+    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hwritten
+    obtain ⟨hgranted, hclear⟩ := hallows
+    have hboth := Permission.permits_both_iff.mp hgranted
+    rw [List.map_append] at hclear
+    exact ⟨⟨left, hleft, hboth.1, fun h => hclear (Permission.permits_append.mpr (.inl h))⟩,
+      ⟨right, hright, hboth.2, fun h => hclear (Permission.permits_append.mpr (.inr h))⟩⟩
+  · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩,
+      ⟨right, hright, hgrantedRight, hclearRight⟩⟩
+    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_flatMap.mpr
+      ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩, rfl⟩, ?_, ?_⟩
+    · exact Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩
+    · intro h
+      rw [List.map_append] at h
+      exact (Permission.permits_append.mp h).elim hclearLeft hclearRight
 
-variable {policy : Policy} {context actor : Query}
+variable {policy : Policy} {message actor : Query}
 
 /--
 **An update can be turned round.** The rule checks the stored entity and
 the written entity each on its own, so it allows a change exactly when it
 allows the change back. No policy allows `pending` to become `cancelled`
-and refuses `cancelled` becoming `pending`, for the same context and actor.
+and refuses `cancelled` becoming `pending`, for the same message and actor.
 -/
 theorem allowsOperation_update_comm {stored updated : Query} :
-    policy.AllowsOperation context actor (.update stored updated) ↔
-      policy.AllowsOperation context actor (.update updated stored) :=
+    policy.AllowsOperation message actor (.update stored updated) ↔
+      policy.AllowsOperation message actor (.update updated stored) :=
   And.comm
 
 /--
@@ -143,9 +167,9 @@ field hold either of two values lets an update change the one into the
 other: no policy says that a field keeps the value it has.
 -/
 theorem AllowsOperation.update_mix {stored updated otherStored otherUpdated : Query}
-    (h : policy.AllowsOperation context actor (.update stored updated))
-    (hother : policy.AllowsOperation context actor (.update otherStored otherUpdated)) :
-    policy.AllowsOperation context actor (.update stored otherUpdated) :=
+    (h : policy.AllowsOperation message actor (.update stored updated))
+    (hother : policy.AllowsOperation message actor (.update otherStored otherUpdated)) :
+    policy.AllowsOperation message actor (.update stored otherUpdated) :=
   ⟨h.1, hother.2⟩
 
 /-! ## What a policy cannot test -/
@@ -402,7 +426,7 @@ that cannot be written out.
 So a stored value of `*`, such as the name of a file or a rule for every
 branch, is read as the star when a pattern is built from it, and the
 pattern takes any value. An application keeps `*` out of the values it
-writes into patterns: it writes an id, or puts a fixed mark before every
+writes into patterns: it writes an id, or puts a fixed prefix before every
 value, the same way in the query and in the pattern.
 -/
 theorem no_policy_asks_for_star (key : Key) :

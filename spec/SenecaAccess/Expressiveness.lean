@@ -1,5 +1,5 @@
 import SenecaAccess.Policy
-import SenecaAccess.Entity
+import SenecaAccess.Found
 
 /-!
 # What can be expressed, and where it stops
