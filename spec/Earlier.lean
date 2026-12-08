@@ -1,5 +1,4 @@
 import SenecaAccess.Coverage.Slack
-import SenecaAccess.Coverage.GitHub
 
 /-!
 # The coverage analyses on the earlier entity check

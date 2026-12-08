@@ -3,17 +3,11 @@
 The access rule is tried on GitHub's permission model: repositories of
 personal accounts and of organisations, roles, teams, visibility,
 moderation, branch protection and rulesets, organisation settings, and
-tokens, keys and apps. Of 57 rules, 44 are covered: 77%. With computed
-facts, 57 of 57: 100%.
+tokens, keys and apps. Of 57 rules, 42 are covered: 74%. With derived
+values, 57 of 57: 100%.
 
 The classes, and what the application may do before the rule is asked,
 are set out in [the method](README.md).
-
-This analysis was made on [the earlier method](README.md#the-earlier-method),
-before a key said which source it reads, and is to be redone. Until it is,
-the keys of its facts have no marks, a list is passed as one fact for each
-member with the member named in the key, and what the method now calls a
-derived value is called a computed fact here.
 
 ## Scope
 
@@ -91,7 +85,7 @@ Readings taken where the pages leave a choice:
   "Enabling force pushes will not override any other branch protection
   rules", and "Available rules for rulesets" says the same of a ruleset's
   other rules. Here a force push is asked about twice, as a push and as a
-  force push, of every set of rules that applies, and goes ahead only when
+  force push, of every record of the repository, and goes ahead only when
   every answer is yes (`forcePushSays`). The patterns for a force push say
   only that the rules let force pushes through. Mia may not force push to
   a branch whose rule allows force pushes for everyone and restricts
@@ -133,8 +127,9 @@ Readings taken where the pages leave a choice:
   fine-grained token and an app's user access token alike.
 - **The maximum lifetime of tokens.** "Setting a personal access token
   policy" blocks a token whose lifetime breaks the maximum only if it
-  belongs to a member of the organisation. Here `lifetimeOk` folds that in:
-  the application answers `yes` for a token whose owner is not a member.
+  belongs to a member of the organisation. Here `%lifetime_ok` folds that
+  in: the application answers `true` for a token whose owner is not a
+  member.
 
 Readings the documentation read does not settle:
 
@@ -151,6 +146,11 @@ Readings the documentation read does not settle:
   that has maintain lets admin through.
 - **How single sign-on treats a fine-grained token.** No page read says;
   the reading above is taken.
+- **A private fork in a personal account.** The pages read say a private
+  fork inherits its upstream's permissions, and say nothing of whether the
+  upstream organisation's two-factor rule, single sign-on or IP allow list
+  reach access given that way. Here they do not: no record `org` is passed
+  with the fork (see [The facts](#the-facts)).
 
 ## Sources
 
@@ -213,72 +213,163 @@ Read on 7 December 2026.
 
 ## The facts
 
-| Key | From | Means |
-| --- | ---- | ----- |
-| `cmd` | context | The action: `read`, `push`, `merge`, `review`, `approve`, `delete`, `transfer`, `blockUser`, `addMember` and so on. |
-| `kind` | context | `repository`, `organisation`, `team` or `user`. |
-| `branch` | context | The branch an action on a branch names. |
-| `decision` | context | For `review`, what the review decides: `comment`, `approve` or `requestChanges`. |
-| `team` | context | For adding a person to a team, the team the message names. |
-| `account` and the organisation's settings | context | For creating a repository, adding a person to a team, or blocking or unblocking a person, the organisation the message is for, its settings as stored. |
-| `targetAccount` | context | The account a transfer is to, as the message names it. |
-| `targetCreatePrivate`, `targetCreatePublic`, `targetCreateInternal` | context | The target organisation's settings for members creating repositories of each visibility, as stored on it. |
-| `trigger` | context | What started a workflow run, as stored on the run: `forkPullRequest` for a pull request from a fork. |
-| `ipAllowed` | context, computed | Whether the request's address is in the organisation's IP allow list (rule 29). |
-| `ssoActive` | context, computed | Whether the person has a live single sign-on session for the organisation (rule 28). |
-| `blockLive` | context, computed | Whether a block for a time has not yet run out (rule 23). |
-| `interactionLimited` | context, computed | Whether an interaction limit in force covers the actor (rule 24). |
-| `tokenLive` | context, computed | Whether the token has not expired (rule 50). |
-| `lifetimeOk` | context, computed | Whether the token's lifetime is within the organisation's maximum, `yes` for a token whose owner is not a member (rule 51). |
-| `approvals` | context, computed | Whether a pull request has the approvals its rule or ruleset requires, asked for each (rules 35 and 45). |
-| `lastPush` | context, computed | Whether someone other than the last pusher approved after that push (rule 37). |
-| `codeOwners` | context, computed | Whether each changed file's code owners approved (rule 38). |
-| `adminChanges` | context, computed | Whether each admin who requested changes has since approved (rule 39). |
-| `user` | actor | The person's name. |
-| `twoFactor` | actor | Whether the person uses two-factor authentication: `on` or `off`. |
-| `tokenApproval` | actor | A fine-grained token's approval by the organisation: `approved`, `pending` or `denied`. |
-| `repo` | entity | The repository's full name, account first, such as `acme/api`. |
-| `visibility` | entity | `public`, `private` or `internal`. |
-| `archived` | entity | `yes` or `no`. |
-| `account` | entity | The organisation or personal account that owns the repository, or the organisation of a team. |
-| `upstream` | entity | For a fork, the full name of the repository it was forked from. |
-| `forkWriteTokens` | entity | For a private repository, whether it sends write tokens to workflows from forks. |
-| `team` | entity | A team's full name, such as `acme/identity`. |
-| `person` | entity | For an action on a person, their name. |
-| `inOrg_acme`, `inOrg_zeta`, ... | entity | For an action on a person, one fact for each organisation they are a member of, the organisation in the key, each `yes`. |
-| `enterprise` | the organisation | The enterprise that owns the organisation. |
-| `privateForking`, `adminsDelete`, `adminsVisibility`, `adminsInvite`, `createPrivate`, `createPublic`, `createInternal`, `membersCreateTeams`, `deployKeys` | the organisation | Its settings for forking private and internal repositories, deletion and transfer, visibility changes, invitations, creating repositories and teams, and deploy keys. |
-| `twoFactorRule`, `sso`, `ipList` | the organisation | Whether it requires two-factor authentication, enforces single sign-on, and has an IP allow list. A personal account has `sso: off`. |
-| `classicTokens`, `fineTokens`, `fineApproval` | the organisation | Its policy for personal access tokens. |
-| `protected`, `rule` | the branch's protection | `no`, `rule` or `ruleset`, and the protection rule's stored id. The application passes the fields of each ruleset that targets the branch and of the one protection rule of highest priority, one set per question (rules 41, 42, 46). |
-| `restrictPush`, `reviews`, `forcePushes`, `deletions`, `locked`, `adminBypass` | the branch protection rule | The rule's settings. |
-| `ruleset`, `restrictUpdates`, `blockForcePush`, `restrictDeletions`, `requirePullRequest`, `bypassWrite`, `bypassMaintain`, `bypassAdmin` | the ruleset | The ruleset's name with its repository, such as `acme/api/rs1`, the rules it sets, and which roles its bypass list has. |
-| `prAuthor` | the pull request | Who wrote it. |
+Each check puts three queries to the policy. The message holds keys with
+no mark. The actor's record holds `@actor.` keys and nothing else. The
+facts about the entity hold its own fields under `@`, each record passed
+with it under `@` and the record's name, and the derived values under
+`%`.
 
-Some facts are tested only by an exclusion, so leaving one out allows what
-it would refuse. The application always passes them, `yes` or `no`, or
-as stored: `prAuthor`, `trigger`, every `inOrg_` key of the person acted
-on, `ssoActive`, `ipAllowed`, `blockLive`, `interactionLimited`,
-and the stored settings of the repository's organisation. `lifetimeOk`,
-`tokenLive`, a token's approval, `approvals`, `lastPush`, `codeOwners` and
-`adminChanges` are asked for by the grants, so leaving them out refuses.
+The record `actor` holds the fields of the person or the credential that
+acts, and the facts of the credential it acts through, as the application
+established them when it authenticated the call: `@actor.user`,
+`@actor.two_factor` and `@actor.token_approval`. Which kind of credential
+acts (a person signed in, a fine-grained or classic token, an app's
+token, a deploy key, a `GITHUB_TOKEN`) is the record the policy is built
+from, and whether a pull request from a fork started a workflow run is
+stored on the run that token is made for. None of these is a key of the
+message, since a sender could write one. A message key says what is asked
+(`cmd`, `kind`, `branch`, `decision`, `target_account`) and the
+organisation or team an action on a person is for (`org`, `team`).
+
+| Key | Source | Means |
+| --- | ------ | ----- |
+| `cmd` | message | The action: `read`, `push`, `merge`, `review`, `approve`, `delete`, `transfer`, `blockUser`, `addMember` and so on. |
+| `kind` | message | `repository`, `organisation`, `team` or `user`: the kind of entity, as Seneca's `name` is. The store loads or writes the entity of the kind the message names, so a message that names `organisation` is never checked against a repository. This is the one thing about the message the analysis rests on. |
+| `branch` | message | The branch an action on a branch names. |
+| `decision` | message | For `review`, what the review decides: `comment`, `approve` or `requestChanges`. A review that names none is given nothing. |
+| `team` | message | For adding a person to a team, the team the action is for. |
+| `org` | message | For blocking or unblocking a person, the organisation the action is for. |
+| `target_account` | message | The account a transfer is to. |
+| `@actor.user` | stored, record `actor` | The person's name. |
+| `@actor.two_factor` | stored, record `actor` | Whether the person uses two-factor authentication: `true` or `false`. |
+| `@actor.token_approval` | stored, record `actor` | A fine-grained token's approval by the organisation: `approved`, `pending` or `denied`. |
+| `@repo` | stored, the repository | The repository's full name, account first, such as `acme/api`. |
+| `@account` | stored, the repository | The organisation or personal account that owns it. |
+| `@visibility` | stored, the repository | `public`, `private` or `internal`. |
+| `@archived` | stored, the repository | `true` or `false`. |
+| `@upstream` | stored, the repository | For a fork, the full name of the repository it was forked from. |
+| `@fork_write_tokens` | stored, the repository | For a private repository, whether it sends write tokens to workflows from forks. A public repository has no such field. |
+| `@team` | stored, the team | A team's full name, such as `acme/identity`. |
+| `@person` | stored, the person | For an action on a person, their name. |
+| `@org.account`, `@org.enterprise` | stored, record `org` | The organisation's name, and the enterprise that owns it. |
+| `@org.private_forking` | stored, record `org` | Whether private and internal repositories may be forked: `true` or `false`. |
+| `@org.admins_delete`, `@org.admins_visibility`, `@org.admins_invite` | stored, record `org` | Whether members with admin access, and not only owners, may delete or transfer repositories, change their visibility, and invite outside collaborators: `true` or `false`. |
+| `@org.create_private`, `@org.create_public`, `@org.create_internal`, `@org.members_create_teams` | stored, record `org` | Whether members may create private, public and internal repositories, and teams: `true` or `false`. |
+| `@org.deploy_keys` | stored, record `org` | Whether deploy keys are enabled: `true` or `false`. |
+| `@org.two_factor_rule`, `@org.sso`, `@org.ip_list` | stored, record `org` | Whether it requires two-factor authentication, enforces single sign-on, and has an IP allow list: `true` or `false`. |
+| `@org.classic_tokens`, `@org.fine_tokens`, `@org.fine_approval` | stored, record `org` | Whether classic and fine-grained personal access tokens may reach it, and whether a fine-grained token needs its approval: `true` or `false`. |
+| `@target.create_private`, `@target.create_public`, `@target.create_internal` | stored, record `target` | Whether the account a transfer is to lets members create repositories of each visibility: `true` or `false`. |
+| `@protection.protected` | stored, record `protection` | `no`, `rule` or `ruleset`: what the record asked about is. `no` is passed only for a repository with no protection rule and no ruleset. |
+| `@protection.rule` | stored, record `protection` | A branch protection rule's stored id, a number. |
+| `@protection.restrict_push`, `@protection.reviews`, `@protection.deletions`, `@protection.locked`, `@protection.admin_bypass` | stored, record `protection` | Whether the rule restricts who may push, requires reviews, allows deletions, locks the branch, and lets admins bypass it: `true` or `false`. |
+| `@protection.force_pushes` | stored, record `protection` | Who may force push: `everyone`, `named` or `blocked`. |
+| `@protection.ruleset` | stored, record `protection` | A ruleset's name with its repository, such as `acme/api/rs1`. |
+| `@protection.restrict_updates`, `@protection.block_force_push`, `@protection.restrict_deletions`, `@protection.require_pull_request`, `@protection.bypass_write`, `@protection.bypass_maintain`, `@protection.bypass_admin` | stored, record `protection` | Whether the ruleset restricts updates, blocks force pushes, restricts deletions and requires a pull request, and whether its bypass list has the write, maintain and admin roles: `true` or `false`. |
+| `@pull_request.author` | stored, record `pull_request` | Who wrote the pull request. |
+| `%ip_allowed` | derived | Whether the request's address is in a range of the IP allow list of the entity's organisation (rule 29). Worked out from the address and the list. |
+| `%sso_active` | derived | Whether the person has a single sign-on session for the entity's organisation that has not run out (rule 28). Worked out from the session's start and the time now. |
+| `%interaction_limited` | derived | Whether an interaction limit in force covers the actor, `false` where none is in force (rule 24). Worked out from the limit, its duration, the account's age and prior contributions. |
+| `%block_live` | derived | Whether the actor's timed block by the repository's organisation has not run out (rule 23). Worked out from the block's end and the time now. |
+| `%token_live` | derived | Whether the token has not expired (rule 50). Worked out from its expiry and the time now. |
+| `%lifetime_ok` | derived | Whether the token's lifetime is within the maximum of the entity's organisation, `true` for a token whose owner is not a member (rule 51). Worked out from the two numbers. |
+| `%approvals` | derived | Whether a pull request has the approvals the rule or ruleset asked about requires (rules 35 and 45). Worked out by counting the approving reviews. |
+| `%last_push` | derived | Whether someone other than the last pusher approved after that push (rule 37). Worked out from the pushes and reviews. |
+| `%code_owners` | derived | Whether each changed file's code owners approved (rule 38). Worked out from the changed paths, `CODEOWNERS` and the reviews. |
+| `%admin_changes` | derived | Whether each admin who requested changes has since approved (rule 39). Worked out from the order of the reviews. |
+| `%org_member` | derived | Whether the person acted on is a member of the organisation the action is for: the one the message names in `org`, or the organisation of the team it names in `team` (rules 8 and 15). Worked out from the organisation's members. |
+| `%applies` | derived | Whether the record `protection` of this question applies to the branch the message names: its pattern fits the branch and, for a protection rule, it is the one of highest priority among the rules that fit (rules 41 and 42). Worked out from the branch name, each record's `fnmatch` pattern, and, for protection rules, which names the branch exactly and when each was made. It is about the data, and is not the answer about access. |
+
+The application passes these records:
+
+- `actor`, the actor's record, for a person and for a token that acts for
+  one.
+- `org`, the organisation a repository belongs to, the organisation an
+  action is on, the organisation of a team, the organisation a repository
+  is created in, and the organisation an action on a person is for.
+- `target`, the account a transfer is to.
+- `protection`, the protection rule or ruleset asked about. The action on
+  a branch is asked once for each protection rule and each ruleset of the
+  repository, each with its own `%applies`. A repository with none is
+  asked once, with `@protection.protected: no`.
+- `pull_request`, the pull request an approval or a review is of.
+
+A stored fact that is left out does not count as met in an exclusion, so
+a missing field lets the request through. For each field an exclusion
+tests, the section "A field left out" of the Lean shows it:
+
+- A missing `@org.ip_list` lets a request from outside the IP allow list
+  through.
+- A missing `@org.private_forking` lets a fork of a private or internal
+  repository through where the organisation forbids it.
+- A missing `@visibility` lets that fork through as well.
+- A missing `@archived` lets a change to an archived repository through.
+- A missing `@org.sso` lets a member without a single sign-on session
+  through.
+- A missing `@org.two_factor_rule` lets a person without two-factor
+  authentication through where the organisation requires it.
+- A missing `@actor.two_factor` lets the same person through.
+- A missing `@org.deploy_keys` lets a deploy key through where the
+  organisation disables them.
+- A missing `@org.classic_tokens` or `@org.fine_tokens` lets a token
+  through where the organisation blocks it.
+- A missing `@account` lets a blocked person through.
+- A missing `@pull_request.author` would let the author approve their own
+  pull request, and the policy refuses that check, as below.
+
+So the application always passes these records whole. The policy holds two
+of them itself, by asking for them in the grant:
+
+- `pull_request`: the grant of `approve`, and of a `review` whose
+  `decision` is `approve`, asks for `@pull_request.author: *`. A check
+  made without the record is refused (rule 36).
+- `org`, where a membership or a team gives the grant: the grants a
+  membership gives on every repository of its organisation (an owner's,
+  the base permission, a moderator's and a security manager's) and the
+  grants a team gives on its repositories ask for `@org.account` with the
+  organisation's name. A check made without the record is refused.
+
+The rest still rests on the application: the record `org` for a role
+given on one repository, an outside collaboration, reading a public
+repository, and the grants of tokens, keys and apps; the record `actor`;
+the repository's own `@archived`, `@visibility` and `@account`; and every
+field within a record that is passed. A repository of a personal account
+belongs to no organisation, and no `org` is passed for it, by design, so
+no grant there can ask for it.
+
+A private fork in a personal account, such as `tara/apiFork`, is reached
+through the teams of its upstream's organisation (rule 20). No record
+`org` is passed with it, so the upstream organisation's two-factor rule,
+single sign-on and IP allow list do not reach that access. Nate, a member
+of `acme` without two-factor authentication, is refused on `acme/api` and
+pushes to the fork; eli, with no session and from outside the list, does
+the same. The sources say a private fork inherits its upstream's
+permissions, and are silent on whether the upstream organisation's
+settings reach access given that way. The analysis takes the fork as its
+account's, with no organisation settings.
+
+A derived value that is left out counts as met in an exclusion. So
+`%ip_allowed`, `%sso_active`, `%interaction_limited`, `%block_live` and
+`%org_member`, which exclusions test, refuse when they are left out. The
+others are asked for by grants, so leaving them out gives nothing. Either
+way, leaving a derived value out never lets a request through
+(`refused_with_derived_left_out`).
 
 These keys appear only in the theorems that show what a policy cannot do.
 No example passes them.
 
 | Key | Theorem | Stands for |
 | --- | ------- | ---------- |
-| `candidateOrg`, `account` | `no_policy_compares_person_and_team_org` | A person's organisation passed as a value, against a team's (rule 15). |
-| `now`, `expiresAt` | `no_policy_reads_expiry` | The time now and an expiry (rules 23, 24, 28, 39, 50). |
-| `accountAge`, `limitAge` | `no_policy_checks_account_age` | An account's age and the age a limit asks for (rule 24). |
+| `@person.org`, `@org.account` | `no_policy_compares_person_and_team_org` | A person's organisation passed as a value, against the organisation acted in (rules 8, 15). |
+| `now`, `@actor.expires_at` | `no_policy_reads_expiry` | The time now and an expiry (rules 23, 24, 28, 39, 50). |
+| `@actor.account_age`, `@limit.age` | `no_policy_checks_account_age` | An account's age and the age a limit asks for (rule 24). |
 | `address` | `no_policy_matches_address_range` | A request's IP address (rule 29). |
-| `rule` | `no_policy_asks_for_rule_star` | A protection rule named by its pattern `*` (rule 34). |
-| `approvalsGiven`, `approvalsRequired` | `no_policy_counts_approvals` | The approvals a pull request has and needs (rules 35, 45). |
-| `lastPusher`, `approver` | `no_policy_compares_pusher_and_approver` | Who pushed last and who approved (rule 37). |
+| `@protection.rule` | `no_policy_asks_for_rule_star` | A protection rule named by its pattern `*` (rule 34). |
+| `@pull_request.approvals`, `@protection.approvals_required` | `no_policy_counts_approvals` | The approvals a pull request has and needs (rules 35, 45). |
+| `@pull_request.last_pusher`, `@review.approver` | `no_policy_compares_pusher_and_approver` | Who pushed last and who approved (rule 37). |
 | `path` | `no_policy_matches_code_owner_path` | A changed file's path (rule 38). |
 | `branch` | `no_policy_matches_branch_pattern` | A branch's name against a pattern (rule 41). |
-| `ruleCreated`, `otherCreated` | `no_policy_orders_rules` | When two protection rules were made (rule 42). |
-| `maxLifetime`, `lifetime` | `no_policy_checks_lifetime` | The organisation's maximum lifetime and a token's (rule 51). |
+| `@protection.created`, `@other.created` | `no_policy_orders_rules` | When two protection rules were made (rule 42). |
+| `@org.max_lifetime`, `@actor.lifetime` | `no_policy_checks_lifetime` | The organisation's maximum lifetime and a token's (rule 51). |
 
 ## The policy of an actor
 
@@ -286,70 +377,97 @@ No example passes them.
 record gives patterns fixed by its kind, with its values written in.
 Repositories and teams are named in full, account first, since names are
 unique only within an account; a ruleset is named with its repository,
-and a protection rule by its stored id.
+and a protection rule by its stored id. Every key is fixed by the kind of
+record, and no key holds an id. The policy of each actor of the world is
+proved well formed.
 
 | Record | Gives |
 | ------ | ----- |
-| Personal account | Every action on the account's repositories (`account`). |
-| Collaboration on a personal repository | Write on that repository. |
-| Membership as owner | Admin on every repository of the organisation, hiding comments there, the actions it keeps to owners, its organisation and team actions, adding anyone to a team, and blocking a user. |
-| Membership as member | The base permission in force on every repository of the organisation, read on every internal repository of its enterprise, and the creation of repositories and teams the organisation allows members. The builder follows the link from the organisation to its enterprise for the base permission. A base permission of admin also gives the transfer the organisation's setting allows. |
-| Membership as moderator | Blocking a user, setting interaction limits, and hiding comments in every repository of the organisation. |
+| Personal account | Every action on the account's repositories (`@account`). |
+| Collaboration on a personal repository | Write on that repository (`@repo`). |
+| Membership as owner | Admin on every repository of the organisation (`@account`, and the record `org` by `@org.account`), hiding comments there, the actions it keeps to owners, its organisation actions (`kind: organisation`, `@org.account`) and team actions (`kind: team`, `@org.account`), adding anyone to a team, and blocking a user for the organisation (`kind: user`, `org`). |
+| Membership as member | The base permission in force on every repository of the organisation (`@account`, `@org.account`), read on every internal repository of its enterprise (`@org.enterprise`, `@visibility: internal`), and the creation of repositories (`@org.create_private: true` and the like) and teams (`@org.members_create_teams: true`) the organisation allows members. The builder follows the link from the organisation to its enterprise for the base permission. A base permission of admin also gives the transfer the organisation's setting allows. |
+| Membership as moderator | Blocking a user for the organisation (`org`), setting interaction limits, and hiding comments in every repository of the organisation. |
 | Membership as billing manager, security manager, app manager or CI/CD admin | The rows of that role's column. |
-| Membership as owner or moderator, as an exclusion | No block of a person whose facts hold the organisation's own key (`inOrg_acme: yes`). |
-| Membership, as an exclusion on public repositories | Without a single sign-on session, nothing but reading and forking the organisation's public repositories. |
-| Repository role, as a member | The role's column on that repository. A custom role follows the link to the role it inherits. An admin's deletion, transfer, visibility change and invitation ask for the organisation's setting. |
+| Membership as owner or moderator, as an exclusion | No block for the organisation of a person who is a member of it: `kind: user`, `org`, `cmd: blockUser`, `%org_member: true`. |
+| Membership, as an exclusion on public repositories | Without a single sign-on session (`@org.sso: true`, `%sso_active: false`), nothing but reading and forking the organisation's public repositories. |
+| Repository role, as a member | The role's column on that repository (`@repo`). A custom role follows the link to the role it inherits. An admin's deletion, transfer, visibility change and invitation ask for the organisation's setting (`@org.admins_delete: true` and the like). |
 | Repository role, as an outside collaborator | The role's column on that repository, without the actions the settings give members. |
-| Team | The roles of the team and of every team above it, following the link to the parent, on each repository and on its private forks, and a transfer for each admin role. |
-| Team on a ruleset's bypass list | Every move past that ruleset, held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
-| Team maintained | Managing that team, and adding a person whose facts hold the key of the team's organisation, which the record reaches by the team's link to it. |
-| Allowance on a protected branch | A push or merge where the rule restricts pushes, or a force push where it allows them for named people, the rule named by its id. Held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
-| Block by an organisation, as an exclusion | No fork, issue, comment, pull request or merge in the organisation's repositories. A block for a time asks for `blockLive: yes`. |
+| Team | The roles of the team and of every team above it, following the link to the parent, on each repository (`@repo`, with its organisation's `@org.account`) and on its private forks (`@upstream`, `@visibility: private`), and a transfer for each admin role. |
+| Team on a ruleset's bypass list | Every move past that ruleset (`@protection.ruleset`), held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
+| Team maintained | Managing that team (`@team`), and adding a person to it (`team`) who is a member of its organisation (`%org_member: true`). |
+| Allowance on a protected branch | A push or merge where the rule restricts pushes, or a force push where it allows them for named people, the rule named by its id (`@protection.rule`), each with `%applies: true`. Held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
+| Block by an organisation, as an exclusion | No fork, issue, comment, pull request or merge in the organisation's repositories (`@account`). A block for a time asks for `%block_live: true`. |
+
+The patterns of a repository role on a scope:
+
+| Role | On the scope |
+| ---- | ------------ |
+| Read | `cmd` of `read`, `fork`, `openIssue`, `comment`, and `cmd: review` with each `decision`; with `decision: approve`, also `@pull_request.author: *` |
+| Triage, moderate, write, maintain, admin | Read's, and the role's own actions, written out |
+| Write and above, on a branch | A move with `@protection.protected: no`; a move with `%applies: false`; with `%applies: true` and `@protection.protected: rule`, the rule's fields (`@protection.restrict_push: false`, `@protection.reviews`, `@protection.locked: false`, `@protection.force_pushes: everyone`, `@protection.deletions: true`), and for a merge with required reviews `%approvals`, `%last_push`, `%code_owners` and `%admin_changes`, each `true`; with `%applies: true` and `@protection.protected: ruleset`, the ruleset's fields, and `%approvals: true` where it requires a pull request; and `cmd: approve` with `@pull_request.author: *` |
+| Write, maintain, admin on a ruleset's bypass list | Every move with `%applies: true` and `@protection.bypass_write: true`, `@protection.bypass_maintain: true` or `@protection.bypass_admin: true`, by role |
+| Admin, on a rule | A push or merge with `%applies: true` and `@protection.admin_bypass: true`, or with `@protection.restrict_push: true` under the rule's other conditions |
 
 These are put together as follows.
 
 - A person's records as a member, a transfer, and their teams' bypasses
   and their allowances on the repositories they may write to as a member
   are under the exclusions their memberships give, and, for a person
-  signed in, an exclusion for single sign-on. Their outside
-  collaborations are not under it, and nor are their bypasses and
-  allowances on the repositories those collaborations let them write to,
-  since single sign-on does not ask an outside collaborator for a
-  session.
+  signed in, an exclusion for single sign-on (`@org.sso: true`,
+  `%sso_active: false`). Their outside collaborations are not under it,
+  and nor are their bypasses and allowances on the repositories those
+  collaborations let them write to, since single sign-on does not ask an
+  outside collaborator for a session.
 - All of a person's records are under an exclusion for two-factor
-  authentication.
+  authentication (`@org.two_factor_rule: true`,
+  `@actor.two_factor: false`).
 - Anyone signed in may read, fork, open issues on and comment on a public
   repository; a member without a session only reads and forks those of
   their organisation.
 - A transfer is what both the person's transfers out and their transfers
-  in allow (`Policy.both`). A transfer in asks for the target's setting
-  for the repository's visibility.
+  in allow (`Policy.both`). A transfer in asks for `target_account` and
+  for the target's setting for the repository's visibility
+  (`@target.create_private: true` and the like).
 - A token that acts for a person, a classic token or an app's user access
   token, is held to what both its own grants and the person's policy allow.
   A fine-grained token uses the person's policy without their outside
-  collaborations, and its grants ask for its approval, or an organisation
-  that needs none, and for `lifetimeOk: yes`. A classic token's grants are
-  its scopes, and the accounts it reaches under single sign-on; without an
-  authorisation it only reads and forks public repositories there.
+  collaborations, and its grants ask for `@actor.token_approval: approved`,
+  or `@org.fine_approval: false`, and for `%lifetime_ok: true`. A classic
+  token's grants are its scopes, and its reach: anything but an
+  organisation with `@org.sso: true`, the organisations it is authorised
+  for (`@org.account`), and reading or forking a public repository. Each
+  scope names the kind of entity it reaches (`kind`), and `delete_repo`
+  names its command too. `admin:org` is for managing the organisation and
+  its teams, so it reaches every command with `kind: organisation` or
+  `kind: team`, which the store never checks against a repository.
 - An installation token, a deploy key and a `GITHUB_TOKEN` have their own
-  grants only. Contents write makes the moves on a branch that write
-  access makes. An installation also holds the ruleset bypasses that name
-  its app, and its push allowances, held by `Policy.both` to its
-  repositories with contents write and a live token.
+  grants only, each with `%token_live: true`. Contents write makes the
+  moves on a branch that write access makes. An installation also holds
+  the ruleset bypasses that name its app, and its push allowances, held by
+  `Policy.both` to its repositories with contents write and a live token.
+  A `GITHUB_TOKEN` whose run a pull request from a fork started, as its
+  record says, takes no write action, unless the repository has
+  `@visibility: private` and `@fork_write_tokens: true`.
 - Around every policy, an exclusion refuses changes to an archived
-  repository, hiding a comment in one, a fork of a private or internal
-  repository where the organisation forbids it, every request from outside
-  an IP allow list, and the actions an interaction limit covers. A
-  person's own exclusion, and that of their tokens, refuses approving a
-  pull request they wrote, in an approval that counts or in a review, and
-  what the blocks on them refuse. A deploy
-  key's own exclusion refuses every repository of an organisation that
-  disables deploy keys.
-- A branch is asked about once for each ruleset that targets it and once
-  for the one protection rule of highest priority, or once as
-  unprotected, and the action goes ahead only when every answer is yes
-  (`eachSays`). A force push is asked about in this way twice, as a push
-  and as a force push (`forcePushSays`).
+  repository (`@archived: true`), hiding a comment in one, a fork of a
+  private or internal repository where the organisation forbids it
+  (`@org.private_forking: false`), every request from outside an IP
+  allow list (`@org.ip_list: true`, `%ip_allowed: false`), and the actions
+  an interaction limit covers (`%interaction_limited: true`). A person's
+  own exclusion, and that of their tokens, refuses approving a pull
+  request they wrote (`@pull_request.author`), in an approval that counts
+  or in a review, and what the blocks on them refuse. A deploy key's own
+  exclusion refuses every repository of an organisation with
+  `@org.deploy_keys: false`.
+- An action on a branch is asked about once for each protection rule and
+  each ruleset of the repository, or once as unprotected where it has
+  none, each question with its own record `protection` and its own derived
+  values, `%applies` among them. The action goes ahead only when every
+  answer is yes (`eachSays`). A record that does not apply restricts
+  nothing, and a question whose `%applies` is left out matches no pattern
+  that reads a record, so it is refused. A force push is asked about in
+  this way twice, as a push and as a force push (`forcePushSays`).
 
 ## Rules
 
@@ -357,98 +475,98 @@ These are put together as follows.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 1 | A personal repository's owner may do everything to it | Covered | The account's own record, with `account` written in |
-| 2 | A personal repository's collaborator may read and write, no more | Covered | The collaboration's write grant on `repo` |
+| 1 | A personal repository's owner may do everything to it | Covered | The account's own record, with `@account` written in |
+| 2 | A personal repository's collaborator may read and write, no more | Covered | The collaboration's write grant on `@repo` |
 
 ### Organisation roles
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 3 | An organisation owner administers it and all its repositories | Covered | The owner membership's grants on `account`, with the actions of each other organisation role |
-| 4 | A member creates private or public repositories where the organisation allows | Covered | The member grant asks for `createPrivate` or `createPublic` to be `members`, from the stored settings in the context |
-| 5 | A member creates internal repositories only where the organisation allows | Covered | The member grant asks for `createInternal: members` |
-| 6 | A member creates a team only where the organisation allows it | Covered | The member grant asks for `membersCreateTeams: yes` |
+| 3 | An organisation owner administers it and all its repositories | Covered | The owner membership's grants on `@account` and `@org.account`, with the actions of each other organisation role |
+| 4 | A member creates private or public repositories where the organisation allows | Covered | The member grant asks for `@org.create_private` or `@org.create_public` to be `true`, from the record `org` of the new repository's organisation |
+| 5 | A member creates internal repositories only where the organisation allows | Covered | The member grant asks for `@org.create_internal: true` |
+| 6 | A member creates a team only where the organisation allows it | Covered | The member grant asks for `@org.members_create_teams: true` |
 | 7 | Each other predefined organisation role allows what its column lists | Covered | The role's column, written out: billing, security and app managers, moderators (hiding comments in every repository, interaction limits) and CI/CD admins |
-| 8 | Owners and moderators block only people who are not members of the organisation | Covered | The membership's grant, and its exclusion on the organisation's own key |
-| 9 | An outside collaborator reaches only the repositories given | Covered | Only the collaboration's grant on `repo`, without the members' settings |
+| 8 | Owners and moderators block only people who are not members of the organisation | Derived value | The membership's grant for the organisation the message names in `org`, and its exclusion on `%org_member: true`: whether the person is a member of it |
+| 9 | An outside collaborator reaches only the repositories given | Covered | Only the collaboration's grant on `@repo`, without the members' settings |
 
 ### Repository roles and teams
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 10 | The base permission applies to every member on every repository | Covered | The member grant on `account`, at the base permission the builder reads from the organisation |
-| 11 | Each repository role allows its column, and the roles are no chain | Covered | Each role's column, written out, on the full `repo` |
+| 10 | The base permission applies to every member on every repository | Covered | The member grant on `@account`, at the base permission the builder reads from the organisation |
+| 11 | Each repository role allows its column, and the roles are no chain | Covered | Each role's column, written out, on the full `@repo` |
 | 12 | Roles from several routes add up | Covered | A merge of every record's grants |
 | 13 | A team's access reaches its child teams, at every level | Covered | The builder follows each team's link to its parent |
-| 14 | A team maintainer manages their own team | Covered | The maintainer grant on the full `team` |
-| 15 | A maintainer adds only members of the organisation to a team; an owner may add anyone | Covered | The maintainer grant asks for the key of the team's organisation; the owner grant asks for nothing more |
+| 14 | A team maintainer manages their own team | Covered | The maintainer grant on the full `@team` |
+| 15 | A maintainer adds only members of the organisation to a team; an owner may add anyone | Derived value | The maintainer grant names the team in `team` and asks for `%org_member: true`: whether the person is a member of the team's organisation. The owner grant asks for `@org.account` alone |
 | 16 | A custom role allows its inherited role and its added permissions | Covered | The builder follows the link to the inherited role |
 
 ### Visibility, forks and archiving
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 17 | Anyone may read and fork a public repository, none a private one | Covered | A grant on `visibility: public` for everyone |
-| 18 | Every enterprise member may read every internal repository | Covered | The member grant on `enterprise` and `visibility: internal` |
-| 19 | A private or internal repository is forked only where the organisation allows | Covered | Exclusion around every policy on `privateForking: blocked` |
-| 20 | A private fork inherits its upstream's team access only | Covered | The team grant on `upstream` as well as `repo` |
-| 21 | An archived repository is read-only for everyone, its comments included | Covered | Exclusion around every policy on `archived: yes` |
+| 17 | Anyone may read and fork a public repository, none a private one | Covered | A grant on `@visibility: public` for everyone |
+| 18 | Every enterprise member may read every internal repository | Covered | The member grant on `@org.enterprise` and `@visibility: internal` |
+| 19 | A private or internal repository is forked only where the organisation allows | Covered | Exclusion around every policy on `@org.private_forking: false` |
+| 20 | A private fork inherits its upstream's team access only | Covered | The team grant on `@upstream` as well as `@repo` |
+| 21 | An archived repository is read-only for everyone, its comments included | Covered | Exclusion around every policy on `@archived: true` |
 
 ### Moderation
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 22 | A blocked person may not fork, open issues or comment in the organisation's repositories, public ones included | Covered | The block's exclusion on `account` |
-| 23 | A block for a time ends when the time runs out | Computed fact | `blockLive`: compares the block's end with the time now |
-| 24 | An interaction limit refuses the users it covers | Computed fact | `interactionLimited`: reads the limit's duration, the account's age and prior contributions |
+| 22 | A blocked person may not fork, open issues or comment in the organisation's repositories, public ones included | Covered | The block's exclusion on `@account` |
+| 23 | A block for a time ends when the time runs out | Derived value | `%block_live`: compares the block's end with the time now |
+| 24 | An interaction limit refuses the users it covers | Derived value | `%interaction_limited`: reads the limit's duration, the account's age and prior contributions |
 
 ### Organisation settings
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 25 | An admin deletes, changes visibility or invites only with leave | Covered | The admin grant asks for `adminsDelete`, `adminsVisibility` or `adminsInvite` |
-| 26 | A transfer needs leave from the source and from the target | Covered | `Policy.both` of transfers out (by any admin route) and transfers in, with `targetAccount`, `visibility` and the target's setting for it |
-| 27 | Under required two-factor, a person without it reaches nothing | Covered | Exclusion on `twoFactorRule: required` and `twoFactor: off` |
-| 28 | Under enforced single sign-on, a member needs a live session | Computed fact | `ssoActive`: compares the session's start with the time now. An outside collaborator is not asked, on a branch they are named to push to either |
-| 29 | Under an IP allow list, an address outside it is refused | Computed fact | `ipAllowed`: matches the address against ranges |
+| 25 | An admin deletes, changes visibility or invites only with leave | Covered | The admin grant asks for `@org.admins_delete`, `@org.admins_visibility` or `@org.admins_invite` to be `true` |
+| 26 | A transfer needs leave from the source and from the target | Covered | `Policy.both` of transfers out (by any admin route) and transfers in, with `target_account`, `@visibility` and the record `target`'s setting for it |
+| 27 | Under required two-factor, a person without it reaches nothing | Covered | Exclusion on `@org.two_factor_rule: true` and `@actor.two_factor: false` |
+| 28 | Under enforced single sign-on, a member needs a live session | Derived value | `%sso_active`: compares the session's start with the time now. An outside collaborator is not asked, on a branch they are named to push to either |
+| 29 | Under an IP allow list, an address outside it is refused | Derived value | `%ip_allowed`: matches the address against ranges |
 | 30 | An enterprise's enforced base permission overrides the organisation's | Covered | The builder takes the enterprise's enforced value over the organisation's |
-| 31 | Where an organisation disables deploy keys, none works | Covered | A deploy key's exclusion on `deployKeys: disabled` |
+| 31 | Where an organisation disables deploy keys, none works | Covered | A deploy key's exclusion on `@org.deploy_keys: false` |
 
 ### Branch protection and rulesets
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 32 | A protected branch takes no force push or deletion, unless allowed | Covered | The write grant asks for `forcePushes: everyone` or `deletions: allowed`. An allowance for named people. A force push is asked about as a push too (`forcePushSays`) |
-| 33 | A locked branch takes no push, force push or deletion | Covered | The write grant asks for `locked: no` |
-| 34 | A rule that restricts pushes lets only the people it names, and admins, push | Covered | The write grant asks for `restrictPush: no`. An allowance names the rule by id, held to write access. The admin grant asks for `restrictPush: yes` with the rule's other conditions |
-| 35 | With required reviews, changes come by an approved pull request | Computed fact | `approvals`: counts approvals and compares with the number required |
-| 36 | The author of a pull request may not approve it | Covered | Each person's exclusion on `prAuthor` with their own name, for `approve` and for a `review` whose `decision` is `approve` |
-| 37 | The last push needs approval from someone else, if asked | Computed fact | `lastPush`: some later approval by someone other than the pusher |
-| 38 | A code owner must approve a change to their files, if asked | Computed fact | `codeOwners`: matches paths against the `CODEOWNERS` patterns |
-| 39 | An admin who requests changes must approve before a merge | Computed fact | `adminChanges`: orders each admin's reviews in time |
-| 40 | An admin bypasses a branch rule unless the rule forbids it | Covered | The admin grant asks for `adminBypass: yes` |
-| 41 | A rule or ruleset applies to each branch its pattern matches | Computed fact | Which rules and rulesets target the branch: matches the name against `fnmatch` patterns |
-| 42 | Of the protection rules on a branch, only the one of highest priority applies | Computed fact | Which rule is asked: compares names and orders creation times |
-| 43 | A ruleset lets only its bypass list make the moves it restricts | Covered | The role grants ask for `bypassWrite`, `bypassMaintain` or `bypassAdmin`, for updates, force pushes and deletions. A team's bypass names the ruleset, held to the repositories its member may write to |
-| 44 | A ruleset requiring a pull request refuses a direct push | Covered | The write grant's direct push asks for `requirePullRequest: no` |
-| 45 | A ruleset requiring a pull request asks for its approvals | Computed fact | `approvals`, as in rule 35, for the ruleset |
-| 46 | Every ruleset that targets a branch applies | Covered | One question for each, with the one protection rule, every answer yes (`eachSays`) |
+| 32 | A protected branch takes no force push or deletion, unless allowed | Covered | The write grant asks for `@protection.force_pushes: everyone` or `@protection.deletions: true`. An allowance for named people. A force push is asked about as a push too (`forcePushSays`) |
+| 33 | A locked branch takes no push, force push or deletion | Covered | The write grant asks for `@protection.locked: false` |
+| 34 | A rule that restricts pushes lets only the people it names, and admins, push | Covered | The write grant asks for `@protection.restrict_push: false`. An allowance names the rule by `@protection.rule`, held to write access. The admin grant asks for `@protection.restrict_push: true` with the rule's other conditions |
+| 35 | With required reviews, changes come by an approved pull request | Derived value | `%approvals`: counts approvals and compares with the number required |
+| 36 | The author of a pull request may not approve it | Covered | Each person's exclusion on `@pull_request.author` with their own name, for `approve` and for a `review` whose `decision` is `approve`. The grants of both ask for `@pull_request.author: *`, so a check without the record is refused |
+| 37 | The last push needs approval from someone else, if asked | Derived value | `%last_push`: some later approval by someone other than the pusher |
+| 38 | A code owner must approve a change to their files, if asked | Derived value | `%code_owners`: matches paths against the `CODEOWNERS` patterns |
+| 39 | An admin who requests changes must approve before a merge | Derived value | `%admin_changes`: orders each admin's reviews in time |
+| 40 | An admin bypasses a branch rule unless the rule forbids it | Covered | The admin grant asks for `@protection.admin_bypass: true` |
+| 41 | A rule or ruleset applies to each branch its pattern matches | Derived value | `%applies`, in the question of each rule and ruleset of the repository: matches the branch name against the record's `fnmatch` pattern. Every pattern that reads a record asks for `%applies: true`, and the write grant takes any move with `%applies: false` |
+| 42 | Of the protection rules on a branch, only the one of highest priority applies | Derived value | `%applies`: of the protection rules whose pattern fits, `true` only for the one that names the branch exactly, or else the one made first; compares names and orders creation times |
+| 43 | A ruleset lets only its bypass list make the moves it restricts | Covered | The role grants ask for `@protection.bypass_write`, `@protection.bypass_maintain` or `@protection.bypass_admin`, for updates, force pushes and deletions. A team's bypass names `@protection.ruleset`, held to the repositories its member may write to |
+| 44 | A ruleset requiring a pull request refuses a direct push | Covered | The write grant's direct push asks for `@protection.require_pull_request: false` |
+| 45 | A ruleset requiring a pull request asks for its approvals | Derived value | `%approvals`, as in rule 35, for the ruleset |
+| 46 | Every ruleset that targets a branch applies | Covered | One question for each rule and ruleset of the repository, every answer yes (`eachSays`) |
 
 ### Tokens, keys and apps
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
 | 47 | A token acting for a person is held to both it and the person | Covered | `Policy.both` of the person's policy and the token's grants |
-| 48 | A fine-grained token reaches its chosen repositories, and public ones | Covered | The token's grants on `account` and each `repo`, and on `visibility: public` |
-| 49 | An organisation may block tokens or require their approval | Covered | Exclusion on `classicTokens` or `fineTokens: blocked`, which for a classic token covers the organisation and its teams as well as its private and internal repositories; the grant asks for `fineApproval: off` or `tokenApproval: approved` |
-| 50 | A token past its expiry is no longer used | Computed fact | `tokenLive`: compares the expiry with the time now |
-| 51 | A token whose lifetime breaks the maximum is blocked | Computed fact | `lifetimeOk`: compares the lifetime with the maximum |
-| 52 | A classic token reaches a single sign-on organisation once authorised, without a web session | Covered | The token's reach: `sso: off`, reading or forking a public repository, or an authorised `account`; the owner's policy without the single sign-on exclusion |
-| 53 | An installation token does what the app may, on its repositories | Covered | The installation's grants on each `repo` |
+| 48 | A fine-grained token reaches its chosen repositories, and public ones | Covered | The token's grants on `@account` and each `@repo`, and on `@visibility: public` |
+| 49 | An organisation may block tokens or require their approval | Covered | Exclusion on `@org.classic_tokens` or `@org.fine_tokens` being `false`, which for a classic token covers the organisation and its teams as well as its private and internal repositories; the grant asks for `@org.fine_approval: false` or `@actor.token_approval: approved` |
+| 50 | A token past its expiry is no longer used | Derived value | `%token_live`: compares the expiry with the time now |
+| 51 | A token whose lifetime breaks the maximum is blocked | Derived value | `%lifetime_ok`: compares the lifetime with the maximum |
+| 52 | A classic token reaches a single sign-on organisation once authorised, without a web session | Covered | The token's reach: anything but `@org.sso: true`, reading or forking a public repository, or an authorised `@org.account`; the owner's policy without the single sign-on exclusion |
+| 53 | An installation token does what the app may, on its repositories | Covered | The installation's grants on each `@repo` |
 | 54 | A token, key or app meets branch rules and rulesets as a person with write access does | Covered | Contents write gives write's moves on a branch; an app's push allowances, held to its repositories with contents write, and its bypasses name it |
-| 55 | A deploy key reads one repository, and with write acts there as admin | Covered | The key's grant on `repo`, by its kind: admin's moves on a branch for a key with write |
-| 56 | A `GITHUB_TOKEN` reaches its own repository, with listed permissions | Covered | The token's grants on `repo` for the permissions listed |
-| 57 | A workflow from a fork's pull request gets no write, unless a private repository allows it | Covered | Exclusion on `trigger: forkPullRequest`, and a grant asking for `visibility: private` and `forkWriteTokens: on` |
+| 55 | A deploy key reads one repository, and with write acts there as admin | Covered | The key's grant on `@repo`, by its kind: admin's moves on a branch for a key with write |
+| 56 | A `GITHUB_TOKEN` reaches its own repository, with listed permissions | Covered | The token's grants on `@repo` for the permissions listed |
+| 57 | A workflow from a fork's pull request gets no write, unless a private repository allows it | Covered | The token's record says a fork's pull request started the run: the builder excludes the write actions, and grants them only with `@visibility: private` and `@fork_write_tokens: true` |
 
 ## Failings
 
@@ -464,9 +582,10 @@ in which one number is less than another
 (`Policy.no_policy_orders_two_numbers`, applied in `no_policy_reads_expiry`,
 `no_policy_checks_account_age`, `no_policy_counts_approvals`,
 `no_policy_orders_rules` and `no_policy_checks_lifetime`). The way round:
-the application makes the comparison and passes the result (`blockLive`,
-`interactionLimited`, `ssoActive`, `approvals`, `adminChanges`, the rule
-it asks, `tokenLive`, `lifetimeOk`).
+the application makes the comparison and passes the result as a derived
+value (`%block_live`, `%interaction_limited`, `%sso_active`,
+`%approvals`, `%admin_changes`, `%token_live`, `%lifetime_ok`, and for
+rule 42 `%applies`).
 
 **Part of a name is not matched.** Rules 29, 38, 41 and 42. An IP allow
 list holds ranges, a `CODEOWNERS` file holds path patterns with the last
@@ -475,8 +594,22 @@ such as `release/*`. No policy allows exactly the values that start with
 given text (`Policy.no_policy_tests_prefix`, applied in
 `no_policy_matches_address_range`, `no_policy_matches_code_owner_path` and
 `no_policy_matches_branch_pattern`). The way round: the application
-matches, and passes `ipAllowed`, `codeOwners`, or the fields of each rule
-and ruleset that applies.
+matches, and passes `%ip_allowed`, `%code_owners`, or, with the record
+`protection` of each rule and ruleset of the repository, `%applies`.
+
+**A key holds no list.** Rules 8 and 15. Whether the person acted on is a
+member of an organisation is whether a value is in a list, the
+organisation's members, reached from the entity. A key has one value and
+holds no data, so neither the list nor its members can be facts. A
+person's organisation, passed as a value, cannot be compared with the
+organisation acted in either (`Policy.no_policy_relates_two_keys`,
+applied in `no_policy_compares_person_and_team_org`). The way round: the
+message names the organisation (`org`) or the team (`team`) the action is
+for, and the application passes `%org_member`, a yes or no about that one
+organisation. The membership's exclusion asks for `%org_member: true`, so
+it applies when the value is left out, and a member is never blocked by
+mistake. The maintainer's grant asks for it as well, so with the value
+left out it gives nothing.
 
 **The star is not a value.** Rule 34. A protection rule for every branch
 is made with the pattern `*`. Written from a record into a pattern, the
@@ -484,9 +617,9 @@ text `*` is read as the star, so an allowance on that rule, named by its
 pattern, would let its holder past every rule of the repository. No
 policy asks for the text `*` itself (`Policy.no_policy_asks_for_star`,
 applied in `no_policy_asks_for_rule_star`). The way round: a rule is
-named by its stored id, which is never `*`. Names of accounts,
-repositories and teams cannot hold `*`. Keeping `*` out of what is written
-into a pattern is the application's part: see
+named by its stored id, `@protection.rule`, a number, which is never
+`*`. Names of accounts, repositories and teams cannot hold `*`. Keeping
+`*` out of what is written into a pattern is the application's part: see
 [Escaping the star](../../README.md#escaping-the-star).
 
 **Two people named by one record are not related.** Rule 37. The last
@@ -496,26 +629,31 @@ nor the approver. It needs some approval of that kind: an "or" over other
 records, where the method joins answers only with "and", and an order of
 two times. An exclusion at the approval on the last pusher would refuse
 an approval GitHub allows, since the pusher may approve and the approval
-just does not count. No policy says that two facts hold the same value
+does not count. No policy says that two facts hold the same value
 (`Policy.no_policy_relates_two_keys`, applied in
 `no_policy_compares_pusher_and_approver`). The way round: the application
-passes `lastPush`. Where one side is the actor, the policy needs no help:
-each person's policy names them, so rule 36, the author not approving
-their own pull request, is covered (`author_never_approves`). Where one
-side is a record the actor holds, as the team's organisation in rule 15,
-the builder writes the organisation into the key, and the rule is
-covered; passed as a value to compare, it would not be
-(`no_policy_compares_person_and_team_org`).
+passes `%last_push`. Where one side is the actor, the policy needs no
+help: each person's policy names them, so rule 36, the author not
+approving their own pull request, is covered (`author_never_approves`).
+
+**A record left out fails open in an exclusion.** No rule is lost to it,
+but it binds the application. A stored fact that is missing does not
+count as met, so an exclusion whose field is missing keeps nothing out.
+The policy holds the records `pull_request` and, where a membership or a
+team gives the grant, `org`, by asking for them in the grant; the rest
+rests on the application, as [The facts](#the-facts) says, field by
+field.
 
 ## The share
 
 | Class | Rules | Count |
 | ----- | ----- | ----- |
-| Covered | 1 to 22, 25 to 27, 30 to 34, 36, 40, 43, 44, 46 to 49, 52 to 57 | 44 |
-| Computed fact | 23, 24, 28, 29, 35, 37, 38, 39, 41, 42, 45, 50, 51 | 13 |
+| Covered | 1 to 7, 9 to 14, 16 to 22, 25 to 27, 30 to 34, 36, 40, 43, 44, 46 to 49, 52 to 57 | 42 |
+| Derived value | 8, 15, 23, 24, 28, 29, 35, 37, 38, 39, 41, 42, 45, 50, 51 | 15 |
 | Not covered | none | 0 |
 
-44 of 57 rules are covered: 77%. With computed facts, 57 of 57: 100%.
+42 of 57 rules are covered: 42 / 57 = 73.7%, so 74%. With derived values,
+42 + 15 = 57 of 57: 100%.
 
 ## Checking
 
@@ -525,11 +663,27 @@ lake build --wfail SenecaAccess.Coverage.GitHub
 ```
 
 Each rule has a section in `SenecaAccess/Coverage/GitHub.lean`, with a
-case allowed and a case refused, each proved `by decide`. The theorems
-`ip_list_refuses_everyone` and `archived_refuses_push` hold for every
-actor the builder can be given, and `author_never_approves` and
-`author_never_reviews_approving` for every person, and not only for those
-of the world.
+case allowed and a case refused, each proved `by decide`. The policy of
+each actor of the world is proved well formed. The theorems
+`ip_list_refuses_everyone`, `archived_refuses_push` and
+`refused_with_derived_left_out` hold for every actor the builder can be
+given, and `author_never_approves` and `author_never_reviews_approving`
+for every person, and not only for those of the world.
+`ip_list_refuses_everyone` holds whether `%ip_allowed` is `false` or left
+out.
+
+Some policies are large. A token that acts for a person is held by
+`Policy.both`, which puts each pattern of the owner's policy with each of
+the token's, so their numbers multiply: the policy of olivia's classic
+token has 18714 keys written, and that of mia's pending fine-grained
+token 64813. The distinct keys stay under fifty (48 and 49 in those two),
+each fixed by the kind of record, so nothing that is data is enumerated.
+The kernel checks each policy (`decide +kernel`).
+
+The section "A field left out" of the Lean shows, for each field an
+exclusion tests, that leaving it out lets the request through, and that a
+check made without the record `pull_request`, or without `org` where a
+membership or a team gives the grant, is refused.
 
 The Lean is
 [`SenecaAccess/Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean).
