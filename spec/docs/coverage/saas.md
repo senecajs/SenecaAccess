@@ -333,7 +333,7 @@ keeps:
   application gives ids and addresses that are never `*`: see
   [Escaping the star](../../README.md#escaping-the-star).
 - **The names are as the grammar says** (`WellNamed`). Each field of an
-  entity has a field name, with no `.`, so a field a caller writes on an
+  entity has a field name, with no `.`, so a field a sender writes on an
   entity cannot be read as `@org.guests` or `@project.archived`. The
   records `org` and `project` are looked up in the store, and no record
   passed with the entity is named `actor`.

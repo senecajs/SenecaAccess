@@ -1,6 +1,5 @@
 import SenecaAccess.Coverage.Slack
 import SenecaAccess.Coverage.GitHub
-import SenecaAccess.Coverage.Cloudflare
 
 /-!
 # The coverage analyses on the earlier entity check
