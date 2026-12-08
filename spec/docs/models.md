@@ -86,7 +86,9 @@ excludes. Around the whole merge, it applies to every part
   pattern per value, and neither exclusions nor the star change that.
 - **The text `*` cannot be asked for**
   (`Policy.no_policy_asks_for_star_text`). Written in a pattern, `*` is the
-  star, which takes any value.
+  star, which takes any value. So a value from data that is the text `*`
+  must not be written into a pattern as it is: see
+  [Escaping the star](../README.md#escaping-the-star).
 
 The last two rest on one fact: a policy cannot tell apart two values that
 none of its patterns writes (`Policy.allows_congr_unwritten`). Two queries
@@ -94,12 +96,17 @@ that give values to the same keys, and differ only in values no pattern
 writes, get the same answer. The star writes no value, and there is no end
 of strings.
 
-Three consequences for design:
+Four consequences for design:
 
 - **"The entity is the actor's own"** needs either a pattern written for
   each actor with their own value in it (`owner: alice` in alice's
   permission), or a fact worked out when the query is gathered
   (`owner_is_actor: yes`).
+- **A value written from data is escaped.** `owner: alice` is written
+  from alice's record. Were her id the text `*`, the pattern would take
+  every owner. The calling code keeps a value from data from being read
+  as the star, by a mechanism of its own choice
+  ([Escaping the star](../README.md#escaping-the-star)).
 - **A key has one value.** A query gives each key one value. An actor
   with several roles, or an entity field holding a list, cannot be a
   single fact. Roles are handled by merging and not by a `role` fact.

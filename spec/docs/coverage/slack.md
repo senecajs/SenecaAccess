@@ -491,7 +491,9 @@ member joined in the key: the list's name, a dot, and the member's id
 record, with the id the record holds (`listKey`). Values written into
 patterns from records are ids: of people, workspaces, organisations,
 channels and workflows. None is `*`, which a pattern would read as the
-star (`Policy.no_policy_asks_for_star`).
+star (`Policy.no_policy_asks_for_star`). Keeping it so is the
+application's part: see
+[Escaping the star](../../README.md#escaping-the-star).
 
 ## The policy of an actor
 

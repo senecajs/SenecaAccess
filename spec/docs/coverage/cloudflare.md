@@ -257,7 +257,9 @@ a rule tests only by an exclusion, `companyOrganisation` and
 would not refuse. A value that comes from a record and may be the text `*`
 is written with a fixed mark before it, the same way in the entity and in
 the pattern: an R2 object key is written as `key:` and the key. Ids, zone
-names, bucket names and email domains are taken never to be `*`.
+names, bucket names and email domains are taken never to be `*`. The mark,
+and keeping `*` out of those other values, are the application's part: see
+[Escaping the star](../../README.md#escaping-the-star).
 
 | Key | From | Meaning |
 | --- | ---- | ------- |

@@ -253,7 +253,8 @@ keeps:
   boundary theorem. A user id `*` would edit every comment and remove
   every membership, an address `*` would accept any invitation, a folder
   key or a project id `*` would reach every folder or project. The
-  application gives ids, addresses and keys that are never `*`.
+  application gives ids, addresses and keys that are never `*`: see
+  [Escaping the star](../../README.md#escaping-the-star).
 - **Every fact a pattern tests of the context or the actor is always
   given there.** `gather` takes the entity's value for a key the context
   and the actor leave out, and a written entity is supplied by the caller.

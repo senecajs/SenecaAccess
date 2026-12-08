@@ -479,7 +479,9 @@ pattern, would let its holder past every rule of the repository. No
 policy asks for the text `*` itself (`Policy.no_policy_asks_for_star`,
 applied in `no_policy_asks_for_rule_star`). The way round: a rule is
 named by its stored id, which is never `*`. Names of accounts,
-repositories and teams cannot hold `*`.
+repositories and teams cannot hold `*`. Keeping `*` out of what is written
+into a pattern is the application's part: see
+[Escaping the star](../../README.md#escaping-the-star).
 
 **Two people named by one record are not related.** Rule 37. The last
 push needs an approval, after it, by someone other than the person who
