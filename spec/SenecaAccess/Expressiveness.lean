@@ -31,7 +31,7 @@ Not expressible in a permission:
   given to more keys.
 * **Absence.** A permission cannot require that a key has no value.
 
-Not expressible in a policy either, as there is no end of strings:
+Not expressible in a policy either, as there is no end of values:
 
 * **Relating two facts.** A policy cannot require that two keys hold the
   same value, whatever that value is. It can only list the values one by one.
@@ -46,17 +46,23 @@ namespace SenecaAccess
 
 open Patrun
 
+/-- The length of the string that a text value holds, and `0` for a number or a
+boolean. -/
+def textLength : Value → Nat
+  | .text text => text.toList.length
+  | _ => 0
+
 /--
-There is no end of strings: for every finite list of strings there are two
-different strings that are not in it. These are strings of the letter `a`,
-longer than every string of the list.
+There is no end of values: for every finite list of values there are two
+different values that are not in it. These are texts of the letter `a`,
+longer than every text of the list.
 -/
 theorem exists_two_not_mem (values : List Value) :
     ∃ first second : Value, first ≠ second ∧ first ∉ values ∧ second ∉ values := by
-  let bound := (values.map fun value => value.toList.length).sum
-  have hle : ∀ value ∈ values, value.toList.length ≤ bound := by
+  let bound := (values.map textLength).sum
+  have hle : ∀ value ∈ values, textLength value ≤ bound := by
     intro value hmem
-    show value.toList.length ≤ (values.map fun value => value.toList.length).sum
+    show textLength value ≤ (values.map textLength).sum
     induction values with
     | nil => cases hmem
     | cons head tail ih =>
@@ -65,19 +71,19 @@ theorem exists_two_not_mem (values : List Value) :
       · omega
       · have := ih hmem
         omega
-  refine ⟨String.ofList (List.replicate (bound + 1) 'a'),
-    String.ofList (List.replicate (bound + 2) 'a'), ?_, ?_, ?_⟩
+  refine ⟨.text (String.ofList (List.replicate (bound + 1) 'a')),
+    .text (String.ofList (List.replicate (bound + 2) 'a')), ?_, ?_, ?_⟩
   · intro heq
-    have hlength := congrArg (fun value : Value => value.toList.length) heq
-    simp only [String.toList_ofList, List.length_replicate] at hlength
+    have hlength := congrArg textLength heq
+    simp only [textLength, String.toList_ofList, List.length_replicate] at hlength
     omega
   · intro hmem
     have := hle _ hmem
-    simp only [String.toList_ofList, List.length_replicate] at this
+    simp only [textLength, String.toList_ofList, List.length_replicate] at this
     omega
   · intro hmem
     have := hle _ hmem
-    simp only [String.toList_ofList, List.length_replicate] at this
+    simp only [textLength, String.toList_ofList, List.length_replicate] at this
     omega
 
 namespace Permission
@@ -497,12 +503,12 @@ exactly the queries in which the key holds the text `*`. A pattern value
 and the policy cannot tell it from another value it does not write.
 -/
 theorem no_policy_asks_for_star_text (key : Key) :
-    ¬ ∃ policy : Policy, ∀ query : Query, policy.Allows query ↔ query key = some "*" := by
+    ¬ ∃ policy : Policy, ∀ query : Query, policy.Allows query ↔ query key = some star := by
   intro ⟨policy, hexact⟩
   -- a value that is not `*` and that the policy does not write
   obtain ⟨other, _, _, hother, _⟩ :=
-    exists_two_not_mem ("*" :: policy.patterns.flatMap fun pattern => pattern.map (·.2))
-  have hotherStar : other ≠ "*" := fun h => hother (by rw [h]; exact List.mem_cons_self)
+    exists_two_not_mem (star :: policy.patterns.flatMap fun pattern => pattern.map (·.2))
+  have hotherStar : other ≠ star := fun h => hother (by rw [h]; exact List.mem_cons_self)
   have hotherFree : other ∉ policy.patterns.flatMap fun pattern => pattern.map (·.2) :=
     fun h => hother (List.mem_cons_of_mem _ h)
   have hlookup : ∀ value : Value, ∀ name,
@@ -514,7 +520,7 @@ theorem no_policy_asks_for_star_text (key : Key) :
     · have hn : (name == key) = false := by simpa using hname
       simp [queryOf, List.lookup, hn, hname]
   -- the query in which the key holds `*` is allowed
-  have htext : policy.Allows (queryOf [(key, "*")]) := (hexact _).mpr (by rw [hlookup]; simp)
+  have htext : policy.Allows (queryOf [(key, star)]) := (hexact _).mpr (by rw [hlookup]; simp)
   -- the policy cannot tell it from the query in which the key holds the other value
   have hplain : policy.Allows (queryOf [(key, other)]) := by
     refine (allows_congr_unwritten ?_ ?_).mp htext

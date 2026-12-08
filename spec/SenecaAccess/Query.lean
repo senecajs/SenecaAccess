@@ -10,28 +10,37 @@ what it is for a pattern to match: those are patrun's `Pattern`, `Query` and
 `Matches`.
 
 **A message as a query.** A Seneca message is put to a permission as a
-`Query`: a function that gives each key a value or none. Keys and values
-are strings. patrun's own description of how its ports map onto its
-definition (the section "How the ports map onto it" of patrun's
-`spec/README.md`, and the reference page "What patterns and queries hold",
+`Query`: a function that gives each key a value or none. A key is a string.
+A value (`Patrun.Value`) is a string, a number or a boolean, and it keeps
+its type: a value is the same as another only when both have the same type
+and are equal in it. The Lean calls a string value a text (`Value.text`).
+patrun's own description of how its ports map onto its definition (the
+section "How the ports map onto it" of patrun's `spec/README.md`, and the
+reference page "What patterns and queries hold",
 https://rjrodger.github.io/patrun/reference/values.html) says which
 properties of an object give values. A key has a value when it is the
 message's own property, enumerable or not, at the top level, and holds a
-string, a number or a boolean. Nothing the object inherits gives a value. A
-number or a boolean is matched as the string it converts to, so `{ id: 7 }`
-gives `id` the value `"7"`, and `{ ok: true }` gives `ok` the value
-`"true"`. Any other value, such as `null`, an object or an array, is no
-value: the key has none in the query. Nested properties are not seen. The
-facts gathered for an entity (see the module `SenecaAccess.Entity`) are put
-to a permission in the same way.
+string, a number or a boolean. Nothing the object inherits gives a value.
+So `{ id: 7 }` gives `id` the number `7`, which is not the string `"7"`,
+and `{ ok: true }` gives `ok` the boolean `true`, which is not the string
+`"true"`. Any other value, such as `null`, `NaN`, an infinity, an object or
+an array, is no value: the key has none in the query. Nested properties are
+not seen. The facts gathered for an entity (see the module
+`SenecaAccess.Entity`) are put to a permission in the same way.
+
+patrun 10.0.0 reads a number or a boolean as the string it converts to, as
+each earlier release of the npm package that `docs/models.md` names does,
+so there `7` and `"7"` are one value. The definition this file imports
+keeps them apart, as patrun's master branch does at the commit this package
+pins.
 
 **Matching.** A pattern is a list of key/value pairs, and it matches a
 query when the query has a value for the key of every pair, and that value
-is the pair's, unless the pair's value is the star `*` (`Patrun.star`). A
-pair with the star asks only that the query has a value for the key. Keys
-of the query that the pattern does not name make no difference. Whether a
-pattern matches a query can be computed (patrun's `isMatch` and
-`isMatch_iff`).
+is the pair's, unless the pair's value is the star `*` (`Patrun.star`). The
+star is the string `*`, and a pair with it asks only that the query has a
+value for the key, of any type. Keys of the query that the pattern does not
+name make no difference. Whether a pattern matches a query can be computed
+(patrun's `isMatch` and `isMatch_iff`).
 
 **Any list, and the pattern a router holds.** `Matches` gives every list of
 pairs a meaning. A list that gives one key two different exact values asks

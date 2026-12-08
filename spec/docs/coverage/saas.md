@@ -392,7 +392,7 @@ of their own, checked against the stored entity, and need neither fact.
 
 **No clock.** Rules 17, 32, 45 and 47. Whether a time is before an expiry
 is an order between two numbers, which no policy decides
-(`no_policy_checks_expiry`, from `Policy.no_policy_orders_two_keys`). The
+(`no_policy_checks_expiry`, from `Policy.no_policy_orders_two_numbers`). The
 way round: the application works out `invitationCurrent`, `guestCurrent`,
 `keyCurrent` and `supportCurrent`, and each grant asks for `yes`.
 

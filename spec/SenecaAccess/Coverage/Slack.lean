@@ -451,23 +451,24 @@ fact for each. A box the guest table marks "only if a Workspace Owner chooses" i
 def settingDefaults : List (Key × Value) :=
   [("createPublic.owner", "yes"), ("createPublic.admin", "yes"),
     ("createPublic.member", "yes"), ("createPrivate.owner", "yes"),
-    ("createPrivate.admin", "yes"), ("createPrivate.member", "yes"),
+    ("createPrivate.admin", "yes"), ("createPrivate.member", ("yes" : Value)),
     ("archive.owner", "yes"), ("archive.admin", "yes"),
     ("archive.member", "yes"), ("unarchive.owner", "yes"), ("unarchive.admin", "yes"),
-    ("unarchive.member", "yes"), ("convertToPrivate.owner", "yes"),
+    ("unarchive.member", ("yes" : Value)), ("convertToPrivate.owner", "yes"),
     ("convertToPrivate.admin", "yes"), ("convertToPublic.owner", "yes"),
     ("convertToPublic.orgAdmin", "yes"), ("deleteChannel.owner", "yes"),
-    ("deleteChannel.admin", "yes"), ("rename.owner", "yes"), ("rename.admin", "yes"),
+    ("deleteChannel.admin", ("yes" : Value)), ("rename.owner", "yes"), ("rename.admin", "yes"),
     ("removeFromPublic.owner", "yes"), ("removeFromPublic.admin", "yes"),
-    ("removeFromPrivate.owner", "yes"), ("removeFromPrivate.admin", "yes"),
+    ("removeFromPrivate.owner", "yes"), ("removeFromPrivate.admin", ("yes" : Value)),
     ("removeFromPrivate.member", "yes"), ("setPosting.owner", "yes"),
     ("setPosting.admin", "yes"), ("setPosting.member", "yes"), ("mentionChannel.owner", "yes"),
-    ("mentionChannel.admin", "yes"), ("mentionChannel.member", "yes"),
+    ("mentionChannel.admin", ("yes" : Value)), ("mentionChannel.member", "yes"),
     ("mentionEveryone.owner", "yes"), ("mentionEveryone.admin", "yes"),
-    ("mentionEveryone.member", "yes"), ("deleteOwn.owner", "yes"), ("deleteOwn.admin", "yes"),
-    ("deleteOwn.member", "yes"), ("deleteOwn.multiGuest", "yes"),
+    ("mentionEveryone.member", "yes"), ("deleteOwn.owner", "yes"),
+    ("deleteOwn.admin", ("yes" : Value)), ("deleteOwn.member", "yes"),
+    ("deleteOwn.multiGuest", "yes"),
     ("deleteOwn.singleGuest", "yes"), ("connectInvite.owner", "yes"),
-    ("connectInvite.admin", "yes"), ("connectInvite.member", "yes"),
+    ("connectInvite.admin", "yes"), ("connectInvite.member", ("yes" : Value)),
     ("convertGroupDm.owner", "yes"), ("convertGroupDm.admin", "yes"),
     ("convertGroupDm.member", "yes"), ("convertGroupDm.multiGuest", "yes"),
     ("createMultiWorkspace.orgAdmin", "yes")]
@@ -476,11 +477,18 @@ def settingDefaults : List (Key × Value) :=
 The application passes a list stored on an entity as one fact for each
 member under this key, and the builder joins the same key from the actor's
 own record. -/
-def listKey (list member : Value) : Key := list ++ "." ++ member
+def listKey (list member : Value) : Key := text list ++ "." ++ text member
+where
+  /-- The string that a text value holds. A list's name and its members are
+  texts here. A number or a boolean, which this example never passes, gives
+  the empty string. -/
+  text : Value → String
+    | .text s => s
+    | _ => ""
 
 /-- A pattern for each role type, each asking that the setting lets that type act. -/
 def bySetting (setting : Setting) (types : List RoleType) (pattern : Pattern) : Permission :=
-  types.map fun roleType => pattern ++ [(settingKey setting roleType, "yes")]
+  types.map fun roleType => pattern ++ ([(settingKey setting roleType, "yes")] : Pattern)
 
 /-- The non-guest roles, as stored values. -/
 def fullRoles : List Value := ["primaryOwner", "owner", "admin", "member"]
@@ -506,12 +514,13 @@ where
       [("role", "singleGuest"), ("newRole", "multiGuest")]]
   /-- What an owner may change: also promote to owner, and demote an admin. -/
   ownerChanges : List (List (Key × Value)) :=
-    adminChanges ++ [[("role", "member"), ("newRole", "owner")],
-      [("role", "admin"), ("newRole", "owner")], [("role", "admin"), ("newRole", "member")]]
+    adminChanges ++ ([[("role", "member"), ("newRole", "owner")],
+      [("role", "admin"), ("newRole", "owner")], [("role", "admin"), ("newRole", "member")]] :
+        List (List (Key × Value)))
   /-- What the Primary Owner may change: also demote an owner. -/
   primaryChanges : List (List (Key × Value)) :=
-    ownerChanges ++ [[("role", "owner"), ("newRole", "admin")],
-      [("role", "owner"), ("newRole", "member")]]
+    ownerChanges ++ ([[("role", "owner"), ("newRole", "admin")],
+      [("role", "owner"), ("newRole", "member")]] : List (List (Key × Value)))
 
 /-- The changes among the administrative roles of a workspace, which Org
 Owners and Org Admins make in every workspace of the organisation (rule
@@ -528,16 +537,16 @@ def orgRoleChanges : OrgRole → List (List (Key × Value))
   | .orgAdmin => adminChanges
   | .orgOwner => ownerChanges
   | .orgPrimaryOwner =>
-    ownerChanges ++ [[("orgRole", "orgOwner"), ("newOrgRole", "orgAdmin")],
-      [("orgRole", "orgOwner"), ("newOrgRole", "none")]]
+    ownerChanges ++ ([[("orgRole", "orgOwner"), ("newOrgRole", "orgAdmin")],
+      [("orgRole", "orgOwner"), ("newOrgRole", "none")]] : List (List (Key × Value)))
 where
   /-- An Org Admin promotes to Org Admin. -/
   adminChanges : List (List (Key × Value)) := [[("orgRole", "none"), ("newOrgRole", "orgAdmin")]]
   /-- An Org Owner also promotes to Org Owner and demotes Org Admins. -/
   ownerChanges : List (List (Key × Value)) :=
-    adminChanges ++ [[("orgRole", "none"), ("newOrgRole", "orgOwner")],
+    adminChanges ++ ([[("orgRole", "none"), ("newOrgRole", "orgOwner")],
       [("orgRole", "orgAdmin"), ("newOrgRole", "orgOwner")],
-      [("orgRole", "orgAdmin"), ("newOrgRole", "none")]]
+      [("orgRole", "orgAdmin"), ("newOrgRole", "none")]] : List (List (Key × Value)))
 
 /-- The roles whose accounts each role may deactivate, or remove from a
 workspace. -/
@@ -594,7 +603,7 @@ def channelOnly : List (Value × Value) :=
 not. -/
 def directExclusions : Permission :=
   act "rename" "channel" [("visibility", "dm")] ::
-    ["dm", "groupDm"].flatMap fun visibility =>
+    (["dm", "groupDm"] : List Value).flatMap fun visibility =>
       channelOnly.map fun action => act action.1 action.2 [("visibility", visibility)]
 
 /-- The exclusions that hold for every holder. -/
@@ -661,7 +670,7 @@ def rolePatterns (account : Account) : Permission :=
       act "removeFromWorkspace" "account" [ws, ("enterprise", "yes"), ("role", target)]]) ++
   -- rules 7 and 8: owners and admins add anyone to a public channel
   (if role.isAdmin then
-    ((fullRoles ++ ["multiGuest", "singleGuest"]).map fun added =>
+    ((fullRoles ++ (["multiGuest", "singleGuest"] : List Value)).map fun added =>
       act "create" "membership" [inWs, ("visibility", "public"), ("memberRole", added)])
   else []) ++
   -- rules 10 and 11
@@ -685,7 +694,7 @@ def rolePatterns (account : Account) : Permission :=
   -- rule 14: a channel in several workspaces, the account's own among them, where the
   -- organisation's setting names the account's role type
   (if role.isGuest then [] else
-    ["public", "private"].flatMap fun visibility =>
+    (["public", "private"] : List Value).flatMap fun visibility =>
       bySetting .createMultiWorkspace [role.roleType]
         (act "create" "channel"
           [inWs, ("ownerOrg", organisation), ("visibility", visibility),
@@ -710,12 +719,12 @@ def rolePatterns (account : Account) : Permission :=
     (messageReach account) ++
   -- rules 40 to 42: direct and group direct messages of full members
   (if role.isGuest then [] else
-    (["dm", "groupDm"].flatMap fun visibility =>
+    ((["dm", "groupDm"] : List Value).flatMap fun visibility =>
       [act "create" "channel" [("visibility", visibility), ("enterprise", "no"), ownOrg]] ++
       (fullRoles.map fun peer =>
         act "create" "channel"
           [("visibility", visibility), ("enterprise", "yes"), ownOrg, ("peerRole", peer)]) ++
-      (["multiGuest", "singleGuest"].map fun peer =>
+      ((["multiGuest", "singleGuest"] : List Value).map fun peer =>
         act "create" "channel"
           [("visibility", visibility), ("enterprise", "yes"), ownOrg, ("peerRole", peer),
             (listKey "peerWorkspace" account.workspace, "yes")]) ++
@@ -724,7 +733,7 @@ def rolePatterns (account : Account) : Permission :=
   -- rule 43: a group whose people are all of the actor's organisation
   (if role = .singleGuest then [] else
     groupSlots.map fun slots =>
-      act "create" "channel" ([("visibility", "groupDm"), ("groupSize", slots.1)] ++
+      act "create" "channel" (([("visibility", "groupDm"), ("groupSize", slots.1)] : Pattern) ++
         slots.2.map fun slot => (listKey slot "org", organisation))) ++
   -- rules 44, 45 and 48: a workspace's owners and admins, where the workspace is not
   -- part of an Enterprise organisation
@@ -773,7 +782,7 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
   else [act "leave" "channel" [ch]]) ++
   -- rules 7, 8 and 17: adding people
   (if role.isAdmin then
-    ((fullRoles ++ ["multiGuest", "singleGuest"]).map fun added =>
+    ((fullRoles ++ (["multiGuest", "singleGuest"] : List Value)).map fun added =>
       act "create" "membership" [ch, org, ("memberRole", added)])
   else if role = .member then
     (fullRoles.map fun added =>
@@ -782,7 +791,7 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
       [ch, org, ("visibility", "private"), ("invitesRestricted", "no"),
         ("memberRole", "multiGuest")]]
   else if role = .multiGuest then
-    ((fullRoles ++ ["multiGuest"]).map fun added =>
+    ((fullRoles ++ (["multiGuest"] : List Value)).map fun added =>
       act "create" "membership"
         [ch, org, ("visibility", "private"), ("invitesRestricted", "no"), ("memberRole", added)])
   else []) ++
@@ -809,14 +818,14 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
   (if role.isAdmin then
     [act "assignManager" "channel" [ch, org], act "restrictInvites" "channel" [ch, org],
       act "restrictExternalInvites" "channel" [ch, org]] ++
-    (["public", "private", "groupDm"].map fun visibility =>
+    ((["public", "private", "groupDm"] : List Value).map fun visibility =>
       act "remove" "message" [ch, org, ("visibility", visibility)])
   else []) ++
   -- rule 27: Org Owners and Org Admins assign managers too
   (account.orgRole.roleTypes.map fun _ => act "assignManager" "channel" [ch, org]) ++
   -- rules 38 and 50
   (if role.isGuest then [] else
-    (["public", "private"].map fun visibility =>
+    ((["public", "private"] : List Value).map fun visibility =>
       act "remove" "message" [ch, ("visibility", visibility), ("authorKind", "bot")]) ++
     [act "remove" "channelApp" [ch, ("addedBy", account.organisation.id)]]) ++
   -- rules 46 and 47
@@ -833,8 +842,8 @@ def membershipPatterns (account : Account) (channel : Value) : Permission :=
   -- rule 43: everyone of the group in this channel
   (if role = .singleGuest then [] else
     groupSlots.map fun slots =>
-      act "create" "channel" ([("visibility", "groupDm"), ("groupSize", slots.1)] ++
-        slots.2.map fun slot => (listKey slot (listKey "in" channel), "yes")))
+      act "create" "channel" (([("visibility", "groupDm"), ("groupSize", slots.1)] : Pattern) ++
+        slots.2.map fun slot => ((listKey slot (listKey "in" channel), "yes") : Key × Value)))
 
 /-- What a Channel Manager assignment gives (rules 17 to 19, 21, 23, 24, 29
 and 47). Assigning managers is apart (`managerAssigning`). -/
@@ -899,8 +908,8 @@ def orgRolePatterns (organisation : Value) (orgRole : OrgRole) : Permission :=
   | .orgOwner => orgPatterns org ++ setting org
   | .orgPrimaryOwner =>
     orgPatterns org ++ setting org ++
-    ((orgDeactivatable ++ ["owner"]).flatMap fun target =>
-      ["orgAdmin", "orgOwner"].map fun targetOrgRole =>
+    ((orgDeactivatable ++ (["owner"] : List Value)).flatMap fun target =>
+      (["orgAdmin", "orgOwner"] : List Value).map fun targetOrgRole =>
         act "deactivate" "account"
           [("enterprise", "yes"), org, ("role", target), ("orgRole", targetOrgRole)])
 where
@@ -909,7 +918,7 @@ where
     (orgDeactivatable.map fun target =>
       act "deactivate" "account"
         [("enterprise", "yes"), org, ("role", target), ("orgRole", "none")]) ++
-    (["multiGuest", "singleGuest"].map fun guest =>
+    ((["multiGuest", "singleGuest"] : List Value).map fun guest =>
       act "changeRole" "account" [org, ("role", guest), ("newRole", "member")]) ++
     (administrativeChanges.map fun change => act "changeRole" "account" (org :: change)) ++
     (orgRoleChanges orgRole).map (fun change => act "changeOrgRole" "account" (org :: change)) ++
@@ -917,7 +926,7 @@ where
     -- rules 44, 45 and 48: Slack Connect, in an Enterprise organisation
     connectManagement org.2 ++
     -- rule 14: a channel in several workspaces, under the organisation's setting
-    (["public", "private"].flatMap fun visibility =>
+    ((["public", "private"] : List Value).flatMap fun visibility =>
       bySetting .createMultiWorkspace [.orgAdmin]
         (act "create" "channel" [org, ("multiWorkspace", "yes"), ("visibility", visibility)]))
   /-- Setting the organisation's policy for `@channel`. -/
@@ -943,7 +952,7 @@ def mentionPolicy (account : Account) : Policy :=
   let grants (roleType : RoleType) (setting : List (Key × Value)) : Permission :=
     (sizes roleType).map fun size =>
       act "mention" "message"
-        ([("mention", "channel"), ("allowChannelMentions", "yes")] ++ size ++ setting)
+        (([("mention", "channel"), ("allowChannelMentions", "yes")] : Pattern) ++ size ++ setting)
   let underOrg := types.flatMap fun roleType =>
     grants roleType [("orgMentionChannelLocked", "yes"), (orgMentionKey roleType, "yes")]
   let underWorkspace := types.flatMap fun roleType =>
@@ -1166,7 +1175,7 @@ not archived, deleted or managed, and no one is added to it or removed from
 it. -/
 theorem direct_message_outside_channels (holder : Holder) (query : Query)
     {action : Value × Value} (haction : action ∈ channelOnly) {visibility : Value}
-    (hdirect : visibility ∈ ["dm", "groupDm"]) (hcmd : query "cmd" = some action.1)
+    (hdirect : visibility ∈ (["dm", "groupDm"] : List Value)) (hcmd : query "cmd" = some action.1)
     (hkind : query "kind" = some action.2)
     (hvisibility : query "visibility" = some visibility) :
     ¬ (policyOf holder).Allows query := by
@@ -1200,25 +1209,15 @@ theorem expired_guest_allows_nothing (accounts : List Account)
 
 /-! ## Computed facts: what a policy cannot work out -/
 
-/-- A time written as text: one mark for each unit. -/
-def marks (number : Nat) : Value := String.ofList (List.replicate number '|')
-
-/-- Two numbers are never written alike. -/
-theorem marks_injective (low high : Nat) (h : marks low = marks high) : low = high := by
-  have hlists := congrArg String.toList h
-  simp only [marks, String.toList_ofList] at hlists
-  have hlength := congrArg List.length hlists
-  simpa using hlength
-
 /-- **No policy says a time has passed.** No policy allows exactly the queries
-in which `now` is before `deadline`: the deactivation date of a guest (rule
-6), the end of an invitation's 30 days (rule 12), the end of the editing
-window (rule 35), the 15 minutes of a workflow token (rule 59). -/
+in which `now` is before `deadline`, each a number: the deactivation date of
+a guest (rule 6), the end of an invitation's 30 days (rule 12), the end of
+the editing window (rule 35), the 15 minutes of a workflow token (rule 59). -/
 theorem no_policy_sees_deadline :
     ¬ ∃ policy : Policy, ∀ now deadline : Nat,
-        policy.Allows (queryOf [("now", marks now), ("deadline", marks deadline)]) ↔
+        policy.Allows (queryOf [("now", .number now), ("deadline", .number deadline)]) ↔
           now < deadline :=
-  Policy.no_policy_orders_two_keys (by decide) marks marks_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ## The world -/
 
@@ -1357,8 +1356,8 @@ def noActor : Query := queryOf []
 /-- The workspace settings, as Slack has them by default. A role type a
 setting leaves out has no fact, which a pattern reads as `no`. -/
 def defaults : List (Key × Value) :=
-  [("inviteApproval", "off"), ("appApproval", "off"), ("enterprise", "yes"),
-    ("orgMentionChannelLocked", "no")] ++ settingDefaults
+  ([("inviteApproval", "off"), ("appApproval", "off"), ("enterprise", "yes"),
+    ("orgMentionChannelLocked", "no")] : List (Key × Value)) ++ settingDefaults
 
 /-- A context: an action on a kind of entity, with facts that come first,
 then the default settings. -/
@@ -1386,7 +1385,7 @@ def channelFacts (channel visibility : Value) (general archived : Value := "no")
     ("externalInvitesRestricted", externalInvitesRestricted),
     ("allowChannelMentions", allowChannelMentions),
     ("allowEveryoneMentions", allowEveryoneMentions)] ++
-    workspaces.map fun workspace => (listKey "workspace" workspace, "yes")
+    workspaces.map fun workspace => ((listKey "workspace" workspace, "yes") : Key × Value)
 
 /-- The general channel. -/
 def general := channelFacts "c-general" "public" (general := "yes")
@@ -1457,7 +1456,7 @@ def dmWith (visibility : Value) (peer : Account) : Query :=
   queryOf (channelFacts "d-new" visibility ++
     [("peer", peer.id), ("peerRole", peer.role.value), ("peerOrg", peer.organisation.id),
       (listKey "peerWorkspace" peer.workspace, "yes")] ++
-    peer.channels.map fun channel => (listKey "peerIn" channel, "yes"))
+    peer.channels.map fun channel => ((listKey "peerIn" channel, "yes") : Key × Value))
 
 /-- The slot of the `n`-th other person in a group, as the application names it. -/
 def slot (number : Nat) : Value := "p" ++ toString number
@@ -1466,7 +1465,8 @@ def slot (number : Nat) : Value := "p" ++ toString number
 the application counts, and for each of them in the stored order, their
 organisation and their channels, one fact each. -/
 def groupWith (others : List Account) : Query :=
-  queryOf (channelFacts "g-new" "groupDm" ++ [("groupSize", toString others.length)] ++
+  queryOf (channelFacts "g-new" "groupDm" ++
+    ([("groupSize", toString others.length)] : List (Key × Value)) ++
     (others.zipIdx.flatMap fun (other, index) =>
       (listKey (slot (index + 1)) "org", other.organisation.id) ::
         other.channels.map fun channel =>
@@ -1483,15 +1483,15 @@ def startsGroup (holder : Holder) (actor : Query) (others : List Account) : Bool
 
 /-- An app, with its approval in the workspace and more facts. -/
 def app (approval : Value) (more : List (Key × Value) := []) : Query :=
-  queryOf ([("app", "a1"), ("workspace", "w-acme"), ("ownerOrg", "acme"),
-    ("approval", approval)] ++ more)
+  queryOf (([("app", "a1"), ("workspace", "w-acme"), ("ownerOrg", "acme"),
+    ("approval", approval)] : List (Key × Value)) ++ more)
 
 /-- A workflow of `acme`, with who may use and copy it, the people listed one fact each. -/
 def workflowEntity (id use copy : Value) (users copiers : List Value := []) : Query :=
   queryOf ([("workflow", id), ("workspace", "w-acme"), ("ownerOrg", "acme"),
     ("workflowUse", use), ("workflowCopy", copy)] ++
-    users.map (fun user => (listKey "workflowUser" user, "yes")) ++
-    copiers.map fun copier => (listKey "workflowCopier" copier, "yes"))
+    users.map (fun user => ((listKey "workflowUser" user, "yes") : Key × Value)) ++
+    copiers.map fun copier => ((listKey "workflowCopier" copier, "yes") : Key × Value))
 
 /-- Whether a person may run a workflow: the run itself, and one question
 for each of its steps, all of which must be answered yes. -/
@@ -1832,7 +1832,7 @@ example : (policyOf (.person [gina])).AllowsEntity (ctx "load" "message")
 -- A list of messages shows those of the channels the actor is in.
 example : ((policyOf (.person [ben])).visible (ctx "load" "message") (personActor ben)
       [message plans "olga", message dmMiaBen "mia", message groupDm "adam"]).map
-        (· "channel") = [some "d-mb", some "g-mbg"] := by decide
+        (· "channel") = ([some "d-mb", some "g-mbg"] : List (Option Value)) := by decide
 
 /-! ### Rule 16: Who creates a channel is a setting of role types (Covered)
 
@@ -2205,7 +2205,7 @@ channel.
 
 /-- The context of `@channel` in a channel of fewer than 10,000. -/
 def mentioning (more : List (Key × Value) := []) : Query :=
-  ctx "mention" "message" ([("mention", "channel"), ("largeChannel", "no")] ++ more)
+  ctx "mention" "message" (([("mention", "channel"), ("largeChannel", "no")] : Pattern) ++ more)
 
 example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
     (message eng "ben") := by decide
@@ -2669,7 +2669,7 @@ The app's placement in a channel stores the organisation that added it
 
 /-- An app's placement in `c-deal`, added by an organisation. -/
 def placement (organisation : Value) : Query :=
-  queryOf ([("app", "a2"), ("addedBy", organisation)] ++ deal)
+  queryOf (([("app", "a2"), ("addedBy", organisation)] : List (Key × Value)) ++ deal)
 
 example : (policyOf (.person [xena])).AllowsOperation (ctx "remove" "channelApp")
     (personActor xena) (.remove (placement "globex")) := by decide

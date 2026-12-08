@@ -167,7 +167,7 @@ def readContent (scope : Pattern) (user : Value) : Permission :=
 the project is not archived. -/
 def editContent (scope : Pattern) (user : Value) : Permission :=
   readContent scope user ++
-  ["document", "file"].flatMap fun kind =>
+  (["document", "file"] : List Value).flatMap fun kind =>
     [saving kind (live scope), writing "remove" kind (live scope)]
 
 /-- A member's content in a scope: editing it, and saving a project in it
@@ -313,9 +313,9 @@ seat; a guest's needs the organisation to admit guests. A membership the
 actor holds anywhere takes away the member's roles (`Record.takes`).
 -/
 def invitedPolicy (email invitation : Value) : Policy :=
-  .grant ((["owner", "admin", "member"].map fun role =>
-      accepting email invitation role ++ [("seatFree", "yes")]) ++
-    [ accepting email invitation "guest" ++ [("orgGuests", "allowed")],
+  .grant (((["owner", "admin", "member"] : List Value).map fun role =>
+      accepting email invitation role ++ ([("seatFree", "yes")] : Pattern)) ++
+    [ accepting email invitation "guest" ++ ([("orgGuests", "allowed")] : Pattern),
       reading "invitation" [("id", invitation), ("invitee", email)] ])
 
 /-- What support staff read: the organisation's configuration, and not its
@@ -341,8 +341,8 @@ its organisation, whatever other record the actor holds there.
 -/
 def Record.takes : Record → Permission
   | .member org _ state _ =>
-    (["owner", "admin", "member"].map fun role =>
-      [("cmd", "accept"), ("name", "invitation"), ("role", role)]) ++
+    (((["owner", "admin", "member"] : List Value).map fun role =>
+      [("cmd", "accept"), ("name", "invitation"), ("role", role)]) : Permission) ++
     match state with
     | .active => []
     | .suspended => [[("org", org)]]
@@ -420,8 +420,8 @@ def Scope.permission : Scope → Permission
 /-- What a key never changes: the organisation, its people, its keys, its
 settings, its support access, its billing, its audit log. -/
 def keyNever : Permission :=
-  ["organisation", "settings", "membership", "invitation", "share", "projectMember", "apikey",
-    "supportGrant", "billing", "audit"].flatMap fun kind =>
+  (["organisation", "settings", "membership", "invitation", "share", "projectMember", "apikey",
+    "supportGrant", "billing", "audit"] : List Value).flatMap fun kind =>
       [[("cmd", "save"), ("name", kind)], [("cmd", "remove"), ("name", kind)]]
 
 /-- An API key of an organisation, with its scopes. -/
@@ -571,41 +571,30 @@ theorem entity_org_of_allowsEntity_key {key : ApiKey} {creator : Holdings}
 
 /-! ## What the application works out -/
 
-/-- A number written as text: as many strokes as the number. Two numbers
-are never written alike. -/
-def tally (number : Nat) : Value := String.ofList (List.replicate number '|')
-
-/-- Two numbers written as tallies are written alike only when they are the
-same number. -/
-theorem tally_injective (first second : Nat) (h : tally first = tally second) :
-    first = second := by
-  have hlist := congrArg String.toList h
-  simp only [tally, String.toList_ofList] at hlist
-  simpa using congrArg List.length hlist
-
 /--
 **No policy reads the clock.** No policy allows exactly the queries in
-which the time `now` is before the time `expiresAt`, however the times are
-written. So the expiry of an invitation, a guest's access, a support grant
-or a key is worked out by the application (`Policy.no_policy_orders_two_keys`).
+which the time `now` is before the time `expiresAt`, each a number. So the
+expiry of an invitation, a guest's access, a support grant or a key is
+worked out by the application. Writing the times another way does not help
+(`Policy.no_policy_orders_two_keys`).
 -/
 theorem no_policy_checks_expiry :
     ¬ ∃ policy : Policy, ∀ now expiresAt : Nat,
-        policy.Allows (queryOf [("now", tally now), ("expiresAt", tally expiresAt)]) ↔
+        policy.Allows (queryOf [("now", .number now), ("expiresAt", .number expiresAt)]) ↔
           now < expiresAt :=
-  Policy.no_policy_orders_two_keys (by decide) tally tally_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /--
 **No policy checks a seat limit.** No policy allows exactly the queries in
-which the seats used are fewer than the seats bought, however the numbers
-are written. And no fact stored on one entity holds the seats used: that is
-a count of memberships.
+which the seats used are fewer than the seats bought, each a number. And no
+fact stored on one entity holds the seats used: that is a count of
+memberships.
 -/
 theorem no_policy_checks_seats :
     ¬ ∃ policy : Policy, ∀ used bought : Nat,
-        policy.Allows (queryOf [("seatsUsed", tally used), ("seatsBought", tally bought)]) ↔
+        policy.Allows (queryOf [("seatsUsed", .number used), ("seatsBought", .number bought)]) ↔
           used < bought :=
-  Policy.no_policy_orders_two_keys (by decide) tally tally_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /--
 **No email domain.** No policy allows exactly the invitations whose
@@ -614,26 +603,34 @@ empty. So an organisation's limit on the domain of invitees is worked out
 by the application (`Policy.no_policy_tests_property`).
 -/
 theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ []) :
-    ¬ ∃ policy : Policy, ∀ value : Value,
-        policy.Allows (queryOf [("invitee", value)]) ↔ domain <:+ value.toList := by
-  refine Policy.no_policy_tests_property "invitee" (fun value => domain <:+ value.toList) ?_ ?_
+    ¬ ∃ policy : Policy, ∀ text : String,
+        policy.Allows (queryOf [("invitee", .text text)]) ↔ domain <:+ text.toList := by
+  intro ⟨policy, hexact⟩
+  -- the property that the policy would decide, of every value
+  let holds : Value → Prop := fun value =>
+    match value with
+    | .text text => domain <:+ text.toList
+    | other => policy.Allows (queryOf [("invitee", other)])
+  refine Policy.no_policy_tests_property "invitee" holds ?_ ?_ ⟨policy, fun value => ?_⟩
   · intro values
-    refine ⟨String.ofList
-      (List.replicate ((values.map fun member => member.toList.length).sum + 1) 'a' ++ domain),
+    refine ⟨.text (String.ofList
+      (List.replicate ((values.map textLength).sum + 1) 'a' ++ domain)),
       Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_append, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_append, List.length_replicate]
       omega
-    · simp only [String.toList_ofList]
+    · show domain <:+ (String.ofList _).toList
+      simp only [String.toList_ofList]
       exact List.suffix_append _ _
   · intro values
     obtain ⟨head, rest, rfl⟩ := List.exists_cons_of_ne_nil hdomain
-    refine ⟨String.ofList (List.replicate
-      ((values.map fun member => member.toList.length).sum + 1)
-      (if head = 'a' then 'b' else 'a')),
+    refine ⟨.text (String.ofList (List.replicate
+      ((values.map textLength).sum + 1)
+      (if head = 'a' then 'b' else 'a'))),
       Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [String.toList_ofList, List.length_replicate]
+    · simp only [textLength, String.toList_ofList, List.length_replicate]
       omega
-    · simp only [String.toList_ofList]
+    · show ¬ (head :: rest) <:+ (String.ofList _).toList
+      simp only [String.toList_ofList]
       intro hsuffix
       have hhead := List.eq_of_mem_replicate (hsuffix.subset List.mem_cons_self)
       by_cases ha : head = 'a'
@@ -641,6 +638,10 @@ theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ 
         exact absurd hhead (by decide)
       · rw [ite_eq_right ha] at hhead
         exact ha hhead
+  · cases value with
+    | text text => exact hexact text
+    | number number => exact Iff.rfl
+    | boolean boolean => exact Iff.rfl
 
 /--
 **No address range.** No policy allows exactly the requests whose
@@ -648,8 +649,8 @@ theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ 
 of addresses is worked out by the application (`Policy.no_policy_tests_prefix`).
 -/
 theorem no_policy_tests_address_range :
-    ¬ ∃ policy : Policy, ∀ value : Value,
-        policy.Allows (queryOf [("address", value)]) ↔ "10.".toList <+: value.toList :=
+    ¬ ∃ policy : Policy, ∀ text : String,
+        policy.Allows (queryOf [("address", .text text)]) ↔ "10.".toList <+: text.toList :=
   Policy.no_policy_tests_prefix "address" (by decide)
 
 /-! ## The world -/
@@ -1684,14 +1685,15 @@ has the most rows of any actor, and a key with every scope is refused too.
 /-- Every pattern the policy of `alice`, the owner, grants that names
 `audit` reads it. -/
 theorem alice_grants_only_read_audit :
-    ∀ pattern ∈ (policyOf alice).grants, ("name", "audit") ∈ pattern →
-      ("cmd", "load") ∈ pattern := by
+    ∀ pattern ∈ (policyOf alice).grants, (("name", "audit") : Key × Value) ∈ pattern →
+      (("cmd", "load") : Key × Value) ∈ pattern := by
   decide
 
 /-- The same of every pattern of her key with every scope. -/
 theorem alice_key_grants_only_read_audit :
-    ∀ pattern ∈ (keyPolicy writeKey alice).grants, ("name", "audit") ∈ pattern →
-      ("cmd", "load") ∈ pattern := by
+    ∀ pattern ∈ (keyPolicy writeKey alice).grants,
+      (("name", "audit") : Key × Value) ∈ pattern →
+        (("cmd", "load") : Key × Value) ∈ pattern := by
   decide
 
 example : (policyOf alice).AllowsOperation (context "load" "audit") aliceIn (.load auditEntry) :=

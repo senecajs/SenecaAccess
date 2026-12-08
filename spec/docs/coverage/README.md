@@ -170,8 +170,10 @@ has what more than one analysis uses. It adds nothing to the rule.
   (`Policy.no_policy_tests_property`), such as starting with given text
   (`Policy.no_policy_tests_prefix`).
 - **No order.** No policy allows exactly the queries in which one number is
-  less than another (`Policy.no_policy_orders_two_keys`). So none says that
-  a time is past, or that an amount is within a limit.
+  less than another (`Policy.no_policy_orders_two_numbers`). That holds
+  however the numbers are written as values, as long as no two are written
+  alike (`Policy.no_policy_orders_two_keys`). So none says that a time is
+  past, or that an amount is within a limit.
 - **The star is not a value.** Written into a pattern, the text `*` asks
   only that the key has a value, so no policy asks for that text itself
   (`Policy.no_policy_asks_for_star`). A stored value of `*`, such as the

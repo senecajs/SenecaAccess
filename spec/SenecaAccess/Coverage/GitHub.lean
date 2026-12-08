@@ -144,15 +144,15 @@ moderate may not, and moderate may edit anyone's issue and triage may
 not. -/
 def plainActions : BaseRole → List Value
   | .read => readActions
-  | .triage => readActions ++ ["label", "closeIssue", "moveDiscussion"]
-  | .moderate => readActions ++ ["label", "closeIssue", "editIssue"]
-  | .write => readActions ++ ["label", "closeIssue", "moveDiscussion", "editIssue",
-      "createRelease"]
-  | .maintain => readActions ++ ["label", "closeIssue", "moveDiscussion", "editIssue",
-      "createRelease", "manageTopics"]
-  | .admin => readActions ++ ["label", "closeIssue", "moveDiscussion", "editIssue",
+  | .triage => readActions ++ (["label", "closeIssue", "moveDiscussion"] : List Value)
+  | .moderate => readActions ++ (["label", "closeIssue", "editIssue"] : List Value)
+  | .write => readActions ++ (["label", "closeIssue", "moveDiscussion", "editIssue",
+      "createRelease"] : List Value)
+  | .maintain => readActions ++ (["label", "closeIssue", "moveDiscussion", "editIssue",
+      "createRelease", "manageTopics"] : List Value)
+  | .admin => readActions ++ (["label", "closeIssue", "moveDiscussion", "editIssue",
       "createRelease", "manageTopics", "manageAccess", "archive", "unarchive",
-      "manageProtection"]
+      "manageProtection"] : List Value)
 
 /-- The moves on a branch of a ruleset that the ruleset lets anyone with
 write access make: where it does not restrict updates, a direct push where
@@ -163,19 +163,21 @@ restrict deletions. A force push is a push too, and is asked about as both
 (`forcePushSays`): its pattern here says only that the ruleset lets force
 pushes through. -/
 def rulesetOpen (scope : Pattern) : List Pattern :=
-  [ scope ++ [("cmd", "push"), ("protected", "ruleset"), ("restrictUpdates", "no"),
-      ("requirePullRequest", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "ruleset"), ("restrictUpdates", "no"),
-      ("requirePullRequest", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "ruleset"), ("restrictUpdates", "no"),
-      ("requirePullRequest", "yes"), ("approvals", "met")],
-    scope ++ [("cmd", "forcePush"), ("protected", "ruleset"), ("blockForcePush", "no")],
-    scope ++ [("cmd", "deleteBranch"), ("protected", "ruleset"), ("restrictDeletions", "no")] ]
+  [ scope ++ ([("cmd", "push"), ("protected", "ruleset"), ("restrictUpdates", "no"),
+      ("requirePullRequest", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "ruleset"), ("restrictUpdates", "no"),
+      ("requirePullRequest", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "ruleset"), ("restrictUpdates", "no"),
+      ("requirePullRequest", "yes"), ("approvals", "met")] : Pattern),
+    scope ++ ([("cmd", "forcePush"), ("protected", "ruleset"), ("blockForcePush", "no")] : Pattern),
+    scope ++ ([("cmd", "deleteBranch"), ("protected", "ruleset"), ("restrictDeletions", "no")] :
+      Pattern) ]
 
 /-- The moves on a branch of a ruleset that a place on its bypass list
 allows, whatever it restricts. The scope names the bypass. -/
 def rulesetBypass (scope : Pattern) : List Pattern :=
-  onScope (scope ++ [("protected", "ruleset")]) ["push", "merge", "forcePush", "deleteBranch"]
+  onScope (scope ++ ([("protected", "ruleset")] : Pattern))
+    ["push", "merge", "forcePush", "deleteBranch"]
 
 /--
 The moves on a branch that need only write access to the repository. An
@@ -190,49 +192,49 @@ and is asked about as both (`forcePushSays`). A ruleset decides by
 `rulesetOpen`.
 -/
 def openMoves (scope : Pattern) : List Pattern :=
-  [ scope ++ [("cmd", "push"), ("protected", "no")],
-    scope ++ [("cmd", "push"), ("protected", "rule"), ("restrictPush", "no"),
-      ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "rule"), ("restrictPush", "no"),
-      ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "rule"), ("restrictPush", "no"),
+  [ scope ++ ([("cmd", "push"), ("protected", "no")] : Pattern),
+    scope ++ ([("cmd", "push"), ("protected", "rule"), ("restrictPush", "no"),
+      ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "rule"), ("restrictPush", "no"),
+      ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "rule"), ("restrictPush", "no"),
       ("reviews", "required"), ("locked", "no"), ("approvals", "met"), ("lastPush", "met"),
-      ("codeOwners", "met"), ("adminChanges", "met")],
-    scope ++ [("cmd", "forcePush"), ("protected", "no")],
-    scope ++ [("cmd", "forcePush"), ("protected", "rule"), ("forcePushes", "everyone"),
-      ("locked", "no")],
-    scope ++ [("cmd", "deleteBranch"), ("protected", "no")],
-    scope ++ [("cmd", "deleteBranch"), ("protected", "rule"), ("deletions", "allowed"),
-      ("locked", "no")] ] ++ rulesetOpen scope
+      ("codeOwners", "met"), ("adminChanges", "met")] : Pattern),
+    scope ++ ([("cmd", "forcePush"), ("protected", "no")] : Pattern),
+    scope ++ ([("cmd", "forcePush"), ("protected", "rule"), ("forcePushes", "everyone"),
+      ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "deleteBranch"), ("protected", "no")] : Pattern),
+    scope ++ ([("cmd", "deleteBranch"), ("protected", "rule"), ("deletions", "allowed"),
+      ("locked", "no")] : Pattern) ] ++ rulesetOpen scope
 
 /-- What admin adds on a branch protected by a rule. Where the rule lets
 admins bypass it, a push or a merge past it. Where it does not, admins are
 still among those who may push to a branch whose rule restricts pushes,
 under the rule's other conditions. -/
 def adminRuleMoves (scope : Pattern) : List Pattern :=
-  [ scope ++ [("cmd", "push"), ("protected", "rule"), ("adminBypass", "yes")],
-    scope ++ [("cmd", "merge"), ("protected", "rule"), ("adminBypass", "yes")],
-    scope ++ [("cmd", "push"), ("protected", "rule"), ("restrictPush", "yes"),
-      ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "rule"), ("restrictPush", "yes"),
-      ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("protected", "rule"), ("restrictPush", "yes"),
+  [ scope ++ ([("cmd", "push"), ("protected", "rule"), ("adminBypass", "yes")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "rule"), ("adminBypass", "yes")] : Pattern),
+    scope ++ ([("cmd", "push"), ("protected", "rule"), ("restrictPush", "yes"),
+      ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "rule"), ("restrictPush", "yes"),
+      ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("protected", "rule"), ("restrictPush", "yes"),
       ("reviews", "required"), ("locked", "no"), ("approvals", "met"), ("lastPush", "met"),
-      ("codeOwners", "met"), ("adminChanges", "met")] ]
+      ("codeOwners", "met"), ("adminChanges", "met")] : Pattern) ]
 
 /-- The moves on a branch of each role: write's own, and a place on a
 ruleset's bypass list for each role the list can name. -/
 def branchMoves (scope : Pattern) : BaseRole → List Pattern
   | .read | .triage | .moderate => []
-  | .write => openMoves scope ++ rulesetBypass (scope ++ [("bypassWrite", "yes")])
+  | .write => openMoves scope ++ rulesetBypass (scope ++ ([("bypassWrite", "yes")] : Pattern))
   | .maintain =>
-    openMoves scope ++ rulesetBypass (scope ++ [("bypassWrite", "yes")]) ++
-      rulesetBypass (scope ++ [("bypassMaintain", "yes")])
+    openMoves scope ++ rulesetBypass (scope ++ ([("bypassWrite", "yes")] : Pattern)) ++
+      rulesetBypass (scope ++ ([("bypassMaintain", "yes")] : Pattern))
   | .admin =>
-    openMoves scope ++ rulesetBypass (scope ++ [("bypassWrite", "yes")]) ++
-      rulesetBypass (scope ++ [("bypassMaintain", "yes")]) ++
-      rulesetBypass (scope ++ [("bypassAdmin", "yes")]) ++ adminRuleMoves scope
+    openMoves scope ++ rulesetBypass (scope ++ ([("bypassWrite", "yes")] : Pattern)) ++
+      rulesetBypass (scope ++ ([("bypassMaintain", "yes")] : Pattern)) ++
+      rulesetBypass (scope ++ ([("bypassAdmin", "yes")] : Pattern)) ++ adminRuleMoves scope
 
 /-- The branch patterns of each role: its moves, and approving a pull
 request, for write and above. `approve` is the approval that counts toward
@@ -243,7 +245,7 @@ submitted with read access alone is recorded and does not count. -/
 def branchFor (scope : Pattern) (role : BaseRole) : List Pattern :=
   match role with
   | .read | .triage | .moderate => []
-  | _ => branchMoves scope role ++ [scope ++ [("cmd", "approve")]]
+  | _ => branchMoves scope role ++ [scope ++ ([("cmd", "approve")] : Pattern)]
 
 /-- What a role allows within a scope. -/
 def baseGrant (scope : Pattern) (role : BaseRole) : List Pattern :=
@@ -260,9 +262,9 @@ where the organisation's setting for each allows it. The settings are for
 members, so an outside collaborator's grant does not give these. -/
 def gatedFor (scope : Pattern) : RepoRole → List Pattern
   | .base .admin =>
-    [ scope ++ [("cmd", "delete"), ("adminsDelete", "admins")],
-      scope ++ [("cmd", "setVisibility"), ("adminsVisibility", "admins")],
-      scope ++ [("cmd", "inviteCollaborator"), ("adminsInvite", "admins")] ]
+    [ scope ++ ([("cmd", "delete"), ("adminsDelete", "admins")] : Pattern),
+      scope ++ ([("cmd", "setVisibility"), ("adminsVisibility", "admins")] : Pattern),
+      scope ++ ([("cmd", "inviteCollaborator"), ("adminsInvite", "admins")] : Pattern) ]
   | _ => []
 
 /-- What a role given to a member allows: the role, and the actions the
@@ -285,7 +287,7 @@ def roleWrites (scope : Pattern) : RepoRole → List Pattern
 /-- The transfer out of an organisation that a repository role allows: an
 admin's, where the organisation lets admins delete or transfer. -/
 def transferOutFor (scope : Pattern) : RepoRole → List Pattern
-  | .base .admin => [scope ++ [("cmd", "transfer"), ("adminsDelete", "admins")]]
+  | .base .admin => [scope ++ ([("cmd", "transfer"), ("adminsDelete", "admins")] : Pattern)]
   | _ => []
 
 /-- What the owner of an account may do to every repository of it: all
@@ -294,8 +296,8 @@ to its owners. -/
 def accountOwnerGrant (account : Value) : List Pattern :=
   baseGrant [("account", account)] .admin ++
     onScope [("account", account)]
-      ["delete", "setVisibility", "inviteCollaborator", "hideComment"] ++
-    [ [("kind", "repository"), ("cmd", "create"), ("account", account)] ]
+      (["delete", "setVisibility", "inviteCollaborator", "hideComment"] : List Value) ++
+    ([ [("kind", "repository"), ("cmd", "create"), ("account", account)] ] : List Pattern)
 
 /-! ## Organisations, teams and people -/
 
@@ -453,7 +455,7 @@ def levelWrites (scope : Pattern) : BaseLevel → List Pattern
 /-- The transfer out a base permission allows: admin's, where the
 organisation lets admins delete or transfer. -/
 def levelTransfer (scope : Pattern) : BaseLevel → List Pattern
-  | .admin => [scope ++ [("cmd", "transfer"), ("adminsDelete", "admins")]]
+  | .admin => [scope ++ ([("cmd", "transfer"), ("adminsDelete", "admins")] : Pattern)]
   | _ => []
 
 /-- What the base permission gives a member, on every repository of the
@@ -490,14 +492,14 @@ def membershipPatterns (membership : Membership) : List Pattern :=
   | .member =>
     basePatterns membership.org ++ internalPatterns membership.org ++
       onScope [("kind", "organisation"), ("account", org)] ["seeMembers"] ++
-      [ [("kind", "organisation"), ("account", org), ("cmd", "createTeam"),
+      ([ [("kind", "organisation"), ("account", org), ("cmd", "createTeam"),
           ("membersCreateTeams", "yes")],
         [("kind", "repository"), ("cmd", "create"), ("account", org),
           ("visibility", "private"), ("createPrivate", "members")],
         [("kind", "repository"), ("cmd", "create"), ("account", org),
           ("visibility", "public"), ("createPublic", "members")],
         [("kind", "repository"), ("cmd", "create"), ("account", org),
-          ("visibility", "internal"), ("createInternal", "members")] ]
+          ("visibility", "internal"), ("createInternal", "members")] ] : List Pattern)
   | .billingManager => onScope [("kind", "organisation"), ("account", org)] ["manageBilling"]
   | .moderator =>
     blockPatterns org ++
@@ -505,7 +507,7 @@ def membershipPatterns (membership : Membership) : List Pattern :=
       onScope [("account", org)] ["hideComment"]
   | .securityManager =>
     onScope [("kind", "organisation"), ("account", org)] ["manageSecurity"] ++
-      onScope [("account", org)] (readActions ++ ["hideComment"])
+      onScope [("account", org)] (readActions ++ (["hideComment"] : List Value))
   | .appManager => onScope [("kind", "organisation"), ("account", org)] ["manageApps"]
   | .ciCdAdmin => onScope [("kind", "organisation"), ("account", org)] ["manageActions"]
 
@@ -523,7 +525,7 @@ def membershipExclusions (membership : Membership) : Permission :=
 organisation where single sign-on is enforced: without a session, a member
 may read and fork it, and do nothing else there. -/
 def membershipPublicSso (membership : Membership) : Permission :=
-  ["openIssue", "comment"].map fun action =>
+  (["openIssue", "comment"] : List Value).map fun action =>
     [("account", membership.org.name), ("sso", "enforced"), ("ssoActive", "no"),
       ("cmd", action)]
 
@@ -562,18 +564,18 @@ link from the team to its organisation and writes that organisation's key
 in. -/
 def maintainerPatterns (team : Team) : List Pattern :=
   onScope [("kind", "team"), ("team", team.name)] ["editTeam", "removeMember"] ++
-    [ [("kind", "team"), ("team", team.name), ("cmd", "addMember"),
-        (team.org.memberKey, "yes")] ]
+    ([ [("kind", "team"), ("team", team.name), ("cmd", "addMember"),
+        (team.org.memberKey, "yes")] ] : List Pattern)
 
 /-- What an allowance to push gives: a push or a merge to a branch whose
 rule restricts who may push, under the rule's other conditions. -/
 def pushAllowancePatterns (allowance : Allowance) : List Pattern :=
   let scope := [("repo", allowance.repo), ("rule", allowance.rule)]
-  [ scope ++ [("cmd", "push"), ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("reviews", "none"), ("locked", "no")],
-    scope ++ [("cmd", "merge"), ("reviews", "required"), ("locked", "no"),
+  [ scope ++ ([("cmd", "push"), ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("reviews", "none"), ("locked", "no")] : Pattern),
+    scope ++ ([("cmd", "merge"), ("reviews", "required"), ("locked", "no"),
       ("approvals", "met"), ("lastPush", "met"), ("codeOwners", "met"),
-      ("adminChanges", "met")] ]
+      ("adminChanges", "met")] : Pattern) ]
 
 /-- What an allowance to force push gives. -/
 def forcePushAllowancePatterns (allowance : Allowance) : List Pattern :=
@@ -589,7 +591,7 @@ repositories, of any repository of an organisation they own, and of a
 repository they are an admin of, through the base permission, directly or
 through a team. -/
 def transferOut (person : Person) : List Pattern :=
-  [("cmd", "transfer"), ("account", person.name)] ::
+  ([("cmd", "transfer"), ("account", person.name)] : Pattern) ::
     (person.memberships.flatMap fun membership =>
       match membership.role with
       | .owner => [ [("cmd", "transfer"), ("account", membership.org.name)] ]
@@ -604,15 +606,15 @@ def transferOut (person : Person) : List Pattern :=
 into an organisation they own, or into one whose members may create a
 repository of the transferred repository's visibility. -/
 def transferIn (person : Person) : List Pattern :=
-  [("cmd", "transfer"), ("targetAccount", person.name)] ::
+  ([("cmd", "transfer"), ("targetAccount", person.name)] : Pattern) ::
   person.memberships.flatMap fun membership =>
-    let target := [("cmd", "transfer"), ("targetAccount", membership.org.name)]
+    let target : Pattern := [("cmd", "transfer"), ("targetAccount", membership.org.name)]
     match membership.role with
     | .owner => [target]
     | .member =>
-      [ target ++ [("visibility", "private"), ("targetCreatePrivate", "members")],
-        target ++ [("visibility", "public"), ("targetCreatePublic", "members")],
-        target ++ [("visibility", "internal"), ("targetCreateInternal", "members")] ]
+      [ target ++ ([("visibility", "private"), ("targetCreatePrivate", "members")] : Pattern),
+        target ++ ([("visibility", "public"), ("targetCreatePublic", "members")] : Pattern),
+        target ++ ([("visibility", "internal"), ("targetCreateInternal", "members")] : Pattern) ]
     | _ => []
 
 /-- What anyone signed in may do to a public repository. A member of an
@@ -736,7 +738,7 @@ the moves past each ruleset whose bypass list names the credential. -/
 def permissionPatterns (bypass : List Value) : TokenPermission → List Pattern
   | .contentsRead => [ [("cmd", "read")] ]
   | .contentsWrite =>
-    [("cmd", "read")] :: openMoves [] ++
+    ([("cmd", "read")] : Pattern) :: openMoves [] ++
       bypass.flatMap fun ruleset => rulesetBypass [("ruleset", ruleset)]
   | .issuesWrite => [ [("cmd", "openIssue")], [("cmd", "closeIssue")], [("cmd", "label")] ]
   | .administrationWrite => [ [("cmd", "manageAccess")], [("cmd", "setVisibility")] ]
@@ -753,7 +755,7 @@ def credentialWrites (scope : Pattern) (repos : List Value)
     (permissions : List TokenPermission) : List Pattern :=
   repos.flatMap fun repo => permissions.flatMap fun permission =>
     (permissionWrites permission).map fun pairs =>
-      scope ++ [("repo", repo)] ++ pairs ++ [("tokenLive", "yes")]
+      scope ++ [("repo", repo)] ++ pairs ++ ([("tokenLive", "yes")] : Pattern)
 
 /-- The patterns of a list of permissions on a list of repositories, for a
 credential that is live. -/
@@ -761,7 +763,7 @@ def credentialPatterns (scope : Pattern) (repos : List Value)
     (permissions : List TokenPermission) (bypass : List Value) : List Pattern :=
   repos.flatMap fun repo => permissions.flatMap fun permission =>
     (permissionPatterns bypass permission).map fun pairs =>
-      scope ++ [("repo", repo)] ++ pairs ++ [("tokenLive", "yes")]
+      scope ++ [("repo", repo)] ++ pairs ++ ([("tokenLive", "yes")] : Pattern)
 
 /-- What every token may read: every public repository, while it is live. -/
 def publicTokenPatterns : List Pattern :=
@@ -825,8 +827,8 @@ sign-on, reading or forking a public repository, or an organisation it is
 authorised for. The authorisation stands until it is revoked, so no
 session is asked for. -/
 def classicReach (token : ClassicToken) : Policy :=
-  Policy.grant ([ [("sso", "off")], [("visibility", "public"), ("cmd", "read")],
-    [("visibility", "public"), ("cmd", "fork")] ] ++
+  Policy.grant (([ [("sso", "off")], [("visibility", "public"), ("cmd", "read")],
+    [("visibility", "public"), ("cmd", "fork")] ] : List Pattern) ++
     token.ssoAuthorised.map fun org => [("account", org)])
 
 /-- An installation of a GitHub App on an account. -/
@@ -959,11 +961,12 @@ internal repository where the organisation forbids it, reach an organisation wit
 an IP allow list from an address outside it, or take an action an
 interaction limit covers. -/
 def everyoneExclusions : Permission :=
-  [ [("ipList", "on"), ("ipAllowed", "no")],
+  ([ [("ipList", "on"), ("ipAllowed", "no")],
     [("cmd", "fork"), ("visibility", "private"), ("privateForking", "blocked")],
-    [("cmd", "fork"), ("visibility", "internal"), ("privateForking", "blocked")] ] ++
-    archivedActions.map (fun action => [("archived", "yes"), ("cmd", action)]) ++
-    limitedActions.map fun action => [("interactionLimited", "yes"), ("cmd", action)]
+    [("cmd", "fork"), ("visibility", "internal"), ("privateForking", "blocked")] ] :
+      List Pattern) ++
+    archivedActions.map (fun action => ([("archived", "yes"), ("cmd", action)] : Pattern)) ++
+    limitedActions.map fun action => ([("interactionLimited", "yes"), ("cmd", action)] : Pattern)
 
 /-- The actions a block refuses in the organisation's repositories. -/
 def blockedActions : List Value :=
@@ -983,8 +986,8 @@ def blockExclusions (block : Block) : Permission :=
 that counts (`approve`), or submit a review that approves it (`review` with
 the decision `approve`). And what the blocks on them refuse. -/
 def personExclusions (person : Person) : Permission :=
-  [("cmd", "approve"), ("prAuthor", person.name)] ::
-    [("cmd", "review"), ("decision", "approve"), ("prAuthor", person.name)] ::
+  ([("cmd", "approve"), ("prAuthor", person.name)] : Pattern) ::
+    ([("cmd", "review"), ("decision", "approve"), ("prAuthor", person.name)] : Pattern) ::
     person.blocks.flatMap blockExclusions
 
 /-- An actor's own exclusions: those of the person it is or acts for, and
@@ -1090,19 +1093,6 @@ theorem author_never_reviews_approving (person : Person) (query : Query)
     ⟨_, List.mem_append.mpr (.inr (List.mem_cons_of_mem _ List.mem_cons_self)),
       matches_three hreview hdecision hauthor⟩
 
-/-! ## Numbers written as text, for the limits below -/
-
-/-- A number written as that many ones: a way to write numbers as text in
-which no two numbers are written alike. -/
-def unary (number : Nat) : Value := String.ofList (List.replicate number '1')
-
-/-- No two numbers are written alike in `unary`. -/
-theorem unary_injective (first second : Nat) (h : unary first = unary second) :
-    first = second := by
-  have hlists := congrArg String.toList h
-  simp only [unary, String.toList_ofList] at hlists
-  simpa using congrArg List.length hlists
-
 /-! ## The world -/
 
 /-- The enterprise `globex`. It enforces the base permission read on every
@@ -1165,51 +1155,56 @@ def omegaSettings : List (Key × Value) :=
 
 /-- The settings of `ion`. -/
 def ionSettings : List (Key × Value) :=
-  [ ("account", "ion"), ("enterprise", "umbrella") ] ++ omegaSettings.drop 1
+  ([ ("account", "ion"), ("enterprise", "umbrella") ] : Pattern) ++ omegaSettings.drop 1
 
 /-- `acme/api`, private. Workflows from forks get no write token. -/
 def api : List (Key × Value) :=
-  [ ("repo", "acme/api"), ("visibility", "private"), ("archived", "no"),
-    ("forkWriteTokens", "off") ] ++ acmeSettings
+  ([ ("repo", "acme/api"), ("visibility", "private"), ("archived", "no"),
+    ("forkWriteTokens", "off") ] : Pattern) ++ acmeSettings
 
 /-- `acme/hr`, private. Workflows from forks get a write token. -/
 def hr : List (Key × Value) :=
-  [ ("repo", "acme/hr"), ("visibility", "private"), ("archived", "no"),
-    ("forkWriteTokens", "on") ] ++ acmeSettings
+  ([ ("repo", "acme/hr"), ("visibility", "private"), ("archived", "no"),
+    ("forkWriteTokens", "on") ] : Pattern) ++ acmeSettings
 
 /-- `acme/site`, public. The setting for write tokens to workflows from forks
 does not exist for a public repository. -/
 def site : List (Key × Value) :=
-  [("repo", "acme/site"), ("visibility", "public"), ("archived", "no")] ++ acmeSettings
+  ([("repo", "acme/site"), ("visibility", "public"), ("archived", "no")] : Pattern) ++ acmeSettings
 
 /-- `acme/tools`, internal. -/
 def tools : List (Key × Value) :=
-  [("repo", "acme/tools"), ("visibility", "internal"), ("archived", "no")] ++ acmeSettings
+  ([("repo", "acme/tools"), ("visibility", "internal"), ("archived", "no")] : Pattern) ++
+    acmeSettings
 
 /-- `acme/legacy`, private and archived. -/
 def legacy : List (Key × Value) :=
-  [("repo", "acme/legacy"), ("visibility", "private"), ("archived", "yes")] ++ acmeSettings
+  ([("repo", "acme/legacy"), ("visibility", "private"), ("archived", "yes")] : Pattern) ++
+    acmeSettings
 
 /-- `zeta/core`, internal. -/
 def core : List (Key × Value) :=
-  [("repo", "zeta/core"), ("visibility", "internal"), ("archived", "no")] ++ zetaSettings
+  ([("repo", "zeta/core"), ("visibility", "internal"), ("archived", "no")] : Pattern) ++
+    zetaSettings
 
 /-- `zeta/vault`, private. -/
 def vault : List (Key × Value) :=
-  [("repo", "zeta/vault"), ("visibility", "private"), ("archived", "no")] ++ zetaSettings
+  ([("repo", "zeta/vault"), ("visibility", "private"), ("archived", "no")] : Pattern) ++
+    zetaSettings
 
 /-- `zeta/api`, private: a repository of `zeta` with the same short name as
 `acme/api`. -/
 def zetaApi : List (Key × Value) :=
-  [("repo", "zeta/api"), ("visibility", "private"), ("archived", "no")] ++ zetaSettings
+  ([("repo", "zeta/api"), ("visibility", "private"), ("archived", "no")] : Pattern) ++ zetaSettings
 
 /-- `omega/lab`, private. -/
 def lab : List (Key × Value) :=
-  [("repo", "omega/lab"), ("visibility", "private"), ("archived", "no")] ++ omegaSettings
+  ([("repo", "omega/lab"), ("visibility", "private"), ("archived", "no")] : Pattern) ++
+    omegaSettings
 
 /-- `ion/box`, private. -/
 def box : List (Key × Value) :=
-  [("repo", "ion/box"), ("visibility", "private"), ("archived", "no")] ++ ionSettings
+  ([("repo", "ion/box"), ("visibility", "private"), ("archived", "no")] : Pattern) ++ ionSettings
 
 /-- `paul/notes`, a private repository of a personal account. -/
 def notes : List (Key × Value) :=
@@ -1341,10 +1336,10 @@ def rsForceOnly : List (Key × Value) :=
     ("bypassWrite", "no"), ("bypassMaintain", "no"), ("bypassAdmin", "no") ]
 
 /-- A pull request into `main` of `acme/api`, written by mia. -/
-def miaPullRequest : List (Key × Value) := [("prAuthor", "mia")] ++ mainRule ++ api
+def miaPullRequest : List (Key × Value) := ([("prAuthor", "mia")] : Pattern) ++ mainRule ++ api
 
 /-- A pull request into `main` of `acme/api`, written by oscar. -/
-def oscarPullRequest : List (Key × Value) := [("prAuthor", "oscar")] ++ mainRule ++ api
+def oscarPullRequest : List (Key × Value) := ([("prAuthor", "oscar")] : Pattern) ++ mainRule ++ api
 
 /-- The team `acme/engineering`, with write access to `acme/api`. -/
 def engineering : Team := .mk "acme/engineering" acme [⟨"acme/api", .base .write⟩] [] none
@@ -1495,8 +1490,8 @@ def delta : Organisation := ⟨"delta", "inOrg_delta", none, .admin⟩
 
 /-- `delta/x`, private. `delta` lets admins delete and transfer. -/
 def deltaRepo : List (Key × Value) :=
-  [("repo", "delta/x"), ("visibility", "private"), ("archived", "no"), ("account", "delta")] ++
-    omegaSettings.drop 1
+  ([("repo", "delta/x"), ("visibility", "private"), ("archived", "no"), ("account", "delta")] :
+    Pattern) ++ omegaSettings.drop 1
 
 /-- A member of `delta`, an admin of its repositories through the base
 permission, and a member of `omega`. -/
@@ -1740,10 +1735,12 @@ example : mayCreate mia acmeSettings (newRepo "private") := by decide
 example : ¬ mayCreate mia acmeSettings (newRepo "public") := by decide
 example : mayCreate olivia acmeSettings (newRepo "public") := by decide
 -- Writing the setting into the entity changes nothing.
-example : ¬ mayCreate mia acmeSettings (newRepo "public" ++ [("createPublic", "members")]) := by
+example : ¬ mayCreate mia acmeSettings
+    (newRepo "public" ++ ([("createPublic", "members")] : Pattern)) := by
   decide
 -- Nor does leaving out the two-factor rule: nick, without it, may not create.
-example : ¬ mayCreate nick acmeSettings (newRepo "private" ++ [("createPrivate", "members")]) := by
+example : ¬ mayCreate nick acmeSettings
+    (newRepo "private" ++ ([("createPrivate", "members")] : Pattern)) := by
   decide
 -- Nor the single sign-on and IP settings.
 example : ¬ (policyOf (.person mia)).AllowsOperation
@@ -2006,12 +2003,12 @@ example : ¬ may zed (context "comment" "repository" [("interactionLimited", "ye
 
 /-- **An account's age against a limit is not a fact a policy can see.** No
 policy allows exactly the queries in which an account's age is below the
-age a limit asks for (rule 24). -/
+age a limit asks for, each a number (rule 24). -/
 theorem no_policy_checks_account_age :
     ¬ ∃ policy : Policy, ∀ age limit : Nat,
-        policy.Allows (queryOf [("accountAge", unary age), ("limitAge", unary limit)]) ↔
+        policy.Allows (queryOf [("accountAge", .number age), ("limitAge", .number limit)]) ↔
           age < limit :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ## Organisation settings -/
 
@@ -2107,14 +2104,14 @@ example : ¬ may wes (context "push" "repository" [("branch", "other"), ("ssoAct
     (starRule ++ api) := by decide
 
 /-- **Expiry is not a fact a policy can see.** No policy allows exactly the
-queries in which the time now is before an expiry: a token's (rule 50),
-the end of a single sign-on session (rule 28), of a block (rule 23), or of
-an interaction limit (rule 24). -/
+queries in which the time now is before an expiry, each a number: a token's
+(rule 50), the end of a single sign-on session (rule 28), of a block (rule
+23), or of an interaction limit (rule 24). -/
 theorem no_policy_reads_expiry :
     ¬ ∃ policy : Policy, ∀ now expiresAt : Nat,
-        policy.Allows (queryOf [("now", unary now), ("expiresAt", unary expiresAt)]) ↔
+        policy.Allows (queryOf [("now", .number now), ("expiresAt", .number expiresAt)]) ↔
           now < expiresAt :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 29: Under an IP allow list, an address outside it is refused (Computed fact)
 
@@ -2133,8 +2130,9 @@ example : ¬ may olivia (context "read" "repository" [("ipAllowed", "no")]) site
 exactly the addresses, written as text, that start with `10.1.`, as those
 of the range `10.1.0.0/16` do (rule 29). -/
 theorem no_policy_matches_address_range :
-    ¬ ∃ policy : Policy, ∀ address : Value,
-        policy.Allows (queryOf [("address", address)]) ↔ "10.1.".toList <+: address.toList :=
+    ¬ ∃ policy : Policy, ∀ address : String,
+        policy.Allows (queryOf [("address", .text address)]) ↔
+          "10.1.".toList <+: address.toList :=
   Policy.no_policy_tests_prefix "address" (by decide)
 
 /-! ### Rule 30: An enterprise's enforced base permission overrides the organisation's (Covered)
@@ -2252,12 +2250,12 @@ example : ¬ may eli (mergeMain "unmet" "met" "met") (mainRule ++ api) := by dec
 
 /-- **Too few approvals is not a fact a policy can see.** No policy allows
 exactly the queries in which the approvals given are fewer than the
-approvals required (rules 35 and 45). -/
+approvals required, each a number (rules 35 and 45). -/
 theorem no_policy_counts_approvals :
     ¬ ∃ policy : Policy, ∀ given required : Nat,
-        policy.Allows (queryOf [("approvalsGiven", unary given),
-          ("approvalsRequired", unary required)]) ↔ given < required :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+        policy.Allows (queryOf [("approvalsGiven", .number given),
+          ("approvalsRequired", .number required)]) ↔ given < required :=
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 36: The author of a pull request may not approve it (Covered)
 
@@ -2324,8 +2322,8 @@ example : ¬ may eli (mergeMain "met" "met" "unmet") (mainRule ++ api) := by dec
 /-- **A code owners path is not something a policy can ask for.** No policy
 allows exactly the changed paths under `docs/` (rule 38). -/
 theorem no_policy_matches_code_owner_path :
-    ¬ ∃ policy : Policy, ∀ path : Value,
-        policy.Allows (queryOf [("path", path)]) ↔ "docs/".toList <+: path.toList :=
+    ¬ ∃ policy : Policy, ∀ path : String,
+        policy.Allows (queryOf [("path", .text path)]) ↔ "docs/".toList <+: path.toList :=
   Policy.no_policy_tests_prefix "path" (by decide)
 
 /-! ### Rule 39: An admin who requests changes must approve before a merge (Computed fact)
@@ -2370,8 +2368,9 @@ example : may eli (onBranch "push" "feature/x") (unprotected ++ api) := by decid
 policy allows exactly the branches whose name starts with `release/`
 (rule 41). -/
 theorem no_policy_matches_branch_pattern :
-    ¬ ∃ policy : Policy, ∀ branch : Value,
-        policy.Allows (queryOf [("branch", branch)]) ↔ "release/".toList <+: branch.toList :=
+    ¬ ∃ policy : Policy, ∀ branch : String,
+        policy.Allows (queryOf [("branch", .text branch)]) ↔
+          "release/".toList <+: branch.toList :=
   Policy.no_policy_tests_prefix "branch" (by decide)
 
 /-! ### Rule 42: Of a branch's protection rules, only the first in priority applies (Computed fact)
@@ -2389,12 +2388,12 @@ example : ¬ eachSays (.person mia) (onBranch "push" "dev") [devRule, mainRule] 
 
 /-- **The order rules were made in is not a fact a policy can see.** No
 policy allows exactly the queries in which one rule was created before
-another (rule 42). -/
+another, each time a number (rule 42). -/
 theorem no_policy_orders_rules :
     ¬ ∃ policy : Policy, ∀ first second : Nat,
-        policy.Allows (queryOf [("ruleCreated", unary first),
-          ("otherCreated", unary second)]) ↔ first < second :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+        policy.Allows (queryOf [("ruleCreated", .number first),
+          ("otherCreated", .number second)]) ↔ first < second :=
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 43: A ruleset lets only its bypass list make the moves it restricts (Covered)
 
@@ -2554,12 +2553,12 @@ example : ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity
 
 /-- **A lifetime within a limit is not a fact a policy can see.** No policy
 allows exactly the queries in which the organisation's maximum lifetime is
-below a token's lifetime (rule 51). -/
+below a token's lifetime, each a number (rule 51). -/
 theorem no_policy_checks_lifetime :
     ¬ ∃ policy : Policy, ∀ maximum lifetime : Nat,
-        policy.Allows (queryOf [("maxLifetime", unary maximum),
-          ("lifetime", unary lifetime)]) ↔ maximum < lifetime :=
-  Policy.no_policy_orders_two_keys (by decide) unary unary_injective
+        policy.Allows (queryOf [("maxLifetime", .number maximum),
+          ("lifetime", .number lifetime)]) ↔ maximum < lifetime :=
+  Policy.no_policy_orders_two_numbers (by decide)
 
 /-! ### Rule 52: A classic token reaches a single sign-on organisation once authorised (Covered)
 
