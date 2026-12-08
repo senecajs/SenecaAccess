@@ -48,7 +48,10 @@ that say what the actor holds: roles, memberships, shares, grants, tokens.
   values of that record written in. A membership of an organisation gives
   patterns that name that organisation. This is how "their own" is said:
   the rule cannot relate two facts (`Policy.no_policy_relates_two_keys`),
-  so the policy of each actor names the actor.
+  so the policy of each actor names the actor. The same holds of two
+  fields of one entity. A policy cannot check that the folder an entity
+  names is in the project it names, so a pattern that turns on both
+  writes both values in, from the record that gives it.
 - A key is fixed by the kind of record, and holds no data. The id of an
   organisation, a channel or a person is a value, and is never part of a
   key. Every key follows the grammar, so each policy is well formed
@@ -74,7 +77,9 @@ facts about the entity are each put as a query.
 - **The message** is the Seneca message: the operation, the kind of
   entity, and whatever else the sender names, such as the workspace they
   act in. Its keys have no mark. Nothing in it is taken as a fact about a
-  stored record.
+  stored record. One key of it is true of the entity all the same: the
+  kind of entity, as the store loads and writes the entity of the kind
+  the message names.
 - **Stored facts** are under `@`. The fields of the entity that is checked
   are under their own names, as `@status` is. The actor's record is under
   the name `actor`, as in `@actor.two_factor`. Any other record the check
@@ -85,6 +90,13 @@ facts about the entity are each put as a query.
   a project to the organisation it is in. A record reached that way is
   passed under a flat name of its own: the organisation's plan is
   `@org.plan`, and never `@project.org.plan`.
+- **A fact about the request is passed with the actor.** How the actor
+  signed in, whether with a second factor, which kind of credential made
+  the call, and the address it came from, are facts the system
+  establishes when it authenticates the call. The sender does not state
+  them, so none is a key of the message. The application puts each among
+  the fields of the actor's record for this check, as in
+  `@actor.sign_in: sso`.
 - **Each name is as the grammar says.** Each field of the entity that is
   checked has a field name, and so has each field of a record. The name
   of a record is a field name as well. No two records are passed under
@@ -138,9 +150,18 @@ data, so neither a list nor its members are facts.
 **It asks, and may ask more than once.**
 
 - An action the model names, such as archiving a channel, is a message of
-  its own, checked against the stored entity.
+  its own, checked against the stored entity. An ordinary update must not
+  make the same change, and a policy cannot keep a field as it is stored
+  (`Policy.AllowsOperation.update_mix`). So one of three things keeps it.
+  No ordinary update of that entity is granted to the actor. Or the grant
+  of the update writes the value of the field in, and so holds it on both
+  sides. Or a derived value says that the update leaves the field as it
+  is. Where none of these is so, the application writes the field on the
+  named action alone, and the analysis says that the rule rests on it.
 - A question about part of an entity is a question of its own, with the
-  part named in the message.
+  part named in the message. The application serves a part, and writes
+  it, only on a message that names it. A policy that keeps a part out by
+  an exclusion on that key rests on this.
 - One action can bear on several records: an update on the stored entity
   and on the written one, a push on each set of rules that applies to the
   branch. One action can also be two at once, as a force push is a push
@@ -190,7 +211,7 @@ the answer itself, so that the policy would only repeat it. It is not
 covered either when the answer wanted is not a yes or a no about one
 message.
 
-Four conventions keep the classes the same from one analysis to the next.
+Five conventions keep the classes the same from one analysis to the next.
 
 - **A small fixed set is written out.** The roles of a model, or the states
   of an order, are listed value by value, and a rule that needs that is
@@ -206,6 +227,10 @@ Four conventions keep the classes the same from one analysis to the next.
   one. A grant that tests it then gives nothing, and an exclusion that
   tests it still applies, so a rule's class does not turn on every value
   being there (`Policy.AllowsEntity.supply`).
+- **A rule is classed by its own condition.** A grant may ask for more
+  than the rule it decides: a save may also ask that the organisation is
+  left unchanged, which is another rule. A rule needs a derived value
+  when what the rule itself states cannot be decided without one.
 
 ## The share
 
@@ -283,7 +308,7 @@ values.
 | Model | Analysis | Lean | Method | Rules | Covered | With derived values |
 | ----- | -------- | ---- | ------ | ----- | ------- | ------------------- |
 | An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | As above | 56 | 82% | 100% |
-| A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | Earlier | 49 | 80% | 100% |
+| A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | As above | 49 | 78% | 100% |
 | Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | Earlier | 71 | 89% | 100% |
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | Earlier | 57 | 77% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | Earlier | 66 | 88% | 100% |
