@@ -10,6 +10,12 @@ rules, 58 are covered: 88%. With computed facts, 66 of 66: 100%.
 The classes, and what the application may do before the rule is asked, are
 set out in [the method](README.md).
 
+This analysis was made on [the earlier method](README.md#the-earlier-method),
+before a key said which source it reads, and is to be redone. Until it is,
+the keys of its facts have no marks, a list is passed as one fact for each
+member with the member named in the key, and what the method now calls a
+derived value is called a computed fact here.
+
 ## Scope
 
 In:

@@ -3,15 +3,11 @@ import SenecaAccess.Permission
 import SenecaAccess.Policy
 import SenecaAccess.Found
 import SenecaAccess.Examples
+import SenecaAccess.Key
 import SenecaAccess.Entity
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.Coverage.Basic
-import SenecaAccess.Coverage.Ecommerce
-import SenecaAccess.Coverage.Saas
-import SenecaAccess.Coverage.Slack
-import SenecaAccess.Coverage.GitHub
-import SenecaAccess.Coverage.Cloudflare
 
 /-!
 # SenecaAccess specification
@@ -30,9 +26,11 @@ patterns, and permits a query that matches at least one of them. A policy
 answers the call: it merges the permissions an actor holds and takes
 exclusions away.
 
-Entities extend this. The query for an entity is gathered from the context
-of the operation, the actor, and the entity as loaded from the store, and
-is put to the policy in the same way.
+Entities extend this. The query for an entity is gathered from the
+message, the facts about the actor, and the facts about the entity as
+loaded from the store, and is put to the policy in the same way. Each
+source has its own keys: a key says by its mark where it is read from, so
+no source can state a fact that belongs to another.
 
 A pattern can hold data. A set of patterns that hold data is a patrun
 router, and the found value is what the router's `find` answers. It never
@@ -45,7 +43,10 @@ The modules, in reading order:
 * `SenecaAccess.Policy`: permissions merged and excluded from, and the access rule.
 * `SenecaAccess.Found`: the found value, as patrun's `find`, and why it never changes the answer.
 * `SenecaAccess.Examples`: the rule applied to concrete queries, the star and a router among them.
-* `SenecaAccess.Entity`: the gathered query, entity operations, and what each operation checks.
+* `SenecaAccess.Key`: the keys of an access pattern, the source each reads, and the marks the
+  core writes.
+* `SenecaAccess.Entity`: the gathered query, what a check reads of what it is passed, a
+  derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities.
 
@@ -53,6 +54,12 @@ The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
 
 * `SenecaAccess.Coverage.Basic`: what the analyses share, and the limits they meet.
+
+The five analyses were written before a key said which source it reads.
+Until each is redone, it is built from the root `Earlier`, on the entity
+check as it was (`SenecaAccess.Earlier.Entity`, with what they share in
+`SenecaAccess.Earlier.Basic`):
+
 * `SenecaAccess.Coverage.Ecommerce`: an online shop, with visitors, guests, customers, staff
   and admins.
 * `SenecaAccess.Coverage.Saas`: a B2B SaaS of closed organisations, with members and invited guests.

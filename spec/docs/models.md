@@ -12,8 +12,9 @@ which the spec requires.
 A decision starts from a query: a value, or none, for each key. A value is
 a string, a number or a boolean, and it keeps its type: the number `7` is
 not the string `"7"`. For a message the query is the message. For an entity
-it is gathered from the context of the operation, the actor, and the entity
-as loaded from the store. A key and its value in a query is a fact. A
+it is gathered from the message, the facts about the actor, and the facts
+about the entity as loaded from the store, each key read from the source
+its mark names. A key and its value in a query is a fact. A
 permission is a list of patterns, and each pattern asks for some keys to
 have exact values, or, with the star `*`, to have any value. The query is
 permitted when at least one pattern matches it (`Patrun.Matches`). Nothing
@@ -68,8 +69,8 @@ excludes. Around the whole merge, it applies to every part
 | Role-based (flat) | Actor to roles, role to permissions | Direct. The merge of the roles' policies: `Policy.ofRoles`, `Policy.ofRoles_allows_iff`. When roles only grant, the union of their permissions: `Permission.permits_flatMap` | Nothing, for the decision itself. Which roles an actor holds is worked out beforehand. |
 | Role-based with a hierarchy | Roles inherit from roles | Outside the spec. Work out the full list of roles first, then merge | The inheritance rule lives in whatever works out the roles. |
 | Role constraints (separation of duty) | Roles that must not be held or used together | Not expressible in general | Roles are not facts, so no exclusion tests them. "Not the actor's own request" relates two facts. It can be said for one actor at a time, with an exclusion that names them. |
-| Attribute-based | Conditions on attributes of actor, resource, action and environment | The same idea, restricted. Facts are the attributes, the conditions are `key = value` and `key is present`, absence is required by an exclusion, and conditions combine by merging and excluding | Comparisons and ranges, "list contains", comparing two attributes. |
-| Relationship-based (Zanzibar) | A graph of relationships, with rules that follow it recursively | One step only, when the relationship is a field on the entity (`folder: a`) | Following a chain of relationships. A change in a relationship does not reach the permission unless something rewrites it. |
+| Attribute-based | Conditions on attributes of actor, resource, action and environment | The same idea, restricted. Facts are the attributes, the conditions are `key = value` and `key is present`, absence is required by an exclusion, and conditions combine by merging and excluding | Comparisons and ranges, "list contains", comparing two attributes. Each is left to the calling code, which passes the answer as a derived value. |
+| Relationship-based (Zanzibar) | A graph of relationships, with rules that follow it recursively | One step only, when the relationship is a field on the entity (`@folder: a`) | Following a chain of relationships. A change in a relationship does not reach the permission unless something rewrites it. |
 | Levels (no read up) | An order on clearance and classification | By listing: one pattern for each allowed pair of levels | No test for "at least". The listing grows with the square of the number of levels. |
 | Allow and deny rules | Both kinds of rule, with a precedence | Direct, in a policy. Deny wins: an exclusion around the grants. First match wins: `Policy.ofRules`, `Policy.ofRules_allows_iff` | A third answer. The answer is yes or no, so "not applicable" is the same as no. |
 
@@ -85,8 +86,8 @@ excludes. Around the whole merge, it applies to every part
   `key: *` refuses every query that has the key
   (`Policy.allows_excluding_star_iff`, `Policy.absence_exists`).
 - **Two facts cannot be related** (`Policy.no_policy_relates_two_keys`). No
-  policy says "`owner` equals `actor`" for every value. It takes one
-  pattern per value, and neither exclusions nor the star change that.
+  policy says "`@owner` equals `@actor.user`" for every value. It takes
+  one pattern per value, and neither exclusions nor the star change that.
 - **The text `*` cannot be asked for**
   (`Policy.no_policy_asks_for_star_text`). Written in a pattern, `*` is the
   star, which takes any value. So a value from data that is the text `*`
@@ -99,27 +100,39 @@ that give values to the same keys, and differ only in values no pattern
 writes, get the same answer. The star writes no value, and there is no end
 of values.
 
-Four consequences for design:
+Five consequences for design:
 
 - **"The entity is the actor's own"** needs either a pattern written for
-  each actor with their own value in it (`owner: alice` in alice's
-  permission), or a fact worked out when the query is gathered
-  (`owner_is_actor: yes`).
-- **A value written from data is escaped.** `owner: alice` is written
+  each actor with their own value in it (`@owner: alice` in alice's
+  permission), or a value the calling code derives for the check
+  (`%own: true`).
+- **A value written from data is escaped.** `@owner: alice` is written
   from alice's record. Were her id the text `*`, the pattern would take
   every owner. The calling code keeps a value from data from being read
   as the star, by a mechanism of its own choice
   ([Escaping the star](../README.md#escaping-the-star)).
 - **A key has one value.** A query gives each key one value. An actor
   with several roles, or an entity field holding a list, cannot be a
-  single fact. Roles are handled by merging and not by a `role` fact.
+  single fact. Roles are handled by merging and not by a `role` fact. A
+  list is not spread over keys that name its members either: a key holds
+  no data. Whether a value is one of a list is a value the calling code
+  derives.
 - **A grant fails closed, and an exclusion fails open.** When a fact is
   missing, a grant that asks for it does not match, and access is refused.
   An exclusion that tests it does not match either, and access stays. Where
   a fact may be missing, ask for the safe value in the grant
-  (`private: no`) rather than excluding the unsafe one (`private: yes`).
-  Or have the grant ask, with the star, that the fact is present
-  (`private: *`), so that it cannot be left out.
+  (`@private: false`) rather than excluding the unsafe one
+  (`@private: true`). Or have the grant ask, with the star, that the fact
+  is present (`@private: *`), so that it cannot be left out.
+- **A derived value is the exception.** In the entity check, an exclusion
+  that tests a derived value still applies when the value is missing. So
+  the calling code gains nothing for a request by leaving one out
+  (`Policy.AllowsEntity.supply`). A stored fact is no exception. A
+  pattern of an exclusion that tests a field of a named record does not
+  match when the calling code does not pass that record
+  (`gather_markRecordField_of_not_passed`). So the calling code passes
+  every record that an exclusion tests, or the rule is written as a grant
+  on the safe value.
 
 ## Zanzibar in particular
 
@@ -131,7 +144,7 @@ Neither system contains the other.
   Zanzibar's, which never looks at the content of an object.
 
 Each can imitate the other only by working answers out in advance. Any
-snapshot of Zanzibar can be flattened into one `id` pattern per actor and
+snapshot of Zanzibar can be flattened into one `@id` pattern per actor and
 record, but one change of membership may then touch many permissions. The
 other way round, field values have to be mirrored as relationships.
 
@@ -142,8 +155,45 @@ so listing what an actor may read needs nothing extra
 ## Entities
 
 Entity fields are known only after loading, so the check comes after the
-load. Values a caller writes in a message are never taken as facts about a
-stored entity.
+load. The message, the facts about the actor and the facts about the
+entity are gathered into one query (`gather`).
+
+Each source has its own keys, and a key says which it reads by its mark
+(`sourceOf`). [Keys](../README.md#keys) has the grammar.
+
+| Mark | Read from |
+| --- | --- |
+| none, as in `cmd` | The Seneca message. |
+| `@`, as in `@status`, `@actor.role` | A stored record: the entity that is checked, or a record passed under a name, as the actor's is under `actor`. |
+| `%`, as in `%member` | A value the calling code derived for this check. |
+| `$` | Nothing. The mark is kept for Seneca's own values, and no `$` key is defined. |
+
+The calling code passes fields, records and derived values under their
+names, and the core adds the marks. Two things follow, whatever the names
+are.
+
+- **A message cannot state a fact.** A key with a mark is never read from
+  the message, so values the sender writes in a message are never taken as
+  facts about a stored entity (`Policy.allowsEntity_congr_message`).
+- **A fact cannot change what the message says.** A key with no mark is
+  read from the message alone (`gather_congr_facts`).
+
+The check reads each fact as it was passed when the names are as the
+grammar says: each field of the entity has a field name, each record is
+passed under a field name, no two records are passed under one name, and
+no record passed with the entity is named `actor` (`gather_markField`,
+`gather_markRecordField_actor`, `gather_markRecordField`). A derived value
+is read as it was derived, whatever the names are (`gather_markDerived`).
+
+Where a name is not so, a fact can be read as another: a field of the
+entity named `org.plan` is read as the field `plan` of the record `org`,
+and a record named `actor` that is passed with the entity states facts
+about the actor wherever the actor's own record has none. So an
+implementation checks the names before it gathers the facts. Whether they
+are as the grammar says can be computed (`WellNamed`).
+
+`SenecaAccess/EntityExamples.lean` has a message that writes `@org` and
+`@private` as if it could state them, and is refused all the same.
 
 | Operation | What is checked (`Policy.AllowsOperation`) |
 | --- | --- |
@@ -163,12 +213,49 @@ neither change an entity it excludes into one they may keep, nor turn an
 entity into one it excludes. An entity it excludes is never listed
 (`Policy.not_mem_visible_of_excluded`).
 
-Not covered: permissions on individual fields, and what happens when the
-context, the actor and the entity use the same key. For the second,
-`gather` takes the context's value first, then the actor's, then the
-entity's. A clash can stand in for a field a grant asks for, and can hide
-a field an exclusion tests. `SenecaAccess/EntityExamples.lean` has an
-example.
+### Derived values
+
+A derived value is one that no record stores and the rule cannot work
+out: whether a time is past, whether the actor is one of the people an
+entity lists, how two fields compare. The calling code works it out
+before the check and passes it under a name, with the facts about the
+entity. A pattern tests it under its `%` key, for equality, as it tests
+any other value. Neither patrun nor the spec derives a value.
+
+A rule that relates two facts, puts two numbers in order or asks whether
+a list holds a value is one the limits above put out of a policy's reach.
+A policy decides such a rule once the calling code passes the answer to
+that one question as a derived value. The policy still decides who may do
+what: a derived value is about the data, and is not itself an answer
+about access.
+
+A derived value that is left out is treated in the way that is safe.
+
+| Where the missing value is tested | What happens |
+| --- | --- |
+| In a grant | The grant gives nothing, as for any missing fact. |
+| In an exclusion | The pair counts as met, so the exclusion still applies (`Policy.asked`). |
+
+So an entity that is allowed with a derived value left out is allowed
+with it supplied, whatever the value is (`Policy.AllowsEntity.supply`).
+With every derived value supplied, the entity check is the rule itself
+(`Policy.allowsEntity_iff_allows`), and it never allows what the rule does
+not (`Policy.AllowsEntity.allows`).
+
+Only a derived value is counted this way. A pair of an exclusion that
+tests a stored field is not met when the field has no value, whether the
+record lacks the field or the calling code did not pass the record. So a
+named record that is left out fails open in an exclusion: with the
+organisation's record not passed, an exclusion of `@org.suspended: true`
+keeps nothing out. The calling code passes every record that an exclusion
+tests, with a value for each field tested. Or the rule is written as a
+grant on the safe value, `@org.suspended: false`, which gives nothing when
+the record is left out. `SenecaAccess/EntityExamples.lean` has both, under
+"Named records".
+
+Not covered: permissions on individual fields. What a derived value
+means, and that the calling code works it out rightly, is outside the
+spec.
 
 ## The found value
 
@@ -185,7 +272,9 @@ order:
   with its keys in the router's key order. At the first pair where they
   differ, the pattern whose key comes first comes first
   (`Patrun.Before.of_key_lt`). With no key order given, keys come in the
-  order of their text.
+  order of their text. A mark is part of a key's text, so there a `%` key
+  comes before an `@` key, and both come before a key with no mark, which
+  begins with a lower-case letter.
 - When the key at that pair is the same, the pattern with an exact value
   there comes first, and not the one with the star
   (`Patrun.Before.of_exact_star`).
@@ -314,6 +403,13 @@ place and its text in another:
 The single value from `find`, and the star, need patrun 8.0.0 or later.
 The two cases, and the first three rows on a value's type, are proved with
 the definition's answers in `SenecaAccess/EntityExamples.lean`.
+
+A key with a mark is a key like any other to patrun. The found-value
+cases of `SenecaAccess/EntityExamples.lean` that use `@id`, `@org` and
+`%member` get the definition's answers on each npm release named here and
+on patrun's master branch, as run on 2026-12-08. The one exception is the
+case with a key order, which needs patrun 8.0.0 or later: 7.3.0 has no
+`order` option, and finds the other pattern.
 
 patrun 10.0.0 changes how a router is called, and no answer in the cases
 checked here:

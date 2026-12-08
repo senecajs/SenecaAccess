@@ -12,7 +12,8 @@ specification's own.
 
 It covers whether an actor may call a message, how the permissions an actor
 holds are merged and excluded from, and how the same check applies to
-entities. For what this can and cannot express, and how it compares with
+entities, where each key says which source its value is read from. For
+what this can and cannot express, and how it compares with
 role-based, attribute-based and relationship-based systems, see
 [docs/models.md](docs/models.md). For how much of a permission model from
 outside it decides, see [docs/coverage](docs/coverage/README.md).
@@ -129,15 +130,17 @@ exclusion can turn a yes into a no (`Policy.Allows.extend_of_not_excluded`).
 
 An entity is a record of fields. Its fields are not in the message that
 asks for it, so they are known only after it has been loaded. The check is
-the same rule applied to more facts: those of the context, the actor and
-the loaded entity, each a query, gathered into one query and put to the
-policy.
+the same rule applied to more facts: the message, the facts about the
+actor and the facts about the loaded entity, each a query, gathered into
+one query and put to the policy.
 
 | Concept                | Lean                     | Meaning                                           |
 | ---------------------- | ------------------------ | ------------------------------------------------- |
-| Context, actor, entity | `Patrun.Query`           | Each is a query. The entity's holds its fields.   |
-| Gathered query         | `gather`                 | The three put together, for one decision.         |
-| Entity check           | `Policy.AllowsEntity`    | The policy allows the gathered query.             |
+| Message, actor, entity | `Patrun.Query`           | Each is a query. The actor's and the entity's hold facts under marked keys. |
+| Source                 | `Source`, `sourceOf`     | Where a key reads its value, which its mark says. |
+| Gathered query         | `gather`                 | The three put together for one decision, each key read from its source. |
+| Policy as asked        | `Policy.asked`           | The policy, with a missing derived value counted as met in an exclusion. |
+| Entity check           | `Policy.AllowsEntity`    | The policy as asked allows the gathered query.    |
 | Operation              | `EntityOperation`        | `load`, `remove`, `create` or `update`.           |
 | Operation check        | `Policy.AllowsOperation` | What each operation must have allowed.            |
 | List                   | `Policy.visible`         | The entities of a result that the actor may read. |
@@ -151,6 +154,172 @@ What each operation checks:
 | create    | the entity to be written                             |
 | update    | the stored entity and the entity to be written, both |
 | list      | the read check on each entity returned               |
+
+### Keys
+
+A check reads facts from several sources: the message, the stored records,
+and the values the calling code derives. Each source has its own keys, so
+that no source can state a fact that belongs to another. A key of an
+access pattern says which source it reads by its mark, the character it
+begins with (`sourceOf`).
+
+| Mark | Source          | Examples                              | Read from |
+| ---- | --------------- | ------------------------------------- | --------- |
+| none | The message     | `cmd`, `name`                         | The Seneca message, under the key as it is written there. |
+| `@`  | A stored record | `@status`, `@actor.role`, `@org.plan` | A field of the entity that is checked, or a field of a record that is passed under a name. |
+| `%`  | A derived value | `%member`                             | A value that the calling code worked out for this check. |
+| `$`  | Reserved        |                                       | Seneca's own values. No `$` key is defined, and none has a value. |
+
+After its mark, a key is a lower-case letter and then lower-case letters,
+digits, `_` and `.`. As a regular expression a key is
+`/^[$@%]?[a-z][a-z_0-9.]*$/` (`isAccessKey`). The `.` separates a
+namespace. `@status` is the field `status` of the entity that is checked,
+and `@actor.role` is the field `role` of the record named `actor`. The
+actor's record is passed under that name. Any other record a check needs
+is passed under a name of its own, as the organisation of an entity is
+under `org`. `@org` is then the field `org` of the entity that is checked,
+and `@org.plan` is the field `plan` of the record named `org`. They are
+two keys, and one is never read for the other.
+
+The name of a field of a Seneca entity is `/^[a-z][a-z_0-9]*$/`
+(`isFieldName`): it has no capital letter and no `.`. So a field of the
+entity is never taken for a field of a named record
+(`markField_ne_markRecordField`).
+
+The name of a record is a field name too. So a stored key that a policy
+may name has at most one `.`. A record that is reached through another,
+as the organisation of a note's project is, is passed under a name of its
+own: its plan is `@org.plan`, and never `@project.org.plan`.
+
+The marks are for access patterns alone. The patterns that route Seneca
+messages are as they were.
+
+The calling code writes no mark. For the actor it passes the fields of
+the actor's record. For the entity that is checked it passes the entity's
+fields under their own names, each other record under a name with its
+fields, and each derived value under its name. The core adds the marks
+(`markField`, `markRecordField`, `markDerived`) and puts the facts
+together (`actorFacts`, `checkedFacts`). Whatever names it is passed, a
+field is read as a stored fact and a derived value as a derived value
+(`sourceOf_markField`, `sourceOf_markRecordField`, `sourceOf_markDerived`).
+
+The names are the calling code's to choose, under four conditions:
+
+- each field of the entity has a field name;
+- each record is passed under a name that is a field name;
+- no two records are passed under one name;
+- no record passed with the entity is named `actor`.
+
+Under those conditions the check reads each fact as it was passed.
+
+- The key of a field of the entity has the value the entity has for that
+  field (`gather_markField`).
+- The key of a field of the actor has the value the actor's record has
+  (`gather_markRecordField_actor`).
+- The key of a field of a named record has the value that record has
+  (`gather_markRecordField`).
+- The key of a derived value has the value that was derived. This holds
+  whatever the names are (`gather_markDerived`).
+- A field of a record that is not passed has no value
+  (`gather_markRecordField_of_not_passed`).
+
+Where a name breaks a condition, a fact can be read as another.
+
+- A field of the entity named `org.plan` is written under `@org.plan`, the
+  key of the field `plan` of the record `org`, and is read before that
+  record's field.
+- A record named `actor` that is passed with the entity gives a value to
+  every key of the actor that the actor's own record leaves without one.
+  So does a field of the entity with a name such as `actor.role`. The
+  entity then states a fact about the actor.
+
+So an implementation checks the four conditions before it gathers the
+facts. They can be checked: whether what is passed meets them is computed
+from the names alone (`WellNamed`). `SenecaAccess/EntityExamples.lean` has
+both cases.
+
+In the Lean, `gather` takes the facts as queries, under their marked keys.
+The theorems above are about the queries the core makes of what it is
+passed.
+
+So each source answers for its own keys, and for no others.
+
+- **A message cannot state a fact.** A key with a mark is never read from
+  the message. Two messages that differ only under marked keys get the
+  same answer (`Policy.allowsEntity_congr_message`).
+- **A fact cannot change what the message says.** A key with no mark is
+  read from the message alone (`gather_congr_facts`). What the facts hold
+  under a key with no mark is never read.
+- **A `$` key has no value**, whoever passes one (`gather_of_system`).
+
+A key is fixed when a policy is written, and it holds no data. An id is a
+value: a grant on one organisation is `@org: acme`, and no key has `acme`
+in it. A key has one value, a string, a number or a boolean, and never a
+list. Where a rule asks whether a value is one of a list, the answer is a
+derived value.
+
+A policy is well formed (`Policy.WellFormed`) when every key it names is a
+key by the grammar, none is a `$` key, and every `@` key is `@field` or
+`@record.field`, where the field's name and the record's are each a field
+name. Whether a policy is well formed can be computed. A well formed
+policy may name the key the core writes for every field, every field of a
+named record and every derived value, when the names follow the grammar
+(`isPolicyKey_markField`, `isPolicyKey_markRecordField`,
+`isPolicyKey_markDerived`). The entity check gives every policy an answer,
+well formed or not.
+
+### Derived values
+
+Some rules turn on a value that no record stores: whether a time is past,
+whether the actor is one of the people an entity lists, how two fields
+compare. The rule tests a value for equality and for nothing else, so it
+cannot work such a value out. The calling code derives the value before
+the check and passes it under a name, and a pattern tests it under its `%`
+key as it tests any other value. Neither patrun nor this specification
+derives a value, or says how one is derived.
+
+A derived value is worked out for one check, and is passed with the facts
+about the entity. It is read from those alone: a `%` key among the facts
+about the actor is not read (`gather_of_derived`). An update is two
+checks, so it has its derived values twice: for the entity as stored, and
+for the entity as it would be written.
+
+The calling code may leave a derived value out. A grant that tests it then
+gives nothing, as the key has no value. An exclusion that tests it still
+applies: in an exclusion, a pair whose derived value is missing counts as
+met (`answerable`, `Policy.asked`).
+
+- **Leaving a derived value out never helps.** An entity that is allowed
+  with a derived value left out is allowed with it supplied, whatever the
+  value is (`Policy.AllowsEntity.supply`). So a request that is refused
+  with every derived value supplied is refused with any of them left out.
+- **With every derived value supplied, the check is the rule.** When the
+  facts give a value to every `%` key that an exclusion tests, an entity
+  is allowed exactly when the policy allows the gathered query
+  (`Policy.allowsEntity_iff_allows`).
+- **The check allows nothing the rule does not**
+  (`Policy.AllowsEntity.allows`).
+
+Only a derived value is counted this way. A pair of an exclusion that
+tests a key the message does not have is not met. Nor is one that tests a
+stored field that has no value, whether the record lacks the field or the
+calling code did not pass the record.
+
+So **a named record that is left out fails open in an exclusion.** Take a
+policy that grants reading and excludes `@org.suspended: true`. When the
+organisation's record is not passed, the key has no value and the
+exclusion does not apply. What the grant gives is then allowed, whatever
+the organisation's record holds. There are two ways to keep such a rule
+safe.
+
+- The calling code passes every record that an exclusion tests, with a
+  value for each field tested.
+- The rule is written as a grant on the safe value, `@org.suspended:
+  false`, in place of the exclusion. A grant that tests a field gives
+  nothing when the field has no value, so a record left out refuses.
+
+`SenecaAccess/EntityExamples.lean` works both through, under "Named
+records".
 
 ## The found value
 
@@ -238,8 +407,8 @@ choice. Three ways serve:
   itself.
 - Name the thing by another value that is never `*`, such as its id in
   place of its name.
-- Write every value of the key another way: put a fixed mark before it, or
-  encode it.
+- Write every value of the key another way: put a fixed prefix before it,
+  or encode it.
 
 Whatever the mechanism, it has to keep four things.
 
@@ -249,9 +418,9 @@ Whatever the mechanism, it has to keep four things.
   stop refusing.
 - **A key's values are written one way.** A pattern value is compared
   with the query's value for exact equality. So where the values of a key are
-  marked or encoded, every exact value of that key is: in every pattern,
+  prefixed or encoded, every exact value of that key is: in every pattern,
   those the author writes by hand among them, and in the fact wherever it
-  is given, in the message, the context, the actor or the entity. A number
+  is given, in the message, the actor's facts or the entity's. A number
   or a boolean is never read as the star, so it can be left as it is, on
   both sides. Where it is escaped, it is escaped on both sides, and it is
   then the string the escape makes of it. Where one side is escaped and the
@@ -279,13 +448,13 @@ value of `*`, and each takes a way round it.
   repository, so a rule is named by its stored id
   (`no_policy_asks_for_rule_star`).
 - **Cloudflare.** An R2 object key may be `*`. Every object key is written
-  with the mark `key:` before it, in the credential's record and in the
+  with the prefix `key:` before it, in the credential's record and in the
   entity. A credential that names the object `*` then reaches that object,
   and is refused another.
 
 All of this is about the star alone. The globs and intervals a patrun
 router can be given are outside this specification, and code that turns
-them on has more to escape. A mark is not enough there: where globs work,
+them on has more to escape. A prefix is not enough there: where globs work,
 `key:*` is itself a glob. patrun's page
 [How a match is chosen](https://rjrodger.github.io/patrun/reference/matching.html)
 says what its matchers read.
@@ -295,7 +464,7 @@ says what its matchers read.
 | Property                                      | Where                                                  |
 | --------------------------------------------- | ------------------------------------------------------ |
 | A key has one value in a query                | by construction: a query is a function                 |
-| Binary: the answer can be computed            | the `Decidable` instances for `Permission.Permits` and `Policy.Allows` |
+| Binary: the answer can be computed            | the `Decidable` instances for `Permission.Permits`, `Policy.Allows`, `Policy.AllowsEntity` and `Policy.AllowsOperation` |
 | Default deny                                  | `Permission.not_permits_nil`, `Policy.not_allows_of_grants_eq_nil` |
 | Grants only add, none takes away              | `Permission.Permits.mono`, `Policy.Allows.grant_mono`, `Policy.Allows.union_left` |
 | A permission is a set                         | `Permission.permits_congr`, `Permission.permits_append` |
@@ -318,7 +487,24 @@ says what its matchers read.
 | When facts are added, only an exclusion can turn a yes into a no | `Policy.Allows.extend_of_not_excluded`, `Policy.Allows.extend` |
 | A missing fact can escape an exclusion        | `Policy.exception_exists`                              |
 | A policy sees a query only through its patterns | `Policy.allows_congr`                                |
-| Gathering takes the context first, then the actor, then the entity | `gather_apply`, `gather_queryOf` |
+| A key is read from the source its mark names   | `gather_of_message`, `gather_of_stored`, `gather_of_derived`, `gather_of_system` |
+| A message cannot state a fact                 | `gather_congr_message`, `Policy.allowsEntity_congr_message` |
+| A fact cannot change what the message says    | `gather_congr_facts`                                   |
+| Whatever it is named, a field is read as a stored fact and a derived value as a derived value | `sourceOf_markField`, `sourceOf_markRecordField`, `sourceOf_markDerived` |
+| A field of the entity whose name is a field name is never taken for a field of a named record | `markField_ne_markRecordField` |
+| A stored fact and a derived value never share a key | `markField_ne_markDerived`, `markRecordField_ne_markDerived` |
+| Two fields never share a key, nor do two derived values, nor two named records whose names are field names | `markField_inj`, `markDerived_inj`, `markRecordField_inj` |
+| A fact keeps its value under its marked key   | `queryOf_entityFacts`, `queryOf_recordFacts`, `queryOf_derivedFacts` |
+| The check reads a field of the entity, of the actor and of a named record as it was passed, when each field of the entity has a field name, each record is passed under a field name, no two under one name, and none with the entity is named `actor` | `gather_markField`, `gather_markRecordField_actor`, `gather_markRecordField` |
+| The check reads a derived value as it was derived, whatever the names are | `gather_markDerived` |
+| A field of a record that is not passed has no value, under the same conditions | `gather_markRecordField_of_not_passed` |
+| Whether the names a check is passed meet those conditions can be computed | the `Decidable` instance for `WellNamed` |
+| A well formed policy may name the key of every field, field of a named record and derived value whose names follow the grammar | `isPolicyKey_markField`, `isPolicyKey_markRecordField`, `isPolicyKey_markDerived` |
+| Whether a policy is well formed can be computed | the `Decidable` instance for `Policy.WellFormed`     |
+| Leaving a derived value out never helps       | `Policy.AllowsEntity.supply`                           |
+| With every derived value supplied, the entity check is the rule | `Policy.allowsEntity_iff_allows`     |
+| The entity check allows nothing the rule does not | `Policy.AllowsEntity.allows`                       |
+| The entity check is a flat list of clauses    | `Policy.allowsEntity_iff_clauses`                      |
 | A list shows exactly the readable entities    | `Policy.mem_visible_iff`                               |
 | An update needs the stored entity allowed     | `Policy.allowsEntity_stored_of_update`                 |
 | An update needs the written entity allowed    | `Policy.allowsEntity_updated_of_update`                |
@@ -368,17 +554,50 @@ anything beyond Lean's three standard axioms: `propext`,
   like any other: no policy puts two numbers in order
   (`Policy.no_policy_orders_two_numbers`). The globs and intervals a patrun
   router can be given are outside the definition, and outside this spec.
-- An exclusion tests only the facts it is given. If a caller can leave a
-  property out of a message and have it do the same thing, an exclusion on
-  that property can be escaped. Facts about an entity come from the store,
-  so a caller cannot leave them out.
-- Entity fields come from the store. A value the caller writes in a
-  message is never taken as a fact about a stored entity.
-- Permissions on individual fields are not covered. Nor is a key used by
-  more than one of the context, the actor and the entity: `gather` takes
-  the context's value first, then the actor's, then the entity's. Such a
-  clash can stand in for a field a grant asks for, and can hide a field an
-  exclusion tests.
+- An exclusion tests only the facts it is given. If the sender of a
+  message can leave a property out of it and have it do the same thing, an
+  exclusion on that property can be escaped. The sender cannot leave out a
+  fact about an entity: those come from the store, and not from the
+  message. The calling code can. A derived value that it leaves out counts
+  as met in an exclusion. A stored fact that it leaves out does not: a
+  pattern of an exclusion that tests a field of a named record does not
+  match when that record is not passed. So the calling code passes every
+  record that an exclusion tests, with a value for each field tested. See
+  [Derived values](#derived-values).
+- Entity fields come from the store. A value the sender writes in a
+  message is never taken as a fact about a stored entity: a key with a
+  mark is never read from the message.
+- A key of an access pattern follows the grammar under [Keys](#keys), and
+  a well formed policy names no other key. So a key of a message that the
+  grammar does not admit, one with a capital letter among them, is tested
+  by no well formed policy. A field whose name is not a field name is
+  still read as a stored fact. Where the name has a capital letter, or
+  another character the grammar does not admit, no well formed policy
+  names its key. Where it has a `.`, its key is taken for the key of a
+  field of a named record, as `org.plan` is written under `@org.plan`, or
+  of the actor's record, as `actor.role` is written under `@actor.role`.
+  So the fields of an entity are kept to field names. The grammar is for
+  access patterns alone: the patterns that route Seneca messages are as
+  they were.
+- A key holds no data, and its value is never a list. An id is a value.
+  Whether a value is one of a list is a derived value.
+- Neither patrun nor this specification derives a value. The calling code
+  works out each derived value, for each check, and the check takes the
+  value it is given. What a derived value means, and that it is worked out
+  rightly, is outside this spec.
+- The facts about the actor are the fields of the actor's record, under
+  `@actor.`. The facts about the entity are its own fields, the fields of
+  each record it is passed with, and the derived values. The check reads
+  each as it was passed under the four conditions on names that
+  [Keys](#keys) gives, and an implementation checks them before it gathers
+  the facts (`WellNamed`). Where a record passed with the entity is named
+  `actor`, `gather` takes the actor's value for a key the two share, and
+  that record's value for a key the actor's own record leaves without
+  one. So such a record states facts about the actor. Where two records
+  are passed under one name, each field is read from the first of them
+  that has it. A derived value is read from the facts about the entity
+  alone.
+- Permissions on individual fields are not covered.
 - Which permissions an actor holds, from roles, groups or anything else, is
   worked out before the policy is asked, and is outside this spec.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
@@ -408,9 +627,11 @@ anything beyond Lean's three standard axioms: `propext`,
   writes one as its text. See [docs/models.md](docs/models.md).
 - In patrun a router has a key order: the keys it is told come first, and
   then every other key in the order of its text. Both of patrun's ports
-  order text by code point, as its definition does. The key order matters
-  only between two matching patterns with as many pairs. No yes or no
-  answer depends on it.
+  order text by code point, as its definition does. A mark is part of a
+  key's text, so in that order a `%` key comes before an `@` key, and both
+  come before a key with no mark, which begins with a lower-case letter.
+  The key order matters only between two matching patterns with as many
+  pairs. No yes or no answer depends on it.
 
 ## Coverage
 
@@ -420,10 +641,17 @@ rules, builds it with the rule as it stands, and says what share of the
 rules a policy decides. The examples are proofs, under
 `SenecaAccess/Coverage/`.
 
-`SenecaAccess/Coverage/Basic.lean` has what the analyses share. A policy
-that allows what two policies both allow can be built from the three
-constructors there are (`Policy.both`, `Policy.allows_both_iff`). It also
-states limits that the analyses meet:
+The five analyses there were made before a key said which source it
+reads. Each is to be redone on the [keys](#keys) above. Until it is, its
+page says so, and its Lean is built on the entity check as it was, which
+`SenecaAccess/Earlier/` keeps.
+
+`SenecaAccess/Coverage/Basic.lean` has what the analyses share once they
+are redone. Until then each uses `SenecaAccess/Earlier/Basic.lean`, which
+has the same on the entity check as it was. A policy that allows what two
+policies both allow can be built from the three constructors there are
+(`Policy.both`, `Policy.allows_both_iff`). It also states limits that the
+analyses meet:
 
 | Limit | Where |
 | ----- | ----- |
@@ -461,6 +689,9 @@ states limits that the analyses meet:
 - In the examples, `queryOf [...]` is patrun's way to write a finite query
   from its pairs. A key it does not list has no value, and a key listed
   twice takes its first value. The examples list each key once.
+- In the entity examples a fact is written under its marked key, as the
+  core writes it: `("@owner", "alice")` is the field `owner` of the entity
+  that is checked, and `("%member", true)` is a derived value.
 - An `instance : Decidable …` is the procedure that computes whether such a
   statement is true. It is what makes the rule executable.
 - An `example` is a proved fact that is not given a name. Each one in
@@ -483,7 +714,13 @@ lake build --wfail
 The build checks every proof, the worked examples included. `--wfail` turns
 warnings into failures, so a proof left as `sorry` fails the build.
 
+The package has two libraries, and the build makes both. `SenecaAccess` is
+the specification. `Earlier` is the coverage analyses that are not yet
+redone on the [keys](#keys), with the entity check as it was
+(`SenecaAccess/Earlier/`). Each analysis moves to `SenecaAccess` when it is
+redone, and `Earlier` goes when the last has.
+
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
