@@ -1,4 +1,4 @@
-import SenecaAccess.Earlier.Basic
+import SenecaAccess.Coverage.Basic
 
 /-!
 # Coverage: a closed multi-tenant SaaS with guests
@@ -29,7 +29,7 @@ invitation, a support grant. Each record gives the patterns of its kind,
 with its own values written in, and from the fixed tables of the model
 (roles, states, levels). Each of a person's patterns is put with the
 sign-in its record requires (`Record.gate`), and every pattern names the
-record's organisation (`inOrg`). A record may also take away
+record's organisation under `@org` (`inOrg`). A record may also take away
 (`Record.takes`): a membership takes away accepting a member's role
 anywhere, and a suspended membership takes away all of its organisation.
 The parts are merged, and what nobody may do (`everywhere`) and what the
@@ -38,19 +38,30 @@ what its scopes, apart from what a key never does, and its creator's reach
 both allow (`keyPolicy`). Nothing in the building looks at the entity
 checked, compares two values, counts or reads a clock.
 
-**The facts.** The context gives `cmd`, `name`, and the facts the
-application works out (`inForce`). The actor gives `actor`, `signIn`,
-`twoFactor` and `emailVerified`, or for a key `key` and `keyState`. The
-entity gives the organisation's stored settings first (`org`, `orgSso`,
-`orgTwoFactor`, `orgStanding`, `orgGuests`), then the facts stored on its
-project (`visibility`, `archived`) and one fact `under_<folder>: yes` for
-each folder it is under, then its own fields.
+**The facts.** Each key is under its mark.
+
+* The message gives `cmd`, `name`, and what the sender asks for: `part`,
+  `new_role`, `target_org`, and `folder`, the folder a guest acts under.
+* The actor query is the record named `actor`: the fields of the user or
+  the key that acts (`@actor.id`, `@actor.email_verified`, or for an API
+  key `@actor.key` and `@actor.key_state`), and the facts of the session
+  or key it acts through, as the application established them when it
+  authenticated the call (`@actor.sign_in`, `@actor.two_factor`). It
+  holds nothing else.
+* The facts about the entity are its own fields (`@id`, `@org`,
+  `@project`, `@folder`, `@user`, `@role` and the like), the stored record of its
+  organisation under the name `org` (`@org.sso`, `@org.two_factor`,
+  `@org.standing`, `@org.guests`), for content the stored record of its
+  project under the name `project` (`@project.visibility`,
+  `@project.archived`), and the derived values the application works out
+  for the check (`inForce`, and `%under_folder`).
 
 **How to read the file.** The building comes first, then the theorems of
 the closed boundary and of what the application works out, then the world,
 then one section for each rule of `docs/coverage/saas.md`, in number order.
 Every `example` is proved by `decide`, so the build fails if an answer is
-wrong.
+wrong. The proofs that each policy is well formed use `decide +kernel`, so
+that the kernel does the checking.
 -/
 
 set_option maxRecDepth 8192
@@ -88,9 +99,9 @@ inductive Level where
 inductive Target where
   /-- A project, by its id. -/
   | project (id : Value)
-  /-- A folder, by the key of the fact `under_<folder>` that each entity
-  under it carries. -/
-  | folder (key : Key)
+  /-- A folder, by its id, with the project the folder is in, which the
+  share's record names. -/
+  | folder (id project : Value)
 
 /-- What is shared with a guest, and at what level. -/
 structure Share where
@@ -136,7 +147,7 @@ def reading (name : Value) (rest : Pattern) : Pattern :=
 
 /-- A write of any command: only while the organisation is in good standing. -/
 def writing (cmd name : Value) (rest : Pattern) : Pattern :=
-  ("cmd", cmd) :: ("name", name) :: ("orgStanding", "good") :: rest
+  ("cmd", cmd) :: ("name", name) :: ("@org.standing", "good") :: rest
 
 /-- A command that takes access away: removing, revoking, suspending,
 leaving. It goes through whatever the organisation's standing. -/
@@ -146,22 +157,22 @@ def ending (cmd name : Value) (rest : Pattern) : Pattern :=
 /-- Saving an entity: a write that leaves its organisation, and its place in
 the organisation, unchanged. -/
 def saving (name : Value) (rest : Pattern) : Pattern :=
-  writing "save" name (("orgChanged", "no") :: ("placeChanged", "no") :: rest)
+  writing "save" name (("%org_changed", false) :: ("%place_changed", false) :: rest)
 
 /-- The kinds of entity a project holds, the project included. -/
 def contentKinds : List Value := ["project", "document", "file", "comment"]
 
 /-- A scope while its project is not archived. -/
-def live (scope : Pattern) : Pattern := ("archived", "no") :: scope
+def live (scope : Pattern) : Pattern := ("@project.archived", false) :: scope
 
 /-- Reading the content in a scope, and commenting on it: writing and
 deleting one's own comments while the project is not archived. `scope` says
-which content: `visibility: open`, a private project, a shared project, or a
-folder. -/
+which content: an open project, a private project, a shared project, or a
+shared folder. -/
 def readContent (scope : Pattern) (user : Value) : Permission :=
   contentKinds.map (fun kind => reading kind scope) ++
-  [ saving "comment" (("author", user) :: live scope),
-    writing "remove" "comment" (("author", user) :: live scope) ]
+  [ saving "comment" (("@author", user) :: live scope),
+    writing "remove" "comment" (("@author", user) :: live scope) ]
 
 /-- Also writing and deleting the documents and files in a scope, while
 the project is not archived. -/
@@ -186,7 +197,7 @@ def manageContent (org : Value) (scope : Pattern) : Permission :=
     writing "archive" "project" scope,
     writing "unarchive" "project" scope,
     writing "remove" "project" scope,
-    writing "copy" "project" (("targetOrg", org) :: scope),
+    writing "copy" "project" (("target_org", org) :: scope),
     saving "share" scope,
     ending "remove" "share" scope,
     saving "projectMember" scope,
@@ -229,7 +240,7 @@ def inScope (org user : Value) (role : Role) (scope : Pattern) : Permission :=
 def everyMember (user : Value) : Permission :=
   [ reading "organisation" [],
     reading "membership" [],
-    ending "remove" "membership" [("user", user), ("lastOwner", "no")] ]
+    ending "remove" "membership" [("@user", user), ("%last_owner", false)] ]
 
 /-- What a role may do in the organisation as a whole, by the tables. -/
 def roleTable (user : Value) (role : Role) : Permission :=
@@ -239,21 +250,23 @@ def roleTable (user : Value) (role : Role) : Permission :=
         saving "settings" [],
         reading "audit" [],
         reading "invitation" [],
-        ending "revoke" "invitation" [("state", "pending")],
-        saving "invitation" [("state", "pending"), ("role", "guest"), ("orgGuests", "allowed")],
+        ending "revoke" "invitation" [("@state", "pending")],
+        saving "invitation" [("@state", "pending"), ("@role", "guest"), ("@org.guests", "allowed")],
         reading "share" [],
         reading "apikey" [],
-        saving "apikey" [("creator", user), ("keyState", "active")],
+        saving "apikey" [("@creator", user), ("@key_state", "active")],
         ending "revoke" "apikey" [] ]
     | false => []) ++
   (offers role).map (fun offered =>
-    saving "invitation" [("state", "pending"), ("role", offered), ("inviteeInDomain", "yes")]) ++
+    saving "invitation"
+      [("@state", "pending"), ("@role", offered), ("%invitee_in_domain", true)]) ++
   (removes role).flatMap (fun held =>
-    [ ending "remove" "membership" [("role", held), ("lastOwner", "no")],
-      ending "suspend" "membership" [("role", held), ("lastOwner", "no")],
-      writing "reinstate" "membership" [("role", held)] ]) ++
+    [ ending "remove" "membership" [("@role", held), ("%last_owner", false)],
+      ending "suspend" "membership" [("@role", held), ("%last_owner", false)],
+      writing "reinstate" "membership" [("@role", held)] ]) ++
   (changes role).flatMap (fun before => (changes role).map fun after =>
-    writing "setRole" "membership" [("role", before), ("newRole", after), ("lastOwner", "no")])
+    writing "setRole" "membership"
+      [("@role", before), ("new_role", after), ("%last_owner", false)])
 
 /-- What an owner alone may do. Billing is saved whatever the standing, so
 that a lapsed payment can be put right. -/
@@ -261,18 +274,18 @@ def ownerOnly : Role → Permission
   | .owner =>
     [ writing "remove" "organisation" [],
       reading "billing" [],
-      [("cmd", "save"), ("name", "billing"), ("orgChanged", "no"), ("placeChanged", "no")],
+      [("cmd", "save"), ("name", "billing"), ("%org_changed", false), ("%place_changed", false)],
       reading "supportGrant" [],
       saving "supportGrant" [],
       ending "remove" "supportGrant" [] ]
   | _ => []
 
 /-- The scope of the open projects. -/
-def openScope : Pattern := [("visibility", "open")]
+def openScope : Pattern := [("@project.visibility", "open")]
 
 /-- The scope of a private project a member is named on. -/
 def privateScope (project : Value) : Pattern :=
-  [("project", project), ("visibility", "private")]
+  [("@project", project), ("@project.visibility", "private")]
 
 /-- A membership: while active, the role's patterns, and its patterns in
 each private project the member is named on. While suspended, nothing; and
@@ -286,26 +299,37 @@ def memberPolicy (org user : Value) (role : Role) (state : MemberState)
         inScope org user role (privateScope project))
   | .suspended => .grant []
 
-/-- The scope of a target shared with a guest. -/
-def Target.scope : Target → Pattern
-  | .project id => [("project", id)]
-  | .folder key => [(key, "yes")]
+/-- The scopes of a target shared with a guest. A project is a stored fact
+about the entity, `@project`. A folder gives two scopes. What lies directly
+in it is a stored fact too, the entity's own `@folder`. What lies deeper is
+reached with the folder named in the message, as the folder the guest acts
+under, and the derived value `%under_folder`, which says whether the entity
+lies under the folder the message names. Each scope of a folder also asks
+for the project the folder is in, written in from the share's record. A
+policy cannot check that the folder an entity names is in the project it
+names, so without it a guest who edits a folder could write a document that
+names the folder and another project. -/
+def Target.scopes : Target → List Pattern
+  | .project id => [[("@project", id)]]
+  | .folder id within =>
+      [ [("@project", within), ("@folder", id)],
+        [("folder", id), ("@project", within), ("%under_folder", true)] ]
 
 /-- A guest's access: the patterns of each share, while the access is in
 force and the organisation admits guests; and leaving. -/
 def guestPolicy (user : Value) (shares : List Share) : Policy :=
-  .grant ((ending "remove" "membership" [("user", user), ("role", "guest")] ::
-    shares.flatMap fun share =>
+  .grant ((ending "remove" "membership" [("@user", user), ("@role", "guest")] ::
+    shares.flatMap fun share => share.target.scopes.flatMap fun scope =>
       match share.level with
-      | .viewer => readContent share.target.scope user
-      | .editor => editContent share.target.scope user).map
-    fun pattern => ("guestCurrent", "yes") :: ("orgGuests", "allowed") :: pattern)
+      | .viewer => readContent scope user
+      | .editor => editContent scope user).map
+    fun pattern => ("%guest_current", true) :: ("@org.guests", "allowed") :: pattern)
 
 /-- The pattern of accepting one invitation, offering one role, from a
 verified address. -/
 def accepting (email invitation role : Value) : Pattern :=
-  writing "accept" "invitation" [("id", invitation), ("invitee", email), ("state", "pending"),
-    ("role", role), ("invitationCurrent", "yes"), ("emailVerified", "yes")]
+  writing "accept" "invitation" [("@id", invitation), ("@invitee", email), ("@state", "pending"),
+    ("@role", role), ("%invitation_current", true), ("@actor.email_verified", true)]
 
 /--
 A pending invitation addressed to the actor. A member's role needs a free
@@ -314,9 +338,9 @@ actor holds anywhere takes away the member's roles (`Record.takes`).
 -/
 def invitedPolicy (email invitation : Value) : Policy :=
   .grant (((["owner", "admin", "member"] : List Value).map fun role =>
-      accepting email invitation role ++ ([("seatFree", "yes")] : Pattern)) ++
-    [ accepting email invitation "guest" ++ ([("orgGuests", "allowed")] : Pattern),
-      reading "invitation" [("id", invitation), ("invitee", email)] ])
+      accepting email invitation role ++ ([("%seat_free", true)] : Pattern)) ++
+    [ accepting email invitation "guest" ++ ([("@org.guests", "allowed")] : Pattern),
+      reading "invitation" [("@id", invitation), ("@invitee", email)] ])
 
 /-- What support staff read: the organisation's configuration, and not its
 content, audit log, keys or billing. -/
@@ -324,7 +348,7 @@ def supportKinds : List Value := ["organisation", "settings", "membership", "inv
 
 /-- A support grant: reading the configuration, while the grant is in force. -/
 def supportPolicy : Policy :=
-  .grant (supportKinds.map fun kind => reading kind [("supportCurrent", "yes")])
+  .grant (supportKinds.map fun kind => reading kind [("%support_current", true)])
 
 /-- The patterns a record gives, before sign-in and its organisation. -/
 def Record.body (user email : Value) : Record → Policy
@@ -342,17 +366,18 @@ its organisation, whatever other record the actor holds there.
 def Record.takes : Record → Permission
   | .member org _ state _ =>
     (((["owner", "admin", "member"] : List Value).map fun role =>
-      [("cmd", "accept"), ("name", "invitation"), ("role", role)]) : Permission) ++
+      [("cmd", "accept"), ("name", "invitation"), ("@role", role)]) : Permission) ++
     match state with
     | .active => []
-    | .suspended => [[("org", org)]]
+    | .suspended => [[("@org", org)]]
   | _ => []
 
 /-- Single sign-on: not required by the organisation, or used. -/
-def ssoGate : Permission := [[("orgSso", "optional")], [("signIn", "sso")]]
+def ssoGate : Permission := [[("@org.sso", "optional")], [("@actor.sign_in", "sso")]]
 
 /-- Two-factor: not required by the organisation, or used. -/
-def twoFactorGate : Permission := [[("orgTwoFactor", "optional")], [("twoFactor", "yes")]]
+def twoFactorGate : Permission :=
+  [[("@org.two_factor", "optional")], [("@actor.two_factor", true)]]
 
 /-- The sign-in a record requires: single sign-on and two-factor of a
 member, two-factor of anyone else. Each pattern asks for the safe value, so
@@ -366,7 +391,7 @@ def Record.gate : Record → Permission
 /-- The pairs every pattern of a record in an organisation has: the
 organisation, and the address allow-list passed. -/
 def stamp (org : Value) (pattern : Pattern) : Pattern :=
-  ("org", org) :: ("addressAllowed", "yes") :: pattern
+  ("@org", org) :: ("%address_allowed", true) :: pattern
 
 /-- A policy put inside one organisation: every pattern it grants is
 stamped with the organisation. Its exclusions are its own, and unchanged. -/
@@ -434,22 +459,27 @@ structure ApiKey where
 /--
 **The policy of an API key.** What the key's scopes, in its organisation,
 apart from `keyNever`, and its creator's reach both allow (`Policy.both`).
-The key must be active (`keyState`, stored on the key) and in force
-(`keyCurrent`). A key is its own credential, and its creator's reach is
-taken without sign-in.
+The key must be active (`@actor.key_state`, stored on the key that makes
+the request) and in force (`%key_current`). A key is its own credential,
+and its creator's reach is taken without sign-in.
 -/
 def keyPolicy (key : ApiKey) (creator : Holdings) : Policy :=
   Policy.both
     (inOrg key.org ((Policy.grant ((key.scopes.flatMap Scope.permission).map fun pattern =>
-      ("keyState", "active") :: ("keyCurrent", "yes") :: pattern)).excluding keyNever))
+      ("@actor.key_state", "active") :: ("%key_current", true) :: pattern)).excluding keyNever))
     (reach false creator)
 
-/-! ## The closed boundary, for every actor -/
+/-! ## The closed boundary, for every actor
+
+The organisation an entity is in is its stored field `org`, under the key
+`@org`. No message can state it: a key with a mark is never read from the
+message (`Policy.allowsEntity_congr_message`).
+-/
 
 /-- Every pattern a policy put in an organisation grants names that
-organisation. -/
+organisation under `@org`. -/
 theorem org_mem_of_mem_grants_inOrg {org : Value} {body : Policy} {pattern : Pattern}
-    (hmem : pattern ∈ (inOrg org body).grants) : ("org", org) ∈ pattern := by
+    (hmem : pattern ∈ (inOrg org body).grants) : ("@org", org) ∈ pattern := by
   induction body with
   | grant permission =>
     obtain ⟨source, _, rfl⟩ := List.mem_map.mp hmem
@@ -462,7 +492,7 @@ theorem org_mem_of_mem_grants_inOrg {org : Value} {body : Policy} {pattern : Pat
 unless the organisation's id is the star. -/
 theorem org_eq_of_allows_inOrg {org : Value} {body : Policy} {query : Query}
     (h : (inOrg org body).Allows query) (hstar : org ≠ star) :
-    query "org" = some org := by
+    query "@org" = some org := by
   obtain ⟨pattern, hmem, hmatch⟩ := h.permits_grants
   obtain ⟨value, hget, hor⟩ := hmatch _ (org_mem_of_mem_grants_inOrg hmem)
   rcases hor with hor | hor
@@ -472,34 +502,35 @@ theorem org_eq_of_allows_inOrg {org : Value} {body : Policy} {query : Query}
 /--
 **Nothing outside the actor's organisations.** For every actor, with or
 without sign-in, and every query: if the reach built for the actor allows
-the query, then the query's `org` is the organisation of a record the actor
-holds. The one condition is that no organisation's id is the text `*`,
-which a pattern reads as the star.
+the query, then the query's `@org` is the organisation of a record the
+actor holds. The one condition is that no organisation's id is the text
+`*`, which a pattern reads as the star.
 -/
 theorem org_of_allows_reach {signIn : Bool} {holdings : Holdings} {query : Query}
     (hstar : ∀ record ∈ holdings.records, record.org ≠ star)
     (h : (reach signIn holdings).Allows query) :
-    ∃ record ∈ holdings.records, query "org" = some record.org := by
+    ∃ record ∈ holdings.records, query "@org" = some record.org := by
   obtain ⟨part, hpart, hallows⟩ := Policy.allows_merge.mp h.1
   obtain ⟨record, hrecord, rfl⟩ := List.mem_map.mp hpart
   exact ⟨record, hrecord, org_eq_of_allows_inOrg hallows (hstar record hrecord)⟩
 
 /--
 **The closed boundary, for an entity.** For every actor, with or without
-sign-in, and every context, actor query and entity in which neither the
-context nor the actor query gives a value for `org`: if the reach built for
-the actor allows the entity, then the entity's `org` is the organisation of
-a record the actor holds.
+sign-in, every message, and every actor query that gives no value for
+`@org`: if the reach built for the actor allows the entity, then the
+entity's `@org` is the organisation of a record the actor holds. The
+message is not constrained: `@org` is a stored key, and is never read from
+it.
 -/
 theorem entity_org_of_allowsEntity {signIn : Bool} {holdings : Holdings}
-    {context actor entity : Query}
+    {message actor entity : Query}
     (hstar : ∀ record ∈ holdings.records, record.org ≠ star)
-    (hcontext : context "org" = none) (hactor : actor "org" = none)
-    (h : (reach signIn holdings).AllowsEntity context actor entity) :
-    ∃ record ∈ holdings.records, entity "org" = some record.org := by
-  obtain ⟨record, hrecord, hget⟩ := org_of_allows_reach hstar h
+    (hactor : actor "@org" = none)
+    (h : (reach signIn holdings).AllowsEntity message actor entity) :
+    ∃ record ∈ holdings.records, entity "@org" = some record.org := by
+  obtain ⟨record, hrecord, hget⟩ := org_of_allows_reach hstar h.allows
   refine ⟨record, hrecord, ?_⟩
-  rw [gather_apply, hcontext, hactor] at hget
+  rw [gather_of_stored (key := "@org") (by decide), hactor, Option.none_or] at hget
   exact hget
 
 /--
@@ -509,18 +540,17 @@ organisations the actor holds a record in. Which of them, the rule cannot
 say: see rule 3.
 -/
 theorem update_orgs_of_allowsOperation {signIn : Bool} {holdings : Holdings}
-    {context actor stored updated : Query}
+    {message actor stored updated : Query}
     (hstar : ∀ record ∈ holdings.records, record.org ≠ star)
-    (hcontext : context "org" = none) (hactor : actor "org" = none)
-    (h : (reach signIn holdings).AllowsOperation context actor (.update stored updated)) :
-    (∃ record ∈ holdings.records, stored "org" = some record.org) ∧
-      ∃ record ∈ holdings.records, updated "org" = some record.org :=
-  ⟨entity_org_of_allowsEntity hstar hcontext hactor h.1,
-    entity_org_of_allowsEntity hstar hcontext hactor h.2⟩
+    (hactor : actor "@org" = none)
+    (h : (reach signIn holdings).AllowsOperation message actor (.update stored updated)) :
+    (∃ record ∈ holdings.records, stored "@org" = some record.org) ∧
+      ∃ record ∈ holdings.records, updated "@org" = some record.org :=
+  ⟨entity_org_of_allowsEntity hstar hactor h.1, entity_org_of_allowsEntity hstar hactor h.2⟩
 
 /--
 **A record elsewhere adds nothing.** For every actor, with or without
-sign-in, and every query whose `org` is a given organisation: if the reach
+sign-in, and every query whose `@org` is a given organisation: if the reach
 built from all the actor's records allows the query, so does the reach
 built from their records in that organisation alone. So a membership in one
 organisation gives nothing in another, and a member who is a guest
@@ -531,7 +561,7 @@ here (rule 20).
 theorem allows_records_in_of_allows_reach {signIn : Bool} {holdings : Holdings}
     {query : Query} {org : Value}
     (hstar : ∀ record ∈ holdings.records, record.org ≠ star)
-    (horg : query "org" = some org)
+    (horg : query "@org" = some org)
     (h : (reach signIn holdings).Allows query) :
     (reach signIn { holdings with
       records := holdings.records.filter fun record => decide (record.org = org) }).Allows
@@ -558,29 +588,29 @@ is in the key's organisation, and in an organisation its creator holds a
 record in.
 -/
 theorem entity_org_of_allowsEntity_key {key : ApiKey} {creator : Holdings}
-    {context actor entity : Query}
+    {message actor entity : Query}
     (hkey : key.org ≠ star) (hstar : ∀ record ∈ creator.records, record.org ≠ star)
-    (hcontext : context "org" = none) (hactor : actor "org" = none)
-    (h : (keyPolicy key creator).AllowsEntity context actor entity) :
-    entity "org" = some key.org ∧
-      ∃ record ∈ creator.records, entity "org" = some record.org := by
+    (hactor : actor "@org" = none)
+    (h : (keyPolicy key creator).AllowsEntity message actor entity) :
+    entity "@org" = some key.org ∧
+      ∃ record ∈ creator.records, entity "@org" = some record.org := by
   obtain ⟨hscopes, hcreator⟩ := Policy.allowsEntity_both_iff.mp h
-  have hget := org_eq_of_allows_inOrg hscopes hkey
-  rw [gather_apply, hcontext, hactor] at hget
-  exact ⟨hget, entity_org_of_allowsEntity hstar hcontext hactor hcreator⟩
+  have hget := org_eq_of_allows_inOrg hscopes.allows hkey
+  rw [gather_of_stored (key := "@org") (by decide), hactor, Option.none_or] at hget
+  exact ⟨hget, entity_org_of_allowsEntity hstar hactor hcreator⟩
 
 /-! ## What the application works out -/
 
 /--
 **No policy reads the clock.** No policy allows exactly the queries in
-which the time `now` is before the time `expiresAt`, each a number. So the
-expiry of an invitation, a guest's access, a support grant or a key is
-worked out by the application. Writing the times another way does not help
-(`Policy.no_policy_orders_two_keys`).
+which the time of the check, `%now`, is before the stored expiry,
+`@expires_at`, each a number. So the expiry of an invitation, a guest's
+access, a support grant or a key is worked out by the application. Writing
+the times another way does not help (`Policy.no_policy_orders_two_keys`).
 -/
 theorem no_policy_checks_expiry :
     ¬ ∃ policy : Policy, ∀ now expiresAt : Nat,
-        policy.Allows (queryOf [("now", .number now), ("expiresAt", .number expiresAt)]) ↔
+        policy.Allows (queryOf [("%now", .number now), ("@expires_at", .number expiresAt)]) ↔
           now < expiresAt :=
   Policy.no_policy_orders_two_numbers (by decide)
 
@@ -588,30 +618,31 @@ theorem no_policy_checks_expiry :
 **No policy checks a seat limit.** No policy allows exactly the queries in
 which the seats used are fewer than the seats bought, each a number. And no
 fact stored on one entity holds the seats used: that is a count of
-memberships.
+memberships, so it could be passed only as a derived value, `%seats_used`.
 -/
 theorem no_policy_checks_seats :
     ¬ ∃ policy : Policy, ∀ used bought : Nat,
-        policy.Allows (queryOf [("seatsUsed", .number used), ("seatsBought", .number bought)]) ↔
+        policy.Allows
+            (queryOf [("%seats_used", .number used), ("@org.seats_bought", .number bought)]) ↔
           used < bought :=
   Policy.no_policy_orders_two_numbers (by decide)
 
 /--
 **No email domain.** No policy allows exactly the invitations whose
-`invitee` ends with given text, such as `@acme.com`, unless the text is
+`@invitee` ends with given text, such as `@acme.com`, unless the text is
 empty. So an organisation's limit on the domain of invitees is worked out
 by the application (`Policy.no_policy_tests_property`).
 -/
 theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ []) :
     ¬ ∃ policy : Policy, ∀ text : String,
-        policy.Allows (queryOf [("invitee", .text text)]) ↔ domain <:+ text.toList := by
+        policy.Allows (queryOf [("@invitee", .text text)]) ↔ domain <:+ text.toList := by
   intro ⟨policy, hexact⟩
   -- the property that the policy would decide, of every value
   let holds : Value → Prop := fun value =>
     match value with
     | .text text => domain <:+ text.toList
-    | other => policy.Allows (queryOf [("invitee", other)])
-  refine Policy.no_policy_tests_property "invitee" holds ?_ ?_ ⟨policy, fun value => ?_⟩
+    | other => policy.Allows (queryOf [("@invitee", other)])
+  refine Policy.no_policy_tests_property "@invitee" holds ?_ ?_ ⟨policy, fun value => ?_⟩
   · intro values
     refine ⟨.text (String.ofList
       (List.replicate ((values.map textLength).sum + 1) 'a' ++ domain)),
@@ -645,67 +676,98 @@ theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ 
 
 /--
 **No address range.** No policy allows exactly the requests whose
-`address` starts with `10.`, the text of a network range. So an allow-list
-of addresses is worked out by the application (`Policy.no_policy_tests_prefix`).
+`@actor.address`, the address the call came from, starts with `10.`, the
+text of a network range. So an allow-list of addresses is worked out by
+the application (`Policy.no_policy_tests_prefix`).
 -/
 theorem no_policy_tests_address_range :
     ¬ ∃ policy : Policy, ∀ text : String,
-        policy.Allows (queryOf [("address", .text text)]) ↔ "10.".toList <+: text.toList :=
-  Policy.no_policy_tests_prefix "address" (by decide)
+        policy.Allows (queryOf [("@actor.address", .text text)]) ↔
+          "10.".toList <+: text.toList :=
+  Policy.no_policy_tests_prefix "@actor.address" (by decide)
 
 /-! ## The world -/
 
-/-- The settings of an organisation, stored on it and passed with every
-entity of it: single sign-on, two-factor, standing, and guests. -/
-def orgFacts (org sso twoFactor standing guests : Value) : List (Key × Value) :=
-  [("org", org), ("orgSso", sso), ("orgTwoFactor", twoFactor), ("orgStanding", standing),
-    ("orgGuests", guests)]
+/-- The stored record of an organisation, passed under the name `org` with
+every entity of it: single sign-on, two-factor, standing, and guests. -/
+def orgRecord (sso twoFactor standing guests : Value) : List (Key × Value) :=
+  [("@org.sso", sso), ("@org.two_factor", twoFactor), ("@org.standing", standing),
+    ("@org.guests", guests)]
 
-/-- An entity of `acme`, from its fields: no sign-in required, in good
-standing, guests admitted. The stored settings come first, so that a field
-of the same name on the entity does not take their place. -/
-def inAcme (fields : List (Key × Value)) : Query :=
-  queryOf (orgFacts "acme" "optional" "optional" "good" "allowed" ++ fields)
+/-- The record of `acme`: no sign-in required, in good standing, guests
+admitted. -/
+def acmeRecord : List (Key × Value) := orgRecord "optional" "optional" "good" "allowed"
 
-/-- An entity of `acme` as it would be with the settings given. -/
-def inAcmeWith (sso twoFactor standing guests : Value) (fields : List (Key × Value)) : Query :=
-  queryOf (orgFacts "acme" sso twoFactor standing guests ++ fields)
+/-- The record of `globex`, as for `acme`. -/
+def globexRecord : List (Key × Value) := orgRecord "optional" "optional" "good" "allowed"
 
-/-- An entity of `globex`, as for `acme`. -/
-def inGlobex (fields : List (Key × Value)) : Query :=
-  queryOf (orgFacts "globex" "optional" "optional" "good" "allowed" ++ fields)
+/-- The stored record of a project, passed under the name `project` with
+every entity of its content. For a project, it is the project itself. -/
+def projectRecord (visibility : Value) (archived : Bool) : List (Key × Value) :=
+  [("@project.visibility", visibility), ("@project.archived", archived)]
 
 /--
-What the application works out for each check, as it stands for most of
-the examples: the address is allowed, the update changes neither the
-organisation nor the place in it, the membership is not the last owner's, a
-seat is free, the invitee's domain is allowed, and the invitation, the
-guest's access, the support grant and the key are in force. An example that
-needs another answer gives it first, and the first value of a key is the
-one taken.
+The derived values the application works out for each check, as they stand
+for most of the examples: the address is allowed, the update changes
+neither the organisation nor the place in it, the membership is not the
+last owner's, a seat is free, the invitee's domain is allowed, and the
+invitation, the guest's access, the support grant and the key are in force.
+An example that needs another answer gives it with `withDerived`, or leaves
+a value out with `leaveOut`.
 -/
 def inForce : List (Key × Value) :=
-  [("addressAllowed", "yes"), ("orgChanged", "no"), ("placeChanged", "no"), ("lastOwner", "no"),
-    ("seatFree", "yes"), ("inviteeInDomain", "yes"), ("invitationCurrent", "yes"),
-    ("guestCurrent", "yes"), ("supportCurrent", "yes"), ("keyCurrent", "yes")]
+  [("%address_allowed", true), ("%org_changed", false), ("%place_changed", false),
+    ("%last_owner", false), ("%seat_free", true), ("%invitee_in_domain", true),
+    ("%invitation_current", true), ("%guest_current", true), ("%support_current", true),
+    ("%key_current", true)]
 
-/-- The context of a message: the command, the kind of entity, any facts
-given for the example, and the facts in force. -/
-def context (cmd name : Value) (facts : List (Key × Value) := []) : Query :=
-  queryOf ([("cmd", cmd), ("name", name)] ++ facts ++ inForce)
+/-- The facts about an entity: its own fields, the named records it is
+passed with, and the derived values in force. -/
+def checked (fields records : List (Key × Value)) : Query :=
+  queryOf (fields ++ records ++ inForce)
 
-/-- A person signed in: how (`sso` or `password`), whether with two-factor,
-and what is stored on the user, such as a verified address. -/
-def person (user signIn twoFactor : Value) (stored : List (Key × Value)) : Query :=
-  queryOf ([("actor", user), ("signIn", signIn), ("twoFactor", twoFactor)] ++ stored)
+/-- The same facts with some derived values worked out otherwise: each
+value given here is read in place of the one the facts hold. -/
+def withDerived (values : List (Key × Value)) (entity : Query) : Query :=
+  fun key => (queryOf values key).or (entity key)
 
-/-- A request made with an API key, and the key's stored state. -/
+/-- The same facts with the value under one key left out. -/
+def leaveOut (left : Key) (entity : Query) : Query :=
+  fun key => if key == left then none else entity key
+
+/-- An entity of `acme`, from its fields, passed with the record of `acme`. -/
+def inAcme (fields : List (Key × Value)) : Query :=
+  checked (("@org", "acme") :: fields) acmeRecord
+
+/-- An entity of `acme` with the settings of `acme` as given. -/
+def inAcmeWith (sso twoFactor standing guests : Value) (fields : List (Key × Value)) : Query :=
+  checked (("@org", "acme") :: fields) (orgRecord sso twoFactor standing guests)
+
+/-- An entity of `globex`, passed with the record of `globex`. -/
+def inGlobex (fields : List (Key × Value)) : Query :=
+  checked (("@org", "globex") :: fields) globexRecord
+
+/-- The message: the command, the kind of entity, and anything else the
+sender names. -/
+def message (cmd name : Value) (extra : List (Key × Value) := []) : Query :=
+  queryOf ([("cmd", cmd), ("name", name)] ++ extra)
+
+/-- A person signed in: the record named `actor`, with the facts of the
+session the application established (how they signed in, `sso` or
+`password`, and whether with two-factor), and what else is stored on the
+user, such as a verified address. -/
+def person (user signIn : Value) (twoFactor : Bool) (stored : List (Key × Value)) : Query :=
+  queryOf ([("@actor.id", user), ("@actor.sign_in", signIn), ("@actor.two_factor", twoFactor)] ++
+    stored)
+
+/-- A request made with an API key: the record named `actor` is the key's,
+with its stored state. -/
 def keyActor (key state : Value) : Query :=
-  queryOf [("key", key), ("keyState", state)]
+  queryOf [("@actor.key", key), ("@actor.key_state", state)]
 
 /-- The ids of a list of entities, to compare lists. -/
 def ids (entities : List Query) : List (Option Value) :=
-  entities.map (· "id")
+  entities.map (· "@id")
 
 /-! ### Who holds what -/
 
@@ -742,9 +804,14 @@ def dave : Holdings :=
     [.member "globex" .owner .active [], .guest "acme" [⟨.project "roadmap", .viewer⟩],
       .invited "acme" "inv2", .invited "acme" "inv3"]⟩
 
-/-- `hana`, a guest of `acme` who views the folder `specs`. -/
+/-- `hana`, a guest of `acme` who views the folder `specs`, which is in the
+project `wiki`. -/
 def hana : Holdings :=
-  ⟨"hana", "hana@example.com", [.guest "acme" [⟨.folder "under_specs", .viewer⟩]]⟩
+  ⟨"hana", "hana@example.com", [.guest "acme" [⟨.folder "specs" "wiki", .viewer⟩]]⟩
+
+/-- `ivy`, a guest of `acme` who edits the folder `specs`. -/
+def ivy : Holdings :=
+  ⟨"ivy", "ivy@example.com", [.guest "acme" [⟨.folder "specs" "wiki", .editor⟩]]⟩
 
 /-- `erin`, who holds only an invitation to `acme`. -/
 def erin : Holdings := ⟨"erin", "erin@example.com", [.invited "acme" "inv1"]⟩
@@ -767,98 +834,152 @@ def readKey : ApiKey := ⟨"acme", [.read]⟩
 /-- A key of `acme`, to read and write. -/
 def writeKey : ApiKey := ⟨"acme", [.read, .write]⟩
 
+/-! ### Each policy is well formed
+
+Every key that the policy of each actor of the world names is one a policy
+may name: a key of the message, a field of the entity, a field of the
+record `actor`, `org` or `project`, or a derived value. The larger
+policies list more keys than the elaborator's `decide` walks within its
+depth of recursion, so the kernel checks each policy (`decide +kernel`).
+-/
+
+example : (policyOf alice).WellFormed := by decide +kernel
+example : (policyOf bob).WellFormed := by decide +kernel
+example : (policyOf carol).WellFormed := by decide +kernel
+example : (policyOf carolOnWiki).WellFormed := by decide +kernel
+example : (policyOf carolSuspended).WellFormed := by decide +kernel
+example : (policyOf dave).WellFormed := by decide +kernel
+example : (policyOf hana).WellFormed := by decide +kernel
+example : (policyOf ivy).WellFormed := by decide +kernel
+example : (policyOf erin).WellFormed := by decide +kernel
+example : (policyOf ziv).WellFormed := by decide +kernel
+example : (policyOf frank).WellFormed := by decide +kernel
+example : (policyOf gina).WellFormed := by decide +kernel
+example : (keyPolicy readKey bob).WellFormed := by decide +kernel
+example : (keyPolicy writeKey carol).WellFormed := by decide +kernel
+example : (keyPolicy writeKey bob).WellFormed := by decide +kernel
+example : (keyPolicy writeKey gina).WellFormed := by decide +kernel
+example : (keyPolicy writeKey alice).WellFormed := by decide +kernel
+example : (keyPolicy readKey alice).WellFormed := by decide +kernel
+
 /-! ### How each signs in -/
 
 /-- `alice`, through single sign-on with two-factor. -/
-def aliceIn := person "alice" "sso" "yes" [("emailVerified", "yes")]
+def aliceIn := person "alice" "sso" true [("@actor.email_verified", true)]
 /-- `bob`, through single sign-on with two-factor. -/
-def bobIn := person "bob" "sso" "yes" [("emailVerified", "yes")]
+def bobIn := person "bob" "sso" true [("@actor.email_verified", true)]
 /-- `carol`, through single sign-on with two-factor. -/
-def carolIn := person "carol" "sso" "yes" [("emailVerified", "yes")]
+def carolIn := person "carol" "sso" true [("@actor.email_verified", true)]
 /-- `dave`, with a password and two-factor. -/
-def daveIn := person "dave" "password" "yes" [("emailVerified", "yes")]
+def daveIn := person "dave" "password" true [("@actor.email_verified", true)]
 /-- `hana`, with a password and two-factor. -/
-def hanaIn := person "hana" "password" "yes" [("emailVerified", "yes")]
+def hanaIn := person "hana" "password" true [("@actor.email_verified", true)]
+/-- `ivy`, with a password and two-factor. -/
+def ivyIn := person "ivy" "password" true [("@actor.email_verified", true)]
 /-- `erin`, with a password and two-factor. -/
-def erinIn := person "erin" "password" "yes" [("emailVerified", "yes")]
+def erinIn := person "erin" "password" true [("@actor.email_verified", true)]
 /-- `ziv`, with a password and two-factor. -/
-def zivIn := person "ziv" "password" "yes" [("emailVerified", "yes")]
+def zivIn := person "ziv" "password" true [("@actor.email_verified", true)]
 /-- `frank`, with a password and two-factor. -/
-def frankIn := person "frank" "password" "yes" [("emailVerified", "yes")]
+def frankIn := person "frank" "password" true [("@actor.email_verified", true)]
 
 /-! ### The entities -/
 
 /-- The organisation `acme` itself. -/
-def acmeProfile := inAcme [("id", "acme")]
+def acmeProfile := inAcme [("@id", "acme")]
 /-- The settings of `acme`. -/
-def acmeSettings := inAcme [("id", "acme-settings")]
+def acmeSettings := inAcme [("@id", "acme-settings")]
 /-- The billing details of `acme`. -/
-def acmeBilling := inAcme [("id", "acme-billing")]
+def acmeBilling := inAcme [("@id", "acme-billing")]
 /-- `alice`'s membership of `acme`. -/
-def aliceMembership := inAcme [("id", "m1"), ("user", "alice"), ("role", "owner")]
+def aliceMembership := inAcme [("@id", "m1"), ("@user", "alice"), ("@role", "owner")]
 /-- `bob`'s membership of `acme`. -/
-def bobMembership := inAcme [("id", "m2"), ("user", "bob"), ("role", "admin")]
+def bobMembership := inAcme [("@id", "m2"), ("@user", "bob"), ("@role", "admin")]
 /-- `carol`'s membership of `acme`. -/
-def carolMembership := inAcme [("id", "m3"), ("user", "carol"), ("role", "member")]
+def carolMembership := inAcme [("@id", "m3"), ("@user", "carol"), ("@role", "member")]
 /-- `dave`'s guest membership of `acme`. -/
-def daveMembership := inAcme [("id", "m4"), ("user", "dave"), ("role", "guest")]
-/-- A project of `acme`: its id is also its `project`. -/
-def acmeProject (id visibility archived : Value) : Query := inAcme
-  [("id", id), ("project", id), ("visibility", visibility), ("archived", archived)]
+def daveMembership := inAcme [("@id", "m4"), ("@user", "dave"), ("@role", "guest")]
+/-- Content of `acme` in a project, passed with the records of `acme` and of
+the project. -/
+def acmeContent (project visibility : Value) (archived : Bool) (fields : List (Key × Value)) :
+    Query :=
+  checked (("@org", "acme") :: ("@project", project) :: fields)
+    (acmeRecord ++ projectRecord visibility archived)
+/-- A project of `acme`: its field `project` is its own id. -/
+def acmeProject (id visibility : Value) (archived : Bool) : Query :=
+  acmeContent id visibility archived [("@id", id)]
 /-- The open project `roadmap`. -/
-def roadmap := acmeProject "roadmap" "open" "no"
+def roadmap := acmeProject "roadmap" "open" false
 /-- `roadmap` renamed. -/
-def roadmapRenamed := inAcme [("id", "roadmap"), ("project", "roadmap"), ("visibility", "open"),
-  ("archived", "no"), ("title", "Roadmap 2027")]
+def roadmapRenamed :=
+  acmeContent "roadmap" "open" false [("@id", "roadmap"), ("@title", "Roadmap 2027")]
 /-- `roadmap` archived. -/
-def roadmapArchived := acmeProject "roadmap" "open" "yes"
+def roadmapArchived := acmeProject "roadmap" "open" true
 /-- The private project `secret`. -/
-def secret := acmeProject "secret" "private" "no"
+def secret := acmeProject "secret" "private" false
 /-- `secret` made open by a save. -/
-def secretOpened := acmeProject "secret" "open" "no"
+def secretOpened := acmeProject "secret" "open" false
 /-- The open project `wiki`. -/
-def wiki := acmeProject "wiki" "open" "no"
+def wiki := acmeProject "wiki" "open" false
 /-- `wiki` made private by a save. -/
-def wikiHidden := acmeProject "wiki" "private" "no"
+def wikiHidden := acmeProject "wiki" "private" false
 /-- A new project `p9`, open. -/
-def newOpen := acmeProject "p9" "open" "no"
+def newOpen := acmeProject "p9" "open" false
 /-- A new project `p9`, private. -/
-def newPrivate := acmeProject "p9" "private" "no"
-/-- Content of `acme` in a project, with the project's stored facts. -/
-def acmeContent (project visibility archived : Value) (fields : List (Key × Value)) : Query :=
-  inAcme ([("project", project), ("visibility", visibility), ("archived", archived)] ++ fields)
+def newPrivate := acmeProject "p9" "private" false
 /-- A document in `roadmap`. -/
-def roadmapDoc := acmeContent "roadmap" "open" "no" [("id", "d1")]
+def roadmapDoc := acmeContent "roadmap" "open" false [("@id", "d1")]
 /-- The same document with its text changed. -/
-def roadmapDocEdited := acmeContent "roadmap" "open" "no" [("id", "d1"), ("text", "v2")]
+def roadmapDocEdited := acmeContent "roadmap" "open" false [("@id", "d1"), ("@text", "v2")]
 /-- A document in `roadmap` while it is archived. -/
-def archivedDoc := acmeContent "roadmap" "open" "yes" [("id", "d1")]
+def archivedDoc := acmeContent "roadmap" "open" true [("@id", "d1")]
 /-- A file in `roadmap`. -/
-def roadmapFile := acmeContent "roadmap" "open" "no" [("id", "f1")]
-/-- A document in `wiki`, in no folder. -/
-def wikiDoc := acmeContent "wiki" "open" "no" [("id", "d3")]
-/-- A document in the folder `specs` of `wiki`. -/
-def specsDoc := acmeContent "wiki" "open" "no" [("id", "d20"), ("under_specs", "yes")]
-/-- A document in `specs/api/v2`, three folders down. -/
-def deepDoc := acmeContent "wiki" "open" "no"
-  [("id", "d21"), ("under_specs", "yes"), ("under_api", "yes"), ("under_v2", "yes")]
-/-- A document in `designs`, a folder beside `specs`. -/
-def designsDoc := acmeContent "wiki" "open" "no" [("id", "d22"), ("under_designs", "yes")]
+def roadmapFile := acmeContent "roadmap" "open" false [("@id", "f1")]
+/-- A document in `wiki`, in no folder, with `%under_folder` as worked out
+for a message that names the folder `specs`. -/
+def wikiDoc :=
+  withDerived [("%under_folder", false)] (acmeContent "wiki" "open" false [("@id", "d3")])
+/-- A document in the folder `specs` of `wiki`, with `%under_folder` as
+worked out for a message that names `specs`. -/
+def specsDoc := withDerived [("%under_folder", true)]
+  (acmeContent "wiki" "open" false [("@id", "d20"), ("@folder", "specs")])
+/-- A document in `specs/api/v2`, three folders down: its own folder is
+`v2`, whose parent is `api`, whose parent is `specs`. -/
+def deepDoc := withDerived [("%under_folder", true)]
+  (acmeContent "wiki" "open" false [("@id", "d21"), ("@folder", "v2")])
+/-- A document in `designs`, a folder beside `specs`, with `%under_folder`
+as worked out for a message that names `specs`. -/
+def designsDoc := withDerived [("%under_folder", false)]
+  (acmeContent "wiki" "open" false [("@id", "d22"), ("@folder", "designs")])
+/-- The same document, with `%under_folder` as worked out for a message
+that names `designs`. -/
+def designsDocUnderDesigns := withDerived [("%under_folder", true)] designsDoc
+/-- A new document in the folder `specs`, in `wiki`, the project the folder
+is in. -/
+def newSpecsDoc := acmeContent "wiki" "open" false [("@id", "d30"), ("@folder", "specs")]
+/-- A new document that names the folder `specs` and the private project
+`secret`, which that folder is not in. -/
+def specsDocInSecret :=
+  acmeContent "secret" "private" false [("@id", "d31"), ("@folder", "specs")]
+/-- A document of `roadmap` that names the folder `specs`, with
+`%under_folder` as it would be worked out from that folder. -/
+def specsDocInRoadmap := withDerived [("%under_folder", true)]
+  (acmeContent "roadmap" "open" false [("@id", "d32"), ("@folder", "specs")])
 /-- A document in `secret`. -/
-def secretDoc := acmeContent "secret" "private" "no" [("id", "d2")]
+def secretDoc := acmeContent "secret" "private" false [("@id", "d2")]
 /-- The document of `secret` written as if it were in `roadmap`. -/
-def secretDocMoved := acmeContent "roadmap" "open" "no" [("id", "d2")]
+def secretDocMoved := acmeContent "roadmap" "open" false [("@id", "d2")]
 /-- `carol`'s comment in `roadmap`. -/
-def carolComment := acmeContent "roadmap" "open" "no" [("id", "c1"), ("author", "carol")]
+def carolComment := acmeContent "roadmap" "open" false [("@id", "c1"), ("@author", "carol")]
 /-- `carol`'s comment in `roadmap` while it is archived. -/
-def archivedComment := acmeContent "roadmap" "open" "yes" [("id", "c1"), ("author", "carol")]
+def archivedComment := acmeContent "roadmap" "open" true [("@id", "c1"), ("@author", "carol")]
 /-- `bob`'s comment in `roadmap`. -/
-def bobComment := acmeContent "roadmap" "open" "no" [("id", "c2"), ("author", "bob")]
+def bobComment := acmeContent "roadmap" "open" false [("@id", "c2"), ("@author", "bob")]
 /-- `carol`'s comment in `secret`. -/
-def secretComment := acmeContent "secret" "private" "no" [("id", "c9"), ("author", "carol")]
+def secretComment := acmeContent "secret" "private" false [("@id", "c9"), ("@author", "carol")]
 /-- An invitation to `acme`. -/
 def invitation (id invitee role state : Value) : Query :=
-  inAcme [("id", id), ("invitee", invitee), ("role", role), ("state", state)]
+  inAcme [("@id", id), ("@invitee", invitee), ("@role", role), ("@state", state)]
 /-- The invitation of `erin` to `acme` as a member, pending. -/
 def erinInvitation := invitation "inv1" "erin@example.com" "member" "pending"
 /-- The same invitation, accepted. -/
@@ -876,19 +997,19 @@ def zivAsAdmin := invitation "inv7" "ziv@example.com" "admin" "pending"
 /-- A new invitation to `acme`, offering the given role. -/
 def newInvitation (role : Value) := invitation "inv9" "zoe@acme.com" role "pending"
 /-- The share of `roadmap` with `dave`. -/
-def roadmapShare := acmeContent "roadmap" "open" "no" [("id", "s1"), ("user", "dave")]
+def roadmapShare := acmeContent "roadmap" "open" false [("@id", "s1"), ("@user", "dave")]
 /-- A share of the folder `specs` of `wiki` with `hana`. -/
-def specsShare := acmeContent "wiki" "open" "no"
-  [("id", "s2"), ("user", "hana"), ("folder", "specs")]
+def specsShare := acmeContent "wiki" "open" false
+  [("@id", "s2"), ("@user", "hana"), ("@folder", "specs")]
 /-- A share of the private project `secret`. -/
-def secretShare := acmeContent "secret" "private" "no" [("id", "s9"), ("user", "zed")]
+def secretShare := acmeContent "secret" "private" false [("@id", "s9"), ("@user", "zed")]
 /-- `carol` named on `roadmap`. -/
-def roadmapMember := acmeContent "roadmap" "open" "no" [("id", "pm1"), ("user", "carol")]
+def roadmapMember := acmeContent "roadmap" "open" false [("@id", "pm1"), ("@user", "carol")]
 /-- `bob` named on `secret`. -/
-def secretMember := acmeContent "secret" "private" "no" [("id", "pm2"), ("user", "bob")]
+def secretMember := acmeContent "secret" "private" false [("@id", "pm2"), ("@user", "bob")]
 /-- An API key of `acme`, with its creator and stored state. -/
 def keyRecord (id creator state : Value) : Query :=
-  inAcme [("id", id), ("creator", creator), ("keyState", state)]
+  inAcme [("@id", id), ("@creator", creator), ("@key_state", state)]
 /-- `bob`'s key, active. -/
 def bobKeyRecord := keyRecord "k1" "bob" "active"
 /-- `bob`'s key, revoked. -/
@@ -896,62 +1017,66 @@ def bobKeyRevoked := keyRecord "k1" "bob" "revoked"
 /-- `alice`'s key, active. -/
 def aliceKeyRecord := keyRecord "k2" "alice" "active"
 /-- An entry of the audit log of `acme`. -/
-def auditEntry := inAcme [("id", "a1")]
+def auditEntry := inAcme [("@id", "a1")]
 /-- The audit entry with its text changed. -/
-def auditEntryEdited := inAcme [("id", "a1"), ("text", "changed")]
+def auditEntryEdited := inAcme [("@id", "a1"), ("@text", "changed")]
 /-- The support grant of `acme`. -/
-def acmeSupportGrant := inAcme [("id", "sg1")]
+def acmeSupportGrant := inAcme [("@id", "sg1")]
 /-- `dave`'s membership of `globex`. -/
-def globexOwner := inGlobex [("id", "m10"), ("user", "dave"), ("role", "owner")]
-/-- Content of `globex` in a project, with the project's stored facts. -/
+def globexOwner := inGlobex [("@id", "m10"), ("@user", "dave"), ("@role", "owner")]
+/-- Content of `globex` in a project, passed with the records of `globex` and
+of the project. -/
 def globexContent (project visibility : Value) (fields : List (Key × Value)) : Query :=
-  inGlobex ([("project", project), ("visibility", visibility), ("archived", "no")] ++ fields)
+  checked (("@org", "globex") :: ("@project", project) :: fields)
+    (globexRecord ++ projectRecord visibility false)
 /-- The project `launch` of `globex`, private, and shared with guests. -/
-def launch := globexContent "launch" "private" [("id", "launch")]
+def launch := globexContent "launch" "private" [("@id", "launch")]
 /-- `launch` made open by a save. -/
-def launchOpened := globexContent "launch" "open" [("id", "launch")]
+def launchOpened := globexContent "launch" "open" [("@id", "launch")]
 /-- A document in `launch`. -/
-def launchDoc := globexContent "launch" "private" [("id", "d10")]
+def launchDoc := globexContent "launch" "private" [("@id", "d10")]
 /-- The same document with its text changed. -/
-def launchDocEdited := globexContent "launch" "private" [("id", "d10"), ("text", "v2")]
+def launchDocEdited := globexContent "launch" "private" [("@id", "d10"), ("@text", "v2")]
 /-- A document in `plans`, an open project of `globex` shared with nobody. -/
-def plansDoc := globexContent "plans" "open" [("id", "d11")]
+def plansDoc := globexContent "plans" "open" [("@id", "d11")]
 /-- `carol`'s comment on `launch`. -/
-def carolLaunchComment := globexContent "launch" "private" [("id", "c10"), ("author", "carol")]
+def carolLaunchComment := globexContent "launch" "private" [("@id", "c10"), ("@author", "carol")]
 /-- `bob`'s comment on `launch`. -/
-def bobLaunchComment := globexContent "launch" "private" [("id", "c12"), ("author", "bob")]
+def bobLaunchComment := globexContent "launch" "private" [("@id", "c12"), ("@author", "bob")]
 /-- `carol`'s comment on `plans`. -/
-def carolPlansComment := globexContent "plans" "open" [("id", "c11"), ("author", "carol")]
+def carolPlansComment := globexContent "plans" "open" [("@id", "c11"), ("@author", "carol")]
 /-- The `roadmap` document of `acme`, written as if it were in `launch` of `globex`. -/
-def roadmapDocMoved := globexContent "launch" "private" [("id", "d1")]
+def roadmapDocMoved := globexContent "launch" "private" [("@id", "d1")]
 
 /-! ## The closed organisation -/
 
 /-! ### Rule 1: Nothing of an organisation is reached without a record in it (Covered) -/
 
 -- `alice` holds a record in `acme` alone. She reads `acme`, and nothing of `globex`.
-example : (policyOf alice).AllowsOperation (context "load" "document") aliceIn
+example : (policyOf alice).AllowsOperation (message "load" "document") aliceIn
     (.load roadmapDoc) := by decide
-example : ¬ (policyOf alice).AllowsOperation (context "load" "document") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "load" "document") aliceIn
     (.load plansDoc) := by decide
+-- A message cannot state the organisation: `@org` is read from the entity alone.
+example : ¬ (policyOf alice).AllowsOperation (message "load" "document" [("@org", "acme")])
+    aliceIn (.load plansDoc) := by decide
 -- `erin` holds an invitation only. She reads none of the projects of `acme`.
-example : ¬ (policyOf erin).AllowsOperation (context "load" "document") erinIn
+example : ¬ (policyOf erin).AllowsOperation (message "load" "document") erinIn
     (.load roadmapDoc) := by decide
 -- `gina` holds nothing, and reaches nothing.
-example : ¬ (policyOf gina).AllowsOperation (context "load" "organisation")
-    (person "gina" "sso" "yes" []) (.load acmeProfile) := by decide
+example : ¬ (policyOf gina).AllowsOperation (message "load" "organisation")
+    (person "gina" "sso" true []) (.load acmeProfile) := by decide
 
 /--
 **The boundary for one actor of the world**, from `entity_org_of_allowsEntity`:
-for every context and actor query that give no `org`, an entity the policy
-of `alice` allows is in `acme`.
+for every message, and every actor query that gives no `@org`, an entity
+the policy of `alice` allows is in `acme`.
 -/
-theorem alice_reaches_only_acme {context actor entity : Query}
-    (hcontext : context "org" = none) (hactor : actor "org" = none)
-    (h : (policyOf alice).AllowsEntity context actor entity) :
-    entity "org" = some "acme" := by
-  obtain ⟨record, hrecord, hget⟩ :=
-    entity_org_of_allowsEntity (by decide) hcontext hactor h
+theorem alice_reaches_only_acme {message actor entity : Query}
+    (hactor : actor "@org" = none)
+    (h : (policyOf alice).AllowsEntity message actor entity) :
+    entity "@org" = some "acme" := by
+  obtain ⟨record, hrecord, hget⟩ := entity_org_of_allowsEntity (by decide) hactor h
   simp only [alice, List.mem_singleton] at hrecord
   subst hrecord
   exact hget
@@ -959,73 +1084,83 @@ theorem alice_reaches_only_acme {context actor entity : Query}
 /-! ### Rule 2: A member who is a guest elsewhere has there a guest's reach only (Covered) -/
 
 -- `bob` is an admin of `acme`, and a guest who edits `launch` in `globex`.
-example : (policyOf bob).AllowsOperation (context "load" "membership") bobIn
+example : (policyOf bob).AllowsOperation (message "load" "membership") bobIn
     (.load carolMembership) := by decide
-example : (policyOf bob).AllowsOperation (context "save" "document") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "document") bobIn
     (.update launchDoc launchDocEdited) := by decide
 -- In `globex` his role in `acme` counts for nothing: not the member list, not `plans`.
-example : ¬ (policyOf bob).AllowsOperation (context "load" "membership") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "load" "membership") bobIn
     (.load globexOwner) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "load" "document") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "load" "document") bobIn
     (.load plansDoc) := by decide
 
 /-- For every query in `globex` that the policy of `bob` allows, the policy
 of his guest record alone allows it (`allows_records_in_of_allows_reach`). -/
-theorem bob_in_globex_is_a_guest {query : Query} (horg : query "org" = some "globex")
+theorem bob_in_globex_is_a_guest {query : Query} (horg : query "@org" = some "globex")
     (h : (policyOf bob).Allows query) :
     (policyOf ⟨"bob", "bob@acme.com",
       [.guest "globex" [⟨.project "launch", .editor⟩]]⟩).Allows query :=
   allows_records_in_of_allows_reach (by decide) horg h
 
-/-! ### Rule 3: An update never moves an entity to another organisation (Computed fact)
+/-! ### Rule 3: An update never moves an entity to another organisation (Derived value)
 
-The fact: `orgChanged`, `no` when the update writes the `org` that is
-stored. Every save asks for it, so a save without it is refused. Which
-fields an update changes is worked out by the application: an update is two
-separate checks (`Policy.AllowsOperation.update_mix`), and the rule cannot
-relate `org` as stored to `org` as written (`Policy.no_policy_relates_two_keys`).
+The derived value: `%org_changed`, `false` when the update writes the
+`org` that is stored, worked out from the stored entity and the entity to
+be written. It is passed with each of the two. A create has nothing stored
+to change, so for a create it is `false`. Every save asks for `false`,
+so a save without it is refused. Which fields an update changes is worked
+out by the application: an update is two separate checks
+(`Policy.AllowsOperation.update_mix`), and the rule cannot relate `@org` as
+stored to `@org` as written (`Policy.no_policy_relates_two_keys`).
 -/
 
--- The rule itself cannot see the move: if the fact says `no`, `bob` moves a document of
--- `acme` into `launch` of `globex`, as he may write the one and leave behind the other.
-example : (policyOf bob).AllowsOperation (context "save" "document") bobIn
+-- The rule itself cannot see the move: if the value says `false`, `bob` moves a
+-- document of `acme` into `launch` of `globex`, as he may write the one and leave
+-- behind the other.
+example : (policyOf bob).AllowsOperation (message "save" "document") bobIn
     (.update roadmapDoc roadmapDocMoved) :=
   Policy.AllowsOperation.update_mix (by decide : (policyOf bob).AllowsOperation
-      (context "save" "document") bobIn (.update roadmapDoc roadmapDocEdited))
-    (by decide : (policyOf bob).AllowsOperation (context "save" "document") bobIn
+      (message "save" "document") bobIn (.update roadmapDoc roadmapDocEdited))
+    (by decide : (policyOf bob).AllowsOperation (message "save" "document") bobIn
       (.update launchDoc roadmapDocMoved))
--- Worked out, the fact refuses the move, and is asked for: a save without it is refused.
-example : ¬ (policyOf bob).AllowsOperation (context "save" "document" [("orgChanged", "yes")])
-    bobIn (.update roadmapDoc roadmapDocMoved) := by decide
-example : ¬ (policyOf bob).AllowsOperation
-    (queryOf [("cmd", "save"), ("name", "document"), ("addressAllowed", "yes"),
-      ("placeChanged", "no"), ("guestCurrent", "yes")]) bobIn
-    (.update roadmapDoc roadmapDocMoved) := by decide
+-- Worked out, the value refuses the move.
+example : ¬ (policyOf bob).AllowsOperation (message "save" "document") bobIn
+    (.update (withDerived [("%org_changed", true)] roadmapDoc)
+      (withDerived [("%org_changed", true)] roadmapDocMoved)) := by decide
+-- A grant asks for it, so with the value left out the save is refused.
+example : ¬ (policyOf bob).AllowsOperation (message "save" "document") bobIn
+    (.update (leaveOut "%org_changed" roadmapDoc) (leaveOut "%org_changed" roadmapDocMoved)) := by
+  decide
+-- A message that states the value is not read.
+example : ¬ (policyOf bob).AllowsOperation (message "save" "document" [("%org_changed", false)])
+    bobIn
+    (.update (leaveOut "%org_changed" roadmapDoc) (leaveOut "%org_changed" roadmapDocMoved)) :=
+  by decide
 
 /-! ### Rule 4: A manager copies a project they reach, only within its organisation (Covered) -/
 
-example : (policyOf bob).AllowsEntity (context "copy" "project" [("targetOrg", "acme")])
+example : (policyOf bob).AllowsEntity (message "copy" "project" [("target_org", "acme")])
     bobIn roadmap := by decide
 -- Not into `globex`, where `bob` is a guest.
-example : ¬ (policyOf bob).AllowsEntity (context "copy" "project" [("targetOrg", "globex")])
+example : ¬ (policyOf bob).AllowsEntity (message "copy" "project" [("target_org", "globex")])
     bobIn roadmap := by decide
 -- Not a private project he is not named on: a copy reads it.
-example : ¬ (policyOf bob).AllowsEntity (context "copy" "project" [("targetOrg", "acme")])
+example : ¬ (policyOf bob).AllowsEntity (message "copy" "project" [("target_org", "acme")])
     bobIn secret := by decide
 -- A member copies nothing.
-example : ¬ (policyOf carol).AllowsEntity (context "copy" "project" [("targetOrg", "acme")])
+example : ¬ (policyOf carol).AllowsEntity (message "copy" "project" [("target_org", "acme")])
     carolIn roadmap := by decide
 
 /-! ## The organisation, its members and their roles -/
 
 /-! ### Rule 5: Every member reads the profile and the member list; a guest does not (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "load" "organisation") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "organisation") carolIn
     (.load acmeProfile) := by decide
-example : ids ((policyOf carol).visible (context "load" "membership") carolIn
+example : ids ((policyOf carol).visible (message "load" "membership") carolIn
       [aliceMembership, bobMembership, daveMembership, globexOwner]) =
     ids [aliceMembership, bobMembership, daveMembership] := by decide
-example : (policyOf dave).visible (context "load" "membership") daveIn
+example : (policyOf dave).visible (message "load" "membership") daveIn
     [aliceMembership, bobMembership] = [] := by decide
 
 /-! ### Rule 6: Managers administer: the settings, and reading the audit log (Covered)
@@ -1035,230 +1170,257 @@ and changing the settings, reading the audit log, reading invitations,
 shares and keys.
 -/
 
-example : (policyOf bob).AllowsOperation (context "save" "settings") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "settings") bobIn
     (.update acmeSettings acmeSettings) := by decide
-example : (policyOf bob).AllowsOperation (context "load" "audit") bobIn (.load auditEntry) :=
+example : (policyOf bob).AllowsOperation (message "load" "audit") bobIn (.load auditEntry) :=
   by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "settings") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "settings") carolIn
     (.update acmeSettings acmeSettings) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "load" "audit") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "load" "audit") carolIn
     (.load auditEntry) := by decide
 
 /-! ### Rule 7: Roles change only by the role table (Covered)
 
 An owner changes a membership of `owner`, `admin` or `member` to any of
 them. An admin changes one of `admin` or `member` to either. A member
-changes none. The table has no row for a guest's membership, and none that
-gives a role above the actor's own, so nobody raises their own role and no
-guest is given a role by a change of role.
+changes none. The role the membership holds is its stored field `@role`;
+the role asked for is the message key `new_role`. The table has no row for
+a guest's membership, and none that gives a role above the actor's own, so
+nobody raises their own role and no guest is given a role by a change of
+role.
 -/
 
-example : (policyOf alice).AllowsEntity (context "setRole" "membership" [("newRole", "owner")])
+example : (policyOf alice).AllowsEntity (message "setRole" "membership" [("new_role", "owner")])
     aliceIn bobMembership := by decide
-example : (policyOf bob).AllowsEntity (context "setRole" "membership" [("newRole", "admin")])
+example : (policyOf bob).AllowsEntity (message "setRole" "membership" [("new_role", "admin")])
     bobIn carolMembership := by decide
-example : ¬ (policyOf bob).AllowsEntity (context "setRole" "membership" [("newRole", "owner")])
+example : ¬ (policyOf bob).AllowsEntity (message "setRole" "membership" [("new_role", "owner")])
     bobIn carolMembership := by decide
-example : ¬ (policyOf bob).AllowsEntity (context "setRole" "membership" [("newRole", "member")])
+example : ¬ (policyOf bob).AllowsEntity (message "setRole" "membership" [("new_role", "member")])
     bobIn aliceMembership := by decide
-example : (policyOf bob).AllowsEntity (context "setRole" "membership" [("newRole", "member")])
+example : (policyOf bob).AllowsEntity (message "setRole" "membership" [("new_role", "member")])
     bobIn bobMembership := by decide
-example : ¬ (policyOf bob).AllowsEntity (context "setRole" "membership" [("newRole", "owner")])
+example : ¬ (policyOf bob).AllowsEntity (message "setRole" "membership" [("new_role", "owner")])
     bobIn bobMembership := by decide
-example : ¬ (policyOf carol).AllowsEntity (context "setRole" "membership" [("newRole", "admin")])
+example : ¬ (policyOf carol).AllowsEntity (message "setRole" "membership" [("new_role", "admin")])
     carolIn carolMembership := by decide
-example : ¬ (policyOf alice).AllowsEntity (context "setRole" "membership" [("newRole", "admin")])
+example : ¬ (policyOf alice).AllowsEntity (message "setRole" "membership" [("new_role", "admin")])
     aliceIn daveMembership := by decide
 
-/-! ### Rule 8: The last owner can neither leave, be removed, nor lose the role (Computed fact)
+/-! ### Rule 8: The last owner can neither leave, be removed, nor lose the role (Derived value)
 
-The fact: `lastOwner`, `no` unless the membership is an owner's and no other
-owner is left. It is a count of the organisation's owners, which no fact
+The derived value: `%last_owner`, `false` unless the membership is an
+owner's and no other owner is left, worked out from the memberships of the
+organisation. It is a count of the organisation's owners, which no fact
 stored on one membership holds, and which a check on one entity at a time
 does not see. Every pattern that removes, suspends or changes a membership
-asks for it.
+asks for `false`.
 -/
 
-example : (policyOf alice).AllowsOperation (context "remove" "membership" [("lastOwner", "no")])
-    aliceIn (.remove aliceMembership) := by decide
-example : ¬ (policyOf alice).AllowsOperation
-    (context "remove" "membership" [("lastOwner", "yes")]) aliceIn (.remove aliceMembership) :=
-  by decide
+example : (policyOf alice).AllowsOperation (message "remove" "membership") aliceIn
+    (.remove aliceMembership) := by decide
+example : ¬ (policyOf alice).AllowsOperation (message "remove" "membership") aliceIn
+    (.remove (withDerived [("%last_owner", true)] aliceMembership)) := by decide
 example : ¬ (policyOf alice).AllowsEntity
-    (context "setRole" "membership" [("newRole", "admin"), ("lastOwner", "yes")])
-    aliceIn aliceMembership := by decide
+    (message "setRole" "membership" [("new_role", "admin")])
+    aliceIn (withDerived [("%last_owner", true)] aliceMembership) := by decide
+-- Left out, the grant gives nothing.
+example : ¬ (policyOf alice).AllowsOperation (message "remove" "membership") aliceIn
+    (.remove (leaveOut "%last_owner" aliceMembership)) := by decide
 
 /-! ### Rule 9: A member or a guest may leave the organisation (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "remove" "membership") carolIn
+example : (policyOf carol).AllowsOperation (message "remove" "membership") carolIn
     (.remove carolMembership) := by decide
-example : (policyOf dave).AllowsOperation (context "remove" "membership") daveIn
+example : (policyOf dave).AllowsOperation (message "remove" "membership") daveIn
     (.remove daveMembership) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "remove" "membership") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "remove" "membership") carolIn
     (.remove bobMembership) := by decide
-example : ¬ (policyOf dave).AllowsOperation (context "remove" "membership") daveIn
+example : ¬ (policyOf dave).AllowsOperation (message "remove" "membership") daveIn
     (.remove carolMembership) := by decide
 
 /-! ### Rule 10: An owner removes anyone; an admin removes anyone but an owner (Covered) -/
 
-example : (policyOf bob).AllowsOperation (context "remove" "membership") bobIn
+example : (policyOf bob).AllowsOperation (message "remove" "membership") bobIn
     (.remove carolMembership) := by decide
-example : (policyOf bob).AllowsOperation (context "remove" "membership") bobIn
+example : (policyOf bob).AllowsOperation (message "remove" "membership") bobIn
     (.remove daveMembership) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "remove" "membership") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "remove" "membership") bobIn
     (.remove aliceMembership) := by decide
-example : (policyOf alice).AllowsOperation (context "remove" "membership") aliceIn
+example : (policyOf alice).AllowsOperation (message "remove" "membership") aliceIn
     (.remove bobMembership) := by decide
 
 /-! ### Rule 11: An owner suspends or reinstates anyone; an admin anyone but an owner (Covered) -/
 
-example : (policyOf bob).AllowsEntity (context "suspend" "membership") bobIn carolMembership :=
+example : (policyOf bob).AllowsEntity (message "suspend" "membership") bobIn carolMembership :=
   by decide
-example : (policyOf bob).AllowsEntity (context "reinstate" "membership") bobIn
+example : (policyOf bob).AllowsEntity (message "reinstate" "membership") bobIn
     carolMembership := by decide
-example : ¬ (policyOf bob).AllowsEntity (context "suspend" "membership") bobIn
+example : ¬ (policyOf bob).AllowsEntity (message "suspend" "membership") bobIn
     aliceMembership := by decide
-example : (policyOf alice).AllowsEntity (context "suspend" "membership") aliceIn
+example : (policyOf alice).AllowsEntity (message "suspend" "membership") aliceIn
     bobMembership := by decide
-example : ¬ (policyOf carol).AllowsEntity (context "suspend" "membership") carolIn
+example : ¬ (policyOf carol).AllowsEntity (message "suspend" "membership") carolIn
     bobMembership := by decide
 
 /-! ### Rule 12: A suspended member reaches nothing of the organisation (Covered)
 
-The suspended membership gives an exclusion of its organisation around the
-whole reach, so no other record there gives anything back: not a guest's
-access, not an invitation.
+The suspended membership gives an exclusion of its organisation, `@org`,
+around the whole reach, so no other record there gives anything back: not
+a guest's access, not an invitation. Every entity has the field `org`.
 -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load roadmapDoc) := by decide
-example : ¬ (policyOf carolSuspended).AllowsOperation (context "load" "document") carolIn
+example : ¬ (policyOf carolSuspended).AllowsOperation (message "load" "document") carolIn
     (.load roadmapDoc) := by decide
-example : ¬ (policyOf carolSuspended).AllowsEntity (context "accept" "invitation") carolIn
+example : ¬ (policyOf carolSuspended).AllowsEntity (message "accept" "invitation") carolIn
     carolAsGuest := by decide
 
 /-! ## Invitations -/
 
 /-! ### Rule 13: Managers invite, offering only a role they may give (Covered) -/
 
-example : (policyOf bob).AllowsOperation (context "save" "invitation") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
     (.create (newInvitation "admin")) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "invitation") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
     (.create (newInvitation "owner")) := by decide
-example : (policyOf alice).AllowsOperation (context "save" "invitation") aliceIn
+example : (policyOf alice).AllowsOperation (message "save" "invitation") aliceIn
     (.create (newInvitation "owner")) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "invitation") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "invitation") carolIn
     (.create (newInvitation "member")) := by decide
 
 /-! ### Rule 14: An invitation is accepted only by the person it was sent to (Covered) -/
 
-example : (policyOf erin).AllowsEntity (context "accept" "invitation") erinIn erinInvitation :=
+example : (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn erinInvitation :=
   by decide
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation") erinIn daveAsGuest :=
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn daveAsGuest :=
   by decide
-example : ¬ (policyOf bob).AllowsEntity (context "accept" "invitation") bobIn erinInvitation :=
+example : ¬ (policyOf bob).AllowsEntity (message "accept" "invitation") bobIn erinInvitation :=
   by decide
 
-/-! ### Rule 15: An invitation is accepted only from a verified address (Covered) -/
+/-! ### Rule 15: An invitation is accepted only from a verified address (Covered)
 
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation")
-    (person "erin" "password" "yes" [("emailVerified", "no")]) erinInvitation := by decide
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation")
-    (person "erin" "password" "yes" []) erinInvitation := by decide
+`@actor.email_verified`, stored on the user, is asked for as `true`, so a
+value of `false` refuses, and so does the field left out.
+-/
+
+example : (policyOf erin).AllowsEntity (message "accept" "invitation")
+    (person "erin" "password" true [("@actor.email_verified", true)]) erinInvitation := by
+  decide
+
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation")
+    (person "erin" "password" true [("@actor.email_verified", false)]) erinInvitation := by
+  decide
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation")
+    (person "erin" "password" true []) erinInvitation := by decide
 
 /-! ### Rule 16: Only a pending invitation is accepted, or revoked (Covered) -/
 
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation") erinIn erinAccepted :=
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn erinAccepted :=
   by decide
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation") erinIn erinRevoked :=
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn erinRevoked :=
   by decide
-example : (policyOf bob).AllowsEntity (context "revoke" "invitation") bobIn erinInvitation :=
+example : (policyOf bob).AllowsEntity (message "revoke" "invitation") bobIn erinInvitation :=
   by decide
-example : ¬ (policyOf bob).AllowsEntity (context "revoke" "invitation") bobIn erinAccepted :=
+example : ¬ (policyOf bob).AllowsEntity (message "revoke" "invitation") bobIn erinAccepted :=
   by decide
-example : ¬ (policyOf carol).AllowsEntity (context "revoke" "invitation") carolIn
+example : ¬ (policyOf carol).AllowsEntity (message "revoke" "invitation") carolIn
     erinInvitation := by decide
 
-/-! ### Rule 17: An invitation expires (Computed fact)
+/-! ### Rule 17: An invitation expires (Derived value)
 
-The fact: `invitationCurrent`, `yes` while the time of the check is before
-the invitation's expiry. No policy reads the clock (`no_policy_checks_expiry`).
+The derived value: `%invitation_current`, `true` while the time of the
+check is before the invitation's stored expiry. No policy reads the clock
+(`no_policy_checks_expiry`).
 -/
 
-example : (policyOf erin).AllowsEntity (context "accept" "invitation"
-    [("invitationCurrent", "yes")]) erinIn erinInvitation := by decide
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation"
-    [("invitationCurrent", "no")]) erinIn erinInvitation := by decide
+example : (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (withDerived [("%invitation_current", true)] erinInvitation) := by decide
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (withDerived [("%invitation_current", false)] erinInvitation) := by decide
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (leaveOut "%invitation_current" erinInvitation) := by decide
 
-/-! ### Rule 18: A member's invitation goes only to the organisation's email domain (Computed fact)
+/-! ### Rule 18: A member's invitation goes only to the organisation's email domain (Derived value)
 
-The fact: `inviteeInDomain`, `yes` when the organisation sets no domain or
-the invitee's address ends with it. The limit is on invitations to a
-member's role. A guest's invitation is not held to it: a guest is from
-outside. No policy tests the end of a text (`no_policy_tests_email_domain`).
+The derived value: `%invitee_in_domain`, `true` when the organisation sets
+no domain or the invitee's address ends with it, worked out from the
+invitation's `invitee` and the domain stored on the organisation. The limit
+is on invitations to a member's role. A guest's invitation is not held to
+it: a guest is from outside. No policy tests the end of a text
+(`no_policy_tests_email_domain`).
 -/
 
-example : (policyOf bob).AllowsOperation (context "save" "invitation"
-    [("inviteeInDomain", "yes")]) bobIn (.create (newInvitation "member")) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "invitation"
-    [("inviteeInDomain", "no")]) bobIn (.create (newInvitation "member")) := by decide
-example : (policyOf bob).AllowsOperation (context "save" "invitation"
-    [("inviteeInDomain", "no")]) bobIn (.create (newInvitation "guest")) := by decide
+example : (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
+    (.create (withDerived [("%invitee_in_domain", true)] (newInvitation "member"))) := by decide
+example : ¬ (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
+    (.create (withDerived [("%invitee_in_domain", false)] (newInvitation "member"))) := by decide
+example : (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
+    (.create (withDerived [("%invitee_in_domain", false)] (newInvitation "guest"))) := by decide
+example : ¬ (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
+    (.create (leaveOut "%invitee_in_domain" (newInvitation "member"))) := by decide
 
-/-! ### Rule 19: A member joins only while a seat is free; a guest takes no seat (Computed fact)
+/-! ### Rule 19: A member joins only while a seat is free; a guest takes no seat (Derived value)
 
-The fact: `seatFree`, `yes` while the members are fewer than the seats
-bought. It is a count compared with a number (`no_policy_checks_seats`).
+The derived value: `%seat_free`, `true` while the members of the
+organisation are fewer than the seats it bought, worked out from its
+memberships and its plan. It is a count compared with a number
+(`no_policy_checks_seats`).
 -/
 
-example : (policyOf erin).AllowsEntity (context "accept" "invitation" [("seatFree", "yes")])
-    erinIn erinInvitation := by decide
-example : ¬ (policyOf erin).AllowsEntity (context "accept" "invitation" [("seatFree", "no")])
-    erinIn erinInvitation := by decide
-example : (policyOf dave).AllowsEntity (context "accept" "invitation" [("seatFree", "no")])
-    daveIn daveAsGuest := by decide
+example : (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (withDerived [("%seat_free", true)] erinInvitation) := by decide
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (withDerived [("%seat_free", false)] erinInvitation) := by decide
+example : (policyOf dave).AllowsEntity (message "accept" "invitation") daveIn
+    (withDerived [("%seat_free", false)] daveAsGuest) := by decide
+example : ¬ (policyOf erin).AllowsEntity (message "accept" "invitation") erinIn
+    (leaveOut "%seat_free" erinInvitation) := by decide
 
 /-! ### Rule 20: A member of one organisation joins another only as a guest (Covered)
 
 A limit of one is not a count: the membership the actor holds, in any
-organisation, takes away accepting a member's role (`Record.takes`). No
-fact is asked of the actor. A guest who is a member of no organisation may
-accept a member's role: that is how a guest becomes a member.
+organisation, takes away accepting a member's role (`Record.takes`), which
+the exclusion tests on the invitation's stored `@role`. Every invitation
+has a role. No fact is asked of the actor. A guest who is a member of no
+organisation may accept a member's role: that is how a guest becomes a
+member.
 -/
 
-example : (policyOf dave).AllowsEntity (context "accept" "invitation") daveIn daveAsGuest :=
+example : (policyOf dave).AllowsEntity (message "accept" "invitation") daveIn daveAsGuest :=
   by decide
-example : ¬ (policyOf dave).AllowsEntity (context "accept" "invitation") daveIn daveAsMember :=
+example : ¬ (policyOf dave).AllowsEntity (message "accept" "invitation") daveIn daveAsMember :=
   by decide
-example : (policyOf ziv).AllowsEntity (context "accept" "invitation") zivIn zivAsAdmin :=
+example : (policyOf ziv).AllowsEntity (message "accept" "invitation") zivIn zivAsAdmin :=
   by decide
 
 /-! ## Projects and their content -/
 
 /-! ### Rule 21: Members read, write and comment on open projects, and create them open (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "save" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "document") carolIn
     (.update roadmapDoc roadmapDocEdited) := by decide
-example : (policyOf carol).AllowsOperation (context "save" "file") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "file") carolIn
     (.create roadmapFile) := by decide
-example : (policyOf carol).AllowsOperation (context "save" "project") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "project") carolIn
     (.create newOpen) := by decide
-example : (policyOf carol).AllowsOperation (context "save" "comment") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "comment") carolIn
     (.create carolComment) := by decide
 -- A guest who views `roadmap` reads it and does not write it.
-example : (policyOf dave).AllowsOperation (context "load" "document") daveIn
+example : (policyOf dave).AllowsOperation (message "load" "document") daveIn
     (.load roadmapDoc) := by decide
-example : ¬ (policyOf dave).AllowsOperation (context "save" "document") daveIn
+example : ¬ (policyOf dave).AllowsOperation (message "save" "document") daveIn
     (.update roadmapDoc roadmapDocEdited) := by decide
 
 /-! ### Rule 22: A private project is reached only by the members named on it (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load secretDoc) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "load" "document") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "load" "document") bobIn
     (.load secretDoc) := by decide
 -- Not even the owner, unless named.
-example : ¬ (policyOf alice).AllowsOperation (context "load" "project") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "load" "project") aliceIn
     (.load secret) := by decide
 
 /-! ### Rule 23: A manager who reaches a project names people on it, and removes them (Covered)
@@ -1267,157 +1429,258 @@ A `projectMember` record names a member on a project. The records naming a
 member are what `Record.member` lists as the private projects.
 -/
 
-example : (policyOf bob).AllowsOperation (context "save" "projectMember") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "projectMember") bobIn
     (.create roadmapMember) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "projectMember") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "projectMember") bobIn
     (.create secretMember) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "projectMember") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "projectMember") carolIn
     (.create roadmapMember) := by decide
 
 /-! ### Rule 24: Only a manager reaching a project changes its visibility or archives it (Covered)
 
 Also unarchives and deletes it. A project is created open; a manager who
 reaches it makes it private.
+
+The rule rests on the application. For a project, the application itself
+passes the project's id as `@project`, and the project's own `visibility`
+and `archived` as the record `project`. The sender does not write
+`@project` on a project. A policy cannot check that a field is the
+entity's own id, as no policy relates two keys
+(`Policy.no_policy_relates_two_keys`).
 -/
 
-example : (policyOf bob).AllowsEntity (context "setVisibility" "project") bobIn roadmap :=
+example : (policyOf bob).AllowsEntity (message "setVisibility" "project") bobIn roadmap :=
   by decide
-example : (policyOf bob).AllowsEntity (context "archive" "project") bobIn roadmap := by decide
-example : (policyOf bob).AllowsEntity (context "unarchive" "project") bobIn roadmapArchived :=
+example : (policyOf bob).AllowsEntity (message "archive" "project") bobIn roadmap := by decide
+example : (policyOf bob).AllowsEntity (message "unarchive" "project") bobIn roadmapArchived :=
   by decide
-example : (policyOf bob).AllowsOperation (context "remove" "project") bobIn (.remove roadmap) :=
+example : (policyOf bob).AllowsOperation (message "remove" "project") bobIn (.remove roadmap) :=
   by decide
-example : ¬ (policyOf bob).AllowsEntity (context "setVisibility" "project") bobIn secret :=
+example : ¬ (policyOf bob).AllowsEntity (message "setVisibility" "project") bobIn secret :=
   by decide
-example : ¬ (policyOf carol).AllowsEntity (context "setVisibility" "project") carolIn secret :=
+example : ¬ (policyOf carol).AllowsEntity (message "setVisibility" "project") carolIn secret :=
   by decide
-example : ¬ (policyOf carol).AllowsEntity (context "archive" "project") carolIn roadmap :=
+example : ¬ (policyOf carol).AllowsEntity (message "archive" "project") carolIn roadmap :=
   by decide
 -- Nobody creates a project private, the owner included.
-example : (policyOf alice).AllowsOperation (context "save" "project") aliceIn
+example : (policyOf alice).AllowsOperation (message "save" "project") aliceIn
     (.create newOpen) := by decide
-example : ¬ (policyOf alice).AllowsOperation (context "save" "project") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "save" "project") aliceIn
+    (.create newPrivate) := by decide
+-- Nor does `carol`, named on the private project `secret`, with the facts as the
+-- application passes them: the new project `p9` has `@project: p9`.
+example : ¬ (policyOf carol).AllowsOperation (message "save" "project") carolIn
     (.create newPrivate) := by decide
 
-/-! ### Rule 25: A save changes no project's visibility, nor where content is (Computed fact)
+/-- The new project `p9` with the facts as they must never be passed: its
+field `project` is written as `secret`, the id of another project. -/
+def newPrivateAsSecret := acmeContent "secret" "private" false [("@id", "p9")]
 
-The fact: `placeChanged`, `no` when the save leaves as stored a project's
-`visibility` and `archived`, and the project and folders a document, file
-or comment is in. Every save asks for it. The rule cannot see it: a member
-named on a private project saves it in the private scope and in the open
-scope, so the stored side matches one and the written side the other
+-- What this shows: if the sender could write `@project` on a project, `carol` would
+-- create a private project, as `p9` would match her scope of `secret`. The check
+-- allows it. The application keeps it out by passing a project's own id as `@project`.
+example : (policyOf carol).AllowsOperation (message "save" "project") carolIn
+    (.create newPrivateAsSecret) := by decide
+
+/-! ### Rule 25: A save changes no project's visibility, nor where content is (Derived value)
+
+The derived value: `%place_changed`, `false` when the save leaves as stored
+a project's `visibility` and `archived`, and the project and folder a
+document, file or comment is in, worked out from the stored entity and the
+entity to be written. It is passed with each of the two. A create has
+nothing stored to change, so for a create it is `false`: where a new
+entity may be put is decided by the scopes its own facts match. Every save
+asks for `false`. The rule cannot see it: a member named on a private project
+saves it in the private scope and in the open scope, so the stored side
+matches one and the written side the other
 (`Policy.AllowsOperation.update_mix`).
 -/
 
--- Without the fact, `carol` opens `secret`, hides `wiki` once named on it, and moves a
--- document out of `secret`: each side of each update is one she may touch.
-example : (policyOf carol).AllowsOperation (context "save" "project") carolIn
+-- With the value `false` on both sides, `carol` opens `secret`, hides `wiki` once named
+-- on it, and moves a document out of `secret`: each side of each update is one she may
+-- touch.
+example : (policyOf carol).AllowsOperation (message "save" "project") carolIn
     (.update secret secretOpened) :=
   Policy.AllowsOperation.update_mix (by decide : (policyOf carol).AllowsOperation
-      (context "save" "project") carolIn (.update secret secret))
-    (by decide : (policyOf carol).AllowsOperation (context "save" "project") carolIn
+      (message "save" "project") carolIn (.update secret secret))
+    (by decide : (policyOf carol).AllowsOperation (message "save" "project") carolIn
       (.update roadmap secretOpened))
-example : (policyOf carolOnWiki).AllowsOperation (context "save" "project") carolIn
+example : (policyOf carolOnWiki).AllowsOperation (message "save" "project") carolIn
     (.update wiki wikiHidden) := by decide
-example : (policyOf carol).AllowsOperation (context "save" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "document") carolIn
     (.update secretDoc secretDocMoved) := by decide
--- With the fact worked out, each is refused, and an ordinary edit is not.
-example : ¬ (policyOf carol).AllowsOperation (context "save" "project"
-    [("placeChanged", "yes")]) carolIn (.update secret secretOpened) := by decide
-example : ¬ (policyOf carolOnWiki).AllowsOperation (context "save" "project"
-    [("placeChanged", "yes")]) carolIn (.update wiki wikiHidden) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "document"
-    [("placeChanged", "yes")]) carolIn (.update secretDoc secretDocMoved) := by decide
-example : (policyOf carol).AllowsOperation (context "save" "project"
-    [("placeChanged", "no")]) carolIn (.update roadmap roadmapRenamed) := by decide
+-- With the value worked out, each is refused, and an ordinary edit is not.
+example : ¬ (policyOf carol).AllowsOperation (message "save" "project") carolIn
+    (.update (withDerived [("%place_changed", true)] secret)
+      (withDerived [("%place_changed", true)] secretOpened)) := by decide
+example : ¬ (policyOf carolOnWiki).AllowsOperation (message "save" "project") carolIn
+    (.update (withDerived [("%place_changed", true)] wiki)
+      (withDerived [("%place_changed", true)] wikiHidden)) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
+    (.update (withDerived [("%place_changed", true)] secretDoc)
+      (withDerived [("%place_changed", true)] secretDocMoved)) := by decide
+example : (policyOf carol).AllowsOperation (message "save" "project") carolIn
+    (.update roadmap roadmapRenamed) := by decide
+-- Left out, the grant gives nothing.
+example : ¬ (policyOf carol).AllowsOperation (message "save" "project") carolIn
+    (.update (leaveOut "%place_changed" roadmap) (leaveOut "%place_changed" roadmapRenamed)) :=
+  by decide
 
 /-! ### Rule 26: An archived project's content is read-only (Covered)
 
-Every write of content asks for `archived: no`, stored on the project. A
-manager unarchives it (rule 24).
+Every write of content asks for `@project.archived: false`, stored on the
+project. A manager unarchives it (rule 24).
 -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load archivedDoc) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "document") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
     (.update archivedDoc archivedDoc) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "project") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "project") carolIn
     (.update roadmapArchived roadmapArchived) := by decide
 -- Nor does a manager remove a comment there, until the project is unarchived.
-example : ¬ (policyOf bob).AllowsOperation (context "remove" "comment") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "remove" "comment") bobIn
     (.remove archivedComment) := by decide
 
-/-! ### Rule 27: Access to a folder reaches all that is under it, to any depth (Covered)
+/-! ### Rule 27: Access to a folder reaches all that is under it, to any depth (Derived value)
 
-The application follows the stored links from the folder an entity is in
-to the folder that one is in, and so on up, and passes one fact
-`under_<folder>: yes` for each.
+What lies directly in a shared folder is reached by the stored `@folder`
+(rule 30). What lies deeper is reached this way. The message names the
+folder the guest acts under, as `folder: specs`, and the patterns a share
+of a folder gives ask for that value. The derived value: `%under_folder`,
+`true` when the entity lies under the folder the message names, at any
+depth, worked out by following the stored links from the folder the entity
+is in (`@folder`) to its parent, and so on up. A comment's `@folder` is the
+folder of the document or file it is on. A project lies in no folder, so
+for a project the value is `false`. A key holds no list, so the folders an
+entity is under are not facts. A guest who names a folder not shared with
+them is refused, and so is one who names a shared folder for an entity
+outside it.
 -/
 
-example : ids ((policyOf hana).visible (context "load" "document") hanaIn
-      [specsDoc, deepDoc, designsDoc, wikiDoc, roadmapDoc]) =
+/-- The message of a guest who reads documents under the folder `specs`. -/
+def underSpecs := message "load" "document" [("folder", "specs")]
+
+example : ids ((policyOf hana).visible underSpecs hanaIn
+      [specsDoc, deepDoc, designsDoc, wikiDoc]) =
     ids [specsDoc, deepDoc] := by decide
-example : ¬ (policyOf hana).AllowsOperation (context "load" "document") hanaIn
+-- A shared folder named, for an entity outside it.
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn (.load designsDoc) := by decide
+-- A folder named that is not shared with her, for an entity under it.
+example : ¬ (policyOf hana).AllowsOperation (message "load" "document" [("folder", "designs")])
+    hanaIn (.load designsDocUnderDesigns) := by decide
+-- A document in a sub-folder is reached only with the folder named and
+-- `%under_folder: true`. With no folder named, it is refused.
+example : (policyOf hana).AllowsOperation underSpecs hanaIn (.load deepDoc) := by decide
+example : ¬ (policyOf hana).AllowsOperation (message "load" "document") hanaIn
+    (.load deepDoc) := by decide
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn
+    (.load (withDerived [("%under_folder", false)] deepDoc)) := by decide
+-- Left out, the grant gives nothing.
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn
+    (.load (leaveOut "%under_folder" deepDoc)) := by decide
+-- A project lies in no folder: for `wiki` the value is `false`.
+example : ¬ (policyOf hana).AllowsOperation (message "load" "project" [("folder", "specs")])
+    hanaIn (.load (withDerived [("%under_folder", false)] wiki)) := by decide
+-- A message that states the value is not read.
+example : ¬ (policyOf hana).AllowsOperation
+    (message "load" "document" [("folder", "specs"), ("%under_folder", true)]) hanaIn
     (.load designsDoc) := by decide
 
 /-! ### Rule 28: Only its author edits a comment, or deletes it, member or guest (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "save" "comment") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "comment") carolIn
     (.update carolComment carolComment) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "comment") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "comment") carolIn
     (.update bobComment carolComment) := by decide
-example : (policyOf carol).AllowsOperation (context "remove" "comment") carolIn
+example : (policyOf carol).AllowsOperation (message "remove" "comment") carolIn
     (.remove carolLaunchComment) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "remove" "comment") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "remove" "comment") carolIn
     (.remove bobLaunchComment) := by decide
 
 /-! ### Rule 29: Managers remove any comment in the projects they reach (Covered) -/
 
-example : (policyOf bob).AllowsOperation (context "remove" "comment") bobIn
+example : (policyOf bob).AllowsOperation (message "remove" "comment") bobIn
     (.remove carolComment) := by decide
 -- Not in a private project he cannot read.
-example : ¬ (policyOf bob).AllowsOperation (context "remove" "comment") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "remove" "comment") bobIn
     (.remove secretComment) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "comment") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "comment") bobIn
     (.update carolComment carolComment) := by decide
 
 /-! ## Guests -/
 
-/-! ### Rule 30: A guest reaches only what is shared with them (Covered) -/
+/-! ### Rule 30: A guest reaches only what is shared with them (Covered)
 
-example : ids ((policyOf dave).visible (context "load" "document") daveIn
+A share of a project is decided by the stored `@project`, and a share of a
+folder, for what lies directly in it, by the stored `@folder`, with the
+project the folder is in. How far below a shared folder the share reaches
+is rule 27.
+-/
+
+example : ids ((policyOf dave).visible (message "load" "document") daveIn
       [roadmapDoc, roadmapFile, wikiDoc, secretDoc]) =
     ids [roadmapDoc, roadmapFile] := by decide
-example : ¬ (policyOf dave).AllowsOperation (context "load" "organisation") daveIn
+example : ¬ (policyOf dave).AllowsOperation (message "load" "organisation") daveIn
     (.load acmeProfile) := by decide
-example : ¬ (policyOf dave).AllowsOperation (context "load" "share") daveIn
+example : ¬ (policyOf dave).AllowsOperation (message "load" "share") daveIn
     (.load roadmapShare) := by decide
+-- `hana` reads a document directly in `specs` with no folder named and no derived
+-- value, and is refused one in another folder.
+example : (policyOf hana).AllowsOperation (message "load" "document") hanaIn
+    (.load (leaveOut "%under_folder" specsDoc)) := by decide
+example : ¬ (policyOf hana).AllowsOperation (message "load" "document") hanaIn
+    (.load (leaveOut "%under_folder" designsDoc)) := by decide
+-- A document of another project, with `%under_folder` worked out as `false`.
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn
+    (.load (withDerived [("%under_folder", false)] roadmapDoc)) := by decide
+-- The same with `%under_folder` left out.
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn (.load roadmapDoc) := by decide
+
+-- A share of a folder names the project the folder is in. `ivy` edits the folder
+-- `specs`, and writes a new document in it.
+example : (policyOf ivy).AllowsOperation (message "save" "document") ivyIn
+    (.create newSpecsDoc) := by decide
+-- She is refused one that names the folder and the private project `secret`: a policy
+-- cannot check that a folder is in the project an entity names, so the pattern asks for
+-- the project the share's record names.
+example : ¬ (policyOf ivy).AllowsOperation (message "save" "document") ivyIn
+    (.create specsDocInSecret) := by decide
+-- Nor does `hana` read a document of `roadmap` that names the folder, by the stored
+-- folder or with the folder named.
+example : ¬ (policyOf hana).AllowsOperation (message "load" "document") hanaIn
+    (.load specsDocInRoadmap) := by decide
+example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn (.load specsDocInRoadmap) := by
+  decide
 
 /-! ### Rule 31: A guest who views reads and comments; a guest who edits also writes (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "save" "comment") carolIn
+example : (policyOf carol).AllowsOperation (message "save" "comment") carolIn
     (.create carolLaunchComment) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "document") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
     (.update launchDoc launchDocEdited) := by decide
-example : (policyOf bob).AllowsOperation (context "save" "document") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "document") bobIn
     (.update launchDoc launchDocEdited) := by decide
 -- A guest saves no project, so does not open one.
-example : ¬ (policyOf bob).AllowsOperation (context "save" "project") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "project") bobIn
     (.update launch launchOpened) := by decide
 
-/-! ### Rule 32: A guest's access expires (Computed fact)
+/-! ### Rule 32: A guest's access expires (Derived value)
 
-The fact: `guestCurrent`, `yes` while the time of the check is before the
-expiry of the actor's guest access in the entity's organisation, or the
-access has none. No policy reads the clock (`no_policy_checks_expiry`).
+The derived value: `%guest_current`, `true` while the time of the check is
+before the stored expiry of the actor's guest access in the entity's
+organisation, or the access has none. No policy reads the clock
+(`no_policy_checks_expiry`).
 -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document" [("guestCurrent", "yes")])
-    carolIn (.load launchDoc) := by decide
-example : ¬ (policyOf carol).AllowsOperation
-    (context "load" "document" [("guestCurrent", "no")]) carolIn (.load launchDoc) := by decide
-example : (policyOf carol).AllowsOperation (context "load" "document" [("guestCurrent", "no")])
-    carolIn (.load roadmapDoc) := by decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (withDerived [("%guest_current", true)] launchDoc)) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (withDerived [("%guest_current", false)] launchDoc)) := by decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (withDerived [("%guest_current", false)] roadmapDoc)) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (leaveOut "%guest_current" launchDoc)) := by decide
 
 /-! ### Rule 33: Managers share a project or folder they reach, and end the share (Covered)
 
@@ -1425,30 +1688,35 @@ A share of a folder is in the folder's project, and is decided as a share
 of the project.
 -/
 
-example : (policyOf bob).AllowsOperation (context "save" "share") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "share") bobIn
     (.create roadmapShare) := by decide
-example : (policyOf bob).AllowsOperation (context "save" "share") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "share") bobIn
     (.create specsShare) := by decide
-example : (policyOf bob).AllowsOperation (context "remove" "share") bobIn
+example : (policyOf bob).AllowsOperation (message "remove" "share") bobIn
     (.remove roadmapShare) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "share") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "share") bobIn
     (.create secretShare) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "share") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "share") carolIn
     (.create roadmapShare) := by decide
 
-/-! ### Rule 34: An organisation may bar guests altogether (Covered) -/
+/-! ### Rule 34: An organisation may bar guests altogether (Covered)
 
-example : ¬ (policyOf dave).AllowsOperation (context "load" "document") daveIn
-    (.load (inAcmeWith "optional" "optional" "good" "barred"
-      [("project", "roadmap"), ("visibility", "open"), ("archived", "no"), ("id", "d1")])) :=
-  by decide
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
-    (.load (inAcmeWith "optional" "optional" "good" "barred"
-      [("project", "roadmap"), ("visibility", "open"), ("archived", "no"), ("id", "d1")])) :=
-  by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "invitation") bobIn
+Every guest's pattern, and a guest's invitation, asks for
+`@org.guests: allowed`, stored on the organisation.
+-/
+
+/-- The `roadmap` document, with `acme` barring guests. -/
+def roadmapDocBarred : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (orgRecord "optional" "optional" "good" "barred" ++ projectRecord "open" false)
+
+example : ¬ (policyOf dave).AllowsOperation (message "load" "document") daveIn
+    (.load roadmapDocBarred) := by decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load roadmapDocBarred) := by decide
+example : ¬ (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
     (.create (inAcmeWith "optional" "optional" "good" "barred"
-      [("id", "inv9"), ("invitee", "zoe@x.com"), ("role", "guest"), ("state", "pending")])) :=
+      [("@id", "inv9"), ("@invitee", "zoe@x.com"), ("@role", "guest"), ("@state", "pending")])) :=
   by decide
 
 /-! ## Sign-in, network and standing -/
@@ -1456,59 +1724,65 @@ example : ¬ (policyOf bob).AllowsOperation (context "save" "invitation") bobIn
 /-! ### Rule 35: Where single sign-on is required, a member must sign in with it (Covered)
 
 A guest signs in through their own organisation, and is not held to it.
-Each grant asks for `orgSso: optional` or `signIn: sso`, so a missing or
-unknown way of signing in is refused.
+Each grant asks for `@org.sso: optional` or `@actor.sign_in: sso`, so a
+missing or unknown way of signing in is refused.
 -/
 
 /-- The `roadmap` document, with `acme` requiring single sign-on. -/
-def roadmapDocSso := inAcmeWith "required" "optional" "good" "allowed"
-  [("project", "roadmap"), ("visibility", "open"), ("archived", "no"), ("id", "d1")]
+def roadmapDocSso : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (orgRecord "required" "optional" "good" "allowed" ++ projectRecord "open" false)
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load roadmapDocSso) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "load" "document")
-    (person "carol" "password" "yes" []) (.load roadmapDocSso) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "load" "document")
-    (person "carol" "magiclink" "yes" []) (.load roadmapDocSso) := by decide
-example : (policyOf dave).AllowsOperation (context "load" "document") daveIn
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
+    (person "carol" "password" true []) (.load roadmapDocSso) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
+    (person "carol" "magiclink" true []) (.load roadmapDocSso) := by decide
+example : (policyOf dave).AllowsOperation (message "load" "document") daveIn
     (.load roadmapDocSso) := by decide
 
 /-! ### Rule 36: Where two-factor is required, a person must sign in with it (Covered)
 
-Each grant asks for `orgTwoFactor: optional` or `twoFactor: yes`, so a
-missing or unknown value is refused.
+Each grant asks for `@org.two_factor: optional` or
+`@actor.two_factor: true`, so a missing or unknown value is refused.
 -/
 
 /-- The `roadmap` document, with `acme` requiring two-factor. -/
-def roadmapDoc2fa := inAcmeWith "optional" "required" "good" "allowed"
-  [("project", "roadmap"), ("visibility", "open"), ("archived", "no"), ("id", "d1")]
+def roadmapDoc2fa : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (orgRecord "optional" "required" "good" "allowed" ++ projectRecord "open" false)
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load roadmapDoc2fa) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "load" "document")
-    (person "carol" "sso" "no" []) (.load roadmapDoc2fa) := by decide
-example : ¬ (policyOf carol).AllowsOperation (context "load" "document")
-    (queryOf [("actor", "carol"), ("signIn", "magiclink")]) (.load roadmapDoc2fa) := by decide
-example : ¬ (policyOf dave).AllowsOperation (context "load" "document")
-    (person "dave" "password" "no" []) (.load roadmapDoc2fa) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
+    (person "carol" "sso" false []) (.load roadmapDoc2fa) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
+    (queryOf [("@actor.id", "carol"), ("@actor.sign_in", "magiclink")]) (.load roadmapDoc2fa) :=
+  by decide
+example : ¬ (policyOf dave).AllowsOperation (message "load" "document")
+    (person "dave" "password" false []) (.load roadmapDoc2fa) := by decide
 
-/-! ### Rule 37: An organisation's address allow-list holds for every request (Computed fact)
+/-! ### Rule 37: An organisation's address allow-list holds for every request (Derived value)
 
-The fact: `addressAllowed`, `yes` when the organisation has no list or the
-request's address is in one of its ranges. No policy tests that an address
-starts with a range (`no_policy_tests_address_range`), nor puts addresses
-in order (`Policy.no_policy_orders_two_keys`).
+The derived value: `%address_allowed`, `true` when the organisation has no
+list or the request's address is in one of its ranges, worked out from the
+address the request came from and the ranges stored on the organisation.
+No policy tests that an address starts with a range
+(`no_policy_tests_address_range`), nor puts addresses in order
+(`Policy.no_policy_orders_two_keys`).
 -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document" [("addressAllowed", "yes")])
-    carolIn (.load roadmapDoc) := by decide
-example : ¬ (policyOf carol).AllowsOperation
-    (context "load" "document" [("addressAllowed", "no")]) carolIn (.load roadmapDoc) := by
-  decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (withDerived [("%address_allowed", true)] roadmapDoc)) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (withDerived [("%address_allowed", false)] roadmapDoc)) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load (leaveOut "%address_allowed" roadmapDoc)) := by decide
 
 /-! ### Rule 38: A lapsed organisation is read-only, but access can still be taken away (Covered)
 
-`orgStanding`, stored on the organisation, is `good` or `lapsed`. Every
+`@org.standing`, stored on the organisation, is `good` or `lapsed`. Every
 write asks for `good`, apart from an owner's save of the billing details,
 and the commands that take access away: removing a member or a share,
 leaving, suspending, revoking an invitation or a key, ending a support
@@ -1520,41 +1794,44 @@ def lapsed (fields : List (Key × Value)) : Query :=
   inAcmeWith "optional" "optional" "lapsed" "allowed" fields
 
 /-- The `roadmap` document, with the payment of `acme` lapsed. -/
-def roadmapDocLapsed :=
-  lapsed [("project", "roadmap"), ("visibility", "open"), ("archived", "no"), ("id", "d1")]
+def roadmapDocLapsed : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (orgRecord "optional" "optional" "lapsed" "allowed" ++ projectRecord "open" false)
 
-example : (policyOf alice).AllowsOperation (context "load" "document") aliceIn
+example : (policyOf alice).AllowsOperation (message "load" "document") aliceIn
     (.load roadmapDocLapsed) := by decide
-example : ¬ (policyOf alice).AllowsOperation (context "save" "document") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "save" "document") aliceIn
     (.update roadmapDocLapsed roadmapDocLapsed) := by decide
-example : (policyOf alice).AllowsOperation (context "save" "billing") aliceIn
-    (.update (lapsed [("id", "acme-billing")]) (lapsed [("id", "acme-billing")])) := by decide
-example : (policyOf bob).AllowsEntity (context "revoke" "apikey") bobIn
-    (lapsed [("id", "k2"), ("creator", "alice"), ("keyState", "active")]) := by decide
-example : (policyOf alice).AllowsOperation (context "remove" "supportGrant") aliceIn
-    (.remove (lapsed [("id", "sg1")])) := by decide
-example : (policyOf dave).AllowsOperation (context "remove" "membership") daveIn
-    (.remove (lapsed [("id", "m4"), ("user", "dave"), ("role", "guest")])) := by decide
-example : ¬ (policyOf bob).AllowsEntity (context "reinstate" "membership") bobIn
-    (lapsed [("id", "m3"), ("user", "carol"), ("role", "member")]) := by decide
+example : (policyOf alice).AllowsOperation (message "save" "billing") aliceIn
+    (.update (lapsed [("@id", "acme-billing")]) (lapsed [("@id", "acme-billing")])) := by decide
+example : (policyOf bob).AllowsEntity (message "revoke" "apikey") bobIn
+    (lapsed [("@id", "k2"), ("@creator", "alice"), ("@key_state", "active")]) := by decide
+example : (policyOf alice).AllowsOperation (message "remove" "supportGrant") aliceIn
+    (.remove (lapsed [("@id", "sg1")])) := by decide
+example : (policyOf dave).AllowsOperation (message "remove" "membership") daveIn
+    (.remove (lapsed [("@id", "m4"), ("@user", "dave"), ("@role", "guest")])) := by decide
+example : ¬ (policyOf bob).AllowsEntity (message "reinstate" "membership") bobIn
+    (lapsed [("@id", "m3"), ("@user", "carol"), ("@role", "member")]) := by decide
 
 /-! ## API keys -/
 
 /-! ### Rule 39: Managers create active keys in their own name, and revoke them (Covered)
 
-A key's save asks for `keyState: active` on both sides, so a revoked key is
-not brought back by a save. Revoking is its own command.
+A key's save asks for `@key_state: active` on both sides, so a revoked key
+is not brought back by a save. Revoking is its own command. The key
+record's own `@key_state` and the requesting key's `@actor.key_state` are
+two keys.
 -/
 
-example : (policyOf bob).AllowsOperation (context "save" "apikey") bobIn
+example : (policyOf bob).AllowsOperation (message "save" "apikey") bobIn
     (.create bobKeyRecord) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "apikey") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "apikey") bobIn
     (.create aliceKeyRecord) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "apikey") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "apikey") bobIn
     (.update bobKeyRevoked bobKeyRecord) := by decide
-example : (policyOf bob).AllowsEntity (context "revoke" "apikey") bobIn aliceKeyRecord :=
+example : (policyOf bob).AllowsEntity (message "revoke" "apikey") bobIn aliceKeyRecord :=
   by decide
-example : ¬ (policyOf carol).AllowsOperation (context "save" "apikey") carolIn
+example : ¬ (policyOf carol).AllowsOperation (message "save" "apikey") carolIn
     (.create bobKeyRecord) := by decide
 
 /-! ### Rule 40: Nobody reads a key's secret once it is made (Covered)
@@ -1563,9 +1840,9 @@ The secret is asked for as a part (`part: secret`), excluded everywhere. A
 load of the whole key record never returns the secret.
 -/
 
-example : (policyOf bob).AllowsOperation (context "load" "apikey") bobIn
+example : (policyOf bob).AllowsOperation (message "load" "apikey") bobIn
     (.load bobKeyRecord) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "load" "apikey" [("part", "secret")]) bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "load" "apikey" [("part", "secret")]) bobIn
     (.load bobKeyRecord) := by decide
 
 /-! ### Rule 41: A key does only what its scopes and its creator's reach both allow (Covered)
@@ -1574,19 +1851,19 @@ The creator's reach is built afresh at each check, so a key whose creator
 has left the organisation does nothing there.
 -/
 
-example : (keyPolicy readKey bob).AllowsOperation (context "load" "document")
+example : (keyPolicy readKey bob).AllowsOperation (message "load" "document")
     (keyActor "k1" "active") (.load roadmapDoc) := by decide
 -- Out of its scopes.
-example : ¬ (keyPolicy readKey bob).AllowsOperation (context "save" "document")
+example : ¬ (keyPolicy readKey bob).AllowsOperation (message "save" "document")
     (keyActor "k1" "active") (.update roadmapDoc roadmapDocEdited) := by decide
 -- In its scopes: `carol`, named on `secret`, reaches it, and so does her key.
-example : (keyPolicy writeKey carol).AllowsOperation (context "save" "document")
+example : (keyPolicy writeKey carol).AllowsOperation (message "save" "document")
     (keyActor "k3" "active") (.update secretDoc secretDoc) := by decide
 -- Out of its creator's reach: `bob` is not named on `secret`, and nor is his key.
-example : ¬ (keyPolicy writeKey bob).AllowsOperation (context "save" "document")
+example : ¬ (keyPolicy writeKey bob).AllowsOperation (message "save" "document")
     (keyActor "k4" "active") (.update secretDoc secretDoc) := by decide
 -- Its creator gone, the key does nothing.
-example : ¬ (keyPolicy writeKey gina).AllowsOperation (context "load" "document")
+example : ¬ (keyPolicy writeKey gina).AllowsOperation (message "load" "document")
     (keyActor "k5" "active") (.load roadmapDoc) := by decide
 
 /-! ### Rule 42: A key never changes how the organisation is run (Covered)
@@ -1598,43 +1875,49 @@ visibility, archiving), whatever its scopes and its creator. It may read
 what its scopes and its creator allow.
 -/
 
-example : (keyPolicy writeKey alice).AllowsOperation (context "save" "document")
+example : (keyPolicy writeKey alice).AllowsOperation (message "save" "document")
     (keyActor "k6" "active") (.update roadmapDoc roadmapDocEdited) := by decide
-example : (keyPolicy readKey alice).AllowsOperation (context "load" "billing")
+example : (keyPolicy readKey alice).AllowsOperation (message "load" "billing")
     (keyActor "k6" "active") (.load acmeBilling) := by decide
-example : ¬ (keyPolicy writeKey alice).AllowsOperation (context "save" "apikey")
+example : ¬ (keyPolicy writeKey alice).AllowsOperation (message "save" "apikey")
     (keyActor "k6" "active") (.create aliceKeyRecord) := by decide
-example : ¬ (keyPolicy writeKey alice).AllowsOperation (context "save" "supportGrant")
+example : ¬ (keyPolicy writeKey alice).AllowsOperation (message "save" "supportGrant")
     (keyActor "k6" "active") (.create acmeSupportGrant) := by decide
-example : ¬ (keyPolicy writeKey alice).AllowsOperation (context "save" "settings")
+example : ¬ (keyPolicy writeKey alice).AllowsOperation (message "save" "settings")
     (keyActor "k6" "active") (.update acmeSettings acmeSettings) := by decide
 example : ¬ (keyPolicy writeKey alice).AllowsEntity
-    (context "setRole" "membership" [("newRole", "owner")]) (keyActor "k6" "active")
+    (message "setRole" "membership" [("new_role", "owner")]) (keyActor "k6" "active")
     bobMembership := by decide
 
 /-! ### Rule 43: A key acts only in its own organisation (Covered) -/
 
-example : (policyOf carol).AllowsOperation (context "load" "document") carolIn
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load launchDoc) := by decide
-example : ¬ (keyPolicy writeKey carol).AllowsOperation (context "load" "document")
+example : ¬ (keyPolicy writeKey carol).AllowsOperation (message "load" "document")
     (keyActor "k3" "active") (.load launchDoc) := by decide
 
 /-! ### Rule 44: A revoked key does nothing (Covered) -/
 
-example : ¬ (keyPolicy readKey bob).AllowsOperation (context "load" "document")
+example : (keyPolicy readKey bob).AllowsOperation (message "load" "document")
+    (keyActor "k1" "active") (.load roadmapDoc) := by decide
+example : ¬ (keyPolicy readKey bob).AllowsOperation (message "load" "document")
     (keyActor "k1" "revoked") (.load roadmapDoc) := by decide
 
-/-! ### Rule 45: A key expires (Computed fact)
+/-! ### Rule 45: A key expires (Derived value)
 
-The fact: `keyCurrent`, `yes` while the time of the check is before the
-key's expiry, or the key has none. No policy reads the clock
-(`no_policy_checks_expiry`).
+The derived value: `%key_current`, `true` while the time of the check is
+before the key's stored expiry, or the key has none. No policy reads the
+clock (`no_policy_checks_expiry`).
 -/
 
-example : (keyPolicy readKey bob).AllowsOperation (context "load" "document"
-    [("keyCurrent", "yes")]) (keyActor "k1" "active") (.load roadmapDoc) := by decide
-example : ¬ (keyPolicy readKey bob).AllowsOperation (context "load" "document"
-    [("keyCurrent", "no")]) (keyActor "k1" "active") (.load roadmapDoc) := by decide
+example : (keyPolicy readKey bob).AllowsOperation (message "load" "document")
+    (keyActor "k1" "active") (.load (withDerived [("%key_current", true)] roadmapDoc)) := by
+  decide
+example : ¬ (keyPolicy readKey bob).AllowsOperation (message "load" "document")
+    (keyActor "k1" "active") (.load (withDerived [("%key_current", false)] roadmapDoc)) := by
+  decide
+example : ¬ (keyPolicy readKey bob).AllowsOperation (message "load" "document")
+    (keyActor "k1" "active") (.load (leaveOut "%key_current" roadmapDoc)) := by decide
 
 /-! ## The vendor's support staff -/
 
@@ -1645,33 +1928,36 @@ shares, and nothing else: no content of a project, no audit log, no keys,
 no billing. They write nothing.
 -/
 
-example : (policyOf frank).AllowsOperation (context "load" "settings") frankIn
+example : (policyOf frank).AllowsOperation (message "load" "settings") frankIn
     (.load acmeSettings) := by decide
-example : (policyOf frank).AllowsOperation (context "load" "invitation") frankIn
+example : (policyOf frank).AllowsOperation (message "load" "invitation") frankIn
     (.load erinInvitation) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "billing") frankIn
+example : ¬ (policyOf frank).AllowsOperation (message "load" "billing") frankIn
     (.load acmeBilling) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "document") frankIn
+example : ¬ (policyOf frank).AllowsOperation (message "load" "document") frankIn
     (.load secretDoc) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "document") frankIn
+example : ¬ (policyOf frank).AllowsOperation (message "load" "document") frankIn
     (.load roadmapDoc) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "audit") frankIn
+example : ¬ (policyOf frank).AllowsOperation (message "load" "audit") frankIn
     (.load auditEntry) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "save" "settings") frankIn
+example : ¬ (policyOf frank).AllowsOperation (message "save" "settings") frankIn
     (.update acmeSettings acmeSettings) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "settings") frankIn
-    (.load (inGlobex [("id", "globex-settings")])) := by decide
+example : ¬ (policyOf frank).AllowsOperation (message "load" "settings") frankIn
+    (.load (inGlobex [("@id", "globex-settings")])) := by decide
 
-/-! ### Rule 47: A support grant ends at the time the organisation set (Computed fact)
+/-! ### Rule 47: A support grant ends at the time the organisation set (Derived value)
 
-The fact: `supportCurrent`, `yes` while the time of the check is before
-the end of the grant. No policy reads the clock (`no_policy_checks_expiry`).
+The derived value: `%support_current`, `true` while the time of the check
+is before the end stored on the grant. No policy reads the clock
+(`no_policy_checks_expiry`).
 -/
 
-example : (policyOf frank).AllowsOperation (context "load" "settings"
-    [("supportCurrent", "yes")]) frankIn (.load acmeSettings) := by decide
-example : ¬ (policyOf frank).AllowsOperation (context "load" "settings"
-    [("supportCurrent", "no")]) frankIn (.load acmeSettings) := by decide
+example : (policyOf frank).AllowsOperation (message "load" "settings") frankIn
+    (.load (withDerived [("%support_current", true)] acmeSettings)) := by decide
+example : ¬ (policyOf frank).AllowsOperation (message "load" "settings") frankIn
+    (.load (withDerived [("%support_current", false)] acmeSettings)) := by decide
+example : ¬ (policyOf frank).AllowsOperation (message "load" "settings") frankIn
+    (.load (leaveOut "%support_current" acmeSettings)) := by decide
 
 /-! ## The audit log and the owner -/
 
@@ -1696,11 +1982,11 @@ theorem alice_key_grants_only_read_audit :
         (("cmd", "load") : Key × Value) ∈ pattern := by
   decide
 
-example : (policyOf alice).AllowsOperation (context "load" "audit") aliceIn (.load auditEntry) :=
+example : (policyOf alice).AllowsOperation (message "load" "audit") aliceIn (.load auditEntry) :=
   by decide
-example : ¬ (policyOf alice).AllowsOperation (context "save" "audit") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "save" "audit") aliceIn
     (.update auditEntry auditEntryEdited) := by decide
-example : ¬ (policyOf alice).AllowsOperation (context "remove" "audit") aliceIn
+example : ¬ (policyOf alice).AllowsOperation (message "remove" "audit") aliceIn
     (.remove auditEntry) := by decide
 
 /-! ### Rule 49: Only an owner deletes the organisation, reaches billing, grants support (Covered)
@@ -1709,17 +1995,17 @@ The rows of `ownerOnly`: deleting the organisation, reading and changing
 its billing details, and granting and ending support access.
 -/
 
-example : (policyOf alice).AllowsOperation (context "load" "billing") aliceIn
+example : (policyOf alice).AllowsOperation (message "load" "billing") aliceIn
     (.load acmeBilling) := by decide
-example : (policyOf alice).AllowsOperation (context "remove" "organisation") aliceIn
+example : (policyOf alice).AllowsOperation (message "remove" "organisation") aliceIn
     (.remove acmeProfile) := by decide
-example : (policyOf alice).AllowsOperation (context "save" "supportGrant") aliceIn
+example : (policyOf alice).AllowsOperation (message "save" "supportGrant") aliceIn
     (.create acmeSupportGrant) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "load" "billing") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "load" "billing") bobIn
     (.load acmeBilling) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "remove" "organisation") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "remove" "organisation") bobIn
     (.remove acmeProfile) := by decide
-example : ¬ (policyOf bob).AllowsOperation (context "save" "supportGrant") bobIn
+example : ¬ (policyOf bob).AllowsOperation (message "save" "supportGrant") bobIn
     (.create acmeSupportGrant) := by decide
 
 end SenecaAccess.Coverage.Saas

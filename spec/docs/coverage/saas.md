@@ -2,18 +2,12 @@
 
 The model is a business application in which each organisation is
 closed, and a user who is a member of one organisation may be a guest of
-others. Of its 49 rules, 39 are covered: 80%. With computed facts, all 49
+others. Of its 49 rules, 38 are covered: 78%. With derived values, all 49
 are decided: 100%. The closed boundary is proved for every actor, under
 conditions on the application that are stated next to it.
 
 The classes, and what the application may do before the rule is asked,
 are set out in [the method](README.md).
-
-This analysis was made on [the earlier method](README.md#the-earlier-method),
-before a key said which source it reads, and is to be redone. Until it is,
-the keys of its facts have no marks, a list is passed as one fact for each
-member with the member named in the key, and what the method now calls a
-derived value is called a computed fact here.
 
 ## Scope
 
@@ -122,55 +116,113 @@ The reading taken:
 
 ## The facts
 
-| Key | From | Meaning |
-| --- | ---- | ------- |
-| `cmd` | context | `load`, `save`, `remove`, or a named action: `accept`, `revoke`, `setRole`, `suspend`, `reinstate`, `setVisibility`, `archive`, `unarchive`, `copy` |
-| `name` | context | The kind of entity |
-| `part` | context | The part of the entity asked about: `secret`, for a key |
-| `newRole` | context | The role a `setRole` gives |
-| `targetOrg` | context | The organisation a `copy` writes into |
-| `addressAllowed` | context, computed | `yes` when the request's address is in the organisation's list, or it has none |
-| `orgChanged` | context, computed | `no` when a save writes the `org` that is stored, or is a create |
-| `placeChanged` | context, computed | `no` when a save leaves as stored a project's `visibility` and `archived`, and the project and folders an entity is in |
-| `lastOwner` | context, computed | `no` unless the membership is the only owner's |
-| `seatFree` | context, computed | `yes` while the members are fewer than the seats bought |
-| `inviteeInDomain` | context, computed | `yes` when the invitee's address is in the organisation's domain, or it sets none |
-| `invitationCurrent` | context, computed | `yes` while the invitation has not expired |
-| `guestCurrent` | context, computed | `yes` while the actor's guest access in the entity's organisation has not expired |
-| `supportCurrent` | context, computed | `yes` while the support grant has not ended |
-| `keyCurrent` | context, computed | `yes` while the key has not expired |
-| `actor` | actor | The user's id |
-| `signIn` | actor | How the person signed in: `sso` or `password` |
-| `twoFactor` | actor | `yes` when the person signed in with two-factor |
-| `emailVerified` | actor | `yes` when the user's address is verified, stored on the user |
-| `key` | actor | The API key's id, for a request made with a key |
-| `keyState` | actor; entity | The key's stored state, `active` or `revoked`: of the key making the request, or of a key record |
-| `org` | the organisation | The organisation the entity is in |
-| `orgSso` | the organisation | `required` or `optional` |
-| `orgTwoFactor` | the organisation | `required` or `optional` |
-| `orgStanding` | the organisation | `good` or `lapsed` |
-| `orgGuests` | the organisation | `allowed` or `barred` |
-| `visibility` | the project | `open` or `private` |
-| `archived` | the project | `yes` or `no` |
-| `under_<folder>` | the folders | `yes`, one for each folder the entity is under, following the stored links from folder to parent |
-| `id` | entity | The entity's id |
-| `project` | entity | The project a document, file, comment, share or project member is in; a project's own id |
-| `user` | entity | The user a membership, a share or a project member is for |
-| `role` | entity | A membership's role (`owner`, `admin`, `member`, `guest`); the role an invitation offers |
-| `author` | entity | A comment's author |
-| `invitee` | entity | The address an invitation was sent to |
-| `state` | entity | An invitation's state: `pending`, `accepted` or `revoked` |
-| `creator` | entity | The user who made an API key |
-| `folder`, `title`, `text` | entity | Fields the examples carry or change; no pattern names them |
-| `now`, `expiresAt` | theorem only | Two times, in `no_policy_checks_expiry` |
-| `seatsUsed`, `seatsBought` | theorem only | Two counts, in `no_policy_checks_seats` |
-| `address` | theorem only | A request's address, in `no_policy_tests_address_range` |
+Each key is under its mark. A key with no mark is read from the message, a
+key marked `@` from the stored facts, and a key marked `%` from the derived
+values, which the application passes with the facts about the entity.
 
-The three queries use different keys. A membership's `user` is an entity
-key, and the actor's id is `actor`, so that one does not hide the other
-when the query is gathered. The entity is given with the organisation's
-stored settings first, then the facts stored on its project and folders,
-then its own fields.
+| Key | Source | Meaning |
+| --- | ------ | ------- |
+| `cmd` | message | `load`, `save`, `remove`, or a named action: `accept`, `revoke`, `setRole`, `suspend`, `reinstate`, `setVisibility`, `archive`, `unarchive`, `copy` |
+| `name` | message | The kind of entity |
+| `part` | message | The part of the entity asked about: `secret`, for a key |
+| `new_role` | message | The role a `setRole` asks for |
+| `target_org` | message | The organisation a `copy` writes into |
+| `folder` | message | The folder a guest acts under, as `folder: specs` |
+| `@actor.id` | stored, on the record `actor` | The user's id |
+| `@actor.sign_in` | stored, on the record `actor`, a fact of the session | How the person signed in: `sso` or `password` |
+| `@actor.two_factor` | stored, on the record `actor`, a fact of the session | `true` when the person signed in with two-factor |
+| `@actor.email_verified` | stored, on the record `actor` | `true` when the user's address is verified |
+| `@actor.key` | stored, on the record `actor` | The API key's id, for a request made with a key |
+| `@actor.key_state` | stored, on the record `actor` | The state of the key making the request: `active` or `revoked` |
+| `@actor.address` | stored, on the record `actor`, a fact of the request; used only in `no_policy_tests_address_range` | The address the call came from |
+| `@id` | stored, on the entity | The entity's id |
+| `@org` | stored, on the entity | The organisation the entity is in |
+| `@project` | stored, on the entity | The project a document, file, comment, share or project member is in; for a project, its own id, which the application passes |
+| `@user` | stored, on the entity | The user a membership, a share or a project member is for |
+| `@role` | stored, on the entity | A membership's role (`owner`, `admin`, `member`, `guest`); the role an invitation offers |
+| `@author` | stored, on the entity | A comment's author |
+| `@invitee` | stored, on the entity | The address an invitation was sent to |
+| `@state` | stored, on the entity | An invitation's state: `pending`, `accepted` or `revoked` |
+| `@creator` | stored, on the entity | The user who made an API key |
+| `@key_state` | stored, on the entity | A key record's state: `active` or `revoked` |
+| `@folder` | stored, on the entity | The folder a document or file is in; for a comment, the folder of the document or file it is on; the folder a share is of. A project has none. A share of a folder reaches what is directly in it by this field, and `%under_folder` is worked out from it |
+| `@title`, `@text` | stored, on the entity | Fields the examples change; no pattern names them |
+| `@org.sso` | stored, on the record `org` | `required` or `optional` |
+| `@org.two_factor` | stored, on the record `org` | `required` or `optional` |
+| `@org.standing` | stored, on the record `org` | `good` or `lapsed` |
+| `@org.guests` | stored, on the record `org` | `allowed` or `barred` |
+| `@project.visibility` | stored, on the record `project` | `open` or `private` |
+| `@project.archived` | stored, on the record `project` | `true` or `false` |
+| `%address_allowed` | derived | `true` when the organisation has no allow-list or the request's address is in one of its ranges; worked out from `@actor.address` and the ranges stored on the organisation |
+| `%org_changed` | derived | `false` when a save writes the `org` that is stored, or is a create; worked out from the stored entity and the entity to be written |
+| `%place_changed` | derived | `false` when a save leaves as stored a project's `visibility` and `archived`, and the project and folder an entity is in; worked out from the stored entity and the entity to be written. On a create, which has nothing stored to change, it is `false` |
+| `%last_owner` | derived | `false` unless the membership is the only owner's; worked out from the organisation's memberships |
+| `%seat_free` | derived | `true` while the members are fewer than the seats bought; worked out from the organisation's memberships and its plan |
+| `%invitee_in_domain` | derived | `true` when the organisation sets no email domain, or the invitation's `invitee` ends with it |
+| `%invitation_current` | derived | `true` while the time of the check is before the invitation's expiry |
+| `%guest_current` | derived | `true` while the actor's guest access in the entity's organisation has not expired, or has no expiry |
+| `%support_current` | derived | `true` while the time of the check is before the end of the support grant |
+| `%key_current` | derived | `true` while the key making the request has not expired, or has no expiry |
+| `%under_folder` | derived | `true` when the entity lies under the folder the message names, at any depth; worked out by following the stored links from the entity's `@folder` to its parent, and on up. For a comment, that is the folder of what it is on; a project lies in no folder, so for a project it is `false` |
+| `%now`, `@expires_at` | theorem only | The time of a check and a stored expiry, in `no_policy_checks_expiry` |
+| `%seats_used`, `@org.seats_bought` | theorem only | Two counts, in `no_policy_checks_seats` |
+
+A stored yes or no is a boolean, and so is each derived value. The other
+values are strings.
+
+The application passes three named records, each under a name of its own:
+
+- `actor`: the fields of the user, or for a request made with a key, of
+  the key, and the facts of the session or key the actor acts through
+  (`@actor.sign_in`, `@actor.two_factor`, `@actor.address`), as the
+  application established them when it authenticated the call. The sender
+  writes none of them. It is the whole of the actor query.
+- `org`: the stored record of the organisation the entity is in, with
+  every entity. For a written entity, it is the record of the organisation
+  the written entity names.
+- `project`: the stored record of the project an entity of content is in,
+  with every document, file, comment, share and project member. For a
+  project, the application itself passes the project's id as `@project`,
+  with the project's own `visibility` and `archived` as the record
+  `project`: on the written side of an update, as it would be written. The
+  sender does not write `@project` on a project. A policy cannot check
+  that a field is the entity's own id (rule 24).
+
+No exclusion tests a field of a named record, and none tests a derived
+value. The exclusions test `part`, a key of the message; `cmd` and
+`name`; `@role` of an invitation, which every invitation has; and `@org`,
+which every entity has. Every field of `actor`, `org` and `project` that a
+pattern tests is tested in a grant, so a record left out takes grants
+away and gives none. It does not take away every grant:
+
+- With `org` left out, every write is refused, as it asks for
+  `@org.standing: good`, and so is every guest's pattern and a guest's
+  invitation, which ask for `@org.guests: allowed`. The sign-in gate asks
+  for the organisation's setting or the actor's own sign-in, so it loses
+  only the first. A person whose own sign-in is by single sign-on with
+  two-factor still reads, and still ends access as a member, as `carol`
+  reads `roadmap`. That is safe: such a sign-in meets every setting. An
+  API key's reads through its creator's membership test no field of
+  `org`, as the model holds a key to neither sign-in setting.
+- With `project` left out, a member reaches no content, as each scope of
+  a member asks for `@project.visibility`, and every write of content is
+  refused, as it asks for `@project.archived: false`. A guest still reads
+  what is shared, by `@project` or `@folder`. That is safe: a share
+  reaches its content whatever the project's visibility.
+- With a field of `actor` left out, the grants that ask for it are taken
+  away: a verified address, the state of a key, and the actor's own
+  sign-in, so that the organisation's settings alone decide the gate.
+
+The application passes `org` and `project` with a value for each field
+the patterns test, and each yes or no as `true` or `false`.
+
+With marks, the three sources cannot clash. A membership's `@user` and the
+actor's `@actor.id` are two keys. So are a key record's `@key_state` and
+the requesting key's `@actor.key_state`, the entity's own `@org` and the
+fields `@org.sso` and the rest of the record `org`, and the entity's own
+`@project` and the fields of the record `project`. A field name has no
+`.`, so no field of an entity is read as a field of a record. The order in
+which the facts are passed decides nothing.
 
 ## The policy of an actor
 
@@ -180,102 +232,125 @@ its own values written in. A record may also take away.
 
 | Record | What it gives | What it takes away |
 | ------ | ------------- | ------------------ |
-| Membership (organisation, role, state, private projects named on) | While `active`: the patterns of every member; the content of the open projects (`visibility: open`) and of each private project named (`project` and `visibility: private`); for a manager, the managing of those same projects; the role's rows of the tables `offers`, `removes`, `changes`; for an owner, `ownerOnly`. While `suspended`: nothing | Accepting a member's role, anywhere. While `suspended`, also all of its organisation (`org`) |
-| Guest's access (organisation, shares) | For each share of a project (`project`) or a folder (`under_<folder>: yes`), reading and commenting (`viewer`) or also writing documents and files (`editor`); leaving; each with `guestCurrent: yes` and `orgGuests: allowed` | Nothing |
-| Pending invitation (organisation, id) | Accepting that invitation with its `id` and the actor's address as `invitee`, while `pending`, with `invitationCurrent: yes` and `emailVerified: yes`; for a member's role also `seatFree: yes`; for a guest's role `orgGuests: allowed`; reading it | Nothing |
-| Support grant (organisation) | Reading the organisation, settings, memberships, invitations and shares, with `supportCurrent: yes` | Nothing |
+| Membership (organisation, role, state, private projects named on) | While `active`: the patterns of every member; the content of the open projects (`@project.visibility: open`) and of each private project named (`@project` and `@project.visibility: private`); for a manager, the managing of those same projects; the role's rows of the tables `offers`, `removes`, `changes`; for an owner, `ownerOnly`. While `suspended`: nothing | Accepting a member's role (`@role`), anywhere. While `suspended`, also all of its organisation (`@org`) |
+| Guest's access (organisation, shares) | For each share of a project (`@project`) or a folder (`@folder`, and `folder` with `%under_folder: true`, each with the `@project` the folder is in), reading and commenting (`viewer`) or also writing documents and files (`editor`); leaving; each with `%guest_current: true` and `@org.guests: allowed` | Nothing |
+| Pending invitation (organisation, id) | Accepting that invitation with its `@id` and the actor's address as `@invitee`, while `@state: pending`, with `%invitation_current: true` and `@actor.email_verified: true`; for a member's role also `%seat_free: true`; for a guest's role `@org.guests: allowed`; reading it | Nothing |
+| Support grant (organisation) | Reading the organisation, settings, memberships, invitations and shares, with `%support_current: true` | Nothing |
 
-Every write asks for `orgStanding: good`, apart from an owner's save of
+Every write asks for `@org.standing: good`, apart from an owner's save of
 the billing details and the commands that take access away. Every save
-asks for `orgChanged: no` and `placeChanged: no`. Every write of content
-asks for `archived: no`. Each pattern of a person's record is put with
-the sign-in it requires (`Record.gate`): for a member, `orgSso: optional`
-or `signIn: sso`, and `orgTwoFactor: optional` or `twoFactor: yes`; for
-anyone else, the second. Then each pattern is stamped with the record's
-organisation (`org`) and `addressAllowed: yes` (`inOrg`). The parts are
-merged, and `part: secret` (`everywhere`) and what every record takes
+asks for `%org_changed: false` and `%place_changed: false`. Every write of
+content asks for `@project.archived: false`. Each pattern of a person's
+record is put with the sign-in it requires (`Record.gate`): for a member,
+`@org.sso: optional` or `@actor.sign_in: sso`, and
+`@org.two_factor: optional` or `@actor.two_factor: true`; for anyone
+else, the second. Then each pattern is stamped with the record's
+organisation (`@org`) and `%address_allowed: true` (`inOrg`). The parts
+are merged, and `part: secret` (`everywhere`) and what every record takes
 away are excluded from the whole.
 
 An API key's policy is `Policy.both` of two policies. One is its scopes,
-put in its organisation with `keyState: active` and `keyCurrent: yes`,
-apart from `keyNever`: saving or removing the organisation, its settings,
-memberships, invitations, shares, project members, keys, support grants,
-billing or audit log. `keyNever` tests only `cmd` and `name`; that is
-enough because every pattern of the creator's reach names its kind, so a
-query without `name` is refused there. The other is the creator's reach,
-built afresh by the same function without sign-in (`reach false`).
+put in its organisation with `@actor.key_state: active` and
+`%key_current: true`, apart from `keyNever`: saving or removing the
+organisation, its settings, memberships, invitations, shares, project
+members, keys, support grants, billing or audit log. `keyNever` tests only
+`cmd` and `name`; that is enough because every pattern of the creator's
+reach names its kind, so a query without `name` is refused there. The
+other is the creator's reach, built afresh by the same function without
+sign-in (`reach false`).
 
 The builder never looks at the entity checked, compares two values,
 counts, or reads a clock. The records are found by the actor's id, or for
 an invitation by the actor's address, and the invitation's pattern writes
-that address again as `invitee`. The membership's state and role, and the
-share's level, pick rows of fixed tables.
+that address again as `@invitee`. The membership's state and role, and the
+share's level, pick rows of fixed tables. A share of a folder writes the
+folder's id as the value of `@folder`, for what lies directly in the
+folder, and as the value of `folder`, with `%under_folder: true`, for what
+lies deeper. Each of the two also asks, as `@project`, for the project the
+folder is in, which the share's record names. A policy cannot check that
+the folder an entity names is in the project it names, as no policy
+relates two keys (`Policy.no_policy_relates_two_keys`). With the project
+written in, a guest who edits a folder cannot write a document that names
+the folder and another project, and a document of another project that
+names the folder is not reached through the share. No id is part of a
+key.
+
+Every key each policy names is one a policy may name. The file proves it
+of the policy of each actor of the world, and of each key's policy it
+uses (`WellFormed`).
 
 ### What a fact left out does
 
 A grant asks for every fact it depends on at its safe value, so a fact
-left out, or given a value the model does not know, refuses. One fact is
-tested only by an exclusion, where a fact left out allows: `part`. It is
-absent when the whole entity is asked for, and that is safe only because
-a load of the whole key record never returns the secret.
+left out, or given a value the model does not know, refuses. This holds of
+the derived values: each is tested by a grant alone, so one that is left
+out gives nothing, and the file shows it for each derived value. One fact
+is tested only by an exclusion, where a fact left out allows: `part`, a
+key of the message. It is absent when the whole entity is asked for, and
+that is safe only because a load of the whole key record never returns
+the secret.
 
 ### The closed boundary, as proved
 
 Every pattern the builder gives is stamped with the organisation of the
-record that gave it. These hold for every actor (`holdings`), with or
-without sign-in (`reach signIn holdings`, of which `policyOf` is
-`reach true`):
+record that gave it, under `@org`, a stored key that no message can
+state. These hold for every actor (`holdings`), with or without sign-in
+(`reach signIn holdings`, of which `policyOf` is `reach true`):
 
 - `org_of_allows_reach`: if no record's organisation is `*`, and the
-  reach allows a query, then the query's `org` is the organisation of one
+  reach allows a query, then the query's `@org` is the organisation of one
   of the actor's records. This holds for every query.
 - `entity_org_of_allowsEntity`: if no record's organisation is `*`, the
-  context gives no `org`, the actor query gives no `org`, and the reach
-  allows an entity, then the entity's `org` is the organisation of one of
-  the actor's records. `update_orgs_of_allowsOperation` says the same of
-  the stored and the written entity of an update.
+  actor query gives no `@org`, and the reach allows an entity, then the
+  entity's `@org` is the organisation of one of the actor's records,
+  whatever the message holds. `update_orgs_of_allowsOperation` says the
+  same of the stored and the written entity of an update.
 - `allows_records_in_of_allows_reach`: if no record's organisation is
-  `*`, a query's `org` is a given organisation, and the reach allows it,
+  `*`, a query's `@org` is a given organisation, and the reach allows it,
   then the reach built from the actor's records in that organisation alone
   allows it. A record elsewhere gives nothing here. The converse is not
   claimed: a membership elsewhere takes away a member's invitation here
   (rule 20).
 - `entity_org_of_allowsEntity_key`: if the key's organisation is not `*`,
-  no organisation of its creator's records is `*`, and neither the
-  context nor the actor query gives `org`, then what the key's policy
-  allows is in the key's organisation, and in one of its creator's.
+  no organisation of its creator's records is `*`, and the actor query
+  gives no `@org`, then what the key's policy allows is in the key's
+  organisation, and in one of its creator's.
 
 The theorems assume only what their hypotheses say. Every answer of the
 model, the boundary included, also rests on these, which the application
 keeps:
 
-- **The context and the actor give no `org`, and are not built from
-  fields a caller supplies.** `gather` takes the context's value first,
-  then the actor's, so an `org` there would stand in for the entity's.
-  This one is a hypothesis of the entity theorems.
+- **The actor query is the record `actor` and nothing else.** Its keys
+  are all `@actor.`, so it gives no `@org`. That is a hypothesis of the
+  entity theorems. A message gives none either: a key with a mark is never
+  read from it (`Policy.allowsEntity_congr_message`).
 - **No value written from a record into a pattern is `*`.** A pattern
   reads `*` as the star, which takes any value. An organisation id `*`
   would reach every organisation, and that one is a hypothesis of every
   boundary theorem. A user id `*` would edit every comment and remove
   every membership, an address `*` would accept any invitation, a folder
-  key or a project id `*` would reach every folder or project. The
-  application gives ids, addresses and keys that are never `*`: see
+  id or a project id `*` would reach every folder or project. The
+  application gives ids and addresses that are never `*`: see
   [Escaping the star](../../README.md#escaping-the-star).
-- **Every fact a pattern tests of the context or the actor is always
-  given there.** `gather` takes the entity's value for a key the context
-  and the actor leave out, and a written entity is supplied by the caller.
-  So every computed fact is always in the context, and every actor fact
-  (`signIn`, `twoFactor`, `emailVerified`, `keyState`) always in the
-  actor.
-- **The stored facts are given by the application, and a written entity
-  cannot take their place.** The settings stored on the organisation, and
-  the facts stored on the project and the folders, are passed as stored,
-  before the entity's own fields, and a field the caller writes with one of
-  their names is not taken. Otherwise a guest could write `orgGuests:
-  allowed`, or `under_specs: yes`, onto an entity they create.
+- **The names are as the grammar says** (`WellNamed`). Each field of an
+  entity has a field name, with no `.`, so a field a caller writes on an
+  entity cannot be read as `@org.guests` or `@project.archived`. The
+  records `org` and `project` are looked up in the store, and no record
+  passed with the entity is named `actor`.
+- **For a project, `@project` is the project's own id, passed by the
+  application.** The sender does not write `@project` on a project. A
+  policy cannot check that a field is the entity's own id, as no policy
+  relates two keys (`Policy.no_policy_relates_two_keys`). Were the sender
+  to write it, `carol`, named on the private project `secret`, could
+  create a project `p9` with `@project: secret` and
+  `@project.visibility: private`, which matches her scope of `secret`;
+  the file shows the check allowing it.
+- **The derived values are worked out rightly, for each check.** An
+  update is two checks, and each side carries its own. `%under_folder` is
+  about the folder the message names, and no other.
 
-The theorems are about the `org` passed. A wrong `org`, or a computed fact
-worked out wrongly, is outside them.
+The theorems are about the `@org` passed. A wrong `@org`, or a derived
+value worked out wrongly, is outside them.
 
 ## Rules
 
@@ -283,10 +358,10 @@ worked out wrongly, is outside them.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 1 | Nothing of an organisation is reachable by an actor who holds no record in it | Covered | Every pattern names the organisation of its record; proved for every actor (`entity_org_of_allowsEntity`) |
+| 1 | Nothing of an organisation is reachable by an actor who holds no record in it | Covered | Every pattern names the organisation of its record under `@org`; proved for every actor (`entity_org_of_allowsEntity`) |
 | 2 | A member of one organisation who is a guest of another has in the second at most a guest's reach | Covered | Proved for every actor (`allows_records_in_of_allows_reach`) |
-| 3 | An update never moves an entity to another organisation | Computed fact | `orgChanged: no` in every save |
-| 4 | A manager copies a project they reach, and only within its organisation | Covered | `copy` with `targetOrg` written as the record's own organisation, in the scopes the manager reaches |
+| 3 | An update never moves an entity to another organisation | Derived value | `%org_changed: false` in every save |
+| 4 | A manager copies a project they reach, and only within its organisation | Covered | `copy` with the message's `target_org` written as the record's own organisation, in the scopes the manager reaches |
 
 ### The organisation, its members and their roles
 
@@ -294,77 +369,77 @@ worked out wrongly, is outside them.
 | - | ---- | ----- | ----------------- |
 | 5 | Every member reads the organisation's profile and its list of members; a guest does not | Covered | Grant of every member |
 | 6 | Managers administer the organisation: they read and change the settings, and read the audit log, invitations, shares and keys; members do not | Covered | The managers' rows of `roleTable` |
-| 7 | Roles change only by the table: an owner changes `owner`, `admin` or `member` to any of them; an admin changes `admin` or `member` to either; a member changes none. So nobody raises their own role, and a guest's membership is given no role | Covered | `setRole` with `role` and `newRole` from the table `changes`, which has no `guest` and nothing above the actor's role |
-| 8 | The last owner can neither leave, be removed, be suspended, nor lose the role | Computed fact | `lastOwner: no` in every pattern that removes, suspends or changes a membership |
-| 9 | A member or a guest may leave the organisation | Covered | `remove` of a membership with `user` written as the actor |
-| 10 | An owner removes anyone; an admin removes admins, members and guests, and no owner | Covered | `remove` with `role` from the table `removes` |
-| 11 | An owner suspends and reinstates anyone; an admin anyone but an owner | Covered | `suspend` and `reinstate` with `role` from the table `removes` |
-| 12 | A suspended member reaches nothing of the organisation, by any record | Covered | The suspended membership takes away its organisation, around the whole reach |
+| 7 | Roles change only by the table: an owner changes `owner`, `admin` or `member` to any of them; an admin changes `admin` or `member` to either; a member changes none. So nobody raises their own role, and a guest's membership is given no role | Covered | `setRole` with the stored `@role` and the message's `new_role` from the table `changes`, which has no `guest` and nothing above the actor's role |
+| 8 | The last owner can neither leave, be removed, be suspended, nor lose the role | Derived value | `%last_owner: false` in every pattern that removes, suspends or changes a membership |
+| 9 | A member or a guest may leave the organisation | Covered | `remove` of a membership with `@user` written as the actor |
+| 10 | An owner removes anyone; an admin removes admins, members and guests, and no owner | Covered | `remove` with `@role` from the table `removes` |
+| 11 | An owner suspends and reinstates anyone; an admin anyone but an owner | Covered | `suspend` and `reinstate` with `@role` from the table `removes` |
+| 12 | A suspended member reaches nothing of the organisation, by any record | Covered | The suspended membership takes away its organisation (`@org`), around the whole reach |
 
 ### Invitations
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 13 | Managers invite, offering only a role they may give | Covered | `save` of a pending invitation with `role` from `offers`, or `guest` |
-| 14 | An invitation is accepted only by the person it was sent to | Covered | The invitation's `id` and the actor's address as `invitee`, from the invitation record |
-| 15 | An invitation is accepted only from a verified address | Covered | `emailVerified: yes` |
-| 16 | Only a pending invitation is accepted or revoked; managers revoke it | Covered | `state: pending` in `accept` and `revoke` |
-| 17 | An invitation expires | Computed fact | `invitationCurrent` |
-| 18 | An organisation that limits invitations to its email domain sends a member's invitation to no other; a guest's is not held to it | Computed fact | `inviteeInDomain`, in the patterns of a member's role only |
-| 19 | A member joins only while a seat is free; a guest takes no seat | Computed fact | `seatFree`, in the patterns of a member's role only |
-| 20 | A member of one organisation joins another only as a guest; a guest who is a member of none may join as a member | Covered | A limit of one: every membership takes away accepting a member's role |
+| 13 | Managers invite, offering only a role they may give | Covered | `save` of a pending invitation with `@role` from `offers`, or `guest` |
+| 14 | An invitation is accepted only by the person it was sent to | Covered | The invitation's `@id` and the actor's address as `@invitee`, from the invitation record |
+| 15 | An invitation is accepted only from a verified address | Covered | `@actor.email_verified: true` |
+| 16 | Only a pending invitation is accepted or revoked; managers revoke it | Covered | `@state: pending` in `accept` and `revoke` |
+| 17 | An invitation expires | Derived value | `%invitation_current: true` |
+| 18 | An organisation that limits invitations to its email domain sends a member's invitation to no other; a guest's is not held to it | Derived value | `%invitee_in_domain: true`, in the patterns of a member's role only |
+| 19 | A member joins only while a seat is free; a guest takes no seat | Derived value | `%seat_free: true`, in the patterns of a member's role only |
+| 20 | A member of one organisation joins another only as a guest; a guest who is a member of none may join as a member | Covered | A limit of one: every membership takes away accepting a member's role (`@role`) |
 
 ### Projects and their content
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 21 | Every member reads, writes and comments on the open projects, and creates projects, open | Covered | Grants with `visibility: open` |
-| 22 | A private project is reached only by the members named on it, owners included | Covered | Grants with `project` and `visibility: private`, for each project named |
+| 21 | Every member reads, writes and comments on the open projects, and creates projects, open | Covered | Grants with `@project.visibility: open` |
+| 22 | A private project is reached only by the members named on it, owners included | Covered | Grants with `@project` and `@project.visibility: private`, for each project named |
 | 23 | A manager who reaches a project names people on it, and removes them | Covered | `save` and `remove` of a project member, in the manager's scopes |
-| 24 | Only a manager who reaches a project makes it private or open, archives, unarchives or deletes it; a project is created open | Covered | `setVisibility`, `archive`, `unarchive` and `remove` in the manager's scopes; a member's save of a new project matches only `visibility: open` |
-| 25 | An ordinary save changes neither a project's visibility or archived state, nor the project or folder an entity is in | Computed fact | `placeChanged: no` in every save |
-| 26 | An archived project's content is read-only | Covered | `archived: no` in every write of content |
-| 27 | Access to a folder reaches all that is under it, to any depth | Covered | `under_<folder>: yes`, which the application gathers by following the stored links from the entity's folder up through each parent |
-| 28 | Only its author edits or deletes a comment, member or guest | Covered | `author` written as the actor, in every reading scope |
-| 29 | Managers remove any comment in the projects they reach, while the project is not archived | Covered | `remove` of a comment, in the manager's scopes, with `archived: no` |
+| 24 | Only a manager who reaches a project makes it private or open, archives, unarchives or deletes it; a project is created open | Covered | `setVisibility`, `archive`, `unarchive` and `remove` in the manager's scopes; a member's save of a new project matches only `@project.visibility: open`. Rests on the application passing a project's own id as `@project` |
+| 25 | An ordinary save changes neither a project's visibility or archived state, nor the project or folder an entity is in | Derived value | `%place_changed: false` in every save |
+| 26 | An archived project's content is read-only | Covered | `@project.archived: false` in every write of content |
+| 27 | Access to a folder reaches all that is under it, to any depth | Derived value | Below the shared folder, the message names the folder acted under (`folder`), and `%under_folder: true` says the entity lies under it |
+| 28 | Only its author edits or deletes a comment, member or guest | Covered | `@author` written as the actor, in every reading scope |
+| 29 | Managers remove any comment in the projects they reach, while the project is not archived | Covered | `remove` of a comment, in the manager's scopes, with `@project.archived: false` |
 
 ### Guests
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 30 | A guest reaches only the projects and folders shared with them, and what is in them, and nothing else of the organisation | Covered | Grants written for each share |
+| 30 | A guest reaches only the projects and folders shared with them, and what is in them, and nothing else of the organisation | Covered | Grants written for each share: a share of a project by the stored `@project`, and of a folder, for what is directly in it, by the stored `@folder` with the `@project` the folder is in. How far below the folder it reaches is rule 27 |
 | 31 | A guest who views reads and comments; a guest who edits also writes documents and files; a guest saves no project | Covered | The level of the share picks the grants |
-| 32 | A guest's access expires | Computed fact | `guestCurrent` |
+| 32 | A guest's access expires | Derived value | `%guest_current: true` |
 | 33 | Managers share a project or a folder they reach, and end the share | Covered | `save` and `remove` of a share in the manager's scopes; a folder's share is in its project |
-| 34 | An organisation may bar guests altogether | Covered | `orgGuests: allowed` in every guest's pattern and guest's invitation |
+| 34 | An organisation may bar guests altogether | Covered | `@org.guests: allowed` in every guest's pattern and guest's invitation |
 
 ### Sign-in, network and standing
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 35 | In an organisation that requires single sign-on, a member reaches it only signed in that way; a guest is not held to it | Covered | `orgSso: optional` or `signIn: sso`, in a member's patterns |
-| 36 | In an organisation that requires two-factor, a person reaches it only signed in with it | Covered | `orgTwoFactor: optional` or `twoFactor: yes`, in every person's patterns |
-| 37 | An organisation's allow-list of network addresses holds for every request to it | Computed fact | `addressAllowed` |
-| 38 | An organisation whose payment has lapsed is read-only, apart from its billing details; removing, revoking, suspending, leaving and ending a support grant still go through | Covered | `orgStanding: good` in every write but the owner's save of billing and the commands that take access away |
+| 35 | In an organisation that requires single sign-on, a member reaches it only signed in that way; a guest is not held to it | Covered | `@org.sso: optional` or `@actor.sign_in: sso`, in a member's patterns |
+| 36 | In an organisation that requires two-factor, a person reaches it only signed in with it | Covered | `@org.two_factor: optional` or `@actor.two_factor: true`, in every person's patterns |
+| 37 | An organisation's allow-list of network addresses holds for every request to it | Derived value | `%address_allowed: true` |
+| 38 | An organisation whose payment has lapsed is read-only, apart from its billing details; removing, revoking, suspending, leaving and ending a support grant still go through | Covered | `@org.standing: good` in every write but the owner's save of billing and the commands that take access away |
 
 ### API keys
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 39 | Managers create active keys, in their own name, and revoke them; a save does not bring back a revoked key | Covered | `creator` written as the actor and `keyState: active` in the key's save |
+| 39 | Managers create active keys, in their own name, and revoke them; a save does not bring back a revoked key | Covered | `@creator` written as the actor and `@key_state: active` in the key's save |
 | 40 | Nobody reads a key's secret once it is made | Covered | `part: secret`, excluded everywhere |
 | 41 | A key does only what its scopes and its creator's reach both allow; a key whose creator has left does nothing | Covered | `Policy.both`, with the creator's reach built afresh |
 | 42 | A key never changes how the organisation is run: it saves or removes no settings, people, invitations, shares, project members, keys, support grants, billing or audit log, and makes no named change. It may read what its scopes and its creator allow | Covered | `keyNever`, excluded from the key's scopes, which hold no named action |
 | 43 | A key acts only in its own organisation, wherever its creator is a guest | Covered | The scopes put in the key's organisation; proved (`entity_org_of_allowsEntity_key`) |
-| 44 | A revoked key does nothing | Covered | `keyState: active` in every scope |
-| 45 | A key expires | Computed fact | `keyCurrent` |
+| 44 | A revoked key does nothing | Covered | `@actor.key_state: active` in every scope |
+| 45 | A key expires | Derived value | `%key_current: true` |
 
 ### The vendor's support staff
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
 | 46 | Support staff, under the organisation's grant, read its configuration (the organisation, settings, memberships, invitations, shares) and nothing else, and write nothing | Covered | The support grant record gives `load` of those kinds in its organisation |
-| 47 | A support grant ends at the time the organisation set | Computed fact | `supportCurrent` |
+| 47 | A support grant ends at the time the organisation set | Derived value | `%support_current: true` |
 
 ### The audit log and the owner
 
@@ -392,41 +467,57 @@ stored to the same field as written (`Policy.no_policy_relates_two_keys`).
   each allowed, by different patterns.
 
 The way round: the application works out which fields the save changes,
-and passes `orgChanged` and `placeChanged`; every save asks for `no`. The
-named changes (copying, changing the visibility, archiving) are messages
-of their own, checked against the stored entity, and need neither fact.
+and passes `%org_changed` and `%place_changed` with each side; every save
+asks for `false`. The named changes (copying, changing the visibility,
+archiving) are messages of their own, checked against the stored entity,
+and need neither value.
 
 **No clock.** Rules 17, 32, 45 and 47. Whether a time is before an expiry
 is an order between two numbers, which no policy decides
 (`no_policy_checks_expiry`, from `Policy.no_policy_orders_two_numbers`). The
-way round: the application works out `invitationCurrent`, `guestCurrent`,
-`keyCurrent` and `supportCurrent`, and each grant asks for `yes`.
+way round: the application works out `%invitation_current`,
+`%guest_current`, `%key_current` and `%support_current`, and each grant
+asks for `true`.
 
 **No count.** Rules 8 and 19. The last owner and a free seat each need a
 count of memberships, which no fact stored on one entity holds, and a
 comparison with a limit (`no_policy_checks_seats`). The way round:
-`lastOwner` and `seatFree`, asked for in the grants. A limit of one is not
-a count: a user's single membership is said by the membership record,
+`%last_owner` and `%seat_free`, asked for in the grants. A limit of one is
+not a count: a user's single membership is said by the membership record,
 which takes away a second (rule 20).
 
 **No part of a text.** Rules 18 and 37. An email domain is the end of an
 address (`no_policy_tests_email_domain`, from
 `Policy.no_policy_tests_property`), and a network range is the start of
 one (`no_policy_tests_address_range`, from `Policy.no_policy_tests_prefix`).
-The way round: `inviteeInDomain` and `addressAllowed`.
+The way round: `%invitee_in_domain` and `%address_allowed`.
 
-No rule is left not covered. Each failing has a fact the application can
-work out from data alone, and none of those facts is the answer itself.
+**A key holds no list.** Rule 27. The folders an entity lies under are a
+chain of stored links from the folder it is in, up through each parent:
+a list reached from the entity. A key has one value and holds no data, so
+neither the chain nor its members are facts, and no key may carry a
+folder's id. What lies directly in a folder is a stored fact, the entity's
+own `@folder`, and needs nothing worked out (rule 30). The way round, for
+what lies deeper: the message names the folder the guest acts under
+(`folder`), the share's patterns ask for that folder, and the application
+works out `%under_folder`, whether the entity lies under the folder named.
+A guest who names a folder not shared with them is refused, and so is one
+who names a shared folder for an entity outside it.
+
+No rule is left not covered. Each failing has a derived value the
+application can work out from data alone, and none of those values is the
+answer itself.
 
 ## The share
 
 | Class | Rules | Count |
 | ----- | ----- | ----- |
-| Covered | 1, 2, 4 to 7, 9 to 16, 20 to 24, 26 to 31, 33 to 36, 38 to 44, 46, 48, 49 | 39 |
-| Computed fact | 3, 8, 17, 18, 19, 25, 32, 37, 45, 47 | 10 |
+| Covered | 1, 2, 4 to 7, 9 to 16, 20 to 24, 26, 28 to 31, 33 to 36, 38 to 44, 46, 48, 49 | 38 |
+| Derived value | 3, 8, 17, 18, 19, 25, 27, 32, 37, 45, 47 | 11 |
 | Not covered | none | 0 |
 
-39 of 49 rules are covered: 80%. With computed facts, 49 of 49: 100%.
+38 of 49 rules are covered: 38 / 49 = 0.776, so 78%. With derived values,
+38 + 11 = 49 of 49: 100%.
 
 ## Checking
 
