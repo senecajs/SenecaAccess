@@ -360,6 +360,31 @@ example : ¬ secureGrant.AllowsEntity reading alice colleague := by decide
 
 example : secureGrant.WellFormed := by decide
 
+/--
+The same rule with the exclusion kept, and the grant asking with the star
+that the organisation's `two_factor` has a value. This policy too refuses
+when the organisation's record is left out. It serves where the safe values
+cannot be written out one by one.
+-/
+def secureStar : Policy :=
+  ((Policy.grant
+        [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+          ("@org.two_factor", "*")]]).excluding
+      [[("@org.two_factor", true)]]).union
+    (.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme"),
+        ("@actor.two_factor", true)]])
+
+-- It answers as `secure` does when the record is passed.
+example : secureStar.AllowsEntity reading alice unguarded := by decide
+example : ¬ secureStar.AllowsEntity reading alice guarded := by decide
+example : secureStar.AllowsEntity reading aliceSecure guarded := by decide
+
+-- With the record left out it refuses, where `secure` allows.
+example : ¬ secureStar.AllowsEntity reading alice colleague := by decide
+
+example : secureStar.WellFormed := by decide
+
 /-! ## Derived values -/
 
 /--

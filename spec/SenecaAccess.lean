@@ -8,6 +8,7 @@ import SenecaAccess.Entity
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.Coverage.Basic
+import SenecaAccess.Coverage.Ecommerce
 
 /-!
 # SenecaAccess specification
@@ -54,14 +55,14 @@ The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
 
 * `SenecaAccess.Coverage.Basic`: what the analyses share, and the limits they meet.
-
-The five analyses were written before a key said which source it reads.
-Until each is redone, it is built from the root `Earlier`, on the entity
-check as it was (`SenecaAccess.Earlier.Entity`, with what they share in
-`SenecaAccess.Earlier.Basic`):
-
 * `SenecaAccess.Coverage.Ecommerce`: an online shop, with visitors, guests, customers, staff
   and admins.
+
+The analyses were written before a key said which source it reads. One
+that is not yet redone is built from the root `Earlier`, on the entity
+check as it was (`SenecaAccess.Earlier.Entity`, with what such analyses
+share in `SenecaAccess.Earlier.Basic`):
+
 * `SenecaAccess.Coverage.Saas`: a B2B SaaS of closed organisations, with members and invited guests.
 * `SenecaAccess.Coverage.Slack`: Slack's workspace, channels, guests, Slack Connect and apps.
 * `SenecaAccess.Coverage.GitHub`: GitHub's repositories, organisations, teams, branch rules

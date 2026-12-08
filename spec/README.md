@@ -309,7 +309,7 @@ So **a named record that is left out fails open in an exclusion.** Take a
 policy that grants reading and excludes `@org.suspended: true`. When the
 organisation's record is not passed, the key has no value and the
 exclusion does not apply. What the grant gives is then allowed, whatever
-the organisation's record holds. There are two ways to keep such a rule
+the organisation's record holds. There are three ways to keep such a rule
 safe.
 
 - The calling code passes every record that an exclusion tests, with a
@@ -317,8 +317,12 @@ safe.
 - The rule is written as a grant on the safe value, `@org.suspended:
   false`, in place of the exclusion. A grant that tests a field gives
   nothing when the field has no value, so a record left out refuses.
+- The exclusion stays, and the grant asks with the star that the field
+  has a value, `@org.suspended: *`. A record left out refuses in the same
+  way. This serves where the safe values cannot be written out, as when
+  an exclusion tests the id of the actor.
 
-`SenecaAccess/EntityExamples.lean` works both through, under "Named
+`SenecaAccess/EntityExamples.lean` works each through, under "Named
 records".
 
 ## The found value
@@ -642,9 +646,10 @@ rules a policy decides. The examples are proofs, under
 `SenecaAccess/Coverage/`.
 
 The five analyses there were made before a key said which source it
-reads. Each is to be redone on the [keys](#keys) above. Until it is, its
-page says so, and its Lean is built on the entity check as it was, which
-`SenecaAccess/Earlier/` keeps.
+reads, and each is redone on the [keys](#keys) above by a change of its
+own. The [table of analyses](docs/coverage/README.md#the-analyses) says
+which are redone. Until an analysis is, its page says so, and its Lean is
+built on the entity check as it was, which `SenecaAccess/Earlier/` keeps.
 
 `SenecaAccess/Coverage/Basic.lean` has what the analyses share once they
 are redone. Until then each uses `SenecaAccess/Earlier/Basic.lean`, which
@@ -698,6 +703,10 @@ analyses meet:
   `SenecaAccess/Examples.lean` and `SenecaAccess/EntityExamples.lean` is
   proved `by decide`, which runs the decision procedure and accepts the
   answer only if it is the one stated.
+- In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
+  is well formed is `by decide +kernel`, which has Lean's kernel run the
+  same procedure. A large policy lists more keys than `decide` walks
+  within its depth of recursion.
 
 ## Checking the spec
 
