@@ -195,6 +195,13 @@ settings, and names the part whenever card details are served. The
 exclusions with the star fail the other way: an entity that has the key
 is refused.
 
+The builder writes values from the actor's records into patterns: the ids
+of customers, sessions, products, reviews and orders, and a customer's
+verified email among them. None is the text `*`, which a pattern would
+read as the star (`matches_star_iff`). Keeping it so is the application's
+part: see
+[Escaping the star](../../README.md#escaping-the-star).
+
 ## Rules
 
 ### Accounts and the shop

@@ -69,7 +69,9 @@ value for the key (`matches_star_iff`). So a grant can ask that a fact is
 present. An exclusion with the star refuses every query that has a value
 for its key, so a policy can require that a fact is absent
 (`Policy.allows_excluding_star_iff`). The cost is that the text `*` cannot
-be asked for as an exact value.
+be asked for as an exact value, and that a value taken from data must not
+reach a pattern as that text: see
+[Escaping the star](#escaping-the-star).
 
 ## Policies
 
@@ -188,6 +190,87 @@ has no empty key. The router that holds a well keyed permission finds
 something exactly when the permission permits
 (`Permission.find_toRouter_isSome_iff`).
 
+## Escaping the star
+
+A pattern value of `*` is the star, and nothing written in a pattern
+stands for the text `*` itself: no policy asks for it
+(`Policy.no_policy_asks_for_star_text`, `Policy.no_policy_asks_for_star`).
+In a query, `*` is a value like any other. Only a pattern reads it as the
+star.
+
+This matters wherever a pattern value comes from data. The calling code is
+the code that builds the permissions an actor holds and puts the queries:
+what the coverage analyses call the application. It writes values from
+records into patterns: the id of an organisation or a user, the name of a
+file, an address. If such a value is the text `*`, the pattern is not the
+one that was meant.
+
+- **In a grant, it takes every value of the key.** `org: acme` reaches one
+  organisation. `org: *` reaches them all.
+- **In an exclusion, it refuses every value of the key.** An exclusion of
+  that one pair refuses every query that has the key
+  (`Policy.allows_excluding_star_iff`).
+
+It need not happen by accident. Whoever names a thing that a pattern is
+later built from, such as a file or a branch rule, can name it `*`.
+
+The rule is left as it is, and this specification defines no escape. The
+calling code makes sure that the values it writes into permissions are
+escaped, so that none is read as the star, by a mechanism of its own
+choice. Three ways serve:
+
+- Keep `*` out where the values are made, as with ids the code generates
+  itself.
+- Name the thing by another value that is never `*`, such as its id in
+  place of its name.
+- Write every value of the key another way: put a fixed mark before it, or
+  encode it.
+
+Whatever the mechanism, it has to keep four things.
+
+- **No value from data reaches a pattern as the text `*`.**
+- **The star the author writes is left as it is.** An escape that changed
+  it would end what it asks for: an exclusion written with the star would
+  stop refusing.
+- **A key's values are written one way.** A pattern value is compared
+  with the query's value for exact equality. So where the values of a key are
+  marked or encoded, every exact value of that key is: in every pattern,
+  those the author writes by hand among them, and in the fact wherever it
+  is given, in the message, the context, the actor or the entity. A number
+  or a boolean is escaped as the text it is matched as. Where one side is
+  escaped and the other is not, the pattern does not match. A grant then
+  refuses. An exclusion fails open: it lets the query through.
+- **Two values stay two.** If two values are given the same text, a
+  pattern written for one matches the other.
+
+With these kept, a pattern of one pair asks for exactly the value written
+(`matches_single_iff`), and a grant on a list of values permits exactly
+those values (`Permission.permits_ofValues_iff_of_star_not_mem`).
+
+No theorem is about an escape, since the specification defines none. A
+theorem that depends on one says so in a hypothesis: the boundary theorems
+of the [B2B SaaS analysis](docs/coverage/saas.md) ask that no organisation
+written into a pattern is `*`.
+
+Two of the [coverage analyses](docs/coverage/README.md) meet a stored
+value of `*`, and each takes a way round it.
+
+- **GitHub.** A protection rule for every branch has the pattern `*`. An
+  allowance on a rule named by that pattern would pass every rule of the
+  repository, so a rule is named by its stored id
+  (`no_policy_asks_for_rule_star`).
+- **Cloudflare.** An R2 object key may be `*`. Every object key is written
+  with the mark `key:` before it, in the credential's record and in the
+  entity. A credential that names the object `*` then reaches that object,
+  and is refused another.
+
+All of this is about the star alone. The globs and intervals a patrun
+router can be given are outside this specification, and code that turns
+them on has more to escape. A mark is not enough there: where globs work,
+`key:*` is itself a glob. patrun's page
+[How a match is chosen](https://rjrodger.github.io/patrun/reference/matching.html)
+says what its matchers read.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -252,7 +335,9 @@ anything beyond Lean's three standard axioms: `propext`,
 
 - Keys and values are strings. A pattern value is compared for exact
   equality, unless it is the star, which takes any value. The text `*`
-  cannot be asked for as an exact value.
+  cannot be asked for as an exact value. Keeping that text out of the
+  values written into permissions is the calling code's part: see
+  [Escaping the star](#escaping-the-star).
 - Only the top-level properties of a message are visible.
 - Permissions only allow. Exclusions belong to a policy, and a policy has
   no other way to refuse.
@@ -363,4 +448,4 @@ warnings into failures, so a proof left as `sorry` fails the build.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

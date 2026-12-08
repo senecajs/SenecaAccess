@@ -40,6 +40,10 @@ that say what the actor holds: roles, memberships, shares, grants, tokens.
   patterns that name that organisation. This is how "their own" is said:
   the rule cannot relate two facts (`Policy.no_policy_relates_two_keys`),
   so the policy of each actor names the actor.
+- A value written in from a record is never the text `*`, which a pattern
+  reads as the star. The application sees to that, by a mechanism of its
+  own choice: see
+  [Escaping the star](../../README.md#escaping-the-star).
 - A record may take away as well as give. A suspension gives an exclusion,
   and so does a review the actor has already written, where the model
   allows one review of a product.
@@ -172,9 +176,14 @@ has what more than one analysis uses. It adds nothing to the rule.
   only that the key has a value, so no policy asks for that text itself
   (`Policy.no_policy_asks_for_star`). A stored value of `*`, such as the
   name of a file or a rule for every branch, is read as the star in a
-  pattern built from it. Where a stored value may be `*`, the application
-  writes an id instead, or puts a fixed mark before every value, the same
-  way in the query and in the pattern.
+  pattern built from it. The rule is left as it is: the application
+  escapes the values it writes into patterns, by a mechanism of its own
+  choice ([Escaping the star](../../README.md#escaping-the-star)). The
+  analyses use two. Where a stored value may be `*`, the application
+  writes an id instead, or puts a fixed mark before every value of that
+  key, the same way in the query and in the pattern. Neither works
+  anything out: it compares, counts and matches nothing. So neither is a
+  computed fact, and a rule that needs one stays covered.
 
 ## Reading an analysis
 
