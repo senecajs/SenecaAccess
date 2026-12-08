@@ -387,6 +387,8 @@ values, are the application's part: see
 | `@scope_type` | stored, entity | The type of a policy's scope: `account`, `domain`, `domainGroup` or `resource`. |
 | `@sso_domain` | stored, entity | The email domain of an SSO connector. No pattern tests it. |
 | `@enabled` | stored, entity | Whether an SSO connector is enabled. Written as `true` only by `enableConnector`. |
+| `@two_factor_enforced` | stored, entity | On an account, whether it enforces two-factor authentication. No pattern tests it on the account itself. Written only in the area `twoFactorEnforcement`. |
+| `@team_access_end` | stored, entity | On an account, the end of the account team's editing window. No pattern tests it. Written only in the area `teamAccess`. |
 | `@account.two_factor_enforced` | stored, record `account` | Whether the account the entity is in enforces two-factor authentication. |
 | `@account.api_access` | stored, record `account` | The account's API access setting: `true` for on, `false` for off. |
 | `@org.kind` | stored, record `org` | The kind of the Organization an account is in. |
