@@ -131,8 +131,8 @@ Five consequences for design:
   pattern of an exclusion that tests a field of a named record does not
   match when the calling code does not pass that record
   (`gather_markRecordField_of_not_passed`). So the calling code passes
-  every record that an exclusion tests, or the rule is written as a grant
-  on the safe value.
+  every record that an exclusion tests, or the grant asks for the field in
+  one of the two ways above.
 
 ## Zanzibar in particular
 
@@ -250,8 +250,9 @@ organisation's record not passed, an exclusion of `@org.suspended: true`
 keeps nothing out. The calling code passes every record that an exclusion
 tests, with a value for each field tested. Or the rule is written as a
 grant on the safe value, `@org.suspended: false`, which gives nothing when
-the record is left out. `SenecaAccess/EntityExamples.lean` has both, under
-"Named records".
+the record is left out. Or the exclusion stays, and the grant asks with
+the star that the field has a value, `@org.suspended: *`.
+`SenecaAccess/EntityExamples.lean` has each, under "Named records".
 
 Not covered: permissions on individual fields. What a derived value
 means, and that the calling code works it out rightly, is outside the

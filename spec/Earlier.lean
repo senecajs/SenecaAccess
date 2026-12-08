@@ -1,4 +1,3 @@
-import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
 import SenecaAccess.Coverage.Slack
 import SenecaAccess.Coverage.GitHub

@@ -30,9 +30,9 @@ Coverage is what is measured, and not cost. A check is made fresh each time
 it is needed, with nothing cached, and for one entity at a time.
 
 The five analyses listed at the end of this page were made before a key
-said which source it reads. Each is to be redone on this method.
-[The analyses](#the-analyses) says how each stands, and how the earlier
-method differs.
+said which source it reads. Each is redone on this method by a change of
+its own. [The analyses](#the-analyses) says which method each is on, and
+how the earlier method differs.
 
 ## What the application does
 
@@ -100,13 +100,20 @@ facts about the entity are each put as a query.
   that is left out does not count as met. A pattern of an exclusion that
   tests a field of a named record does not match when the record is not
   passed, so it keeps nothing out. So wherever an exclusion tests a field
-  of a record,
-  the application passes that record with a value for the field. A yes or
-  no field is passed as `true` or `false`, and is not left out to mean no.
-  An analysis names each record its exclusions test.
+  of a record, the application passes that record with a value for the
+  field. A yes or no field is passed as `true` or `false`, and is not left
+  out to mean no. An analysis names each record its exclusions test. A
+  grant may also ask with the star that the tested field has a value, and
+  a check made without the record is then refused. Some records rightly
+  lack a field, as an order placed by a guest has no customer. The grant
+  then asks for another field of the record, one that every such record
+  has. A check made without the record is still refused, and the
+  exclusion rests on the application for the tested field alone.
 - **Derived values** are under `%`. The application works each one out for
   this check and passes it under a name, with the facts about the entity
-  that is checked. The specification says nothing of how.
+  that is checked. The specification says nothing of how. It may work one
+  out from the message as well as from what is stored, as whether the
+  email a guest types is the one on an order.
 
 **It meets a list through one member.** A key has one value and holds no
 data, so neither a list nor its members are facts.
@@ -265,15 +272,17 @@ the Lean shows it; the failings; and the share.
 ## The analyses
 
 Each of the five analyses was made before a key said which source it
-reads, and is to be redone on the method above. Until it is, its page and
-its Lean are as they were made. The numbers in the table are those of the
-method it was made on. For an analysis on the earlier method, the last
-column is its share with computed facts, which is what that method calls
-derived values.
+reads, and is redone on the method above by a change of its own. The
+Method column says which method an analysis is on: "As above" for one that
+is redone, and "Earlier" for one that is not. Until an analysis is redone,
+its page and its Lean are as they were made, and its numbers are those of
+the earlier method. For an analysis on the earlier method, the last column
+is its share with computed facts, which is what that method calls derived
+values.
 
 | Model | Analysis | Lean | Method | Rules | Covered | With derived values |
 | ----- | -------- | ---- | ------ | ----- | ------- | ------------------- |
-| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | Earlier | 56 | 82% | 100% |
+| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | As above | 56 | 82% | 100% |
 | A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | Earlier | 49 | 80% | 100% |
 | Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | Earlier | 71 | 89% | 100% |
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | Earlier | 57 | 77% | 100% |

@@ -22,8 +22,9 @@ subDir = "spec"
 [[lean_lib]]
 name = "SenecaAccess"
 
-# The five coverage analyses as they were written, on the entity check as it
-# was before a key said which source it reads. Each moves to the library
-# above when it is redone, and this one goes when the last has.
+# The coverage analyses that are not yet redone, as they were written, on
+# the entity check as it was before a key said which source it reads. Each
+# moves to the library above when it is redone, and this one goes when the
+# last has.
 [[lean_lib]]
 name = "Earlier"

@@ -3,15 +3,10 @@
 The permission model of a standard online shop that sells to consumers,
 with visitors, guests, registered customers, staff and admins, is put as
 56 rules and built with the access rule as it stands. 46 rules are
-covered: 82%. With computed facts, 56 of 56: 100%.
+covered: 82%. With derived values, 56 of 56: 100%.
 
 The classes, and what the application may do before the rule is asked,
 are set out in [the method](README.md).
-
-This analysis was made on [the earlier method](README.md#the-earlier-method),
-before a key said which source it reads, and is to be redone. Until it is,
-the keys of its facts have no marks, and what the method now calls a
-derived value is called a computed fact here.
 
 ## Scope
 
@@ -33,8 +28,9 @@ whether one actor may do one thing to one entity:
 - a review only of a product the customer received, and one review of
   each product (rules 43, 44);
 - a refund above an amount needing a higher role (rule 37);
-- parts of an entity: staff not reading customers' card details (rule 35), and
-  customers and guests not reading the staff part of an order (rule 34);
+- parts of an entity: staff not reading customers' card details (rule
+  35), and customers and guests not reading the staff part of an order
+  (rule 34);
 - a customer not changing the total, prices or state of their own order
   through an update (rule 30), nor the verified email of their profile,
   nor whether it is a staff account (rule 4);
@@ -61,8 +57,9 @@ Left out, as business rules or outside access:
   what was paid. These are checks on amounts, not on who acts.
 - Payment itself. The payment provider holds full card numbers, and a
   payment moves an order from `pending` to `paid` outside the rule.
-- Signing in, passwords, verifying a new email address, and limits on how
-  often a guest may try a lookup.
+- Signing in, passwords, verifying a new email address, checking the
+  token a guest presents, and limits on how often a guest may try a
+  lookup.
 - What a screen shows, such as a masked card number, and what is sent by
   email, such as the token.
 - What erasing an account keeps for the law, such as invoices, and what
@@ -84,14 +81,14 @@ of a standard online shop that sells to consumers.
   saved payment methods, carts, orders, payments, returns, a wishlist and
   reviews. Staff hold named roles: support answers customers, reads their
   records, cancels and refunds orders, decides returns, and disables
-  customers' accounts; fulfilment ships orders and keeps stock; catalogue keeps
-  products, categories, prices, coupons and reviews. An admin runs the
-  shop, has the reach of every role, and alone acts on staff accounts. A
-  member of staff may also shop with a customer account of their own,
-  which is marked as a staff account.
+  customers' accounts; fulfilment ships orders and keeps stock; catalogue
+  keeps products, categories, prices, coupons and reviews. An admin runs
+  the shop, has the reach of every role, and alone acts on staff
+  accounts. A member of staff may also shop with a customer account of
+  their own, which is recorded as a staff account.
 - **Orders** are `pending`, `paid`, `shipped`, `delivered`, `cancelled`
   or `refunded`. A customer places an order as `pending`. Payment makes it
-  `paid`. Fulfilment ships it and marks it delivered. An order keeps a
+  `paid`. Fulfilment ships it and records it as delivered. An order keeps a
   copy of its delivery address, made when it is placed, and a staff part
   with internal notes and the fraud check.
 - **Products and categories** are `draft` or `published`. Reviews are
@@ -107,52 +104,101 @@ of a standard online shop that sells to consumers.
 
 ## The facts
 
-A message that is not about an entity, such as a report, is put as the
-context, with the actor's facts and no entity.
+Each check is put as three queries: the message, the actor's record, and
+the facts passed with the entity. The actor's query holds the keys of
+the record named `actor` and nothing else. The third query holds the
+fields of the entity that is checked, the named records the check needs,
+and the derived values. A report, which has no stored entity, is checked
+with the shop's record alone as the third query.
 
-| Key | From | Means |
-| --- | ---- | ----- |
-| `sys` | context | `entity` for an action on an entity, `account` or `report` for a message |
-| `cmd` | context | the operation (`load`, `create`, `update`, `remove`), or a named action: `cancel`, `ship`, `deliver`, `refund`, `redeem`, `add_to_cart`, `approve`, `reject`, `erase`, `disable`, `enable`; `export` or `view` for a message |
-| `name` | context | the kind of entity |
-| `part` | context | the part of the entity asked for: `card` for card details, `delivery_address` for an order's delivery address, `internal` for an order's staff part |
-| `maintenance` | context | the setting in force: `on` while the shop is closed for maintenance |
-| `guest_checkout` | context | the setting in force: `on` while guests may check out |
-| `account_id` | context | in a message to export data, whose data |
-| `report` | context | in a message for a report, which report |
-| `of_age` | context, computed | `yes` when the customer is at or over the product's age limit |
-| `uses` | context, computed | `left` while a coupon has uses left overall, else `used_up` |
-| `customer_uses` | context, computed | `left` while this customer, or this checkout's email, has uses of the coupon left, else `used_up` |
-| `dates` | context, computed | `valid` while the day is within the coupon's dates |
-| `token_valid` | context, computed | `yes` while a guest's token is within its period |
-| `email_matches` | context, computed | `yes` when the email a guest types is the order's |
-| `changes` | context, computed | `delivery` when an update changes only delivery details |
-| `refund_size` | context, computed | `small` at or below the limit for support, else `large` |
-| `return_window` | context, computed | `open` within 30 days of delivery, else `closed` |
-| `admin_remains` | context, computed | `yes` when an active admin remains after the change |
-| `given_email` | none: the theorem of rule 25 only | the email a guest types, which no policy relates to `email` |
-| `age` | none: the theorem of rule 13 only | the customer's age, which no policy puts in order with `age_limit` |
-| `actor` | actor | the account, or for a visitor the session |
-| `actor_status` | actor | `active`, `disabled`, or `anonymous` for a visitor |
-| `id` | entity | the entity's id |
-| `customer` | entity | the customer it belongs to, or a coupon is tied to; absent on a guest order |
-| `session` | entity | the browser session a cart or guest order belongs to |
-| `status` | entity | its state: of a product, category, order, review or return |
-| `email` | entity | the email of a profile, which is the verified email, or the email an order was placed with |
-| `display` | entity | the name a profile shows |
-| `staff_account` | entity | of a profile: `yes` when it is the account of a member of staff |
-| `total` | entity | the total of an order |
-| `note` | entity | a delivery note on an order |
-| `visibility` | entity | of a wishlist: `shared` or `private` |
-| `age_limit` | entity | of a product: `none` or `18` |
-| `audience` | entity | of a coupon: `public` when any shopper may use it |
-| `product` | entity | the product a review or stock level is for |
-| `order` | entity | the order a payment or return is for |
-| `order_customer` | the order a return points to | the customer of that order, as stored |
-| `order_email` | the order a return points to | the email of that order, as stored |
-| `order_status` | the order a return points to | the state of that order, as stored |
-| `customer_status` | the customer record an entity points to | the state of that customer's account, as stored |
-| `staff`, `role` | entity | of a role grant: the member of staff and the role |
+| Key | Source | Means |
+| --- | ------ | ----- |
+| `sys` | message | `entity` for an action on an entity, `report` for a report |
+| `cmd` | message | the operation (`load`, `create`, `update`, `remove`), or a named action: `cancel`, `ship`, `deliver`, `refund`, `redeem`, `add_to_cart`, `approve`, `reject`, `export`, `erase`, `disable`, `enable`; `view` for a report |
+| `name` | message | the kind of entity |
+| `part` | message | the part of the entity asked for: `card` for card details, `delivery_address` for an order's delivery address, `internal` for an order's staff part |
+| `report` | message | in a message for a report, which report |
+| `email` | message | the email a guest types to find their order |
+| `@actor.id` | stored, the record `actor` | the account, or for a visitor the session |
+| `@actor.status` | stored, the record `actor` | `active`, `disabled`, or `anonymous` for a visitor |
+| `@shop.maintenance` | stored, the record `shop` | `true` while the shop is closed for maintenance |
+| `@shop.guest_checkout` | stored, the record `shop` | `true` while guests may check out |
+| `@order.customer` | stored, the record `order`, the order a return is for | the customer of that order; absent on a guest order |
+| `@order.email` | stored, the record `order` | the email of that order |
+| `@order.status` | stored, the record `order` | the state of that order |
+| `@customer.status` | stored, the record `customer`, the customer whom a member of support acts for | the state of that customer's account |
+| `@id` | stored, the entity | the entity's id |
+| `@customer` | stored, the entity | the customer it belongs to, or a coupon is tied to; absent on a guest order and on what a session holds |
+| `@session` | stored, the entity | the browser session a cart or guest order belongs to |
+| `@status` | stored, the entity | its state: of a product, category, order, review or return |
+| `@email` | stored, the entity | the email of a profile, which is the verified email, or the email an order was placed with |
+| `@display` | stored, the entity | the name a profile shows |
+| `@staff_account` | stored, the entity | of a profile: `true` when it is the account of a member of staff, else `false` |
+| `@total` | stored, the entity | the total of an order, a number |
+| `@note` | stored, the entity | a delivery note on an order |
+| `@visibility` | stored, the entity | of a wishlist: `shared` or `private` |
+| `@age_limit` | stored, the entity | of a product: the number `18`, or `0` for no limit |
+| `@audience` | stored, the entity | of a coupon: `public` when any shopper may use it |
+| `@product` | stored, the entity | the product a review or stock level is for |
+| `@order` | stored, the entity | the order a payment or return is for |
+| `@staff`, `@role` | stored, the entity | of a role grant: the member of staff and the role |
+| `%of_age` | derived | `true` when the customer is at or over the product's age limit: from the date of birth on their account, the day's date and `@age_limit` |
+| `%uses` | derived | `left` while a coupon has uses left overall, else `used_up`: from a count of the orders that used it and its limit |
+| `%customer_uses` | derived | `left` while this customer, or this checkout's email, has uses of the coupon left, else `used_up`: from a count of their orders that used it and the limit for one customer |
+| `%dates` | derived | `valid` while the day is within the coupon's dates, else `expired` or `early`: from the day's date and the coupon's dates |
+| `%token_valid` | derived | `true` while a guest's token is within its period: from the day's date and when the token was issued |
+| `%email_matches` | derived | `true` when the email a guest types is the order's: from the message's `email` and the order's `@email` |
+| `%changes` | derived | `delivery` when an update changes delivery details and nothing else. Any other value says that it changes something more: the examples write `total` or `status`. A policy asks for `delivery` alone. Worked out from the stored order and the written one |
+| `%refund_size` | derived | `small` at or below the limit for support, else `large`: from the amount of the refund and the shop's limit |
+| `%return_window` | derived | `open` within 30 days of delivery, else `closed`: from the day's date and the order's delivery date |
+| `%admin_remains` | derived | `true` when an active admin remains after the change: from a count of the active accounts that hold the admin role |
+| `@actor.age` | stored, the record `actor`; in the theorem `no_policy_checks_age` only | the customer's age, which no policy puts in order with `@age_limit` |
+
+The application passes four records under names of their own: `actor`
+at every check, `shop` at every check, `order` with every check of a
+return, and `customer` with every check of a customer's entity by a
+member of support who acts for that customer. A yes or no is passed as
+the boolean `true` or `false`, and a number as a number.
+
+Three records are tested by exclusions. A stored fact that is left out
+does not count as met, so each is passed with a value for each field
+tested:
+
+- **`actor`**, for `@actor.status`, at every check.
+- **`shop`**, for `@shop.maintenance`, at every check. Every example in
+  the Lean passes both.
+- **`order`**, for `@order.customer` and `@order.email`, which the
+  exclusions of rule 52 test, at every check of a return: opening it,
+  approving it and rejecting it. Its `email` is always passed, and its
+  `customer` whenever the order has one. Here the policy does not rest on
+  the application alone: the grant of a decision on a return asks for
+  `@order.email` with the star, so a return that is checked without its
+  order is refused, whoever asks. A guest order has no customer, by
+  design, and a return of it is caught by the email. What the policy
+  cannot ask for is the `customer` of an order that has one, since a
+  guest order rightly lacks it. So rule 52 rests on the application
+  passing that field: an order placed from an account with an email that
+  is not the actor's verified one, passed without its `customer`, would
+  escape.
+
+The record `customer` is tested only by a grant, on the safe value
+`active`, so a record left out refuses.
+
+Some exclusions test a field of the entity that an entity lacks by
+design. The exclusion `@customer: *` keeps the session's grants, the
+token's grants and the guest lookup off any entity that names a
+customer, and does not apply to a guest order or a session's cart, which
+have none. The exclusion `@session: *` keeps a customer's own records
+off any record of a session. The application passes the entity's fields
+as they are stored, so these rest on no field it might forget.
+
+Two exclusions test a key of the message: `part: card` and
+`part: internal`. The application serves card details, and the staff
+part of an order, only to a message that names that part. A read that
+names no part is served without them. It puts neither part in a list, in
+an export, or in the answer to a message about another kind of entity.
+The staff part is served only to a message with `name: order` as well,
+since the exclusion asks for both keys.
 
 ## The policy of an actor
 
@@ -161,44 +207,48 @@ looks at the entity being checked.
 
 | Record | Gives |
 | ------ | ----- |
-| none | what anyone may: read published products and categories, approved reviews and shared wishlists; put a product with no age limit in a cart; read a guest order with `email_matches: yes` |
-| `session s` | the cart of session `s`, placing a guest order in it while guest checkout is on, and redeeming a public coupon; none of it on an entity that names a customer |
-| `account c e s` | customer `c`'s addresses, payment methods, carts and wishlists, none of them in a session; the profile, with the verified email `e` and the staff mark `s` held on update; exporting and erasing; orders, payments, returns, reviews and coupons of `c`; the guest orders placed with `e`; a product restricted by age with `of_age: yes`; updates of an order before it ships with `changes: delivery`; a return, as requested, of a delivered order of `c` with `return_window: open` |
-| `purchase c p` | writing a review of product `p` |
-| `review r c p` | editing review `r` of product `p` while it waits; takes away: writing another review of product `p` |
-| `openReturn o` | takes away: opening another return of order `o` |
-| `orderToken o` | reading order `o`, cancelling it before it ships, and opening a return of it once delivered, with `token_valid: yes`; none of it on an entity that names a customer |
+| none | what anyone may: read products and categories with `@status: published`, reviews with `@status: approved` and wishlists with `@visibility: shared`; put a product with `@age_limit: 0` in a cart; read a guest order with `%email_matches: true`, none with a `@customer` |
+| `session s` | the carts with `@session` `s`, placing an order with `@session` `s` and `@status: pending` while `@shop.guest_checkout: true`, and redeeming a coupon with `@audience: public`; none of it on an entity with a `@customer` |
+| `account c e s` | the addresses, payment methods, carts and wishlists with `@customer` `c`, none of them with a `@session`; the profile with `@customer` `c`: reading and exporting it, erasing it with `@staff_account: false`, and updating it with `@email` `e` and `@staff_account` `s` held; reading orders, payments, returns and reviews, and removing reviews, with `@customer` `c`; placing an order with `@customer` `c` and `@status: pending`; updating an order with `@status` `pending` or `paid` and `%changes: delivery`; cancelling one with `@status` `pending` or `paid`; reading the guest orders with `@email` `e`, none with a `@customer`; redeeming a coupon with `@audience: public` or `@customer` `c`, with `%uses: left`, `%dates: valid` and `%customer_uses: left`; a product with `@age_limit: 18` and `%of_age: true`; a return with `@customer` `c`, `@order.customer` `c`, `@order.status: delivered`, `@status: requested` and `%return_window: open` |
+| `purchase c p` | writing a review with `@customer` `c`, `@product` `p` and `@status: pending` |
+| `review r c p` | editing review `r` of product `p` with `@status: pending`, on both sides; takes away: writing another review with `@customer` `c` and `@product` `p` |
+| `openReturn o` | takes away: opening another return with `@order` `o`. A customer holds it by their account, and a guest by the token of the order, which the application follows to its open return |
+| `orderToken o` | reading the order with `@id` `o`, cancelling it with `@status` `pending` or `paid`, and opening a return with `@order` `o`, `@order.status: delivered`, `@status: requested` and `%return_window: open`, each with `%token_valid: true`; none of it on an entity with a `@customer` |
 | `role r` | the table of each role `r` includes: an admin includes all four |
-| `Assist` | for a customer's consent, followed to that customer's records: what both the customer's records and the assist table allow (`Policy.both`); the assist table asks for `customer_status: active` |
+| `Assist` | for a customer's consent, followed to that customer's records: what both the customer's records and the assist table allow (`Policy.both`); the assist table asks for `@customer.status: active` |
+
+The role tables test `@status` for the states of orders, returns and
+reviews, and `@staff_account` for the accounts support and an admin may
+disable. A decision on a return also asks for `@order.email` with the
+star, so that the record of the order must be passed. Support refunds
+with `%refund_size: small`. An admin's grants to change or remove a staff
+account, to disable or enable a staff account, and to remove a role grant
+ask for `%admin_remains: true`.
 
 Where a grant must reach an entity that lacks a key, an exclusion with the
-star asks for its absence: `customer: *` for guest orders and session
-records, and `session: *` for a customer's own records.
+star asks for its absence: `@customer: *` for guest orders and session
+records, and `@session: *` for a customer's own records.
 
 The parts are put together in three layers:
 
 - **The shopper part**: what anyone may and the records give, excluding
-  `maintenance: on`, the staff part of an order (`part: internal`), and
-  what the review and open return records take away.
+  `@shop.maintenance: true`, the staff part of an order
+  (`name: order` with `part: internal`), and what the review and open
+  return records take away.
 - **The staff part**: the role tables, excluding `part: card`, and for
   each account the actor holds, the actor's own case: a refund of its
-  orders and a decision on its returns, by the account or by its email;
-  a decision on its reviews; and a coupon tied to it.
+  orders, by `@customer` or by `@email`; a decision on its returns, by
+  `@order.customer` or by `@order.email`; a decision on its reviews, by
+  `@customer`; and a coupon with that `@customer`.
 - **The assist part**: one `Policy.both` for each consent.
 
-Around the whole, three exclusions: `actor_status: disabled`, any
+Around the whole, three exclusions: `@actor.status: disabled`, any
 `create`, `update` or `remove` of the audit log, and a role grant whose
-`staff` is the actor. Theorems in the Lean show these hold for every
-actor (`policyOf_refuses_disabled`, `policyOf_refuses_audit_write`,
-`policyOf_refuses_own_role`), and that no staff role reads card details
-(`staffPolicy_refuses_card`).
-
-Three exclusions test a fact that could be missing: `actor_status`,
-`maintenance` and `part`. An exclusion fails open, so the application
-gathers the first two at every check, from the account and from the
-settings, and names the part whenever card details are served. The
-exclusions with the star fail the other way: an entity that has the key
-is refused.
+`@staff` is the actor's id. Theorems in the Lean show these hold for
+every actor, message and entity (`policyOf_refuses_disabled`,
+`policyOf_refuses_audit_write`, `policyOf_refuses_own_role`), and that no
+staff role reads card details (`staffPolicy_refuses_card`). The Lean
+proves the policy of each actor of its world well formed.
 
 The builder writes values from the actor's records into patterns: the ids
 of customers, sessions, products, reviews and orders, and a customer's
@@ -213,34 +263,34 @@ part: see
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 1 | A disabled account is refused everything, whatever it holds. | Covered | exclusion of `actor_status: disabled` around the whole |
-| 2 | While the shop is closed for maintenance, only staff reach it. | Covered | exclusion of `maintenance: on` around the shopper part |
-| 3 | A customer reads and changes their own addresses, payment methods, carts and wishlists, and nobody else's. | Covered | grants with `customer` written in, on both sides of an update; no `session` |
-| 4 | A customer changes their profile, but not its verified email, nor whether it is a staff account. | Covered | `update` grant with `email` and `staff_account` written in, on both sides |
-| 5 | A customer exports and erases their own data. | Covered | `export` message, and `erase` action on `staff_account: no`, with the customer written in |
-| 6 | Support staff and admins disable and enable a customer's account. | Covered | `disable` and `enable` in the support table, on `staff_account: no` |
-| 7 | Only an admin disables or enables the account of a member of staff, and no member of staff erases their own. | Covered | `disable` and `enable` on `staff_account: yes` in the admin table alone; the `erase` grant of rule 5 asks for `staff_account: no` |
-| 8 | A visitor reads and changes the cart of their own browser session. | Covered | session record: grants with `session` written in; no `customer` |
+| 1 | A disabled account is refused everything, whatever it holds. | Covered | exclusion of `@actor.status: disabled` around the whole |
+| 2 | While the shop is closed for maintenance, only staff reach it. | Covered | exclusion of `@shop.maintenance: true` around the shopper part |
+| 3 | A customer reads and changes their own addresses, payment methods, carts and wishlists, and nobody else's. | Covered | grants with `@customer` written in, on both sides of an update; no `@session` |
+| 4 | A customer changes their profile, but not its verified email, nor whether it is a staff account. | Covered | `update` grant with `@email` and `@staff_account` written in, on both sides |
+| 5 | A customer exports and erases their own data. | Covered | `export` and `erase` actions on the profile with `@customer` written in; `erase` on `@staff_account: false` |
+| 6 | Support staff and admins disable and enable a customer's account. | Covered | `disable` and `enable` in the support table, on `@staff_account: false` |
+| 7 | Only an admin disables or enables the account of a member of staff, and no member of staff erases their own. | Covered | `disable` and `enable` on `@staff_account: true` in the admin table alone; the `erase` grant of rule 5 asks for `@staff_account: false` |
+| 8 | A visitor reads and changes the cart of their own browser session. | Covered | session record: grants with `@session` written in; no `@customer` |
 
 ### The catalogue
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 9 | Anyone reads a published product or category, and an approved review. | Covered | grants for everyone on `status: published` and `status: approved` |
-| 10 | Anyone reads a wishlist its owner has shared. | Covered | grant for everyone on `visibility: shared` |
+| 9 | Anyone reads a published product or category, and an approved review. | Covered | grants for everyone on `@status: published` and `@status: approved` |
+| 10 | Anyone reads a wishlist its owner has shared. | Covered | grant for everyone on `@visibility: shared` |
 | 11 | Catalogue staff manage products, categories, prices and coupons, drafts included. | Covered | catalogue table |
 | 12 | Fulfilment staff change stock levels, and catalogue staff read them. | Covered | fulfilment and catalogue tables |
-| 13 | A product restricted by age is sold only to a customer of age. | Computed fact | `of_age`: date of birth against the clock and the limit |
+| 13 | A product restricted by age is sold only to a customer of age. | Derived value | `%of_age`: date of birth against the clock and the limit |
 
 ### Coupons
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 14 | Any customer redeems a public coupon, and only its customer a coupon tied to one customer. | Covered | grants on `audience: public`, and on `customer` written in |
-| 15 | A guest redeems a public coupon at checkout. | Covered | session grant on `audience: public` |
-| 16 | A coupon is refused once its uses, by everyone, are used up. | Computed fact | `uses`: a count against the limit |
-| 17 | A customer is refused a coupon once they have used up their share of it. | Computed fact | `customer_uses`: a count against the limit for one customer |
-| 18 | A coupon is redeemed only between its start and end dates. | Computed fact | `dates`: the clock against the dates |
+| 14 | Any customer redeems a public coupon, and only its customer a coupon tied to one customer. | Covered | grants on `@audience: public`, and on `@customer` written in |
+| 15 | A guest redeems a public coupon at checkout. | Covered | session grant on `@audience: public` |
+| 16 | A coupon is refused once its uses, by everyone, are used up. | Derived value | `%uses`: a count against the limit |
+| 17 | A customer is refused a coupon once they have used up their share of it. | Derived value | `%customer_uses`: a count against the limit for one customer |
+| 18 | A coupon is redeemed only between its start and end dates. | Derived value | `%dates`: the clock against the dates |
 
 Rule 17 needs a count because the limit for one customer is a number.
 Where it is one use for each customer, the record of that use gives an
@@ -250,45 +300,45 @@ exclusion, as a review does in rule 44, and no count is needed.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 19 | A visitor checks out as a guest while guest checkout is on, and the order names no customer. | Covered | session grant asks for `guest_checkout: on`; exclusion of `customer: *` |
-| 20 | A customer places an order for themselves, as pending. | Covered | `create` grant on `customer` written in and `status: pending` |
-| 21 | A customer reads their own orders, and a list shows them no other. | Covered | `load` grant on `customer` written in; `Policy.visible` |
-| 22 | A customer reads their own payments. | Covered | `load` grant on `customer` written in |
-| 23 | A guest reaches the one order whose token they hold. | Covered | token record: grant on the order's `id` |
-| 24 | A guest's order token stops working after a period. | Computed fact | `token_valid`: the clock against the token's period |
-| 25 | A guest finds their order by its number and email, and may then read it. | Computed fact | `email_matches`: the typed email against the order's |
-| 26 | A customer reads the guest orders placed with their verified email. | Covered | account record: grant on `email` written in, excluding `customer: *` |
-| 27 | A customer, or a guest by their token, cancels an order only before it ships. | Covered | `cancel` grants on `status: pending` and `status: paid` |
+| 19 | A visitor checks out as a guest while guest checkout is on, and the order names no customer. | Covered | session grant asks for `@shop.guest_checkout: true`; exclusion of `@customer: *` |
+| 20 | A customer places an order for themselves, as pending. | Covered | `create` grant on `@customer` written in and `@status: pending` |
+| 21 | A customer reads their own orders, and a list shows them no other. | Covered | `load` grant on `@customer` written in; `Policy.visible` |
+| 22 | A customer reads their own payments. | Covered | `load` grant on `@customer` written in |
+| 23 | A guest reaches the one order whose token they hold. | Covered | token record: grant on the order's `@id` |
+| 24 | A guest's order token stops working after a period. | Derived value | `%token_valid`: the clock against the token's period |
+| 25 | A guest finds their order by its number and email, and may then read it. | Derived value | `%email_matches`: the typed `email` against the order's `@email` |
+| 26 | A customer reads the guest orders placed with their verified email. | Covered | account record: grant on `@email` written in, excluding `@customer: *` |
+| 27 | A customer, or a guest by their token, cancels an order only before it ships. | Covered | `cancel` grants on `@status: pending` and `@status: paid` |
 | 28 | Support staff cancel a customer's order before it ships. | Covered | `cancel` in the support table on `pending` and `paid` |
-| 29 | A customer changes the delivery details of their own order only before it ships. | Covered | `update` grants on `status: pending` and `paid`, both sides, with the fact of rule 30 |
-| 30 | A customer's update of their own order changes no total, price or state. | Computed fact | `changes`: which fields the update changes |
-| 31 | Fulfilment staff read the orders to be shipped or delivered, with their delivery address. | Covered | fulfilment table on `status: paid` and `shipped`; the address is a part of the order |
-| 32 | Fulfilment staff ship a paid order, and mark a shipped order delivered. | Covered | `ship` and `deliver` actions on the stored state |
+| 29 | A customer changes the delivery details of their own order only before it ships. | Covered | `update` grants on `@status` `pending` and `paid`, both sides, with the derived value of rule 30 |
+| 30 | A customer's update of their own order changes no total, price or state. | Derived value | `%changes`: which fields the update changes |
+| 31 | Fulfilment staff read the orders to be shipped or delivered, with their delivery address. | Covered | fulfilment table on `@status` `paid` and `shipped`; the address is a part of the order |
+| 32 | Fulfilment staff ship a paid order, and mark a shipped order delivered. | Covered | `ship` and `deliver` actions on the stored `@status` |
 | 33 | Support staff read any customer's profile, addresses, carts, orders, payments and returns. | Covered | support table |
 | 34 | Staff read the staff part of an order, and no customer or guest does. | Covered | exclusion of `part: internal` on orders around the shopper part |
 | 35 | No staff role, the admin's included, gives the card details of a customer's payment or payment method. A member of staff who shops reads their own, as any customer does. | Covered | exclusion of `part: card` around the staff part |
-| 36 | Support staff refund an order that is paid or delivered. | Covered | `refund` grants on `status: paid` and `delivered` |
-| 37 | A refund above the limit for support needs an admin. | Computed fact | `refund_size`: the amount against the limit |
+| 36 | Support staff refund an order that is paid or delivered. | Covered | `refund` grants on `@status` `paid` and `delivered` |
+| 37 | A refund above the limit for support needs an admin. | Derived value | `%refund_size`: the amount against the limit |
 
 ### Returns
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 38 | A customer opens a return, as requested, only for their own order once it is delivered. | Covered | grant on `order_customer` and `order_status: delivered`, from the order pointed to, and `status: requested` |
-| 39 | A guest opens a return of their delivered order by its token. | Covered | token grant on `order`, `order_status: delivered` and `status: requested`; no `customer` |
-| 40 | An order has one open return at a time. | Covered | open return record: exclusion of another return of the order |
-| 41 | A return is opened only within 30 days of delivery. | Computed fact | `return_window`: the clock against the delivery date |
-| 42 | Support staff approve or reject a return that is requested. | Covered | `approve` and `reject` on `status: requested` |
+| 38 | A customer opens a return, as requested, only for their own order once it is delivered. | Covered | grant on `@order.customer` and `@order.status: delivered`, from the record `order`, and `@status: requested` |
+| 39 | A guest opens a return of their delivered order by its token. | Covered | token grant on `@order`, `@order.status: delivered` and `@status: requested`; no `@customer` |
+| 40 | An order has one open return at a time. | Covered | open return record, held by the account or by the token of the order: exclusion of another return with that `@order` |
+| 41 | A return is opened only within 30 days of delivery. | Derived value | `%return_window`: the clock against the delivery date |
+| 42 | Support staff approve or reject a return that is requested. | Covered | `approve` and `reject` on `@status: requested`, with the record `order` asked for by `@order.email: *` |
 
 ### Reviews
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 43 | A customer writes a review only of a product they have received. | Covered | purchase record: grant on `product` written in |
+| 43 | A customer writes a review only of a product they have received. | Covered | purchase record: grant on `@product` written in |
 | 44 | A customer writes one review of a product, and no more. | Covered | review record: exclusion of another review of the product |
-| 45 | A customer edits their own review while it waits, and cannot approve it or make it a review of another product. | Covered | review record: `update` grant with the review's `id` and `product` written in and `status: pending`, both sides |
-| 46 | A customer removes their own review. | Covered | `remove` grant on `customer` written in |
-| 47 | Catalogue staff approve or reject a review that waits. | Covered | catalogue table on `status: pending` |
+| 45 | A customer edits their own review while it waits, and cannot approve it or make it a review of another product. | Covered | review record: `update` grant with the review's `@id` and `@product` written in and `@status: pending`, both sides |
+| 46 | A customer removes their own review. | Covered | `remove` grant on `@customer` written in |
+| 47 | Catalogue staff approve or reject a review that waits. | Covered | catalogue table on `@status: pending` |
 
 ### Staff and the running of the shop
 
@@ -296,18 +346,18 @@ exclusion, as a review does in rule 44, and no count is needed.
 | - | ---- | ----- | ----------------- |
 | 48 | An admin may do whatever any staff role may. | Covered | the admin role includes every role's table |
 | 49 | Only an admin manages staff accounts, role grants and the shop's settings. | Covered | admin table |
-| 50 | No member of staff grants, changes or removes a role of their own, an admin included. | Covered | exclusion of `staff` written in around the whole |
-| 51 | The admin role is taken from someone, or a staff account disabled or removed, only while another admin remains. | Computed fact | `admin_remains`: a count of admins, needed only for an admin's own account |
-| 52 | No member of staff decides their own case as a customer: refunds, returns, reviews and coupons. | Covered | exclusions in the staff part, with the actor's own customer and email written in |
+| 50 | No member of staff grants, changes or removes a role of their own, an admin included. | Covered | exclusion of `@staff` written in around the whole |
+| 51 | The admin role is taken from someone, or a staff account disabled or removed, only while another admin remains. | Derived value | `%admin_remains`: a count of admins, needed only for an admin's own account |
+| 52 | No member of staff decides their own case as a customer: refunds, returns, reviews and coupons. | Covered | exclusions in the staff part, with the actor's own customer and email written in; for a return they test the record `order`, which the grant asks for |
 | 53 | An admin views every report, and catalogue staff the product report. | Covered | report messages in the admin and catalogue tables |
 | 54 | An admin reads the audit log, and no one, an admin included, changes it. | Covered | `load` in the admin table; exclusion of writes around the whole |
 | 55 | A member of support acts for a customer who has allowed it, and then does only what both the customer and assisting allow. | Covered | consent record followed to the customer: `Policy.both` |
-| 56 | Assisting a customer stops while that customer's account is disabled. | Covered | assist table asks for `customer_status: active`, from the customer record |
+| 56 | Assisting a customer stops while that customer's account is disabled. | Covered | assist table asks for `@customer.status: active`, from the record `customer` |
 
 Rule 51 keeps its count for one case. Only an admin acts on a staff
 account or a role grant (rules 7 and 49), and none on a role grant of
 their own (rule 50). So when an admin acts on another person, the acting
-admin remains, and `admin_remains` is always `yes`. The count matters
+admin remains, and `%admin_remains` is always `true`. The count matters
 only when an admin changes, disables or removes their own staff account.
 A shop that forbids acting on one's own staff account needs no count: an
 exclusion naming the actor says it, and the rule would be covered.
@@ -322,47 +372,55 @@ same.
 the day is within a coupon's dates, a token's period or 30 days of
 delivery, or that a refund is at or below an amount. No policy puts two
 numbers in order (`Policy.no_policy_orders_two_keys`; for age,
-`no_policy_checks_age`). The way round is a computed fact: the
-application works out `of_age`, `dates`, `token_valid`, `return_window`
-or `refund_size`, and the grant asks for the safe value, so a missing
-fact refuses.
+`no_policy_checks_age`). The way round is a derived value: the
+application works out `%of_age`, `%dates`, `%token_valid`,
+`%return_window` or `%refund_size`, and the grant asks for the safe
+value, so a missing value refuses.
 
 **Counting** (rules 16, 17, 51). The rule would have to count the orders
 that used a coupon, overall or by one customer, or the admins who would
 remain. A record the actor holds can take away, so a limit of one is said
 by an exclusion (rules 40, 44). A limit above one is a number, and a
-policy writes no count. The way round is a computed fact, `uses`,
-`customer_uses` or `admin_remains`.
+policy writes no count. The way round is a derived value, `%uses`,
+`%customer_uses` or `%admin_remains`.
 
 **An update cannot hold a field** (rule 30). The rule would have to say
 that the written order keeps the stored order's total, prices and state.
 The stored and the written entity are checked each on its own
 (`Policy.AllowsOperation.update_mix`, applied in
 `update_cannot_hold_total`), and grants that allow both `pending` and
-`paid` allow a move from one to the other. The way round is a computed
-fact, `changes`, naming which fields the update changes. A move of state
-is covered as a named action instead (rules 27, 28, 32, 36). Where the
-value to hold is one the actor's own record gives, such as the verified
-email of a profile or the product of a review, writing it into the grant
-holds it (rules 4 and 45).
+`paid` allow a move from one to the other. The way round is a derived
+value, `%changes`, naming which fields the update changes. A move of
+state is covered as a named action instead (rules 27, 28, 32, 36). Where
+the value to hold is one the actor's own record gives, such as the
+verified email of a profile or the product of a review, writing it into
+the grant holds it (rules 4 and 45).
 
-**A value the caller gives against a stored one** (rule 25). The rule
-would have to say that the email the guest types is the order's. No
-policy relates two values (`Policy.no_policy_relates_two_keys`, applied in
-`no_policy_finds_order_by_email`). The way round is a computed fact,
-`email_matches`. With it the policy decides the rest of the rule: the
+**A value the sender gives against a stored one** (rule 25). The rule
+would have to say that the `email` the guest types in the message is the
+order's `@email`. No policy relates two values
+(`Policy.no_policy_relates_two_keys`, applied in
+`no_policy_finds_order_by_email`). The way round is a derived value,
+`%email_matches`. With it the policy decides the rest of the rule: the
 lookup only reads, reaches only guest orders, and is refused while the
 shop is closed.
+
+No rule of this model needs a list. Each list the actor holds is a set
+of records, each of which gives patterns that name its own value: the
+products a customer has received, the reviews written, the open returns,
+the order tokens, the roles and the consents. No list is held by an
+entity, so no rule needs a derived value for that reason.
 
 ## The share
 
 | Class | Rules | Count |
 | ----- | ----- | ----- |
 | Covered | 1 to 12, 14, 15, 19 to 23, 26 to 29, 31 to 36, 38 to 40, 42 to 50, 52 to 56 | 46 |
-| Computed fact | 13, 16, 17, 18, 24, 25, 30, 37, 41, 51 | 10 |
+| Derived value | 13, 16, 17, 18, 24, 25, 30, 37, 41, 51 | 10 |
 | Not covered | none | 0 |
 
-46 of 56 rules are covered: 82%. With computed facts, 56 of 56: 100%.
+46 of 56 rules are covered: 46 / 56 = 0.821, 82%. With derived values,
+46 + 10 = 56 of 56: 100%.
 
 ## Checking
 
