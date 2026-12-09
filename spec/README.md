@@ -715,7 +715,13 @@ lake build --wfail
 The build checks every proof, the worked examples included. `--wfail` turns
 warnings into failures, so a proof left as `sorry` fails the build.
 
+GitHub Actions runs the same build on each pull request and on each push
+to `main`, by [`.github/workflows/spec.yml`](../.github/workflows/spec.yml).
+A clean build there takes about a quarter of an hour. A run that passes
+keeps its build, and a later run starts from it, so Lake checks again only
+the files that changed and the files that import them.
+
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
