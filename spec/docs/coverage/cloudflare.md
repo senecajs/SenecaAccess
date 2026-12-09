@@ -242,70 +242,130 @@ Read on 7 December 2026.
 ## The facts
 
 Each check is passed three queries, and each key says by its mark which
-one it is read from. The message has keys with no mark: what is asked,
+source it is read from. The message has keys with no mark: what is asked,
 `cmd` and `area`; the account acted under, `account`, where creating an
 Organization is asked; and the two keys no pattern tests, `purpose` and
-`target`. The actor's record is under `@actor.`. It holds the user's own
-fields and the facts of the call that the application established when it
-authenticated it: the channel, how the session signed in, and the
-credential. These are not in the message, so a message that writes
+`target`. The facts about the actor are the actor's record, under
+`@actor.`, and the system values of the request, under `$`. The record
+holds what is stored about the user: their id, whether their email address
+is verified, and whether they use two-factor authentication. The system
+values are the facts of the call, which the system establishes when it
+authenticates it, and which the core fills: the channel the call came by
+(`$channel`), the credential that authenticated it (`$credential`), and how
+the session signed in (`$sign_in`). The specification names no system
+value, so this analysis takes the core to fill these three. Neither the
+message nor the application states one, so a message that writes
 `channel`, `sign_in` or `credential` changes nothing. For an account token
-or the account team, which are no user, the record holds the facts of the
-call alone. The entity's facts are its own fields under `@`, the
-named records it is passed with under `@` and the record's name, and the
-derived values of the check under `%`. A derived value about the actor
-alone, `%sso_domain_user`, is passed with the entity's facts too.
+or the account team, which are no user, there is no record, and the facts
+about the actor are the system values alone. The entity's facts are its
+own fields under `@`, the named records it is passed with under `@` and
+the record's name, and the derived values of the check under `%`. A
+derived value about the actor alone, `%sso_domain_user`, is passed with the
+entity's facts too.
 
-The records the exclusions test are `actor` (`email_verified`,
-`two_factor`, `channel` and `credential`; `sign_in` is tested only by the
-grant of the sign-in gate), `account` (`two_factor_enforced` and
+The channel, the credential and the sign-in are facts the system
+establishes about the request, so each is a system value. The id, whether
+the email address is verified and whether the user uses two-factor
+authentication are stored about the user, so each is a field of the
+actor's record.
+
+The credential bears on an answer in two ways. One exclusion tests it as
+a system value: a token creates no account in an Organization
+(`$credential`, rule 40). It also decides whose policy is checked, with
+no pattern testing it. A session, a user token, an account token, a
+Global API Key, an R2 temporary credential and the account team are each
+a principal with a policy of its own (`Principal`, `policyOf`), so a
+token is held to its own policies because the policy checked is the
+token's. The analysis takes the core to fill `$credential` in agreement
+with the principal whose policy it checks. Rule 40 rests on that. The
+Lean shows a pairing the core never makes: the policy of a token on all
+accounts, checked with the facts of a session, would create the account.
+
+The exclusions test the records `account` (`two_factor_enforced` and
 `api_access`), `group` (`source`), `role` (`scope`) and `domain`
-(`verified` and `connector_enabled`). The application always passes each
-of them with a value for each field tested, `true` or `false` for a yes or
-no field: the actor's record with every check, for an account token and
-the account team too, the record `account` with every entity that is in an
-account, `group` with a place in a user group, `role` with a role put in a
-policy, and `domain` with an SSO connector. The exclusions also test
-fields of the entity itself. A user group always has its `@source`. An
-account in no Organization has no `@organisation`, by design, so the
-exclusions on `@organisation: *` do not apply to it. The records `org`,
-`target_org` and `company` are tested only by grants, which give nothing
-when the record is left out.
+(`verified` and `connector_enabled`). Every check is passed these four
+(`passed`), with no fields where the entity has none: a member is passed an
+empty `group`, a DNS record an empty `domain`. The core writes for each
+that it was passed, as `@account.: true`. The Lean checks that these are
+every record an exclusion tests, in the policy of every principal of the
+world (`Policy.excludedRecords`). The records `org`, `target_org` and `company`
+are passed where a check needs them, and are tested only by grants, which
+give nothing when the record is left out. The exclusions also test fields
+of the actor's record (`email_verified` and `two_factor`), the system
+values `$channel` and `$credential`, and fields of the entity itself. A
+user group always has its `@source`. An account in no Organization has no
+`@organisation`, by design, so the exclusions on `@organisation: *` do not
+apply to it.
 
-A field that an exclusion tests, left out, keeps nothing out: a stored fact
-that is missing does not count as met, so the exclusion does not apply and
-the request is allowed.
+The names follow the grammar. The check tests four conditions
+(`WellNamed`), and the analysis meets them: each field of an entity has a
+field name, each record is passed under a field name, no two under one
+name in one check, and none with the entity under `actor`. Where a name
+breaks one of these, the check gives an error that names it, and no
+answer (`Policy.check`, `NameError`). The check does not test the name of
+a field of a record, of a field of the actor's record or of a derived
+value. Each of those that a policy tests is as the grammar says, as the
+policy of every principal is proved well formed. The Lean checks the four
+conditions for every field of an entity and every record the analysis
+passes, taken together. It shows a field of the entity named
+`account.two_factor_enforced`, and a record named `actor`, each given an
+error that names it and no answer.
 
-- With `@actor.email_verified` left out, a Super Administrator whose
-  address is not verified manages members and domain groups (rule 1).
-- With `@actor.two_factor` left out, a member acts in an account that
-  enforces two-factor authentication, and an invitee accepts there, without
-  it (rules 6 and 7).
-- With `@actor.channel` left out, a member whose API access is off calls
-  the API (rule 8), a SCIM group is changed from the dashboard (rule 21),
-  and a user of an SSO domain uses the dashboard signed in by password
-  (rule 64).
-- With `@actor.credential` left out, a user token creates an account in an
-  Organization (rule 40).
-- With the record `domain` left out, a connector is enabled for a domain
-  that is not verified, or that another account has enabled (rules 65
+A fact that is left out is one of three kinds: a record that was not
+passed, a system value the core did not fill, and a derived value that was
+not given. In an exclusion each counts as met, so the exclusion applies
+wherever the rest of its pattern matches. Leaving one out gains nothing.
+
+- With the record `account` left out, the exclusion of two-factor
+  enforcement applies whatever the account's setting, and a member without
+  a second factor is refused (rule 6).
+- With the record `group` left out, the exclusion of changes to what SCIM
+  syncs applies, and a Super Administrator invites no member (rule 21).
+  Passed with no fields, as a member is in no group, it does not apply.
+- With the record `domain` left out, no connector is enabled (rules 65
   and 66).
+- With `$channel` not filled, the exclusion of API calls applies, and a
+  member of an account whose API access is off is refused (rule 8).
+- With `$credential` not filled, the exclusion of tokens applies, and no
+  account is created in an Organization, by a token or by a session
+  (rule 40).
 
-The policy holds the first four itself. A grant with the star asks that a
-key has a value, so each policy is put by `Policy.both` with a grant that
-asks for the fields every actor of its kind has. Every principal that acts
-for a user (a session, a user token, a Global API Key, and a temporary
-credential under a user token) asks for `@actor.email_verified: *` and
-`@actor.two_factor: *` (`userFacts`). Every principal asks for
-`@actor.channel: *` and `@actor.credential: *` (`callFacts`): an account
-token and the account team have no user fields, but every call has a
-channel and a credential. A check passed without one of these is refused.
-`@actor.sign_in` is not asked for: a call with no session has none, and the
-sign-in gate asks for `@actor.sign_in: sso` in a grant already. The others
-still rest on the application: the records `account`, `group`, `role` and
-`domain`, and a user group's `@source`. A guard for these would hold only
-for some entities, the record `domain` only for a connector, so it would be
-a union of the policy with itself, which doubles the policy.
+A grant that tests a fact that is left out gives nothing. With `$channel`
+not filled, a bucket group grants nothing (rule 61), and with `$sign_in`
+not filled, a user of an SSO domain is refused on the dashboard (rule 64).
+
+A field missing from a record that was passed is not left out. It is
+absent, a pair of an exclusion that tests it is not met, and the exclusion
+keeps nothing out.
+
+- With `@actor.email_verified` missing, a Super Administrator whose
+  address is not verified would manage members and domain groups (rule 1).
+- With `@actor.two_factor` missing, a member would act in an account that
+  enforces two-factor authentication, and an invitee accept there, without
+  it (rules 6 and 7).
+- With the record `account` passed without `two_factor_enforced`, a member
+  acts in an account that enforces two-factor authentication without it
+  (rule 6).
+
+The policy holds the first two itself. A grant with the star asks that a
+key has a value, so the policy of every principal that acts for a user (a
+session, a user token, a Global API Key, and a temporary credential under
+a user token) is put by `Policy.both` with a grant of
+`@actor.email_verified: *` and `@actor.two_factor: *` (`userFacts`). A check
+passed without one of these is refused. That each other record is passed
+with a value for each field tested rests on the application.
+
+Every policy is also put by `Policy.both` with a grant of `$channel: *` and
+`$credential: *` (`callFacts`, `requestGuard`). Under the rule as it was,
+when the facts of the call were fields of the actor's record, this guard
+kept the exclusions that test them from missing. Now an exclusion that
+tests a system value the core did not fill applies without it, so the
+guard is no longer needed for that. It still changes answers: a call
+without a channel or a credential that no exclusion keeps out, as a member
+reading a DNS record of an account that allows API access, is allowed
+without the guard and refused with it. So the guard is kept. `$sign_in`
+is not asked for: a call with no session has none, and the sign-in gate
+asks for `$sign_in: sso` in a grant already.
 
 An account's Organization, its two-factor enforcement, the account team's
 window, and whether an SSO connector is enabled are each written only by a
@@ -341,7 +401,17 @@ above.
 The one derived value an exclusion tests is `%sso_domain_user`, in the
 sign-in gate. Left out, it counts as met, and the dashboard is then
 allowed only signed in by SSO. Every other derived value is tested by a
-grant, which gives nothing when it is left out.
+grant, which gives nothing when it is left out. Of the system values,
+`$channel` is tested by exclusions (rules 8, 21 and 64) and by the grants
+of a bucket group (rule 61), `$credential` by an exclusion (rule 40), and
+`$sign_in` by the grant of the sign-in gate (rule 64).
+
+A list is checked one entity at a time, each as the load of that entity:
+with the message that loads one entity of that kind, and not with the
+message that asked for the list (`Policy.visible`). So Cloudflare's Edit,
+which lists as well, needs no command of its own for a list, and a list
+shows exactly the entities the actor may load. The Lean shows a list of
+DNS records under rule 10.
 
 A key holds no data. Every id is a value: the account as `@account: acme`,
 the zone as `@zone: z1`. A member policy on a domain or a domain group
@@ -363,9 +433,9 @@ values, are the application's part: see
 | `@actor.id` | stored, record `actor` | The user's id. |
 | `@actor.email_verified` | stored, record `actor` | Whether the user's email address is verified. |
 | `@actor.two_factor` | stored, record `actor` | Whether the user has two-factor authentication on. |
-| `@actor.channel` | stored, record `actor` | The channel the call came by: `dashboard`, `api`, `s3` or `scim`. Established when the call was authenticated. |
-| `@actor.sign_in` | stored, record `actor` | How the session signed in: `sso`, `password`, `passkey`, ... Established when the session was authenticated; absent for a call with no session. |
-| `@actor.credential` | stored, record `actor` | The credential that authenticated the call: `session`, `userToken`, `accountToken`, `globalKey`, `tempCredential` or `oauth`. |
+| `$channel` | system | The channel the call came by: `dashboard`, `api`, `s3` or `scim`. Established when the call was authenticated, and filled by the core. |
+| `$sign_in` | system | How the session signed in: `sso`, `password`, `passkey`, ... Established when the session was authenticated, and filled by the core; not filled for a call with no session. |
+| `$credential` | system | The credential that authenticated the call: `session`, `userToken`, `accountToken`, `globalKey`, `tempCredential` or `oauth`. Filled by the core. |
 | `@id` | stored, entity | The entity's id. |
 | `@object` | stored, entity | Within `members`: `member`, `userGroup`, `groupMember` or `policyRole`. |
 | `@level` | stored, entity | `user`, `account`, `zone` or `bucket`. |
@@ -417,8 +487,8 @@ numbers. `no_policy_checks_prefix` takes `@object_key`, and
 
 `policyOf` builds the policy of a principal from the records of the world,
 puts the exclusions that hold for everyone around it, then the guard that
-asks for `@actor.channel` and `@actor.credential` (`requestGuard`), and
-last the sign-in an SSO domain requires.
+asks for `$channel` and `$credential` (`requestGuard`), and last the
+sign-in an SSO domain requires.
 
 - **A membership.** Each allowing member policy gives the patterns of its
   roles, from a fixed table, at the places its scope names, each with the
@@ -439,7 +509,7 @@ last the sign-in an SSO domain requires.
   accepted membership also lets the member remove it. Two-factor
   enforcement (`@account.two_factor_enforced: true` with
   `@actor.two_factor: false`) and the member's API access setting
-  (`@actor.channel: api` with the account, and for the account default
+  (`$channel: api` with the account, and for the account default
   `@account.api_access: false`) are excluded from the whole membership. A
   pending membership gives only the pattern of accepting it, with
   two-factor authentication under enforcement unless it allows Super
@@ -476,7 +546,7 @@ last the sign-in an SSO domain requires.
 - **A user token.** Its allowing policies give a pattern for each
   permission group on each included resource of the same level, with its
   commands (Read: `load`; Edit: `load`, `create`, `update`, `remove`; the
-  S3 operations, with `@actor.channel: s3`, for a bucket group), and
+  S3 operations, with `$channel: s3`, for a bucket group), and
   `@account`, `@zone`, `@bucket` or `@owner_user` for the resource. User
   Details Write also creates an Organization. Excluded resources are
   excluded from that policy; denying policies from the whole token. A
@@ -498,17 +568,16 @@ last the sign-in an SSO domain requires.
   `%editing_window_open: true`, apart from the Administrator's exclusions.
 - **For everyone.** Fixed exclusions, the same in every world: changes to
   what SCIM syncs (`@source: scim` or `@group.source: scim`), from the
-  dashboard or the API (`@actor.channel`); a role in a policy of another
+  dashboard or the API (`$channel`); a role in a policy of another
   kind of scope (`@role.scope` against `@scope_type`); adding an account
   that has an `@organisation`; deleting an account; tokens creating
-  accounts in an Organization (`@actor.credential` with
+  accounts in an Organization (`$credential` with
   `@organisation: *`); enabling a connector with `@domain.verified: false`
   or `@domain.connector_enabled: true`; creating a connector with
   `@enabled: true`.
-- **Sign-in.** On the dashboard (`@actor.channel: dashboard`), a user with
+- **Sign-in.** On the dashboard (`$channel: dashboard`), a user with
   `%sso_domain_user: true` is allowed only through a grant of
-  `@actor.sign_in: sso`, put with the rest by
-  `Policy.both`.
+  `$sign_in: sso`, put with the rest by `Policy.both`.
 
 Every key each policy names is one a policy may name: the policy of every
 principal of the world is proved well formed.
@@ -540,7 +609,7 @@ on each of its zones (rule 57).
 | 5 | No member deletes an account as such; a user deletes their own user. | Covered | Exclusion of `remove` on `accounts`; the user's own grant at `@level: user` |
 | 6 | With two-factor enforcement on, every member, Super Administrators too, acts in the account only with two-factor authentication. | Covered | Exclusion of `@account.two_factor_enforced: true` with `@actor.two_factor: false` around the accepted membership |
 | 7 | With two-factor enforcement on, an invitee who is not made a Super Administrator accepts only with two-factor authentication. | Covered | The same exclusion on the accepting pattern, left off for a Super Administrator invitation |
-| 8 | A member's API access setting (account default, allow, block) decides their API calls, and overrides the account's setting. | Covered | Exclusion of `@actor.channel: api` from the membership, chosen by the setting, with `@account.api_access` from the record `account` |
+| 8 | A member's API access setting (account default, allow, block) decides their API calls, and overrides the account's setting. | Covered | Exclusion of `$channel: api` from the membership, chosen by the setting, with `@account.api_access` from the record `account` |
 
 ### Roles and scopes
 
@@ -558,7 +627,7 @@ on each of its zones (rule 57).
 | 18 | A Domain Administrator has all of its domains, and reads the account-wide Firewall, Access and Workers resources. | Covered | Grant at `@zone`, and `load` on three areas at `@level: account` |
 | 19 | A member has every policy given to them and every policy of their account's user groups they are in. | Covered | Merge; group links followed |
 | 20 | A denying member policy refuses what the member's other policies allow, apart from its roles' own exceptions; a Super Administrator role denied on the account makes no Super Administrator. | Covered | Exclusion of the denied grants at each place the scope names, around the membership, with the exceptions put back by `Policy.both`; the membership's own policies read for a deny |
-| 21 | A user group synced by SCIM, and who is in it, is not changed from the dashboard or the API. | Covered | Exclusion of `@source: scim` or `@group.source: scim` with `@actor.channel` dashboard or API |
+| 21 | A user group synced by SCIM, and who is in it, is not changed from the dashboard or the API. | Covered | Exclusion of `@source: scim` or `@group.source: scim` with `$channel` dashboard or API |
 | 22 | Cloudflare's account team edits an account only while the editing permission a Super Administrator turned on lasts. | Derived value | `%editing_window_open`: the time now before the end; the end written only in `teamAccess` |
 | 23 | Cloudflare's account team does nothing that only a Super Administrator may do. | Covered | The Administrator's exclusions on the team's grant; the window written only in `teamAccess` |
 
@@ -582,7 +651,7 @@ on each of its zones (rule 57).
 | 37 | An MSSP Organization nests sub-Organizations five levels deep at most. | Derived value | `%within_nesting_limit`: a depth compared with five |
 | 38 | An Enterprise Organization creates five Free accounts at most. | Derived value | `%below_free_account_limit`: a count compared with five |
 | 39 | The Super Administrators of an MSSP Organization, and of its Distributor, create customer accounts in it, without that limit. | Covered | Grant of `create` on `accounts` with the `@organisation`, by kind |
-| 40 | API tokens and OAuth tokens do not create accounts in an Organization. | Covered | Exclusion of `@actor.credential` with `@organisation: *` |
+| 40 | API tokens and OAuth tokens do not create accounts in an Organization. | Covered | Exclusion of `$credential` with `@organisation: *` |
 | 41 | An account's Super Administrator adds it to an Organization, only if it belongs to none. | Covered | Exclusion of `@organisation: *`, which an account in none lacks; the Administrator's exclusion of `addToOrganisation`; `@organisation` written only by these messages |
 | 42 | Only a Super Administrator of the Organization that takes the account adds it. | Covered | `addAccount` with `@kind: enterprise` and `@id` the Organization, granted by the Organization membership |
 | 43 | MSSP and Distributor Organizations take in no existing account, by adding it or by a move. | Covered | `addAccount` granted only for `@kind: enterprise`; `moveAccount` only for `@org.kind: mssp` |
@@ -613,7 +682,7 @@ on each of its zones (rule 57).
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
 | 60 | A token scoped to named R2 buckets acts on the objects of those buckets only. | Covered | Token grant at `@bucket` |
-| 61 | R2 bucket permissions act only through the S3-compatible API, not the REST API. | Covered | `@actor.channel: s3` in every pattern of a bucket group |
+| 61 | R2 bucket permissions act only through the S3-compatible API, not the REST API. | Covered | `$channel: s3` in every pattern of a bucket group |
 | 62 | An R2 temporary credential acts on its one bucket, with its operations, on its object keys, and no more than its parent token, a user or an account token. | Covered | Grant at `@bucket` with listed `cmd` and `@object_key`; `Policy.both` with the parent |
 | 63 | An R2 temporary credential limited to prefixes acts on the objects whose keys start with one of them. | Derived value | `%within_prefixes`: a prefix of the key |
 
@@ -621,7 +690,7 @@ on each of its zones (rule 57).
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 64 | A user whose email address is in a domain with an enabled SSO connector uses the dashboard only signed in through its identity provider. | Derived value | `%sso_domain_user`, which rests on part of the address; then a grant of `@actor.sign_in: sso` |
+| 64 | A user whose email address is in a domain with an enabled SSO connector uses the dashboard only signed in through its identity provider. | Derived value | `%sso_domain_user`, which rests on part of the address; then a grant of `$sign_in: sso` |
 | 65 | An SSO connector is enabled only if no other account has one enabled for the same email domain. | Covered | The record `domain`; exclusion of `enableConnector` with `@domain.connector_enabled: true`; exclusion of creating a connector with `@enabled: true`; `@enabled` written only by `enableConnector` |
 | 66 | An SSO connector is enabled only once its domain is verified. | Covered | Exclusion of `enableConnector` with `@domain.verified: false`; exclusion of creating a connector with `@enabled: true`; `@enabled` written only by `enableConnector` |
 
@@ -644,7 +713,9 @@ not stored, and a limit above one is a number, which is not written out
 counts, and passes `%within_nesting_limit` or `%below_free_account_limit`.
 The limits of one Enterprise Organization for each user and for each
 company (rules 33 and 34), and of one enabled connector for each domain
-(rule 65), are not counts: the user's own record gives the exclusion, or
+(rule 65), are not counts. For rule 33, the Organization a user created
+names them as its creator, and a record that names the actor is a record
+the actor holds, as ruled: it gives the exclusion. For rules 34 and 65,
 the record of the company or the domain says it as a stored fact.
 
 **Part of a text.** Rules 29, 63 and 64. The rule would have to ask
@@ -673,16 +744,21 @@ application writes every object key with the prefix `key:` before it, in
 the credential's record and in the entity, so that a key of `*` is
 `key:*`. The rule stays covered on that term.
 
-**A record left out.** The exclusions of rules 1, 6, 7, 8, 13, 21, 24, 40,
-64, 65 and 66 test fields of named records. A stored fact that is left out
-does not count as met, so the exclusion keeps nothing out and the request
-is allowed. For the fields of `actor` that the exclusions test (rules 1, 6,
-7, 8, 21, 24, 40 and 64), the policy itself refuses a check without them
-(`userFacts`, `callFacts`). Rules 6, 7, 8, 13, 21, 24, 65 and 66 also test
-the records `account`, `group`, `role` and `domain`, and rest on the
-application passing them with a value for each field tested, as
-[The facts](#the-facts) says. Rule 34 tests the record `company` in a grant
-instead, and refuses when the record is left out.
+**A record left out, and a field missing.** The exclusions of rules 6, 7,
+8, 13, 21, 24, 65 and 66 test fields of the records `account`, `group`,
+`role` and `domain`. A record that is not passed counts as met in an
+exclusion, so the exclusion applies: the application passes all four with
+every check, and the Lean checks that they are every record an exclusion
+tests. Leaving one out refuses, and gains nothing. A field missing from a
+record that was passed is absent, and keeps nothing out. For the fields of
+`actor` that the exclusions test (rules 1, 6, 7 and 24), the policy itself
+refuses a check without them (`userFacts`). For the other records it rests
+on the application passing each with a value for each field tested, as
+[The facts](#the-facts) says. The system values that the exclusions test
+(rules 8, 21, 40 and 64) fail closed when the core does not fill them, and
+the guard refuses a call without a channel or a credential besides
+(`callFacts`). Rule 34 tests the record `company` in a grant instead, and
+refuses when the record is left out.
 
 **A field its own message writes.** Rules 2, 22, 23, 41 to 45, 65 and 66.
 A plain `update` that wrote an account's Organization, its two-factor
@@ -702,6 +778,13 @@ connector is created not enabled, which the policy holds itself.
 
 58 of 66 rules are covered: 58 / 66 = 87.88%, so 88%. With derived values,
 66 of 66: 66 / 66 = 100%.
+
+A rule is classed by its own condition, as ruled. Rules 46 and 47 state
+which resources a token reaches, and a grant at `@account` or `@zone`, or
+an exclusion, decides that. Where a token has a start or an end date, or
+a client IP address filter, its grants also ask for `%within_validity` or
+`%client_ip_allowed`. Those values decide rules 53 and 54, which need a
+derived value, and rules 46 and 47 stay covered.
 
 ## Checking
 
