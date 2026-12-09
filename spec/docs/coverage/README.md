@@ -163,12 +163,13 @@ data, so neither a list nor its members are facts.
   it, only on a message that names it. A policy that keeps a part out by
   an exclusion on that key rests on this.
 - One action can bear on several records: an update on the stored entity
-  and on the written one, a push on each set of rules that applies to the
-  branch. One action can also be two at once, as a force push is a push
-  that also rewrites the branch's history. Each is a question of its own,
-  with derived values of its own, and the action goes ahead only when
-  every answer is yes. Answers are not combined in any other way outside
-  the rule.
+  and on the written one, a push on each set of rules of the repository,
+  where a derived value says whether the set applies to the branch. One
+  action can also be two at once, as a force push is a push that also
+  rewrites the branch's history. Each is a question of its own, with
+  derived values of its own, and the action goes ahead only when every
+  answer is yes. Answers are not combined in any other way outside the
+  rule.
 
 Building the policy and passing stored facts compares no two values,
 counts nothing, does no arithmetic, matches no part of a text, reads no
@@ -310,7 +311,7 @@ values.
 | An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | As above | 56 | 82% | 100% |
 | A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | As above | 49 | 78% | 100% |
 | Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | Earlier | 71 | 89% | 100% |
-| GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | Earlier | 57 | 77% | 100% |
+| GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | As above | 57 | 74% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | As above | 66 | 88% | 100% |
 
 ### The earlier method
