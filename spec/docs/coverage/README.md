@@ -345,7 +345,7 @@ speaks of a record that is left out or of a fact about the request. Its
 Lean may not yet check the records it passes against its policies, or
 move a fact about the request to a system value.
 
-Not yet brought up to it: the B2B SaaS, Slack, GitHub and Cloudflare.
+Not yet brought up to it: Slack, GitHub and Cloudflare.
 
 ## Sessions
 

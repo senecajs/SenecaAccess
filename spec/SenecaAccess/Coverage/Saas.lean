@@ -42,26 +42,39 @@ checked, compares two values, counts or reads a clock.
 
 * The message gives `cmd`, `name`, and what the sender asks for: `part`,
   `new_role`, `target_org`, and `folder`, the folder a guest acts under.
-* The actor query is the record named `actor`: the fields of the user or
-  the key that acts (`@actor.id`, `@actor.email_verified`, or for an API
-  key `@actor.key` and `@actor.key_state`), and the facts of the session
-  or key it acts through, as the application established them when it
-  authenticated the call (`@actor.sign_in`, `@actor.two_factor`). It
-  holds nothing else.
+* The actor query is the system values and the record named `actor`. The
+  system values are the facts about the request that the core fills when
+  it authenticates the call: how the person signed in (`$sign_in`), and
+  whether with a second factor (`$two_factor`). The application cannot
+  pass them. A third, the address the call came from (`$address`), is
+  used only in a theorem, as no pattern tests it. The record `actor` is
+  the stored fields of the user or the key that acts (`@actor.id`,
+  `@actor.email_verified`, or for an API key `@actor.key` and
+  `@actor.key_state`). The actor query holds nothing else.
 * The facts about the entity are its own fields (`@id`, `@org`,
   `@project`, `@folder`, `@user`, `@role` and the like), the stored record of its
   organisation under the name `org` (`@org.sso`, `@org.two_factor`,
   `@org.standing`, `@org.guests`), for content the stored record of its
   project under the name `project` (`@project.visibility`,
   `@project.archived`), and the derived values the application works out
-  for the check (`inForce`, and `%under_folder`).
+  for the check (`inForce`, and `%under_folder`). Each record passed has
+  the key that says it was passed, `@org.` or `@project.`, with the value
+  `true` (`markRecord`).
+* No exclusion of a policy the cases use tests a field of a named record
+  (`testedRecords`, `excludedRecords_tested`), nor a derived value or a
+  system value (`exclusions_test_no_value`). A record or a system value
+  that is missing takes grants away, and gives nothing.
+* A list checks each entity it returns with the message that asks to load
+  one entity (`Policy.visible`), and never with the message that asked
+  for the list.
 
 **How to read the file.** The building comes first, then the theorems of
 the closed boundary and of what the application works out, then the world,
 then one section for each rule of `docs/coverage/saas.md`, in number order.
 Every `example` is proved by `decide`, so the build fails if an answer is
-wrong. The proofs that each policy is well formed use `decide +kernel`, so
-that the kernel does the checking.
+wrong. The proofs that each policy is well formed, and of what the
+exclusions of every policy test, use `decide +kernel`, so that the kernel
+does the checking.
 -/
 
 set_option maxRecDepth 8192
@@ -372,12 +385,14 @@ def Record.takes : Record → Permission
     | .suspended => [[("@org", org)]]
   | _ => []
 
-/-- Single sign-on: not required by the organisation, or used. -/
-def ssoGate : Permission := [[("@org.sso", "optional")], [("@actor.sign_in", "sso")]]
+/-- Single sign-on: not required by the organisation, or used. How the
+person signed in is a system value, `$sign_in`, which the core fills. -/
+def ssoGate : Permission := [[("@org.sso", "optional")], [("$sign_in", "sso")]]
 
-/-- Two-factor: not required by the organisation, or used. -/
+/-- Two-factor: not required by the organisation, or used. Whether the
+person signed in with a second factor is a system value, `$two_factor`. -/
 def twoFactorGate : Permission :=
-  [[("@org.two_factor", "optional")], [("@actor.two_factor", true)]]
+  [[("@org.two_factor", "optional")], [("$two_factor", true)]]
 
 /-- The sign-in a record requires: single sign-on and two-factor of a
 member, two-factor of anyone else. Each pattern asks for the safe value, so
@@ -676,23 +691,25 @@ theorem no_policy_tests_email_domain {domain : List Char} (hdomain : domain ≠ 
 
 /--
 **No address range.** No policy allows exactly the requests whose
-`@actor.address`, the address the call came from, starts with `10.`, the
-text of a network range. So an allow-list of addresses is worked out by
-the application (`Policy.no_policy_tests_prefix`).
+`$address`, the address the call came from, a system value the core
+fills, starts with `10.`, the text of a network range. So an allow-list
+of addresses is worked out by the application
+(`Policy.no_policy_tests_prefix`).
 -/
 theorem no_policy_tests_address_range :
     ¬ ∃ policy : Policy, ∀ text : String,
-        policy.Allows (queryOf [("@actor.address", .text text)]) ↔
+        policy.Allows (queryOf [("$address", .text text)]) ↔
           "10.".toList <+: text.toList :=
-  Policy.no_policy_tests_prefix "@actor.address" (by decide)
+  Policy.no_policy_tests_prefix "$address" (by decide)
 
 /-! ## The world -/
 
 /-- The stored record of an organisation, passed under the name `org` with
-every entity of it: single sign-on, two-factor, standing, and guests. -/
+every entity of it: the key that says it was passed, `@org.`, and then
+single sign-on, two-factor, standing, and guests. -/
 def orgRecord (sso twoFactor standing guests : Value) : List (Key × Value) :=
-  [("@org.sso", sso), ("@org.two_factor", twoFactor), ("@org.standing", standing),
-    ("@org.guests", guests)]
+  [("@org.", true), ("@org.sso", sso), ("@org.two_factor", twoFactor),
+    ("@org.standing", standing), ("@org.guests", guests)]
 
 /-- The record of `acme`: no sign-in required, in good standing, guests
 admitted. -/
@@ -702,9 +719,23 @@ def acmeRecord : List (Key × Value) := orgRecord "optional" "optional" "good" "
 def globexRecord : List (Key × Value) := orgRecord "optional" "optional" "good" "allowed"
 
 /-- The stored record of a project, passed under the name `project` with
-every entity of its content. For a project, it is the project itself. -/
+every entity of its content: the key that says it was passed, `@project.`,
+and then its visibility and whether it is archived. For a project, it is
+the project itself. -/
 def projectRecord (visibility : Value) (archived : Bool) : List (Key × Value) :=
-  [("@project.visibility", visibility), ("@project.archived", archived)]
+  [("@project.", true), ("@project.visibility", visibility), ("@project.archived", archived)]
+
+/--
+The records that an exclusion of some policy of the analysis tests, and
+so the records that every check must pass, empty where the entity has
+none. There are none. The exclusions test `part`, a key of the message;
+`cmd` and `name`; `@role` of an invitation; and `@org`, a field of the
+entity. No exclusion tests a field of `org`, `project` or any other named
+record. `excludedRecords_tested` checks this against every policy the
+analysis builds. The application passes `org` with every entity and
+`project` with every entity of content all the same, as grants test them.
+-/
+def testedRecords : List String := []
 
 /--
 The derived values the application works out for each check, as they stand
@@ -752,16 +783,17 @@ sender names. -/
 def message (cmd name : Value) (extra : List (Key × Value) := []) : Query :=
   queryOf ([("cmd", cmd), ("name", name)] ++ extra)
 
-/-- A person signed in: the record named `actor`, with the facts of the
-session the application established (how they signed in, `sso` or
-`password`, and whether with two-factor), and what else is stored on the
-user, such as a verified address. -/
+/-- A person signed in: the system values the core fills for the request
+(how they signed in, `sso` or `password`, under `$sign_in`, and whether
+with two-factor, under `$two_factor`), beside the record named `actor`:
+the user's id and what else is stored on the user, such as a verified
+address. -/
 def person (user signIn : Value) (twoFactor : Bool) (stored : List (Key × Value)) : Query :=
-  queryOf ([("@actor.id", user), ("@actor.sign_in", signIn), ("@actor.two_factor", twoFactor)] ++
-    stored)
+  queryOf ([("$sign_in", signIn), ("$two_factor", twoFactor), ("@actor.id", user)] ++ stored)
 
 /-- A request made with an API key: the record named `actor` is the key's,
-with its stored state. -/
+with its id and its stored state. The core fills no system value that a
+policy here tests: a key is held to neither sign-in setting. -/
 def keyActor (key state : Value) : Query :=
   queryOf [("@actor.key", key), ("@actor.key_state", state)]
 
@@ -838,7 +870,7 @@ def writeKey : ApiKey := ⟨"acme", [.read, .write]⟩
 
 Every key that the policy of each actor of the world names is one a policy
 may name: a key of the message, a field of the entity, a field of the
-record `actor`, `org` or `project`, or a derived value. The larger
+record `actor`, `org` or `project`, a derived value, or a system value. The larger
 policies list more keys than the elaborator's `decide` walks within its
 depth of recursion, so the kernel checks each policy (`decide +kernel`).
 -/
@@ -861,6 +893,60 @@ example : (keyPolicy writeKey bob).WellFormed := by decide +kernel
 example : (keyPolicy writeKey gina).WellFormed := by decide +kernel
 example : (keyPolicy writeKey alice).WellFormed := by decide +kernel
 example : (keyPolicy readKey alice).WellFormed := by decide +kernel
+
+/-! ### The records the exclusions test
+
+Every policy that a case or a theorem of the file uses: the policy of each
+actor of the world, which between them hold every role, state, share
+level, invitation and grant of the model; each key's policy; and the
+policy of `bob`'s guest record alone, which `bob_in_globex_is_a_guest`
+names. One policy is left out by design: `carolNoPassword`, which is
+written under rule 35 to show an exclusion that tests a system value.
+-/
+
+/-- The policies that the cases and theorems of the file use. -/
+def policies : List Policy :=
+  [policyOf alice, policyOf bob, policyOf carol, policyOf carolOnWiki, policyOf carolSuspended,
+    policyOf dave, policyOf hana, policyOf ivy, policyOf erin, policyOf ziv, policyOf frank,
+    policyOf gina, keyPolicy readKey bob, keyPolicy writeKey carol, keyPolicy writeKey bob,
+    keyPolicy writeKey gina, keyPolicy writeKey alice, keyPolicy readKey alice,
+    policyOf ⟨"bob", "bob@acme.com", [.guest "globex" [⟨.project "launch", .editor⟩]]⟩]
+
+-- The last policy of the list is well formed too. The section above proves the others.
+example : (policyOf ⟨"bob", "bob@acme.com",
+    [.guest "globex" [⟨.project "launch", .editor⟩]]⟩).WellFormed := by decide +kernel
+
+/-- **Every record an exclusion tests is one of `testedRecords`.** For each
+policy of `policies`, each record of `Policy.excludedRecords` is in the
+list. As the list is empty, no exclusion here tests a field of a named
+record, and a record that is not passed changes no exclusion's answer. -/
+theorem excludedRecords_tested :
+    ∀ policy ∈ policies, ∀ record ∈ policy.excludedRecords, record ∈ testedRecords := by
+  decide +kernel
+
+/-- No exclusion of a policy of `policies` tests a derived value or a
+system value. -/
+theorem exclusions_test_no_value :
+    ∀ policy ∈ policies, ∀ pattern ∈ policy.exclusions, ∀ pair ∈ pattern,
+      ¬ (sourceOf pair.1 = .derived ∨ sourceOf pair.1 = .system) := by
+  decide +kernel
+
+/--
+**Here, the entity check is the policy as written.** For each policy of
+`policies`, whatever is passed or left out, an entity is allowed exactly
+when the policy allows the gathered query
+(`Policy.allowsEntity_iff_allows_of_passed`). A fact that is missing is
+tested only by grants, which then give nothing.
+-/
+theorem allowsEntity_iff_allows_of_mem {policy : Policy} (hmem : policy ∈ policies)
+    {message actor entity : Query} :
+    policy.AllowsEntity message actor entity ↔ policy.Allows (gather message actor entity) :=
+  Policy.allowsEntity_iff_allows_of_passed
+    (fun record hrecord => by
+      have hlisted := excludedRecords_tested policy hmem record hrecord
+      simp [testedRecords] at hlisted)
+    (fun pattern hpattern pair hpair hsource =>
+      absurd hsource (exclusions_test_no_value policy hmem pattern hpattern pair hpair))
 
 /-! ### How each signs in -/
 
@@ -1048,6 +1134,50 @@ def carolPlansComment := globexContent "plans" "open" [("@id", "c11"), ("@author
 /-- The `roadmap` document of `acme`, written as if it were in `launch` of `globex`. -/
 def roadmapDocMoved := globexContent "launch" "private" [("@id", "d1")]
 
+/-! ### What the core is passed
+
+The examples write the facts under their marked keys, as the core writes
+them. `Policy.check` takes what is passed before the marks: the system
+values the core fills, the fields of the actor's record, the entity's
+fields, each record under its name, and the derived values. It checks the
+names, and then gives the answer of the entity check, or an error that
+names a name that breaks a condition, and no answer. The names it tests
+are those of the four conditions (`WellNamed`): the fields of the entity
+and the names of the records. It does not test the name of a field of a
+record, of a field of the actor's record or of a derived value. Each of
+those that a policy tests is as the grammar says, as each policy the
+examples use is proved well formed.
+-/
+
+/-- The record of `acme`, as the application passes it, before the marks. -/
+def acmeFields : List (String × Value) :=
+  [("sso", "optional"), ("two_factor", "optional"), ("standing", "good"), ("guests", "allowed")]
+
+-- `carol` reads the `roadmap` document, with `org` and `project` passed by name.
+example : (policyOf carol).check (message "load" "document")
+    [("sign_in", "sso"), ("two_factor", true)] [("id", "carol"), ("email_verified", true)]
+    [("org", "acme"), ("project", "roadmap"), ("id", "d1")]
+    [("org", acmeFields), ("project", [("visibility", "open"), ("archived", false)])]
+    [("address_allowed", true)] = .ok true := by decide
+
+-- The four conditions hold of every field of an entity and both records the analysis
+-- passes, taken together.
+example : WellNamed
+    [("author", ""), ("creator", ""), ("expires_at", ""), ("folder", ""), ("id", ""),
+      ("invitee", ""), ("key_state", ""), ("org", ""), ("project", ""), ("role", ""),
+      ("state", ""), ("text", ""), ("title", ""), ("user", "")]
+    [("org", []), ("project", [])] := by decide
+
+-- A field of the entity named `org.guests` would be written under the key of the field
+-- `guests` of the record `org`. The record `org` is not passed here, so the field would be
+-- the only value of that key. The check gives an error that names it, and no answer.
+example : (policyOf dave).check (message "load" "document")
+    [("sign_in", "password"), ("two_factor", true)] [("id", "dave"), ("email_verified", true)]
+    [("org", "acme"), ("project", "roadmap"), ("id", "d1"), ("org.guests", "allowed")]
+    [("project", [("visibility", "open"), ("archived", false)])]
+    [("address_allowed", true), ("guest_current", true)] = .error (.field "org.guests") := by
+  decide
+
 /-! ## The closed organisation -/
 
 /-! ### Rule 1: Nothing of an organisation is reached without a record in it (Covered) -/
@@ -1157,6 +1287,7 @@ example : ¬ (policyOf carol).AllowsEntity (message "copy" "project" [("target_o
 
 example : (policyOf carol).AllowsOperation (message "load" "organisation") carolIn
     (.load acmeProfile) := by decide
+-- A list: each membership is checked with the message that loads one membership.
 example : ids ((policyOf carol).visible (message "load" "membership") carolIn
       [aliceMembership, bobMembership, daveMembership, globexOwner]) =
     ids [aliceMembership, bobMembership, daveMembership] := by decide
@@ -1302,7 +1433,9 @@ example : ¬ (policyOf bob).AllowsEntity (message "accept" "invitation") bobIn e
 /-! ### Rule 15: An invitation is accepted only from a verified address (Covered)
 
 `@actor.email_verified`, stored on the user, is asked for as `true`, so a
-value of `false` refuses, and so does the field left out.
+value of `false` refuses. So does a record `actor` without the field. The
+actor's record is always passed, so a field it lacks is absent, not left
+out, and only a grant tests this one.
 -/
 
 example : (policyOf erin).AllowsEntity (message "accept" "invitation")
@@ -1558,12 +1691,19 @@ them is refused, and so is one who names a shared folder for an entity
 outside it.
 -/
 
-/-- The message of a guest who reads documents under the folder `specs`. -/
+/-- The message of a guest who loads a document under the folder `specs`.
+A list of documents under the folder checks each with it: it asks to load
+one document, and names the folder the guest acts under. -/
 def underSpecs := message "load" "document" [("folder", "specs")]
 
 example : ids ((policyOf hana).visible underSpecs hanaIn
       [specsDoc, deepDoc, designsDoc, wikiDoc]) =
     ids [specsDoc, deepDoc] := by decide
+-- With a load that names no folder, the share reaches only what lies directly in the
+-- folder: the message of a load keeps what the sender names of what they act under.
+example : ids ((policyOf hana).visible (message "load" "document") hanaIn
+      [specsDoc, deepDoc, designsDoc, wikiDoc]) =
+    ids [specsDoc] := by decide
 -- A shared folder named, for an entity outside it.
 example : ¬ (policyOf hana).AllowsOperation underSpecs hanaIn (.load designsDoc) := by decide
 -- A folder named that is not shared with her, for an entity under it.
@@ -1618,9 +1758,14 @@ project the folder is in. How far below a shared folder the share reaches
 is rule 27.
 -/
 
+-- A list checks each entity it returns as the load of that entity. A list of
+-- documents checks each with the message that loads one document, and a list of
+-- files each with the message that loads one file.
 example : ids ((policyOf dave).visible (message "load" "document") daveIn
-      [roadmapDoc, roadmapFile, wikiDoc, secretDoc]) =
-    ids [roadmapDoc, roadmapFile] := by decide
+      [roadmapDoc, wikiDoc, secretDoc]) =
+    ids [roadmapDoc] := by decide
+example : ids ((policyOf dave).visible (message "load" "file") daveIn [roadmapFile]) =
+    ids [roadmapFile] := by decide
 example : ¬ (policyOf dave).AllowsOperation (message "load" "organisation") daveIn
     (.load acmeProfile) := by decide
 example : ¬ (policyOf dave).AllowsOperation (message "load" "share") daveIn
@@ -1719,13 +1864,45 @@ example : ¬ (policyOf bob).AllowsOperation (message "save" "invitation") bobIn
       [("@id", "inv9"), ("@invitee", "zoe@x.com"), ("@role", "guest"), ("@state", "pending")])) :=
   by decide
 
+/-- The `roadmap` document with no record of its organisation passed: no
+`@org.` and no field of `org`. The record counts as left out. -/
+def roadmapDocNoOrg : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")] (projectRecord "open" false)
+
+/-- The `roadmap` document with the record `org` passed with no fields, as
+a record that does not exist is passed: the key `@org.` alone. -/
+def roadmapDocEmptyOrg : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (([("@org.", true)] : List (Key × Value)) ++ projectRecord "open" false)
+
+-- No exclusion tests a field of `org` (`excludedRecords_tested`), so a record `org`
+-- that is not passed does not count as met anywhere: the grant that asks for
+-- `@org.guests: allowed` gives nothing, and `dave`, a guest, is refused.
+example : leftOut (gather (message "load" "document") daveIn roadmapDocNoOrg) "@org.guests" =
+    true := by decide
+example : ¬ (policyOf dave).AllowsOperation (message "load" "document") daveIn
+    (.load roadmapDocNoOrg) := by decide
+-- Passed with no fields, the record is not left out, and has no `guests`: the grant
+-- on the safe value gives nothing, and `dave` is refused.
+example : leftOut (gather (message "load" "document") daveIn roadmapDocEmptyOrg) "@org.guests" =
+    false := by decide
+example : ¬ (policyOf dave).AllowsOperation (message "load" "document") daveIn
+    (.load roadmapDocEmptyOrg) := by decide
+-- A member's reading asks nothing of `guests`, and `carol` signed in with single sign-on
+-- and two-factor meets the sign-in gate by her own sign-in. She reads either way.
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load roadmapDocNoOrg) := by decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load roadmapDocEmptyOrg) := by decide
+
 /-! ## Sign-in, network and standing -/
 
 /-! ### Rule 35: Where single sign-on is required, a member must sign in with it (Covered)
 
 A guest signs in through their own organisation, and is not held to it.
-Each grant asks for `@org.sso: optional` or `@actor.sign_in: sso`, so a
-missing or unknown way of signing in is refused.
+Each grant asks for `@org.sso: optional` or `$sign_in: sso`, so a
+missing or unknown way of signing in is refused. How the person signed in
+is a system value: the core fills it, and the application cannot pass it.
 -/
 
 /-- The `roadmap` document, with `acme` requiring single sign-on. -/
@@ -1742,10 +1919,53 @@ example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
 example : (policyOf dave).AllowsOperation (message "load" "document") daveIn
     (.load roadmapDocSso) := by decide
 
+/-- `carol` on a request for which the core filled no system value: the
+record `actor` alone. -/
+def carolUnfilled := queryOf [("@actor.id", "carol"), ("@actor.email_verified", true)]
+
+-- A system value that is not filled counts as left out. A grant that tests it gives
+-- nothing: where single sign-on is required, `carol` is refused.
+example : leftOut (gather (message "load" "document") carolUnfilled roadmapDocSso) "$sign_in" =
+    true := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document") carolUnfilled
+    (.load roadmapDocSso) := by decide
+-- Where it is not required, the organisation's setting meets the gate, and she reads.
+example : (policyOf carol).AllowsOperation (message "load" "document") carolUnfilled
+    (.load roadmapDoc) := by decide
+-- The application cannot state the system value: a `$sign_in` among the facts about the
+-- entity, or in the message, is not read.
+example : ¬ (policyOf carol).AllowsOperation (message "load" "document" [("$sign_in", "sso")])
+    carolUnfilled (.load (withDerived [("$sign_in", "sso")] roadmapDocSso)) := by decide
+
+/--
+The policy of `carol` with a sign-in rule written as an exclusion: a
+request signed in with a password is refused. No policy of the analysis
+has it, as no exclusion here tests a system value
+(`exclusions_test_no_value`). It is here to show what an exclusion does
+with a system value that is not filled. It would also let through a way
+of signing in it does not name, such as `magiclink`, which is why the
+analysis asks in a grant for the safe value.
+-/
+def carolNoPassword : Policy :=
+  (policyOf carol).excluding [[("$sign_in", "password")]]
+
+-- It is well formed: `$sign_in` is a key a policy may name.
+example : carolNoPassword.WellFormed := by decide +kernel
+
+example : carolNoPassword.AllowsOperation (message "load" "document") carolIn
+    (.load roadmapDoc) := by decide
+example : ¬ carolNoPassword.AllowsOperation (message "load" "document")
+    (person "carol" "password" true []) (.load roadmapDoc) := by decide
+-- With `$sign_in` not filled, the pair counts as met, and the exclusion applies: the
+-- request that `policyOf carol` allows above is refused.
+example : ¬ carolNoPassword.AllowsOperation (message "load" "document") carolUnfilled
+    (.load roadmapDoc) := by decide
+
 /-! ### Rule 36: Where two-factor is required, a person must sign in with it (Covered)
 
-Each grant asks for `@org.two_factor: optional` or
-`@actor.two_factor: true`, so a missing or unknown value is refused.
+Each grant asks for `@org.two_factor: optional` or `$two_factor: true`,
+so a missing or unknown value is refused. Whether the person signed in
+with a second factor is a system value, which the core fills.
 -/
 
 /-- The `roadmap` document, with `acme` requiring two-factor. -/
@@ -1757,8 +1977,15 @@ example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
     (.load roadmapDoc2fa) := by decide
 example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
     (person "carol" "sso" false []) (.load roadmapDoc2fa) := by decide
+-- With `$two_factor` not filled, the value counts as left out. In an exclusion it would
+-- count as met, but only a grant tests it here, and that grant gives nothing: `carol`
+-- is refused. When this fact was the field `@actor.two_factor` of the actor's record, it
+-- was absent rather than left out, with the same answer.
+example : leftOut (gather (message "load" "document")
+    (queryOf [("$sign_in", "magiclink"), ("@actor.id", "carol")]) roadmapDoc2fa) "$two_factor" =
+    true := by decide
 example : ¬ (policyOf carol).AllowsOperation (message "load" "document")
-    (queryOf [("@actor.id", "carol"), ("@actor.sign_in", "magiclink")]) (.load roadmapDoc2fa) :=
+    (queryOf [("$sign_in", "magiclink"), ("@actor.id", "carol")]) (.load roadmapDoc2fa) :=
   by decide
 example : ¬ (policyOf dave).AllowsOperation (message "load" "document")
     (person "dave" "password" false []) (.load roadmapDoc2fa) := by decide
@@ -1812,6 +2039,27 @@ example : (policyOf dave).AllowsOperation (message "remove" "membership") daveIn
     (.remove (lapsed [("@id", "m4"), ("@user", "dave"), ("@role", "guest")])) := by decide
 example : ¬ (policyOf bob).AllowsEntity (message "reinstate" "membership") bobIn
     (lapsed [("@id", "m3"), ("@user", "carol"), ("@role", "member")]) := by decide
+
+/-- The `roadmap` document passed with the record of `acme` lacking the
+field `standing`. -/
+def roadmapDocNoStanding : Query :=
+  checked [("@org", "acme"), ("@project", "roadmap"), ("@id", "d1")]
+    (([("@org.", true), ("@org.sso", "optional"), ("@org.two_factor", "optional"),
+      ("@org.guests", "allowed")] : List (Key × Value)) ++ projectRecord "open" false)
+
+-- Only grants test `@org.standing`, so a write is refused whether the record `org` is not
+-- passed, passed with no fields, or passed without the field. A field missing from a
+-- record that was passed is absent, not left out. Reading asks nothing of it.
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
+    (.update roadmapDocNoOrg roadmapDocNoOrg) := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
+    (.update roadmapDocEmptyOrg roadmapDocEmptyOrg) := by decide
+example : leftOut (gather (message "save" "document") carolIn roadmapDocNoStanding)
+    "@org.standing" = false := by decide
+example : ¬ (policyOf carol).AllowsOperation (message "save" "document") carolIn
+    (.update roadmapDocNoStanding roadmapDocNoStanding) := by decide
+example : (policyOf carol).AllowsOperation (message "load" "document") carolIn
+    (.load roadmapDocNoStanding) := by decide
 
 /-! ## API keys -/
 
