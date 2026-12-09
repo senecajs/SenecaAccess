@@ -108,8 +108,27 @@ Each check is put as three queries: the message, the actor's record, and
 the facts passed with the entity. The actor's query holds the keys of
 the record named `actor` and nothing else. The third query holds the
 fields of the entity that is checked, the named records the check needs,
-and the derived values. A report, which has no stored entity, is checked
-with the shop's record alone as the third query.
+each with the key that says it was passed, and the derived values. A
+report, which has no stored entity, is checked with the records `shop`
+and `order` alone as the third query, `order` with no fields.
+
+No pattern of this model tests a fact about the request that the system
+establishes. Signing in is outside the scope. A guest's token is checked
+by the application, which gives the guest the token's record: the token
+is a record the actor holds, and no pattern tests how the call was made.
+`@actor.id` and `@actor.status` are fields of the record the actor acts
+under, which is the account's, or for a visitor the session's: its id,
+and its state, which is `anonymous` for a session. They stay under
+`@actor.`, and the one pattern that tests either is the exclusion of a
+disabled account. So the analysis takes the core to fill no system value,
+and no policy names a `$` key.
+
+How the call was made bears on an answer in one way all the same.
+Whether it was made signed in to an account or from a visitor's session
+decides whose policy is checked. Each is an actor with records of its
+own, and the policy is built from those (`Actor`, `policyOf`), so a
+visitor is held to what a session gives because the policy checked is
+the session's.
 
 | Key | Source | Means |
 | --- | ------ | ----- |
@@ -155,34 +174,64 @@ with the shop's record alone as the third query.
 | `@actor.age` | stored, the record `actor`; in the theorem `no_policy_checks_age` only | the customer's age, which no policy puts in order with `@age_limit` |
 
 The application passes four records under names of their own: `actor`
-at every check, `shop` at every check, `order` with every check of a
-return, and `customer` with every check of a customer's entity by a
-member of support who acts for that customer. A yes or no is passed as
-the boolean `true` or `false`, and a number as a number.
+at every check; `shop` at every check; `order` at every check, with the
+fields of the order a return is for, and with no fields where the entity
+is not a return; and `customer` with every check of a customer's entity
+by a member of support who acts for that customer. For each record passed
+with the entity, the core writes the key that says it was passed, as
+`@shop.: true` (`markRecord`), and the Lean writes that key with the
+record. A yes or no is passed as the boolean `true` or `false`, and a
+number as a number.
 
-Three records are tested by exclusions. A stored fact that is left out
-does not count as met, so each is passed with a value for each field
-tested:
+The names follow the grammar. The check tests four conditions
+(`WellNamed`), and the analysis meets them: each field of an entity and
+each of these records has a field name, no two records are passed under
+one name, and no record passed with the entity is named `actor`. Where a
+name breaks one of those conditions, the check gives no answer, and an
+error that names the offending name (`Policy.check`). The check does not
+test the name of a field of a record, of a field of the actor's record or
+of a derived value. Each of those that a policy tests is as the grammar
+says, as the policy of each actor is proved well formed. The Lean checks
+the four conditions for every field of an entity and every record the
+analysis passes, taken together, and shows the answer and the error on
+Sue's own return.
+
+Besides the actor's record, which is never left out, two records are
+tested by exclusions: `shop` and `order`. A record that is not passed
+counts as left out. A pair of an exclusion that tests one of its fields
+counts as met, so the exclusion applies wherever the rest of its pattern
+matches. So every check passes both records (`passedRecords`), and the
+Lean checks that list against `Policy.excludedRecords` for the policy of
+every actor. A field missing from a record that was passed is absent, and
+a pair that tests it is not met. So each record is also passed with a
+value for each field tested:
 
 - **`actor`**, for `@actor.status`, at every check.
-- **`shop`**, for `@shop.maintenance`, at every check. Every example in
-  the Lean passes both.
+- **`shop`**, for `@shop.maintenance`, at every check. Not passed, it
+  refuses the whole shopper part, as though the shop were closed, while
+  staff still reach what their roles give. Passed with no fields, the
+  exclusion does not apply. Every example in the Lean passes the record
+  with both fields, apart from the cases of rules 2 and 19 that show
+  these two.
 - **`order`**, for `@order.customer` and `@order.email`, which the
-  exclusions of rule 52 test, at every check of a return: opening it,
-  approving it and rejecting it. Its `email` is always passed, and its
-  `customer` whenever the order has one. Here the policy does not rest on
-  the application alone: the grant of a decision on a return asks for
-  `@order.email` with the star, so a return that is checked without its
-  order is refused, whoever asks. A guest order has no customer, by
-  design, and a return of it is caught by the email. What the policy
-  cannot ask for is the `customer` of an order that has one, since a
-  guest order rightly lacks it. So rule 52 rests on the application
-  passing that field: an order placed from an account with an email that
-  is not the actor's verified one, passed without its `customer`, would
-  escape.
+  exclusions of rule 52 test. Every check passes it: with the order a
+  return is for, and with no fields for any other entity. Not passed, the
+  exclusions of rule 52 apply to every decision on a return by a member
+  of staff who shops, their own or another's. Passed, its `email` is
+  always given, and its `customer` whenever the order has one. Here the
+  policy does not rest on the application alone: the grant of a decision
+  on a return asks for `@order.email` with the star, so a return whose
+  order is passed without its email is refused, whoever asks. A guest
+  order has no customer, by design, and a return of it is caught by the
+  email. What the policy cannot ask for is the `customer` of an order
+  that has one, since a guest order rightly lacks it. So rule 52 rests on
+  the application passing that field: an order placed from an account
+  with an email that is not the actor's verified one, passed without its
+  `customer`, escapes, as a case in the Lean shows.
 
 The record `customer` is tested only by a grant, on the safe value
-`active`, so a record left out refuses.
+`active`, so a record left out refuses, and so does one passed without
+the field.
 
 Some exclusions test a field of the entity that an entity lacks by
 design. The exclusion `@customer: *` keeps the session's grants, the
@@ -220,10 +269,10 @@ looks at the entity being checked.
 The role tables test `@status` for the states of orders, returns and
 reviews, and `@staff_account` for the accounts support and an admin may
 disable. A decision on a return also asks for `@order.email` with the
-star, so that the record of the order must be passed. Support refunds
-with `%refund_size: small`. An admin's grants to change or remove a staff
-account, to disable or enable a staff account, and to remove a role grant
-ask for `%admin_remains: true`.
+star, so that the record of the order must be passed with its email.
+Support refunds with `%refund_size: small`. An admin's grants to change
+or remove a staff account, to disable or enable a staff account, and to
+remove a role grant ask for `%admin_remains: true`.
 
 Where a grant must reach an entity that lacks a key, an exclusion with the
 star asks for its absence: `@customer: *` for guest orders and session
@@ -302,7 +351,7 @@ exclusion, as a review does in rule 44, and no count is needed.
 | - | ---- | ----- | ----------------- |
 | 19 | A visitor checks out as a guest while guest checkout is on, and the order names no customer. | Covered | session grant asks for `@shop.guest_checkout: true`; exclusion of `@customer: *` |
 | 20 | A customer places an order for themselves, as pending. | Covered | `create` grant on `@customer` written in and `@status: pending` |
-| 21 | A customer reads their own orders, and a list shows them no other. | Covered | `load` grant on `@customer` written in; `Policy.visible` |
+| 21 | A customer reads their own orders, and a list shows them no other. | Covered | `load` grant on `@customer` written in; `Policy.visible`, which checks each order returned as the load of that order |
 | 22 | A customer reads their own payments. | Covered | `load` grant on `@customer` written in |
 | 23 | A guest reaches the one order whose token they hold. | Covered | token record: grant on the order's `@id` |
 | 24 | A guest's order token stops working after a period. | Derived value | `%token_valid`: the clock against the token's period |
@@ -362,6 +411,16 @@ only when an admin changes, disables or removes their own staff account.
 A shop that forbids acting on one's own staff account needs no count: an
 exclusion naming the actor says it, and the rule would be covered.
 
+A rule is classed by its own condition, as ruled. Rule 29 asks of the
+state of the order, and is covered, though its grant also asks for the
+derived value of rule 30. Rule 42 is covered, though its grant also asks
+for the order's email, for rule 52.
+
+A list checks each entity it returns as the load of that entity. The
+lists of rules 9 and 21 are each checked with the message that loads one
+entity, `cmd: load` with the kind, and not with the message that asked
+for the list (`Policy.visible`).
+
 The Lean headings put some rules in fewer words. The numbers are the
 same.
 
@@ -408,8 +467,10 @@ shop is closed.
 No rule of this model needs a list. Each list the actor holds is a set
 of records, each of which gives patterns that name its own value: the
 products a customer has received, the reviews written, the open returns,
-the order tokens, the roles and the consents. No list is held by an
-entity, so no rule needs a derived value for that reason.
+the order tokens, the roles and the consents. A consent names the member
+of support it allows, and is a record that member holds: a listing that
+names the actor is a record the actor holds, as ruled. No list is held
+by an entity, so no rule needs a derived value for that reason.
 
 ## The share
 

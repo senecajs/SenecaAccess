@@ -42,15 +42,26 @@ audit log, and any change to a role grant of the actor's own.
 key under its mark. The message holds the keys with no mark: `sys`,
 `cmd`, `name`, and where the sender names them, `part`, `report` and the
 `email` a guest types. The actor's query holds the actor's record and
-nothing else: `@actor.id` and `@actor.status`. The third query holds the
-fields of the entity that is checked, as `@status`; the shop's settings,
-as the record named `shop`, which is passed at every check; for a
-return, the order it is for, as the record named `order`; for an entity
-of a customer whom a member of support acts for, that customer's record,
-named `customer`; and the derived values of the check, under `%`. Each
-rule has a section, in the order of the page, with cases allowed and
-refused, proved `by decide`. Each derived value is named in its section's
-doc comment, with what it is worked out from.
+nothing else: `@actor.id` and `@actor.status`. They are fields of the
+record the actor acts under, the account's or for a visitor the session's,
+so they stay under `@actor.`. Which of the two the call was made by
+decides whose policy is checked, as each is an actor with records of its
+own (`policyOf`). No pattern tests a fact about the request that the
+system establishes, so the analysis takes the core to fill no system
+value, and no policy names a `$` key. The third query
+holds the fields of the entity that is checked, as `@status`; the records
+passed with it, each with the key that says it was passed, as `@shop.`;
+and the derived values of the check, under `%`. The records are the
+shop's settings, named `shop`, and the order a return is for, named
+`order`, which are passed at every check, `order` with no fields where
+the entity is not a return; and for an entity of a customer whom a member
+of support acts for, that customer's record, named `customer`.
+`passedRecords` names the records that the exclusions test, and the file
+checks it against the policy of every actor. A list checks each entity it
+returns with the message that loads one entity. Each rule has a section,
+in the order of the page, with cases allowed and refused, proved
+`by decide`. Each derived value is named in its section's doc comment,
+with what it is worked out from.
 -/
 
 set_option maxRecDepth 8192
@@ -135,7 +146,9 @@ structure Actor where
   /-- The consents of customers the actor may act for. -/
   assists : List Assist := []
 
-/-- The facts about an actor: the fields of the record named `actor`. -/
+/-- The facts about an actor: the fields of the record named `actor`, which is the
+account's, or for a visitor the session's. The analysis takes the core to fill no
+system value, so no `$` key stands beside them. -/
 def Actor.query (actor : Actor) : Query :=
   queryOf [("@actor.id", actor.id), ("@actor.status", actor.status)]
 
@@ -409,6 +422,30 @@ example : (policyOf fran).WellFormed := by decide +kernel
 example : (policyOf carl).WellFormed := by decide +kernel
 example : (policyOf ada).WellFormed := by decide +kernel
 
+/-! ## The records every check is passed
+
+A record that is not passed counts as left out, and a pair of an
+exclusion that tests one of its fields counts as met. So every check
+passes each record that an exclusion of some policy tests, with no fields
+where the entity has none. The exclusions test two: `shop`, for
+`@shop.maintenance`, and `order`, for `@order.customer` and
+`@order.email`. The actor's record is never left out, and `customer` is
+tested by a grant alone.
+-/
+
+/-- The records that every check passes, as the exclusions of every policy need. -/
+def passedRecords : List String := ["shop", "order"]
+
+/-- The actors of the world. Among them they hold each staff role, an account with a
+role and without, a session, order tokens and an open return. -/
+def actors : List Actor :=
+  [visitor, guest, guestWithOpenReturn, alice, aliceDisabled, bob, sam, sue, fran, carl, ada]
+
+/-- **Every record an exclusion tests is passed.** For the policy of every actor of
+the world, each record of `Policy.excludedRecords` is one of `passedRecords`. -/
+example : ∀ actor ∈ actors, ∀ record ∈ (policyOf actor).excludedRecords,
+    record ∈ passedRecords := by decide +kernel
+
 /-! ## The world: messages and the shop -/
 
 /-- The message of an action on an entity of one kind, with more keys the sender
@@ -416,23 +453,39 @@ writes. -/
 def request (cmd name : Value) (more : Facts := []) : Query :=
   queryOf (([("sys", "entity"), ("cmd", cmd), ("name", name)] : Facts) ++ more)
 
-/-- The record of the shop's settings, named `shop`: whether it is closed for
-maintenance, and whether guests may check out. -/
+/-- The record of the shop's settings, named `shop`: the key that says it was passed,
+whether the shop is closed for maintenance, and whether guests may check out. -/
 def shop (maintenance guestCheckout : Bool) : Facts :=
-  [("@shop.maintenance", maintenance), ("@shop.guest_checkout", guestCheckout)]
+  [("@shop.", true), ("@shop.maintenance", maintenance),
+    ("@shop.guest_checkout", guestCheckout)]
 
-/-- The facts passed with an entity: its fields, the shop's record as given, and the
-values derived for this check. -/
-def passed (settings entity derived : Facts) : Query :=
-  queryOf (entity ++ settings ++ derived)
+/-- The record of the shop's settings passed with no fields: the key that says it was
+passed, alone. The application does not pass it so, as the shop's record always has
+both fields. -/
+def emptyShop : Facts := [("@shop.", true)]
 
-/-- The facts passed with an entity while the shop is open, with guest checkout on. -/
+/-- The key that says the record named `order` was passed. Every check passes the
+record. With a return, the fields of the order it is for come with the return's
+facts. With any other entity the record has no fields, and this key is all of it. -/
+def orderPassed : Facts := [("@order.", true)]
+
+/-- The facts passed with an entity: its fields, the records as given, and the values
+derived for this check. -/
+def passed (records entity derived : Facts) : Query :=
+  queryOf (entity ++ records ++ derived)
+
+/-- The facts passed with an entity while the shop is open, with guest checkout on: the
+records `shop` and `order` are both passed. -/
 def inShop (entity : Facts) (derived : Facts := []) : Query :=
-  passed (shop false true) entity derived
+  passed (shop false true ++ orderPassed) entity derived
 
 /-- The facts passed with an entity while the shop is closed for maintenance. -/
 def inClosedShop (entity : Facts) (derived : Facts := []) : Query :=
-  passed (shop true true) entity derived
+  passed (shop true true ++ orderPassed) entity derived
+
+-- `inShop` passes every record of `passedRecords`.
+example : ∀ record ∈ passedRecords,
+    inShop [] [] (markRecord record) = some (.boolean true) := by decide
 
 /-- The ids of a list of entities. -/
 def ids (entities : List Query) : List (Option Value) :=
@@ -586,7 +639,8 @@ def bobCoupon : Facts := [("@id", "q3"), ("@customer", "bob")]
 def shirtStock : Facts := [("@id", "t1"), ("@product", "p1")]
 
 /-- A return, with its id, author, the order, the record of that order passed under
-the name `order` with its customer, email and state as stored, and its own state. -/
+the name `order` with its customer, email and state as stored, and its own state. The
+key that says the record was passed is written by `inShop`. -/
 def returnOf (id customer order orderCustomer orderEmail orderStatus status : Value) :
     Facts :=
   [("@id", id), ("@customer", customer), ("@order", order),
@@ -630,17 +684,28 @@ def sueReturn := returnOf "u4" "sue" "o15" "sue" "sue@example.com" "delivered" "
 /-- A return of the guest order Sue placed with her email. -/
 def sueGuestReturn := guestReturnOf "u5" "o30" "sue@example.com" "delivered"
 
-/-- Alice's return, checked without the record of its order. -/
-def aliceReturnWithoutOrder : Facts :=
+/-- Alice's return, its own fields alone, with no field of its order. -/
+def aliceReturnFields : Facts :=
   [("@id", "u1"), ("@customer", "alice"), ("@order", "o4"), ("@status", "requested")]
 
-/-- Sue's own return, checked without the record of its order. -/
-def sueReturnWithoutOrder : Facts :=
+/-- Sue's own return, its own fields alone, with no field of its order. -/
+def sueReturnFields : Facts :=
   [("@id", "u4"), ("@customer", "sue"), ("@order", "o15"), ("@status", "requested")]
 
 /-- Sue's own return, checked with the state of its order and nothing else of it. -/
 def sueReturnWithStateAlone : Facts :=
-  sueReturnWithoutOrder ++ ([("@order.status", "delivered")] : Facts)
+  sueReturnFields ++ ([("@order.status", "delivered")] : Facts)
+
+/-- A return of Sue's of an order she placed from her account with another email, whose
+record is passed without its `customer`. -/
+def sueReturnOtherEmail : Facts :=
+  [("@id", "u12"), ("@customer", "sue"), ("@order", "o18"),
+    ("@order.email", "sue.work@example.com"), ("@order.status", "delivered"),
+    ("@status", "requested")]
+
+/-- The same return, with the order's `customer` passed. -/
+def sueReturnOtherEmailWhole : Facts :=
+  sueReturnOtherEmail ++ ([("@order.customer", "sue")] : Facts)
 
 /-- The guest's return of their delivered order. -/
 def guestReturn := guestReturnOf "u6" "o16" "guest@example.com" "delivered"
@@ -659,15 +724,17 @@ def review (id customer product status : Value) : Facts :=
   [("@id", id), ("@customer", customer), ("@product", product), ("@status", status)]
 
 /-- A pending order as support sees it while acting for a customer: with the record of
-that customer passed under the name `customer`, with the state of their account. -/
+that customer passed under the name `customer`, the key that says so, and the state of
+their account. -/
 def assisted (id customer accountStatus : Value) : Facts :=
   [("@id", id), ("@customer", customer), ("@status", "pending"), ("@total", 50),
-    ("@customer.status", accountStatus)]
+    ("@customer.", true), ("@customer.status", accountStatus)]
 
 /-- A cart of a customer as support sees it while acting for them, with the record of
 that customer passed under the name `customer`. -/
 def assistedCart (id customer accountStatus : Value) : Facts :=
-  [("@id", id), ("@customer", customer), ("@customer.status", accountStatus)]
+  [("@id", id), ("@customer", customer), ("@customer.", true),
+    ("@customer.status", accountStatus)]
 
 /-! ## The world: staff entities -/
 
@@ -725,6 +792,13 @@ theorem policyOf_refuses_disabled (actor : Actor) {message facts entity : Query}
 
 The setting is a field of the shop's record, `@shop.maintenance`, which
 the application passes at every check, as `true` or `false`.
+
+The shop's record is one that an exclusion tests. When it is not passed,
+the pair counts as met, and the exclusion has nothing else to test: the
+whole shopper part is refused, as though the shop were closed. When it is
+passed with no fields, the field is absent and the pair is not met: the
+exclusion does not apply, so the application passes the field at every
+check.
 -/
 
 example : (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
@@ -735,6 +809,20 @@ example : ¬ (policyOf alice).AllowsOperation (request "load" "address") alice.q
     (.load (inClosedShop aliceAddress)) := by decide
 example : (policyOf carl).AllowsOperation (request "load" "product") carl.query
     (.load (inClosedShop draftShirt)) := by decide
+-- With the shop's record not passed, `@shop.maintenance` is left out, and the visitor is
+-- refused. The staff part does not test the record, so Carl still reaches the catalogue.
+example : leftOut (gather (request "load" "product") visitor.query (passed orderPassed shirt []))
+    "@shop.maintenance" = true := by decide
+example : ¬ (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
+    (.load (passed orderPassed shirt [])) := by decide
+example : (policyOf carl).AllowsOperation (request "load" "product") carl.query
+    (.load (passed orderPassed draftShirt [])) := by decide
+-- With the shop's record passed with no fields, `@shop.maintenance` is absent and not
+-- left out. The exclusion does not apply, and the visitor reads the product.
+example : leftOut (gather (request "load" "product") visitor.query
+    (passed (emptyShop ++ orderPassed) shirt [])) "@shop.maintenance" = false := by decide
+example : (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
+    (.load (passed (emptyShop ++ orderPassed) shirt [])) := by decide
 
 /-! ### Rule 3: A customer reads and changes their own records, and nobody else's (Covered)
 
@@ -844,7 +932,9 @@ example : (policyOf visitor).AllowsOperation (request "load" "review") visitor.q
 example : ¬ (policyOf visitor).AllowsOperation (request "load" "review") visitor.query
     (.load (inShop (review "r3" "bob" "p1" "pending"))) := by decide
 
--- A list of products shows a visitor the published ones.
+-- A list of products shows a visitor the published ones. Each product it returns is
+-- checked with the message that loads one product, not the message that asked for the
+-- list (`Policy.visible`).
 example : ids ((policyOf visitor).visible (request "load" "product") visitor.query
     [inShop shirt, inShop draftShirt, inShop wine]) = ids [inShop shirt, inShop wine] := by
   decide
@@ -994,14 +1084,19 @@ example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
 /-! ### Rule 19: A visitor checks out as a guest, while guest checkout is on (Covered)
 
 The setting is a field of the shop's record, `@shop.guest_checkout`. The
-grant asks for `true`, so a record left out refuses. A guest order names
-no customer: the session's grants exclude any entity with a `@customer`.
+grant asks for `true`, so a record left out, or passed without the field,
+refuses. A guest order names no customer: the session's grants exclude
+any entity with a `@customer`.
 -/
 
 example : (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
     (.create (inShop newGuestOrder)) := by decide
 example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
-    (.create (passed (shop false false) newGuestOrder [])) := by decide
+    (.create (passed (shop false false ++ orderPassed) newGuestOrder [])) := by decide
+-- The shop's record passed with no fields has no `guest_checkout`, and the grant gives
+-- nothing.
+example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
+    (.create (passed (emptyShop ++ orderPassed) newGuestOrder [])) := by decide
 example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
     (.create (inShop guestOrderForBob)) := by decide
 
@@ -1015,7 +1110,11 @@ example : ¬ (policyOf alice).AllowsOperation (request "create" "order") alice.q
 example : ¬ (policyOf alice).AllowsOperation (request "create" "order") alice.query
     (.create (inShop alicePaid)) := by decide
 
-/-! ### Rule 21: A customer reads their own orders, and a list shows them no other (Covered) -/
+/-! ### Rule 21: A customer reads their own orders, and a list shows them no other (Covered)
+
+A list checks each order it returns with the message that loads one order,
+`request "load" "order"`, and not the message that asked for the list.
+-/
 
 example : (policyOf alice).AllowsOperation (request "load" "order") alice.query
     (.load (inShop aliceShipped)) := by decide
@@ -1434,9 +1533,10 @@ example : ¬ (policyOf sue).AllowsEntity (request "reject" "return") sue.query
     (inShop approvedReturn) := by decide
 example : ¬ (policyOf fran).AllowsEntity (request "approve" "return") fran.query
     (inShop aliceReturn) := by decide
--- A return that is checked without the record of its order is refused, whoever asks.
+-- A return whose order's record is passed with no fields is refused, whoever asks: the
+-- grant asks for the order's email.
 example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop aliceReturnWithoutOrder) := by decide
+    (inShop aliceReturnFields) := by decide
 
 /-! ## Reviews -/
 
@@ -1614,12 +1714,18 @@ a decision on its returns, the same, by `@order.customer` or
 making or changing a coupon tied to it. The account is a record of the
 actor's own, so the exclusion names it.
 
-The exclusions on a return test the record named `order`, and a stored
-fact that is left out does not count as met. So the grant of a decision on
-a return asks for `@order.email` with the star, and a return that is
-checked without its order is refused. The application passes the order's
-`customer` whenever the order has one. A guest order has none, by design,
-and a return of it is caught by the email.
+The exclusions on a return test the record named `order`, so every check
+passes it. When it is not passed, its fields count as left out, the pairs
+that test them count as met, and the exclusions apply to every decision on
+a return: Sue decides none, her own or another's. When it is passed with
+no fields, or without a field tested, the field is absent and the pair is
+not met. So the grant of a decision on a return asks for `@order.email`
+with the star, and a return whose order is passed without its email is
+refused. The grant cannot ask for the order's `customer`, as a guest
+order rightly has none, and a return of it is caught by the email. So the
+application passes the order's `customer` whenever the order has one. An
+order placed from an account with another email, passed without its
+`customer`, escapes the exclusions.
 -/
 
 example : (policyOf sue).AllowsEntity refunding sue.query
@@ -1634,12 +1740,30 @@ example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
     (inShop sueReturn) := by decide
 example : ¬ (policyOf sue).AllowsEntity (request "reject" "return") sue.query
     (inShop sueGuestReturn) := by decide
--- With the record of the order left out, or passed with its state alone, no exclusion
--- is met. The grant asks for the order's email, so Sue's own return is still refused.
+-- With the record of the order not passed, `@order.customer` and `@order.email` are left
+-- out. The exclusions count as met, and refuse Sue her own return and Alice's alike.
+example : leftOut (gather (request "approve" "return") sue.query
+    (passed (shop false true) sueReturnFields [])) "@order.customer" = true := by decide
 example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturnWithoutOrder) := by decide
+    (passed (shop false true) sueReturnFields []) := by decide
+example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
+    (passed (shop false true) aliceReturnFields []) := by decide
+-- With the record passed with no fields, or with its state alone, the fields tested are
+-- absent and no exclusion is met. The grant asks for the order's email, so Sue's own
+-- return is refused all the same.
+example : leftOut (gather (request "approve" "return") sue.query (inShop sueReturnFields))
+    "@order.customer" = false := by decide
+example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
+    (inShop sueReturnFields) := by decide
 example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
     (inShop sueReturnWithStateAlone) := by decide
+-- A field missing from a record that was passed is absent. Sue's order placed with
+-- another email, passed without its `customer`, meets no exclusion, and she approves
+-- her own return. Passed with its `customer`, it is refused.
+example : (policyOf sue).AllowsEntity (request "approve" "return") sue.query
+    (inShop sueReturnOtherEmail) := by decide
+example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
+    (inShop sueReturnOtherEmailWhole) := by decide
 example : ¬ (policyOf carl).AllowsEntity (request "approve" "review") carl.query
     (inShop (review "r9" "carl" "p1" "pending")) := by decide
 example : ¬ (policyOf carl).AllowsOperation (request "create" "coupon") carl.query
@@ -1737,5 +1861,64 @@ example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
     (.create (inShop (assisted "o1" "alice" "disabled"))) := by decide
 example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
     (.create (inShop alicePending)) := by decide
+
+/-! ## The names a check is passed
+
+The application passes the fields of the entity under their own names,
+and three records: `shop` and `order` at every check, and `customer`
+while a member of support acts for a customer. The names the check tests
+meet its four conditions: each field of an entity and each record has a
+field name, no two records are passed under one name, and none is named
+`actor` (`WellNamed`). So the check answers (`Policy.check`). Were a
+record passed under the name `actor`, it would give no answer, and an
+error that names it. The check does not test the name of a field of a
+record, of a field of the actor's record or of a derived value. Each of
+those that a policy tests is as the grammar says, as the policy of each
+actor is proved well formed.
+-/
+
+/-- The facts about Sue on a request: the fields of her record, and no system value. -/
+def sueFields : List (String × Value) := [("id", "sue"), ("status", "active")]
+
+/-- The shop's record as the application passes it, open and with guest checkout on. -/
+def shopRecord : String × List (String × Value) :=
+  ("shop", [("maintenance", false), ("guest_checkout", true)])
+
+/-- The fields of Sue's own return, as the application passes them. -/
+def sueReturnNamed : List (String × Value) :=
+  [("id", "u4"), ("customer", "sue"), ("order", "o15"), ("status", "requested")]
+
+/-- The records passed with Sue's own return. -/
+def sueReturnRecords : List (String × List (String × Value)) :=
+  [shopRecord,
+    ("order", [("customer", "sue"), ("email", "sue@example.com"), ("status", "delivered")])]
+
+/-- The fields of Alice's return, as the application passes them. -/
+def aliceReturnNamed : List (String × Value) :=
+  [("id", "u1"), ("customer", "alice"), ("order", "o4"), ("status", "requested")]
+
+/-- The records passed with Alice's return. -/
+def aliceReturnRecords : List (String × List (String × Value)) :=
+  [shopRecord,
+    ("order",
+      [("customer", "alice"), ("email", "alice@example.com"), ("status", "delivered")])]
+
+example : checkNames sueReturnNamed sueReturnRecords = .ok () := by decide
+
+-- The four conditions hold of every field of an entity and every record the analysis
+-- passes, taken together.
+example : WellNamed
+    [("age_limit", ""), ("audience", ""), ("customer", ""), ("display", ""), ("email", ""),
+      ("id", ""), ("note", ""), ("order", ""), ("product", ""), ("role", ""), ("session", ""),
+      ("staff", ""), ("staff_account", ""), ("status", ""), ("total", ""), ("visibility", "")]
+    [("shop", []), ("order", []), ("customer", [])] := by decide
+
+example : (policyOf sue).check (request "approve" "return") [] sueFields aliceReturnNamed
+    aliceReturnRecords [] = .ok true := by decide
+example : (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
+    sueReturnRecords [] = .ok false := by decide
+-- A record passed under the name `actor` gives an error, and no answer.
+example : (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
+    (("actor", [("status", "active")]) :: sueReturnRecords) [] = .error .actor := by decide
 
 end SenecaAccess.Coverage.Ecommerce
