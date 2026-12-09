@@ -41,24 +41,37 @@ shares no channel with `acme`. The workspace's record says
 
 ## The keys
 
-The message holds `cmd`, `name`, and `workspace`, the workspace the account
-acted under is of. Beyond those, it holds what the sender asks for:
-`new_role` and `new_org_role`, the role asked for; `mention`, which of
-`@channel` and `@everyone`; `shared_channel`, the channel a direct message's
-sender names as shared; and `app`, the app added to a channel. No fact of
-the request, such as how the person signed in or what kind of credential
-it used, is a key of the message: which kind of holder acts is the policy
-checked, `policyOf` of a person, a bot, a user token or a workflow token.
+The message holds `cmd`, `name`, and `workspace`, the workspace the sender
+acts in. The sender names it, and every grant of an account asks for that
+account's own, so naming a workspace gains nothing the person does not hold
+there. Beyond those, the message holds what the sender asks for: `new_role`
+and `new_org_role`, the role asked for; `mention`, which of `@channel` and
+`@everyone`; `shared_channel`, the channel a direct message's sender names
+as shared; and `app`, the app added to a channel.
 
 The actor query holds the record `actor` and nothing else: `@actor.id`, the
-id of the person who acts. It holds no fact of the session or credential.
+id of the person who acts. No pattern tests a fact about the request that
+the system establishes, such as how the person signed in, so the analysis
+takes the core to fill no system value, and no `$` key is used. Two such
+facts bear on an answer without being a key. Which kind of holder acts
+decides whose policy is checked: a person, a bot, a user token and a
+workflow token are each an actor with records of its own (`Holder`,
+`policyOf`). And the channels a workflow token borrows from, the one its
+workflow was run from among them, are on the token's record and are written
+into its policy (`borrowed`).
 
 The entity's facts are its stored fields (`@visibility`, `@role`), the
 records passed with it (`@channel.`, `@member.`, `@peer.`, `@app.`, and
 `@workspace.` and `@org.`, the settings of the workspace the message
 names), and the values the application derives (`%in_workspace`,
-`%expired`). Each box of a "who may" setting is a field of its own:
-`@workspace.archive_member` (`settingKey`, `orgMentionKey`).
+`%expired`). For each record passed, the facts hold the key that says it
+was passed, as `@channel.: true`. Every check passes the records that an
+exclusion tests, `channel` and `app` (`testedRecords`), with no fields
+where the entity has none: a channel is in no channel, and an account is
+added to none. `excludedRecords_mem_testedRecords` checks that list against
+the policy of every holder the analysis builds (`holders`). Each box of a "who may" setting is
+a field of its own: `@workspace.archive_member` (`settingKey`,
+`orgMentionKey`).
 
 ## The policy of an actor
 
@@ -92,11 +105,15 @@ has a value (`guardKeys`), so a check made without it is refused.
 
 One section for each rule, in the numbering of the page, with its class.
 Each has a case allowed and a near miss refused, proved by `decide`. Where a
-derived value is left out, an exclusion that tests it still refuses and a
-grant that asks for it gives nothing. Where an action bears on several
+derived value is left out, or a record an exclusion tests is not passed, an
+exclusion that tests it still refuses and a grant that asks for it gives
+nothing. A field missing from a record that was passed is absent, and an
+exclusion that tests it does not apply. Where an action bears on several
 records, it is asked once for each, and goes ahead only when every answer is
-yes (rules 41, 43 and 65). The last section proves each actor's policy well
-formed.
+yes (rules 41, 43 and 65). A list checks each entity it returns as the load
+of that entity (rule 15). After the rules, a section shows records left out
+and the check of the names, and the last sections check the records every
+check passes and prove each actor's policy well formed.
 -/
 namespace SenecaAccess.Coverage.Slack
 
@@ -1196,7 +1213,9 @@ be used: all channels, the channels listed, or all but those listed. The
 message names the app, and the app's record is passed with the channel
 under the name `app`. Whether the channel is among those the app's setting
 lists is derived (`%app_listed`). An app for all but the channels listed is
-excluded where it is listed, and where that value is left out. -/
+excluded where it is listed, and where that value is left out. A pair whose
+fact was left out counts as met: `%app_listed` not derived, or `@app.where`
+when the record `app` was not passed. -/
 def appPlacementPolicy (account : Account) : Policy :=
   let ws := account.workspace
   (Policy.grant (account.channels.flatMap fun channel =>
@@ -1722,13 +1741,45 @@ def noActor : Query := queryOf []
 
 /-! ### Facts -/
 
+/-- **The records every check passes.** These are the records that an
+exclusion of some policy of the analysis tests: `channel`, the channel the
+entity is in, whose `general`, `archived` and `visibility` the exclusions
+around the whole test, and `app`, the app added to a channel, whose `where`
+the exclusion of rule 55 tests. A record that is not passed counts as left
+out, and an exclusion that tests one of its fields applies wherever the rest
+of its pattern matches. So each check passes both, with no fields where the
+entity has none. `excludedRecords_mem_testedRecords` checks that no policy of
+the analysis tests another. -/
+def testedRecords : List String := ["channel", "app"]
+
+/-- The keys that say the records of `testedRecords` were passed, which the
+core writes for each, with no fields too. -/
+def testedMarks : List (Key × Value) := [("@channel.", true), ("@app.", true)]
+
+-- They are the keys the core writes for those records (`markRecord`).
+example :
+    testedMarks = testedRecords.map fun record => (markRecord record, Value.boolean true) := by
+  decide
+
+/-- The keys that say the records `workspace` and `org` were passed, and
+those of `testedRecords`. -/
+def recordMarks : List (Key × Value) :=
+  ([("@workspace.", true), ("@org.", true)] : List (Key × Value)) ++ testedMarks
+
 /-- What is passed with every entity: the records `workspace` and `org` of the
-workspace the message names, as Slack has them by default, and the derived
-value `%expired`: whether the account the person holds in the workspace the
+workspace the message names, as Slack has them by default; the records
+`channel` and `app`, with no fields unless the entity's own facts give them
+some; the key that says each of these was passed; and the derived value
+`%expired`: whether the account the person holds in the workspace the
 message names, or the account of the person who ran a workflow token, is a
 guest account whose deactivation date has passed. -/
 def standing : List (Key × Value) :=
-  workspaceDefaults ++ orgDefaults ++ ([("%expired", false)] : List (Key × Value))
+  workspaceDefaults ++ orgDefaults ++ recordMarks ++ ([("%expired", false)] : List (Key × Value))
+
+/-- What is passed with every entity, with one key that says a record was
+passed taken out: the facts of a check made without that record. -/
+def standingWithout (mark : Key) : List (Key × Value) :=
+  standing.filter fun pair => pair.1 != mark
 
 /-- The facts about an entity: the changes first, which a lookup reads before
 the rest, then the entity's own facts, then what is passed with every entity. -/
@@ -1753,7 +1804,8 @@ Guest is already in, `none` when there is none (`guest_channel`). -/
 def membership (c : Channel) (role : Value) (guestChannel : Value := "none")
     (changes : List (Key × Value) := []) (workspace : Value := "w-acme") : Query :=
   facts ([("@channel", c.id)] ++ c.record ++
-    [("@member.role", role), ("@member.guest_channel", guestChannel)] ++ c.derived workspace)
+    [("@member.", Value.boolean true), ("@member.role", role),
+      ("@member.guest_channel", guestChannel)] ++ c.derived workspace)
     changes
 
 /-- An account of `w-acme` as the entity checked, with its workspace and
@@ -1777,7 +1829,8 @@ whether they are in it (`%peer_in_channel`). -/
 def dmWith (visibility : Value) (peer : Account) (shared : Option Value := none)
     (changes : List (Key × Value) := []) (workspace : Value := "w-acme") : Query :=
   facts (({ id := "d-new", visibility := visibility } : Channel).fields ++
-    [("@peer.id", peer.id), ("@peer.role", peer.role.value), ("@peer.org", peer.organisation.id),
+    [("@peer.", Value.boolean true), ("@peer.id", peer.id), ("@peer.role", peer.role.value),
+      ("@peer.org", peer.organisation.id),
       ("%peer_in_workspace", .boolean (peer.workspace == workspace))] ++
     shared.toList.map fun named => ("%peer_in_channel", .boolean (peer.channels.contains named)))
     changes
@@ -1951,7 +2004,7 @@ value `true` or left out.
 def engMessageUndated : Query :=
   queryOf (([("@author", "mia"), ("@author_kind", "person"), ("@channel", "c-eng")] :
       List (Key × Value)) ++
-    eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++ orgDefaults)
+    eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++ orgDefaults ++ recordMarks)
 
 example : (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
     (personActor gina) (message eng "mia") := by decide
@@ -2003,12 +2056,13 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membersh
     (personActor adam) (.create (membership eng "singleGuest" "c-design")) := by decide
 example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "membership")
     (personActor ben) (.create (membership eng "singleGuest")) := by decide
--- With the field left out, the grant gives nothing.
+-- With the field missing from the record `member` that was passed, the grant gives nothing.
 example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
     (personActor adam)
-    (.create (facts (([("@channel", "c-eng"), ("@member.role", "singleGuest")] :
+    (.create (facts (([("@channel", "c-eng"), ("@member.", true), ("@member.role", "singleGuest")] :
       List (Key × Value)) ++ eng.record ++ eng.derived "w-acme"))) := by decide
--- With the record of the account added left out, no grant applies.
+-- With the record of the account added not passed, no grant applies. No exclusion tests
+-- the record `member`, so nothing else turns on it.
 example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
     (personActor adam) (.create (facts (([("@channel", "c-eng")] : List (Key × Value)) ++
       eng.record ++
@@ -2225,7 +2279,9 @@ example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "load" "message") (pe
     (message dmMiaBen "mia") := by decide
 example : (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
     (personActor gina) (message plans "olga") := by decide
--- A list of messages shows those of the channels the actor is in.
+-- A list of messages shows those of the channels the actor is in. Each message is checked
+-- as the load of that message, with `ask "load" "message"`, the message that asks to load
+-- one, and not with the message that asked for the list (`Policy.visible`).
 example : ((policyOf (.person [ben])).visible (ask "load" "message") (personActor ben)
       [message plans "olga", message dmMiaBen "mia", message groupDm "adam"]).map
         (· "@channel") = ([some "d-mb", some "g-mbg"] : List (Option Value)) := by decide
@@ -2507,7 +2563,8 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "membersh
 example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "connectInvite" "channel")
     (personActor ben) (channel general) := by decide
 -- Facts as the application must never pass them: the general channel without `@general`,
--- and a membership of it without `@channel.general`. Every grant of these actions asks
+-- and a membership of it whose record `channel` is passed without `general`. Each field is
+-- absent, not left out, so the exclusion does not apply. Every grant of these actions asks
 -- that the field has a value, so each is refused.
 example : ¬ (policyOf (.person [paula])).AllowsEntity (ask "archive" "channel")
     (personActor paula) (facts (general.fields.erase ("@general", true) ++
@@ -2518,7 +2575,7 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "membersh
     (personActor adam)
     (.remove (facts (([("@channel", "c-general")] : List (Key × Value)) ++
       general.record.erase ("@channel.general", true) ++
-      ([("@member.role", "member"), ("@member.guest_channel", "none")] :
+      ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
         List (Key × Value)) ++ general.derived "w-acme"))) := by decide
 
 /-! ### Rule 27: Owners, admins and managers assign managers in their channels (Covered) -/
@@ -2637,8 +2694,9 @@ example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "addApp" "channel
 example : (policyOf (.person [adamInOld])).AllowsOperation (ask "remove" "channel")
     (personActor adam) (.remove (channel old)) := by decide
 -- Facts as the application must never pass them: the archived channel without
--- `@archived`, and a post in it without `@channel.archived`. Every grant of these actions
--- asks that the field has a value, so each is refused.
+-- `@archived`, and a post in it whose record `channel` is passed without `archived`. Each
+-- field is absent, not left out, so the exclusion does not apply. Every grant of these
+-- actions asks that the field has a value, so each is refused.
 example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "setPosting" "channel")
     (personActor ben) (facts (old.fields.erase ("@archived", true) ++ old.derived "w-acme")) := by
   decide
@@ -2647,6 +2705,10 @@ example : ¬ (policyOf (.person [paulaInOld])).AllowsOperation (ask "create" "me
     (.create (facts (([("@author", "paula"), ("@author_kind", "person"), ("@channel", "c-old")] :
       List (Key × Value)) ++ old.record.erase ("@channel.archived", true) ++
       old.derived "w-acme"))) := by decide
+example : leftOut (gather (ask "create" "message") (personActor paula)
+    (facts (([("@author", "paula"), ("@author_kind", "person"), ("@channel", "c-old")] :
+      List (Key × Value)) ++ old.record.erase ("@channel.archived", true) ++
+      old.derived "w-acme"))) "@channel.archived" = false := by decide
 -- No plain update of a channel is granted: archiving, renaming, converting and the
 -- posting permission are each made by their own message.
 example : ¬ (policyOf (.person [paula])).AllowsOperation (ask "update" "channel")
@@ -3430,7 +3492,7 @@ example : ¬ (policyOf (.workflowToken relay gina ["c-plans"])).AllowsEntity
     (ask "load" "message") noActor
     (queryOf (([("%token_live", true), ("@author", "olga"), ("@author_kind", "person"),
       ("@channel", "c-plans")] : List (Key × Value)) ++ plans.record ++
-      plans.derived "w-acme")) := by decide
+      plans.derived "w-acme" ++ testedMarks)) := by decide
 
 /-! ### Rule 61: A workflow token also borrows a channel picked in its form (Covered)
 
@@ -3579,10 +3641,13 @@ example : (policyOf (.person [oscar])).AllowsEntity (ask "changeSetting" "settin
     (personActor oscar) orgMentionSetting := by decide
 example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "changeSetting" "setting")
     (personActor olga) orgMentionSetting := by decide
--- Without the organisation's record, neither setting is used.
+-- Without the organisation's record, neither setting is used: each grant asks for
+-- `@org.mention_channel_locked`, and gives nothing when it has no value. No exclusion
+-- tests the record `org`.
 example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
     (queryOf (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
-      List (Key × Value)) ++ eng.record ++ eng.derived "w-acme" ++ workspaceDefaults)) := by decide
+      List (Key × Value)) ++ eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++
+      ([("@workspace.", true)] : List (Key × Value)) ++ testedMarks)) := by decide
 
 /-! ### Rule 67: A Workspace Owner changes the setting unless it is locked (Covered) -/
 
@@ -3690,8 +3755,9 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membersh
 example : (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel")
     (personActor adam) (channel eng) := by decide
 -- Facts as the application must never pass them: the group direct message without
--- `@visibility`, and a membership of it without `@channel.visibility`. Every grant of
--- these actions asks that the field has a value, so each is refused.
+-- `@visibility`, and a membership of it whose record `channel` is passed without
+-- `visibility`. Each field is absent, not left out, so the exclusion does not apply.
+-- Every grant of these actions asks that the field has a value, so each is refused.
 example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel")
     (personActor adam)
     (facts (groupDm.fields.erase ("@visibility", "groupDm") ++ groupDm.derived "w-acme")) := by
@@ -3700,7 +3766,7 @@ example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membersh
     (personActor adam)
     (.create (facts (([("@channel", "g-mbg")] : List (Key × Value)) ++
       groupDm.record.erase ("@channel.visibility", "groupDm") ++
-      ([("@member.role", "member"), ("@member.guest_channel", "none")] :
+      ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
         List (Key × Value)) ++ groupDm.derived "w-acme"))) := by decide
 -- Mia archives no direct message she is in, and adds no one to it.
 example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "archive" "channel") (personActor mia)
@@ -3747,6 +3813,185 @@ example : (policyOf (.person [adam])).AllowsEntity (ask "convertToPrivate" "chan
 -- No one makes a direct message of two a channel.
 example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "convertToPrivate" "channel")
     (personActor ben) (channel dmMiaBen) := by decide
+
+/-! ## Records left out
+
+A record that is not passed counts as left out. In an exclusion, a pair that
+tests one of its fields counts as met, so the exclusion applies wherever the
+rest of its pattern matches. A record passed with no fields is passed: a
+field it lacks is absent, and a pair that tests it is not met. So every
+check passes the records of `testedRecords`, with no fields where the
+entity has none.
+
+A post of `ben`'s in `c-eng` is allowed with the record `channel` passed
+whole (rule 28). With the record not passed, `@channel.archived` is left
+out, so the exclusion of a post in an archived channel counts it as met and
+applies. With the record passed with no fields, the exclusion does not
+apply. His own policy refuses the post in both cases, since every grant of
+a post asks that `@channel.archived` and `@channel.posting_by` each have a
+value. So the cases also put a grant of everything under the same
+exclusions, where the exclusion decides alone: the post is refused with the
+record not passed, and allowed with it passed with no fields.
+-/
+
+/-- Whether an exclusion around the whole policy applies to a check, with a
+pair whose fact was left out counted as met (`answerable`). -/
+abbrev excludedAround (message actor entity : Query) : Prop :=
+  Permission.Permits (globalExclusions.map (answerable (gather message actor entity)))
+    (gather message actor entity)
+
+/-- A post of `ben`'s in `c-eng`, with the record `channel` not passed: no
+field of it, and no key that says it was passed. -/
+def benPostUnpassed : Query :=
+  queryOf (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
+    List (Key × Value)) ++ eng.derived "w-acme" ++ standingWithout "@channel.")
+
+/-- The same post, with the record `channel` passed with no fields. -/
+def benPostEmpty : Query :=
+  facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
+    List (Key × Value)) ++ eng.derived "w-acme")
+
+-- Passed whole, the record lets the post through.
+example : (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
+    (.create (message eng "ben")) := by decide
+
+-- Not passed, the record is left out, the exclusion applies, and the post is refused.
+example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+    "@channel.archived" = true := by decide
+example : excludedAround (ask "create" "message") (personActor ben) benPostUnpassed := by decide
+example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
+    (.create benPostUnpassed) := by decide
+
+-- Passed with no fields, the record is not left out and the exclusion does not apply. The
+-- grant asks for the channel's fields, so the post is refused.
+example : leftOut (gather (ask "create" "message") (personActor ben) benPostEmpty)
+    "@channel.archived" = false := by decide
+example : ¬ excludedAround (ask "create" "message") (personActor ben) benPostEmpty := by decide
+example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
+    (.create benPostEmpty) := by decide
+
+-- The exclusion decides on its own under a grant of everything: the post is refused with
+-- the record not passed, and allowed with it passed with no fields.
+example : ¬ ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
+    (ask "create" "message") (personActor ben) benPostUnpassed := by decide
+example : ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
+    (ask "create" "message") (personActor ben) benPostEmpty := by decide
+
+-- The record `app` is tested by the exclusion of rule 55. Not passed, with `%app_listed`
+-- left out too, both pairs count as met: the exclusion applies to adding any app to the
+-- channel, and Mia adds none. Passed with `where` of `all`, the same app is added.
+example : leftOut (gather addingApp (personActor mia)
+    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app."))) "@app.where" =
+      true := by decide
+example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
+    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) := by decide
+example : (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
+    (channel eng [("@app.where", "all")]) := by decide
+
+-- Her grants ask for `@app.where` too, so the exclusion of rule 55 is also put alone,
+-- under a grant of everything. It refuses with the record not passed, and lets the app
+-- through with the record passed with no fields.
+example : ¬ ((Policy.grant [[]]).excluding
+    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
+    addingApp (personActor mia)
+    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) := by decide
+example : ((Policy.grant [[]]).excluding
+    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
+    addingApp (personActor mia) (queryOf (eng.fields ++ eng.derived "w-acme" ++ standing)) := by
+  decide
+
+-- The two policies written for these cases are well formed, as those the analysis builds
+-- are.
+example : ((Policy.grant [[]]).excluding globalExclusions).WellFormed := by decide +kernel
+example : ((Policy.grant [[]]).excluding
+    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).WellFormed := by
+  decide +kernel
+
+-- A field of the entity is never left out, nor is a field of the actor's record.
+example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+    "@author" = false := by decide
+example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+    "@actor.id" = false := by decide
+
+/-! ## The names
+
+The names the check tests meet its four conditions: each field of an entity
+and each record has a field name, no record is passed twice, and none
+passed with the entity is named `actor` (`WellNamed`). The check is made on
+those names before the facts are gathered. Where one breaks a condition, it
+gives an error that names it, and no answer (`Policy.check`, `NameError`).
+The check does not test the name of a field of a record, of a field of the
+actor's record or of a derived value. Each of those that a policy tests is
+as the grammar says, as every policy the analysis builds is well formed.
+-/
+
+-- Every field of an entity and every record the analysis passes, taken together.
+example : WellNamed
+    ((["added_by", "allow_channel_mentions", "allow_everyone_mentions", "approval",
+      "archive_restricted", "archived", "author", "author_kind", "channel", "connected_org",
+      "copy", "external_invites_restricted", "from_org", "general", "id", "invites_restricted",
+      "org_resolution", "org_role", "owner_org", "posting_by", "role", "use", "visibility",
+      "workspace"] : List String).map fun field => (field, Value.boolean true))
+    ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
+      fun record => (record, ([] : List (String × Value)))) := by decide
+
+example : checkNames [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+    ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
+      fun record => (record, ([] : List (String × Value)))) = .ok () := by decide
+
+-- Ben reads a message of `c-eng`, from what the application passes. The settings of the
+-- workspace and of the organisation are passed here with no fields, as the read tests none.
+example : (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
+    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+    [("workspace", []), ("org", []),
+      ("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
+      ("app", [])] [] = .ok true := by decide
+
+-- A record passed with the message under the name `actor` gives an error, and no answer.
+example : (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
+    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+    [("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
+      ("actor", [("id", "mia")])] [] = .error .actor := by decide
+
+/-! ## The records every check passes
+
+`testedRecords` is all of them. For the policy of every holder of the world,
+and of each holder the rules build from them, each record that an exclusion
+tests (`Policy.excludedRecords`) is in it. The kernel checks each.
+-/
+
+/-- Every holder whose policy the analysis builds: each member, role, guest,
+bot and token of the world, and each the rules build from them. -/
+def holders : List Holder :=
+  [.person [paula], .person [olga], .person [adam], .person [adam, adamInTwo], .person [mia],
+    .person [ben], .person [benApprover], .person [gina], .person [sam], .person [gail],
+    .person [dora], .person [nina], .person [oscar], .person [oona], .person [opal],
+    .person [xena], .person [gus], .person [ivan], .person [gwen], .person [zed], .person [wes],
+    .person [miaOnBoard], .person [benOnBoard], .person [benInOld], .person [adamInPlans],
+    .person [benInNotices], .person [adamInNotices], .person [miaInNews],
+    .person [miaListedSecret], .person [paulaInOld], .person [adamInOld], .person [adamInDm],
+    .person [adamOneRecord], .person [benWithZed], .person [miaPairs], .person [xenaPairs],
+    .person [ivanPairs], .person [ivanAll], .person [adamInDeal], .person [benManagesDeal],
+    .person [ginaInGroup], .person [adamInTwo], .person [ginaCopier],
+    .person [oscar, oscarOfTwo], .person [{ ben with managed := ["c-board"] }],
+    .person [{ oscar with channels := ["c-eng"] }], .person [{ oona with channels := ["c-eng"] }],
+    .person [{ gina with delegations := [.connectApprover] }],
+    .person [{ gina with delegations := [.appManager] }], .person [{ xena with channels := [] }],
+    .person [{ sam with channels := ["c-eng", "g-mbg"] }],
+    .bot helper, .bot herald, .bot relay,
+    .userToken ben [.chatWrite], .userToken ben [.channelsHistory],
+    .userToken mia [.channelsHistory],
+    workflow, picked, pickedBoard, .workflowToken relay gina ["c-plans"],
+    .workflowToken relay ben ["c-plans"], .workflowToken helper mia ["c-plans"],
+    .workflowToken relay mia ["c-eng"]]
+
+/-- **Every check passes every record an exclusion tests.** For each holder
+the analysis builds, each record of `Policy.excludedRecords` of its policy is
+one of `testedRecords`. -/
+theorem excludedRecords_mem_testedRecords :
+    ∀ holder ∈ holders, ∀ record ∈ (policyOf holder).excludedRecords,
+      record ∈ testedRecords := by
+  decide +kernel
 
 /-! ## Well formed policies
 
@@ -3812,5 +4057,22 @@ example : (policyOf (.person [ginaInGroup])).WellFormed := by decide +kernel
 example : (policyOf (.person [adamInTwo])).WellFormed := by decide +kernel
 example : (policyOf (.person [ginaCopier])).WellFormed := by decide +kernel
 example : (policyOf (.person [oscar, oscarOfTwo])).WellFormed := by decide +kernel
+
+-- The holders that a section writes in place, each varying one record of the world, and
+-- the last workflow token of `holders`.
+example : (policyOf (.person [{ ben with managed := ["c-board"] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.person [{ gina with delegations := [.connectApprover] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.person [{ gina with delegations := [.appManager] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.person [{ xena with channels := [] }])).WellFormed := by decide +kernel
+example : (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).WellFormed := by
+  decide +kernel
+example : (policyOf (.workflowToken relay mia ["c-eng"])).WellFormed := by decide +kernel
 
 end SenecaAccess.Coverage.Slack

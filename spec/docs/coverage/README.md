@@ -228,7 +228,7 @@ Each rule is put in one class.
 
 | Class | Meaning | In the Lean |
 | ----- | ------- | ----------- |
-| Covered | A policy decides the rule from the message and stored facts alone. | At least one case allowed and one refused, each proved. |
+| Covered | A policy decides the rule from the message, stored facts and system values alone. | At least one case allowed and one refused, each proved. |
 | Derived value | A policy decides the rule only with a value the application derives, which a pattern tests under a `%` key. | The same, with the derived value named, and what it is worked out from. Where a theorem shows the rule cannot do the working out, the theorem is cited. |
 | Not covered | The rule does not decide it, even so. | The reason, and the theorem that shows it where there is one. |
 
@@ -334,18 +334,6 @@ the Lean shows it; the failings; and the share.
 | Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | 71 | 72% | 100% |
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 74% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | 66 | 88% | 100% |
-
-The rule changed on 2026-12-09 in three ways that an analysis meets: a
-record that is not passed counts as left out, a fact about the request is
-a system value, and a list checks each entity as the load of that entity.
-This page gives the method as it is now. Each analysis is brought up to it
-by a change of its own. Until then the Lean of an analysis builds on the
-rule as it is now, and its page describes the rule as it was where it
-speaks of a record that is left out or of a fact about the request. Its
-Lean may not yet check the records it passes against its policies, or
-move a fact about the request to a system value.
-
-Not yet brought up to it: Slack.
 
 ## Sessions
 
