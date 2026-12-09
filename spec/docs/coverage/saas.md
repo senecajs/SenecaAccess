@@ -117,8 +117,10 @@ The reading taken:
 ## The facts
 
 Each key is under its mark. A key with no mark is read from the message, a
-key marked `@` from the stored facts, and a key marked `%` from the derived
-values, which the application passes with the facts about the entity.
+key marked `@` from the stored facts, a key marked `%` from the derived
+values, which the application passes with the facts about the entity, and
+a key marked `$` from the system values, which the core fills for the
+request and the application cannot pass.
 
 | Key | Source | Meaning |
 | --- | ------ | ------- |
@@ -129,12 +131,12 @@ values, which the application passes with the facts about the entity.
 | `target_org` | message | The organisation a `copy` writes into |
 | `folder` | message | The folder a guest acts under, as `folder: specs` |
 | `@actor.id` | stored, on the record `actor` | The user's id |
-| `@actor.sign_in` | stored, on the record `actor`, a fact of the session | How the person signed in: `sso` or `password` |
-| `@actor.two_factor` | stored, on the record `actor`, a fact of the session | `true` when the person signed in with two-factor |
+| `$sign_in` | system, a fact of the request | How the person signed in: `sso` or `password` |
+| `$two_factor` | system, a fact of the request | `true` when the person signed in with two-factor |
 | `@actor.email_verified` | stored, on the record `actor` | `true` when the user's address is verified |
 | `@actor.key` | stored, on the record `actor` | The API key's id, for a request made with a key |
 | `@actor.key_state` | stored, on the record `actor` | The state of the key making the request: `active` or `revoked` |
-| `@actor.address` | stored, on the record `actor`, a fact of the request; used only in `no_policy_tests_address_range` | The address the call came from |
+| `$address` | system, a fact of the request; used only in `no_policy_tests_address_range` | The address the call came from |
 | `@id` | stored, on the entity | The entity's id |
 | `@org` | stored, on the entity | The organisation the entity is in |
 | `@project` | stored, on the entity | The project a document, file, comment, share or project member is in; for a project, its own id, which the application passes |
@@ -147,13 +149,15 @@ values, which the application passes with the facts about the entity.
 | `@key_state` | stored, on the entity | A key record's state: `active` or `revoked` |
 | `@folder` | stored, on the entity | The folder a document or file is in; for a comment, the folder of the document or file it is on; the folder a share is of. A project has none. A share of a folder reaches what is directly in it by this field, and `%under_folder` is worked out from it |
 | `@title`, `@text` | stored, on the entity | Fields the examples change; no pattern names them |
+| `@org.` | written by the core | `true`: the record `org` was passed (`markRecord`) |
 | `@org.sso` | stored, on the record `org` | `required` or `optional` |
 | `@org.two_factor` | stored, on the record `org` | `required` or `optional` |
 | `@org.standing` | stored, on the record `org` | `good` or `lapsed` |
 | `@org.guests` | stored, on the record `org` | `allowed` or `barred` |
+| `@project.` | written by the core | `true`: the record `project` was passed (`markRecord`) |
 | `@project.visibility` | stored, on the record `project` | `open` or `private` |
 | `@project.archived` | stored, on the record `project` | `true` or `false` |
-| `%address_allowed` | derived | `true` when the organisation has no allow-list or the request's address is in one of its ranges; worked out from `@actor.address` and the ranges stored on the organisation |
+| `%address_allowed` | derived | `true` when the organisation has no allow-list or the request's address is in one of its ranges; worked out from `$address` and the ranges stored on the organisation |
 | `%org_changed` | derived | `false` when a save writes the `org` that is stored, or is a create; worked out from the stored entity and the entity to be written |
 | `%place_changed` | derived | `false` when a save leaves as stored a project's `visibility` and `archived`, and the project and folder an entity is in; worked out from the stored entity and the entity to be written. On a create, which has nothing stored to change, it is `false` |
 | `%last_owner` | derived | `false` unless the membership is the only owner's; worked out from the organisation's memberships |
@@ -167,16 +171,34 @@ values, which the application passes with the facts about the entity.
 | `%now`, `@expires_at` | theorem only | The time of a check and a stored expiry, in `no_policy_checks_expiry` |
 | `%seats_used`, `@org.seats_bought` | theorem only | Two counts, in `no_policy_checks_seats` |
 
-A stored yes or no is a boolean, and so is each derived value. The other
-values are strings.
+A stored yes or no is a boolean, and so is each derived value and
+`$two_factor`. The other values are strings.
+
+The analysis takes the core to fill three system values, the facts about
+the request that the system establishes when it authenticates the call:
+
+- `$sign_in`: how the person signed in;
+- `$two_factor`: whether they signed in with a second factor;
+- `$address`: the address the call came from.
+
+Each was a field of the record `actor` before, as `@actor.sign_in` was. None
+is stored about the actor: each is true of one request, and the application
+does not state it. The facts that a record stores about the actor stay under
+`@actor.`: the user's id, whether the user's address is verified, and for a
+request made with a key, the key's id and its stored state. The key's id is
+the id of the record that acts, as `@actor.id` is for a user, and its state
+is stored on the key. Which kind of credential made the call, a person's
+sign-in or a key, is not a key of any pattern: it picks which policy is
+built, `policyOf` for a person and `keyPolicy` for a key. So the analysis
+takes no system value for it, and the core fills no other system value that
+a policy here tests. A request made with a key has neither sign-in value, as
+a key is held to neither sign-in setting.
 
 The application passes three named records, each under a name of its own:
 
-- `actor`: the fields of the user, or for a request made with a key, of
-  the key, and the facts of the session or key the actor acts through
-  (`@actor.sign_in`, `@actor.two_factor`, `@actor.address`), as the
-  application established them when it authenticated the call. The sender
-  writes none of them. It is the whole of the actor query.
+- `actor`: the stored fields of the user, or for a request made with a
+  key, of the key. The sender writes none of them. With the system values,
+  it is the whole of the actor query.
 - `org`: the stored record of the organisation the entity is in, with
   every entity. For a written entity, it is the record of the organisation
   the written entity names.
@@ -188,12 +210,31 @@ The application passes three named records, each under a name of its own:
   sender does not write `@project` on a project. A policy cannot check
   that a field is the entity's own id (rule 24).
 
-No exclusion tests a field of a named record, and none tests a derived
-value. The exclusions test `part`, a key of the message; `cmd` and
-`name`; `@role` of an invitation, which every invitation has; and `@org`,
-which every entity has. Every field of `actor`, `org` and `project` that a
-pattern tests is tested in a grant, so a record left out takes grants
-away and gives none. It does not take away every grant:
+The core writes, with each record passed with the entity, the key that
+says it was passed: `@org.: true` and `@project.: true` (`markRecord`).
+
+A record that an exclusion tests has to be passed with every entity,
+empty where the entity has none, as a record not passed counts as left
+out, and a pair of an exclusion that tests one of its fields counts as
+met. Here there is no such record. The exclusions test `part`, a key of
+the message; `cmd` and `name`; `@role` of an invitation, which every
+invitation has; and `@org`, a field of the entity, which every entity
+has. `testedRecords` lists the records the exclusions test, and is empty;
+`excludedRecords_tested` checks it against `Policy.excludedRecords` of
+every policy that a case or a theorem of the file uses (`policies`). No
+exclusion of those tests a derived value or a system value either
+(`exclusions_test_no_value`). So for each of them the entity check is the
+policy as written, whatever is passed or left out
+(`allowsEntity_iff_allows_of_mem`, from
+`Policy.allowsEntity_iff_allows_of_passed`). One policy is outside the
+list by design: the one written under rule 35 to show an exclusion that
+tests a system value.
+
+Every check passes `org` all the same, and every check of content passes
+`project`, as grants test them. Every field of `org` and `project` that a
+pattern tests is tested in a grant, and so is every system value, so a
+record or a system value that is missing takes grants away and gives
+none. It does not take away every grant:
 
 - With `org` left out, every write is refused, as it asks for
   `@org.standing: good`, and so is every guest's pattern and a guest's
@@ -203,20 +244,42 @@ away and gives none. It does not take away every grant:
   two-factor still reads, and still ends access as a member, as `carol`
   reads `roadmap`. That is safe: such a sign-in meets every setting. An
   API key's reads through its creator's membership test no field of
-  `org`, as the model holds a key to neither sign-in setting.
+  `org`, as the model holds a key to neither sign-in setting. The answers
+  are the same with `org` passed with no fields, and a write is refused
+  too with `org` passed without `standing`, which is then absent, not
+  left out. The file shows each, under rules 34 and 38.
 - With `project` left out, a member reaches no content, as each scope of
   a member asks for `@project.visibility`, and every write of content is
   refused, as it asks for `@project.archived: false`. A guest still reads
   what is shared, by `@project` or `@folder`. That is safe: a share
   reaches its content whatever the project's visibility.
-- With a field of `actor` left out, the grants that ask for it are taken
-  away: a verified address, the state of a key, and the actor's own
-  sign-in, so that the organisation's settings alone decide the gate.
+- The record `actor` is never left out. A field it lacks is absent, and
+  the grants that ask for it are taken away: a verified address, the
+  state of a key.
+- With a system value not filled, the grants that ask for it are taken
+  away: the actor's own sign-in, so that the organisation's settings
+  alone decide the gate. In an exclusion such a value would count as met,
+  but no exclusion here tests one. The file shows the grant under rules
+  35 and 36. Under rule 35 it also shows a sign-in rule written as an
+  exclusion, which no policy of the analysis has: with `$sign_in` not
+  filled, the exclusion applies and the request is refused.
 
 The application passes `org` and `project` with a value for each field
 the patterns test, and each yes or no as `true` or `false`.
 
-With marks, the three sources cannot clash. A membership's `@user` and the
+A list checks each entity it returns as the load of that entity
+(`Policy.visible`): with the message that asks to load one entity of that
+kind, and not with the message that asked for the list. Each list of the
+file is checked so: memberships with the message that loads one
+membership, documents with the message that loads one document, files
+with the message that loads one file, and the documents under a folder
+with the message that loads one document and names the folder the guest
+acts under (`underSpecs`). The message of a load is the one the actor
+would send to load that one entity, so it keeps what the sender names of
+what they act under, as the folder is here. With a load that names no
+folder, the guest is shown only what lies directly in the folder shared.
+
+With marks, the four sources cannot clash. A membership's `@user` and the
 actor's `@actor.id` are two keys. So are a key record's `@key_state` and
 the requesting key's `@actor.key_state`, the entity's own `@org` and the
 fields `@org.sso` and the rest of the record `org`, and the entity's own
@@ -238,16 +301,15 @@ its own values written in. A record may also take away.
 | Support grant (organisation) | Reading the organisation, settings, memberships, invitations and shares, with `%support_current: true` | Nothing |
 
 Every write asks for `@org.standing: good`, apart from an owner's save of
-the billing details and the commands that take access away. Every save
-asks for `%org_changed: false` and `%place_changed: false`. Every write of
+the billing details and the commands that take access away. Every save asks
+for `%org_changed: false` and `%place_changed: false`. Every write of
 content asks for `@project.archived: false`. Each pattern of a person's
 record is put with the sign-in it requires (`Record.gate`): for a member,
-`@org.sso: optional` or `@actor.sign_in: sso`, and
-`@org.two_factor: optional` or `@actor.two_factor: true`; for anyone
-else, the second. Then each pattern is stamped with the record's
-organisation (`@org`) and `%address_allowed: true` (`inOrg`). The parts
-are merged, and `part: secret` (`everywhere`) and what every record takes
-away are excluded from the whole.
+`@org.sso: optional` or `$sign_in: sso`, and `@org.two_factor: optional` or
+`$two_factor: true`; for anyone else, the second. Then each pattern is
+stamped with the record's organisation (`@org`) and `%address_allowed: true`
+(`inOrg`). The parts are merged, and `part: secret` (`everywhere`) and what
+every record takes away are excluded from the whole.
 
 An API key's policy is `Policy.both` of two policies. One is its scopes,
 put in its organisation with `@actor.key_state: active` and
@@ -259,21 +321,25 @@ reach names its kind, so a query without `name` is refused there. The
 other is the creator's reach, built afresh by the same function without
 sign-in (`reach false`).
 
-The builder never looks at the entity checked, compares two values,
-counts, or reads a clock. The records are found by the actor's id, or for
-an invitation by the actor's address, and the invitation's pattern writes
-that address again as `@invitee`. The membership's state and role, and the
-share's level, pick rows of fixed tables. A share of a folder writes the
-folder's id as the value of `@folder`, for what lies directly in the
-folder, and as the value of `folder`, with `%under_folder: true`, for what
-lies deeper. Each of the two also asks, as `@project`, for the project the
-folder is in, which the share's record names. A policy cannot check that
-the folder an entity names is in the project it names, as no policy
-relates two keys (`Policy.no_policy_relates_two_keys`). With the project
-written in, a guest who edits a folder cannot write a document that names
-the folder and another project, and a document of another project that
-names the folder is not reached through the share. No id is part of a
-key.
+The builder never looks at the entity checked, compares two values, counts,
+or reads a clock. The records are found by the actor's id, or for an
+invitation by the actor's address, and the invitation's pattern writes that
+address again as `@invitee`. The membership's state and role, and the
+share's level, pick rows of fixed tables. The people named on a private
+project are stored one to a record, each a `projectMember` that names one
+person. A listing that names the actor is a record the actor holds, as
+ruled: the application finds the ones that name the actor, and the actor's
+membership lists the private projects they name (`Record.member`), each of
+which gives its patterns. A share of a folder writes the folder's id as the
+value of `@folder`, for what lies directly in the folder, and as the value
+of `folder`, with `%under_folder: true`, for what lies deeper. Each of the
+two also asks, as `@project`, for the project the folder is in, which the
+share's record names. A policy cannot check that the folder an entity names
+is in the project it names, as no policy relates two keys
+(`Policy.no_policy_relates_two_keys`). With the project written in, a guest
+who edits a folder cannot write a document that names the folder and another
+project, and a document of another project that names the folder is not
+reached through the share. No id is part of a key.
 
 Every key each policy names is one a policy may name. The file proves it
 of the policy of each actor of the world, and of each key's policy it
@@ -285,10 +351,13 @@ A grant asks for every fact it depends on at its safe value, so a fact
 left out, or given a value the model does not know, refuses. This holds of
 the derived values: each is tested by a grant alone, so one that is left
 out gives nothing, and the file shows it for each derived value. One fact
-is tested only by an exclusion, where a fact left out allows: `part`, a
-key of the message. It is absent when the whole entity is asked for, and
-that is safe only because a load of the whole key record never returns
-the secret.
+is tested only by an exclusion, where a fact that is absent allows:
+`part`, a key of the message. The message is never left out, so the pair
+is not met when `part` is absent, as when the whole entity is asked for.
+That is safe only because a load of the whole key record never returns
+the secret. No exclusion tests a named record or a system value, so a
+record that is not passed, or a system value that is not filled, makes
+no exclusion apply, and only takes grants away.
 
 ### The closed boundary, as proved
 
@@ -320,8 +389,9 @@ The theorems assume only what their hypotheses say. Every answer of the
 model, the boundary included, also rests on these, which the application
 keeps:
 
-- **The actor query is the record `actor` and nothing else.** Its keys
-  are all `@actor.`, so it gives no `@org`. That is a hypothesis of the
+- **The actor query is the system values and the record `actor`, and
+  nothing else.** Its keys are `$` keys, which the core fills, and
+  `@actor.` keys, so it gives no `@org`. That is a hypothesis of the
   entity theorems. A message gives none either: a key with a mark is never
   read from it (`Policy.allowsEntity_congr_message`).
 - **No value written from a record into a pattern is `*`.** A pattern
@@ -332,11 +402,20 @@ keeps:
   id or a project id `*` would reach every folder or project. The
   application gives ids and addresses that are never `*`: see
   [Escaping the star](../../README.md#escaping-the-star).
-- **The names are as the grammar says** (`WellNamed`). Each field of an
-  entity has a field name, with no `.`, so a field a sender writes on an
-  entity cannot be read as `@org.guests` or `@project.archived`. The
-  records `org` and `project` are looked up in the store, and no record
-  passed with the entity is named `actor`.
+- **The names the check tests meet its four conditions** (`WellNamed`).
+  Each field of an entity has a field name, with no `.`, so a field a
+  sender writes on an entity cannot be read as `@org.guests` or
+  `@project.archived`. The records `org` and `project` are looked up in
+  the store, each is passed under a field name and once, and no record
+  passed with the entity is named `actor`. Where a name breaks one of
+  these conditions, the check gives an error that names it, and no answer
+  (`Policy.check`, `NameError`). The check does not test the name of a
+  field of a record, of a field of the actor's record or of a derived
+  value. Each of those that a policy tests is as the grammar says, as
+  each policy the examples use is proved well formed. The file checks the
+  four conditions for every field of an entity and both records, taken
+  together. It shows the check answering on facts passed by name, and
+  giving an error for a field of an entity named `org.guests`.
 - **For a project, `@project` is the project's own id, passed by the
   application.** The sender does not write `@project` on a project. A
   policy cannot check that a field is the entity's own id, as no policy
@@ -417,8 +496,8 @@ value worked out wrongly, is outside them.
 
 | # | Rule | Class | How it is decided |
 | - | ---- | ----- | ----------------- |
-| 35 | In an organisation that requires single sign-on, a member reaches it only signed in that way; a guest is not held to it | Covered | `@org.sso: optional` or `@actor.sign_in: sso`, in a member's patterns |
-| 36 | In an organisation that requires two-factor, a person reaches it only signed in with it | Covered | `@org.two_factor: optional` or `@actor.two_factor: true`, in every person's patterns |
+| 35 | In an organisation that requires single sign-on, a member reaches it only signed in that way; a guest is not held to it | Covered | `@org.sso: optional` or `$sign_in: sso`, in a member's patterns |
+| 36 | In an organisation that requires two-factor, a person reaches it only signed in with it | Covered | `@org.two_factor: optional` or `$two_factor: true`, in every person's patterns |
 | 37 | An organisation's allow-list of network addresses holds for every request to it | Derived value | `%address_allowed: true` |
 | 38 | An organisation whose payment has lapsed is read-only, apart from its billing details; removing, revoking, suspending, leaving and ending a support grant still go through | Covered | `@org.standing: good` in every write but the owner's save of billing and the commands that take access away |
 
@@ -515,6 +594,13 @@ answer itself.
 | Covered | 1, 2, 4 to 7, 9 to 16, 20 to 24, 26, 28 to 31, 33 to 36, 38 to 44, 46, 48, 49 | 38 |
 | Derived value | 3, 8, 17, 18, 19, 25, 27, 32, 37, 45, 47 | 11 |
 | Not covered | none | 0 |
+
+A rule is classed by its own condition, as ruled. Every save also asks
+for `%org_changed: false` and `%place_changed: false`, every pattern of
+an organisation for `%address_allowed: true`, and every guest's pattern
+for `%guest_current: true`. Those are rules 3, 25, 37 and 32, in that
+order. A rule such as 21 or 31, whose own condition is decided from the
+message and stored facts, is covered all the same.
 
 38 of 49 rules are covered: 38 / 49 = 0.776, so 78%. With derived values,
 38 + 11 = 49 of 49: 100%.
