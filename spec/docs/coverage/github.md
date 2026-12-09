@@ -149,8 +149,8 @@ Readings the documentation read does not settle:
 - **A private fork in a personal account.** The pages read say a private
   fork inherits its upstream's permissions, and say nothing of whether the
   upstream organisation's two-factor rule, single sign-on or IP allow list
-  reach access given that way. Here they do not: no record `org` is passed
-  with the fork (see [The facts](#the-facts)).
+  reach access given that way. Here they do not: the fork is passed the
+  record `org` with no fields (see [The facts](#the-facts)).
 
 ## Sources
 
@@ -214,22 +214,46 @@ Read on 7 December 2026.
 ## The facts
 
 Each check puts three queries to the policy. The message holds keys with
-no mark. The actor's record holds `@actor.` keys and nothing else. The
-facts about the entity hold its own fields under `@`, each record passed
-with it under `@` and the record's name, and the derived values under
-`%`.
+no mark. The facts about the request hold the actor's record, under
+`@actor.`. They would hold the system values the core fills too, under
+`$`, but this analysis tests none. The facts about the entity hold its
+own fields under `@`, each record passed with it under `@` and the
+record's name, the key that says each record was passed, and the derived
+values under `%`.
 
-The record `actor` holds the fields of the person or the credential that
-acts, and the facts of the credential it acts through, as the application
-established them when it authenticated the call: `@actor.user`,
-`@actor.two_factor` and `@actor.token_approval`. Which kind of credential
-acts (a person signed in, a fine-grained or classic token, an app's
-token, a deploy key, a `GITHUB_TOKEN`) is the record the policy is built
-from, and whether a pull request from a fork started a workflow run is
-stored on the run that token is made for. None of these is a key of the
-message, since a sender could write one. A message key says what is asked
-(`cmd`, `kind`, `branch`, `decision`, `target_account`) and the
-organisation or team an action on a person is for (`org`, `team`).
+The record `actor` holds what is stored about the person or the
+credential that acts: `@actor.user`, the person's name;
+`@actor.two_factor`, whether the person has two-factor authentication
+enabled, stored on their account; and `@actor.token_approval`, a
+fine-grained token's approval, stored on the token's record. Each is
+stored, and none is established by the system about the request, so each
+stays a field of the actor's record. None is a system value.
+
+A fact about the request that the system establishes is a system value,
+under `$`, which the core fills and the application cannot pass. No
+pattern here tests one, so the analysis takes the core to fill none.
+Facts about the request bear on an answer all the same, in two other
+ways.
+
+- Which kind of credential acts decides whose policy is checked. A person
+  signed in, a fine-grained or classic token, an app's token, a deploy
+  key and a `GITHUB_TOKEN` are each an actor with records of its own,
+  and the policy is built from those (`policyOf`). So the policy of a
+  person signed in holds the single sign-on exclusions, and that of a
+  token does not, as single sign-on asks about a token in its own way.
+  No pattern tests the kind of credential, and it is not a key.
+- Two rules turn on a fact about the request and need more than the
+  fact. The address the request came from is matched against the
+  organisation's IP allow list (`%ip_allowed`, rule 29), and the start of
+  the single sign-on session is compared with the time now
+  (`%sso_active`, rule 28). Each is a derived value, which the
+  application works out.
+
+Whether a pull request from a fork started a workflow run is stored on
+the run that token is made for. None of these is a key of the message,
+since a sender could write one. A message key says what is asked (`cmd`,
+`kind`, `branch`, `decision`, `target_account`) and the organisation or
+team an action on a person is for (`org`, `team`).
 
 | Key | Source | Means |
 | --- | ------ | ----- |
@@ -241,7 +265,7 @@ organisation or team an action on a person is for (`org`, `team`).
 | `org` | message | For blocking or unblocking a person, the organisation the action is for. |
 | `target_account` | message | The account a transfer is to. |
 | `@actor.user` | stored, record `actor` | The person's name. |
-| `@actor.two_factor` | stored, record `actor` | Whether the person uses two-factor authentication: `true` or `false`. |
+| `@actor.two_factor` | stored, record `actor` | Whether the person has two-factor authentication enabled on their account: `true` or `false`. |
 | `@actor.token_approval` | stored, record `actor` | A fine-grained token's approval by the organisation: `approved`, `pending` or `denied`. |
 | `@repo` | stored, the repository | The repository's full name, account first, such as `acme/api`. |
 | `@account` | stored, the repository | The organisation or personal account that owns it. |
@@ -266,6 +290,7 @@ organisation or team an action on a person is for (`org`, `team`).
 | `@protection.ruleset` | stored, record `protection` | A ruleset's name with its repository, such as `acme/api/rs1`. |
 | `@protection.restrict_updates`, `@protection.block_force_push`, `@protection.restrict_deletions`, `@protection.require_pull_request`, `@protection.bypass_write`, `@protection.bypass_maintain`, `@protection.bypass_admin` | stored, record `protection` | Whether the ruleset restricts updates, blocks force pushes, restricts deletions and requires a pull request, and whether its bypass list has the write, maintain and admin roles: `true` or `false`. |
 | `@pull_request.author` | stored, record `pull_request` | Who wrote the pull request. |
+| `@org.`, `@pull_request.` | stored, written by the core | That the record `org` or `pull_request` was passed with the entity: `true`, with fields or without. No policy may name it. |
 | `%ip_allowed` | derived | Whether the request's address is in a range of the IP allow list of the entity's organisation (rule 29). Worked out from the address and the list. |
 | `%sso_active` | derived | Whether the person has a single sign-on session for the entity's organisation that has not run out (rule 28). Worked out from the session's start and the time now. |
 | `%interaction_limited` | derived | Whether an interaction limit in force covers the actor, `false` where none is in force (rule 24). Worked out from the limit, its duration, the account's age and prior contributions. |
@@ -285,17 +310,67 @@ The application passes these records:
   one.
 - `org`, the organisation a repository belongs to, the organisation an
   action is on, the organisation of a team, the organisation a repository
-  is created in, and the organisation an action on a person is for.
+  is created in, and the organisation an action on a person is for. Every
+  check is passed it. A repository of a personal account, such as
+  `paul/notes` or `tara/apiFork`, has no organisation, and is passed `org`
+  with no fields.
+- `pull_request`, the pull request an approval or a review is of. Every
+  check is passed it, with no fields where the check is about no pull
+  request.
 - `target`, the account a transfer is to.
 - `protection`, the protection rule or ruleset asked about. The action on
   a branch is asked once for each protection rule and each ruleset of the
   repository, each with its own `%applies`. A repository with none is
   asked once, with `@protection.protected: no`.
-- `pull_request`, the pull request an approval or a review is of.
 
-A stored fact that is left out does not count as met in an exclusion, so
-a missing field lets the request through. For each field an exclusion
-tests, the section "A field left out" of the Lean shows it:
+The names follow the grammar. The check tests four conditions
+(`WellNamed`), and the analysis meets them: the fields of the entity
+(`repo`, `account`, `visibility`, `archived`, `upstream`,
+`fork_write_tokens`, `team`, `person`) and the records (`org`,
+`pull_request`, `target`, `protection`) each have a field name, no two
+records are passed under one name in one check, and no record passed with
+the entity is named `actor`. Where a name breaks one of these, the check
+gives an error that names it, and no answer (`Policy.check`). The check
+does not test the name of a field of a record, of a field of the actor's
+record or of a derived value. Each of those that a policy tests is as the
+grammar says, as every policy the examples use is well formed. The
+section "The names each check is passed" of the Lean checks the four
+conditions for the names above, and shows the check of a push to
+`tara/apiFork` from what is passed, and the error for a record passed
+twice and for one named `actor`.
+
+The exclusions test the fields of two records, `org` and `pull_request`,
+and of no other. So every check is passed both, and the core writes for
+each that it was passed, `@org.: true` and `@pull_request.: true`
+(`passed`, `passedRecords`). The Lean checks, for each policy the
+examples use, that each record of `Policy.excludedRecords` is one of the
+two (`TestsPassed`). The records `target` and `protection` are tested by
+grants alone, and are passed where an action needs them.
+
+A record that is not passed is left out, and fails closed. A pair of an
+exclusion that tests one of its fields counts as met, so the exclusion
+applies wherever the rest of its pattern matches. The section "A missing
+field, and a record left out" of the Lean shows it beside the same entity
+passed the record with no fields:
+
+- Cara, a collaborator on `paul/notes`, reads it from an address outside
+  an IP allow list when `org` is passed with no fields, since
+  `@org.ip_list` is then absent. When `org` is not passed, `@org.ip_list`
+  is left out, and she is refused. From an address the application
+  allows, she reads it either way.
+- Nate pushes to `tara/apiFork` when `org` is passed with no fields. When
+  it is not passed, `@org.two_factor_rule` is left out, and the two-factor
+  exclusion refuses him.
+- Eli's approval is refused when `pull_request` is not passed: the author
+  is left out, and each person's exclusion on it applies. It would refuse
+  the approval even without the grant's `@pull_request.author: *`.
+
+A field that a passed record lacks is absent, and not left out. It fails
+open: a pair of an exclusion that tests it is not met, so the exclusion
+keeps nothing out. A field of the repository itself and a field of the
+actor's record are never left out either, and fail open in the same way.
+For each field an exclusion tests, the same section shows a missing value
+letting the request through, with the record still passed:
 
 - A missing `@org.ip_list` lets a request from outside the IP allow list
   through.
@@ -316,36 +391,43 @@ tests, the section "A field left out" of the Lean shows it:
 - A missing `@pull_request.author` would let the author approve their own
   pull request, and the policy refuses that check, as below.
 
-So the application always passes these records whole. The policy holds two
-of them itself, by asking for them in the grant:
+So the application passes each record with a value for each field an
+exclusion tests, and the repository and the actor's record whole. The
+policy holds two fields itself, by asking for them in the grant:
 
-- `pull_request`: the grant of `approve`, and of a `review` whose
+- `@pull_request.author`: the grant of `approve`, and of a `review` whose
   `decision` is `approve`, asks for `@pull_request.author: *`. A check
-  made without the record is refused (rule 36).
-- `org`, where a membership or a team gives the grant: the grants a
-  membership gives on every repository of its organisation (an owner's,
+  whose record `pull_request` has no author is refused (rule 36).
+- `@org.account`, where a membership or a team gives the grant: the grants
+  a membership gives on every repository of its organisation (an owner's,
   the base permission, a moderator's and a security manager's) and the
   grants a team gives on its repositories ask for `@org.account` with the
-  organisation's name. A check made without the record is refused.
+  organisation's name. A check whose record `org` lacks it is refused.
 
-The rest still rests on the application: the record `org` for a role
-given on one repository, an outside collaboration, reading a public
-repository, and the grants of tokens, keys and apps; the record `actor`;
-the repository's own `@archived`, `@visibility` and `@account`; and every
-field within a record that is passed. A repository of a personal account
-belongs to no organisation, and no `org` is passed for it, by design, so
-no grant there can ask for it.
+The rest rests on the application: each field of `org` that an exclusion
+tests, for a role given on one repository, an outside collaboration,
+reading a public repository, and the grants of tokens, keys and apps; the
+fields of the actor's record; and the repository's own `@archived`,
+`@visibility` and `@account`. A repository of a personal account belongs
+to no organisation, and its record `org` is empty, by design, so no grant
+there can ask for `@org.account`.
 
 A private fork in a personal account, such as `tara/apiFork`, is reached
-through the teams of its upstream's organisation (rule 20). No record
-`org` is passed with it, so the upstream organisation's two-factor rule,
-single sign-on and IP allow list do not reach that access. Nate, a member
-of `acme` without two-factor authentication, is refused on `acme/api` and
-pushes to the fork; eli, with no session and from outside the list, does
-the same. The sources say a private fork inherits its upstream's
-permissions, and are silent on whether the upstream organisation's
-settings reach access given that way. The analysis takes the fork as its
-account's, with no organisation settings.
+through the teams of its upstream's organisation (rule 20). It is passed
+the record `org` with no fields, so the upstream organisation's two-factor
+rule, single sign-on and IP allow list do not reach that access. Nate, a
+member of `acme` without two-factor authentication, is refused on
+`acme/api` and pushes to the fork; eli, with no session and from outside
+the list, does the same. The sources say a private fork inherits its
+upstream's permissions, and are silent on whether the upstream
+organisation's settings reach access given that way. The analysis takes
+the fork as its account's, with no organisation settings.
+
+A list of repositories checks each repository it returns as the load of
+that repository: with the message that asks to load one repository, and
+not with the message that asked for the list (`Policy.visible`). Rule 9
+shows it: a list shows oscar `acme/api`, which he is added to, and the
+public `acme/site`, and not `acme/hr` or `acme/tools`.
 
 A derived value that is left out counts as met in an exclusion. So
 `%ip_allowed`, `%sso_active`, `%interaction_limited`, `%block_live` and
@@ -398,6 +480,11 @@ proved well formed.
 | Team maintained | Managing that team (`@team`), and adding a person to it (`team`) who is a member of its organisation (`%org_member: true`). |
 | Allowance on a protected branch | A push or merge where the rule restricts pushes, or a force push where it allows them for named people, the rule named by its id (`@protection.rule`), each with `%applies: true`. Held by `Policy.both` to the repositories the person may write to, as a member or as an outside collaborator. |
 | Block by an organisation, as an exclusion | No fork, issue, comment, pull request or merge in the organisation's repositories (`@account`). A block for a time asks for `%block_live: true`. |
+
+A list that names the actor is a record the actor holds, as ruled. The
+people a protection rule's allowance names each hold an allowance on that
+rule, and the teams a ruleset's bypass list names each hold a place on
+it, which reaches their members. Neither list is passed as a fact.
 
 The patterns of a repository role on a scope:
 
@@ -636,12 +723,16 @@ passes `%last_push`. Where one side is the actor, the policy needs no
 help: each person's policy names them, so rule 36, the author not
 approving their own pull request, is covered (`author_never_approves`).
 
-**A record left out fails open in an exclusion.** No rule is lost to it,
-but it binds the application. A stored fact that is missing does not
-count as met, so an exclusion whose field is missing keeps nothing out.
-The policy holds the records `pull_request` and, where a membership or a
-team gives the grant, `org`, by asking for them in the grant; the rest
-rests on the application, as [The facts](#the-facts) says, field by
+**A field missing from a passed record fails open in an exclusion.** No
+rule is lost to it, but it binds the application. A record that is not
+passed is left out, and fails closed: an exclusion that tests one of its
+fields applies wherever the rest of its pattern matches. But a field that
+a passed record lacks is absent, and does not count as met, so an
+exclusion whose field is missing keeps nothing out. The same holds of a
+field of the repository itself and of the actor's record. The policy
+holds the fields `@pull_request.author` and, where a membership or a team
+gives the grant, `@org.account`, by asking for them in the grant; the
+rest rests on the application, as [The facts](#the-facts) says, field by
 field.
 
 ## The share
@@ -654,6 +745,13 @@ field.
 
 42 of 57 rules are covered: 42 / 57 = 73.7%, so 74%. With derived values,
 42 + 15 = 57 of 57: 100%.
+
+A rule is classed by its own condition, as ruled. The grants of moves on
+a branch ask for `%applies: true`, which rule 41 needs, and the grants of
+tokens, keys and apps ask for `%token_live: true`, which rule 50 needs.
+Rules such as 32 to 34, 43, 44 and 46, and 47, 48 and 53 to 57, are
+covered all the same, as what each states is decided from the message
+and stored facts.
 
 ## Checking
 
@@ -680,10 +778,19 @@ token 64813. The distinct keys stay under fifty (48 and 49 in those two),
 each fixed by the kind of record, so nothing that is data is enumerated.
 The kernel checks each policy (`decide +kernel`).
 
-The section "A field left out" of the Lean shows, for each field an
-exclusion tests, that leaving it out lets the request through, and that a
-check made without the record `pull_request`, or without `org` where a
-membership or a team gives the grant, is refused.
+For every policy of the world, each record that an exclusion tests is
+`org` or `pull_request`, the records every check is passed
+(`TestsPassed`, `decide +kernel`).
+
+The section "A missing field, and a record left out" of the Lean shows,
+for each field an exclusion tests, that a value missing from a record
+that is passed lets the request through, and that a check whose record
+`pull_request` has no author, or whose record `org` has no `@org.account`
+where a membership or a team gives the grant, is refused. It shows too
+that a record that is not passed is left out: with `org` not passed, the
+IP allow list refuses cara on `paul/notes` and the two-factor rule refuses
+nate on `tara/apiFork`, where each is allowed with `org` passed with no
+fields; and with `pull_request` not passed, eli's approval is refused.
 
 The Lean is
 [`SenecaAccess/Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean).
