@@ -228,7 +228,7 @@ Each rule is put in one class.
 
 | Class | Meaning | In the Lean |
 | ----- | ------- | ----------- |
-| Covered | A policy decides the rule from the message and stored facts alone. | At least one case allowed and one refused, each proved. |
+| Covered | A policy decides the rule from the message, stored facts and system values alone. | At least one case allowed and one refused, each proved. |
 | Derived value | A policy decides the rule only with a value the application derives, which a pattern tests under a `%` key. | The same, with the derived value named, and what it is worked out from. Where a theorem shows the rule cannot do the working out, the theorem is cited. |
 | Not covered | The rule does not decide it, even so. | The reason, and the theorem that shows it where there is one. |
 
