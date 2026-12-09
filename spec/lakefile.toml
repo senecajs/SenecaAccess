@@ -8,15 +8,17 @@ autoImplicit = false
 
 # patrun's definition: patterns, queries, matching, and what a router
 # answers. It is the spec/ directory of patrun's repository, at the commit
-# that is pinned here. At that commit a value keeps its type: it is a text,
-# a number or a boolean, and both of patrun's ports answer as the
-# definition says. The latest releases do not keep it: patrun 10.0.0 on npm
-# reads a number or a boolean as its text, and 0.5.0 of the Go module takes
+# that is pinned here, which is the release of patrun 11.0.0 on npm, the
+# tag v11.0.0. There a value keeps its type: it is a text, a number or a
+# boolean. Both of patrun's ports answer as the definition says from that
+# release and from 0.6.0 of the Go module, which has the same definition.
+# The releases before them do not keep a value's type: patrun 10.0.0 reads
+# a number or a boolean as its text, and 0.5.0 of the Go module takes
 # strings alone.
 [[require]]
 name = "patrun-spec"
 git = "https://github.com/rjrodger/patrun"
-rev = "943cb784553a4e8105ac4ac4c113b903b37748bf"
+rev = "23d8ca1cebfbef003268231664fefd36ff39d145"
 subDir = "spec"
 
 [[lean_lib]]

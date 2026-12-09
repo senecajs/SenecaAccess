@@ -73,11 +73,10 @@ returns: for anything else, an instance of a class among them, patrun finds
 nothing. The Lean does not model this reading: it starts from the query.
 Below, a fact is a key and its value in a query.
 
-This is patrun's definition as this package requires it. No release of
-patrun answers this way yet. patrun 10.0.0, the latest, reads a number or a
-boolean as its text, as the earlier npm releases named under
-[Scope](#scope) do, so there `7` and `"7"` are one value. patrun's master
-branch, at the commit this package pins, keeps them apart.
+This is patrun's definition as this package requires it. patrun answers
+this way from 11.0.0 on npm and from 0.6.0 of the Go module. patrun 10.0.0
+reads a number or a boolean as its text, as the earlier npm releases named
+under [Scope](#scope) do, so there `7` and `"7"` are one value.
 
 A pattern pair whose value is the star, `*`, asks only that the query has a
 value for the key, of any type (`matches_star_iff`). So a grant can ask
@@ -764,14 +763,15 @@ anything beyond Lean's three standard axioms: `propext`,
 - The found value is the answer of one router. An implementation that uses
   the found value, or the star, needs patrun 8.0.0 or later: patrun 7.3.0
   finds another pattern for some queries, and reads `*` as an exact value.
-  The releases are checked up to patrun 10.0.0, which changes how a router
-  is called. See [docs/models.md](docs/models.md).
-- A value keeps its type in patrun's definition, and on patrun's master
-  branch at the commit this package pins, in the npm package and in the Go
-  module. No release keeps it yet. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and
-  10.0.0 read a number or a boolean as its text, `NaN` and the infinities
-  among the numbers: on them the number `7` and the string `"7"` are one
-  value. So an implementation on one of them answers as this specification
+  The releases are checked up to patrun 11.0.0. patrun 10.0.0 changes how a
+  router is called, and 11.0.0 keeps the type of a value. See
+  [docs/models.md](docs/models.md).
+- A value keeps its type in patrun's definition, and in patrun from 11.0.0
+  on npm and from 0.6.0 of the Go module. The releases before them do not
+  keep it. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 read a number or a
+  boolean as its text, `NaN` and the infinities among the numbers: on them
+  the number `7` and the string `"7"` are one value. So an implementation
+  on one of them answers as this specification
   says only where no key is given a number or a boolean in one place, a
   pattern or a query, and its text in another, and none is given `NaN` or
   an infinity. The Go module 0.5.0 takes strings alone, so the calling code
@@ -874,4 +874,4 @@ the files that changed and the files that import them.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 10.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

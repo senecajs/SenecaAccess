@@ -702,8 +702,8 @@ def sources : Router String :=
 def source (entity : Query) : Option String :=
   sources.find (gather reading alice entity)
 
--- These three answers are what the published patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and
--- 10.0.0 answer for the same router. The one for a router told that `@org` comes first
+-- These three answers are what the published patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0, 10.0.0
+-- and 11.0.0 answer for the same router. The one for a router told that `@org` comes first
 -- is what each release from 8.0.0 answers: the `order` option exists from 8.0.0, and
 -- 7.3.0 takes no notice of it and answers `share n1`.
 
@@ -743,25 +743,27 @@ def found (stored : List (Pattern × String)) (pairs : List (Key × Value)) : Op
   (stored.foldl (fun router entry => router.add entry.1 (some entry.2))
     (Router.empty [] : Router String)).find (queryOf pairs)
 
--- patrun 7.3.0 answers `A`. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `BC`, as the
--- definition does.
+-- patrun 7.3.0 answers `A`. patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 and 11.0.0 answer `BC`,
+-- as the definition does.
 example : found [([("a", 1)], "A"), ([("b", 1), ("c", 1)], "BC")]
     [("a", 1), ("b", 1), ("c", 1)] = some "BC" := by decide
 
--- patrun 7.3.0 answers `ROOT`. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `C`, as the
--- definition does.
+-- patrun 7.3.0 answers `ROOT`. patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 and 11.0.0 answer `C`,
+-- as the definition does.
 example : found [([], "ROOT"), ([("c", 1)], "C"), ([("a", 1), ("b", 1)], "AB")]
     [("a", 1), ("c", 1)] = some "C" := by decide
 
 -- Patterns with as many pairs: with no key order, the key that comes first in the order
--- of their text decides. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 all answer `A`.
+-- of their text decides. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0, 10.0.0 and 11.0.0 all answer
+-- `A`.
 example : found [([("c", 1)], "C"), ([("a", 1)], "A")]
     [("a", 1), ("c", 1)] = some "A" := by decide
 
 -- A mark is part of a key's text. So with no key order a `%` key comes before an `@`
 -- key, and both come before a key of the message: of three matching patterns with one
 -- pair each, the one on the derived value is found, and without it the one on the
--- stored field. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 all answer the same.
+-- stored field. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0, 10.0.0 and 11.0.0 all answer the
+-- same.
 example : found [([("cmd", "load")], "message"), ([("@id", "n1")], "stored"),
       ([("%member", true)], "derived")]
     [("cmd", "load"), ("@id", "n1"), ("%member", true)] = some "derived" := by decide
@@ -769,9 +771,9 @@ example : found [([("cmd", "load")], "message"), ([("@id", "n1")], "stored")]
     [("cmd", "load"), ("@id", "n1"), ("%member", true)] = some "stored" := by decide
 
 -- At the same key, an exact value is found before the star, in whatever order they
--- were added. patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer `ONE`, `ONE` and `STAR`, as
--- the definition does. patrun 7.3.0 reads the star as an exact value, and answers
--- nothing for the third.
+-- were added. patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 and 11.0.0 answer `ONE`, `ONE` and
+-- `STAR`, as the definition does. patrun 7.3.0 reads the star as an exact value, and
+-- answers nothing for the third.
 example : found [([("a", "*")], "STAR"), ([("a", 1)], "ONE")] [("a", 1)] = some "ONE" := by
   decide
 example : found [([("a", 1)], "ONE"), ([("a", "*")], "STAR")] [("a", 1)] = some "ONE" := by
@@ -781,9 +783,9 @@ example : found [([("a", 1)], "ONE"), ([("a", "*")], "STAR")] [("a", 2)] = some 
 
 -- A value keeps its type: the number `1` is not the string `"1"`, and `true` is not the
 -- string `"true"`. So the definition answers nothing for the first two of these, and
--- `A` for the third, where the router holds two patterns. patrun 7.3.0, 8.0.0, 8.1.0,
--- 9.0.0 and 10.0.0 read a number or a boolean as its text: they answer `A`, `T` and
--- `B`, and hold one pattern in the third.
+-- `A` for the third, where the router holds two patterns. patrun 11.0.0 answers the
+-- same. patrun 7.3.0, 8.0.0, 8.1.0, 9.0.0 and 10.0.0 read a number or a boolean as its
+-- text: they answer `A`, `T` and `B`, and hold one pattern in the third.
 example : found [([("a", 1)], "A")] [("a", "1")] = none := by decide
 example : found [([("a", true)], "T")] [("a", "true")] = none := by decide
 example : found [([("a", 1)], "A"), ([("a", "1")], "B")] [("a", 1)] = some "A" := by decide

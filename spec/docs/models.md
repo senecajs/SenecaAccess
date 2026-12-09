@@ -354,22 +354,24 @@ policy instead, and its answer does not depend on which pattern is found.
 ### Which patrun releases answer as the definition does
 
 Checked by running the published packages, with routers made by
-`patrun()` with no options, except where an option is named. Where no key
-is given a number or a boolean in one place and its text in another, and
-none is given `NaN` or an infinity, patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0
-answer as the definition does in every case checked: from 8.0.0, `find`
-picks the pattern as the definition says, and `*` is the star. patrun's Go
-module, at 0.5.0, answers the same in these cases, with routers made by
-`New`, or by `NewWith` where an option is named. patrun 7.3.0 finds another
-pattern for some queries, as in the two cases below, and reads `*` as an
-exact value. No release named here keeps the type of a value, as the
-definition does: each npm release reads a number or a boolean as its text,
-and the Go module takes strings alone. The second table below has the
-cases. patrun's
+`patrun()` with no options, except where an option is named, and in the Go
+module by `New`, or by `NewWith` where an option is named. patrun 11.0.0
+and the Go module 0.6.0 answer as the definition does in every case
+checked, a value's type included. Where no key is given a number or a
+boolean in one place and its text in another, and none is given `NaN` or
+an infinity, patrun 8.0.0, 8.1.0, 9.0.0 and 10.0.0 answer as the definition
+does too: from 8.0.0, `find` picks the pattern as the definition says, and
+`*` is the star. The Go module 0.5.0 answers the same in these cases.
+patrun 7.3.0 finds another pattern for some queries, as in the two cases
+below, and reads `*` as an exact value. No release before patrun 11.0.0
+and the Go module 0.6.0 keeps the type of a value, as the definition does:
+each earlier npm release reads a number or a boolean as its text, and the
+Go module 0.5.0 takes strings alone. The second table below has the cases.
+patrun's
 [change log](https://github.com/rjrodger/patrun/blob/master/ts/CHANGELOG.md)
 has the details.
 
-| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 |
+| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0, 11.0.0 |
 | --- | --- | --- | --- | --- |
 | `{a:1}`=A, `{b:1,c:1}`=BC | `{a:1,b:1,c:1}` | BC | A | BC |
 | `{}`=ROOT, `{c:1}`=C, `{a:1,b:1}`=AB | `{a:1,c:1}` | C | ROOT | C |
@@ -379,44 +381,48 @@ matching pattern is returned.
 
 In the two cases above each value is a number wherever it is given. The
 definition keeps the type of a value: the number `1` is not the string
-`'1'`, and `true` is not the string `'true'`. Each npm release named here
-reads a number or a boolean as its text, `NaN` and the infinities among the
-numbers. So it parts from the definition where a key is given a number or
-a boolean in one place and its text in another, and where a key is given
-`NaN` or an infinity.
+`'1'`, and `true` is not the string `'true'`. patrun 11.0.0 keeps it too.
+Each npm release before it reads a number or a boolean as its text, `NaN`
+and the infinities among the numbers. So it parts from the definition
+where a key is given a number or a boolean in one place and its text in
+another, and where a key is given `NaN` or an infinity.
 
-| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 |
-| --- | --- | --- | --- | --- |
-| `{a:1}`=A | `{a:'1'}` | nothing | A | A |
-| `{a:true}`=T | `{a:'true'}` | nothing | T | T |
-| `{a:1}`=A, then `{a:'1'}`=B | `{a:1}` | A | B | B |
-| `{a:'NaN'}`=N | `{a:NaN}` | nothing | N | N |
-| `{a:'*'}`=S | `{a:NaN}` | nothing | nothing | S |
-| `{a:'null'}`=X | `{a:null}` | nothing | X | nothing |
+| Stored patterns | Query | Definition | patrun 7.3.0 | patrun 8.0.0, 8.1.0, 9.0.0, 10.0.0 | patrun 11.0.0 |
+| --- | --- | --- | --- | --- | --- |
+| `{a:1}`=A | `{a:'1'}` | nothing | A | A | nothing |
+| `{a:true}`=T | `{a:'true'}` | nothing | T | T | nothing |
+| `{a:1}`=A, then `{a:'1'}`=B | `{a:1}` | A | B | B | A |
+| `{a:'NaN'}`=N | `{a:NaN}` | nothing | N | N | nothing |
+| `{a:'*'}`=S | `{a:NaN}` | nothing | nothing | S | nothing |
+| `{a:'null'}`=X | `{a:null}` | nothing | X | nothing | nothing |
 
-In the third row those releases hold one pattern, and the definition two.
-In the fourth and fifth, `NaN` is no value in the definition, so the key
-has none in the query, and the same holds of an infinity. From 8.0.0 the
-star takes `NaN` and the infinities, as it takes any number. So on those
-releases a grant written with the star permits a query whose key holds
-`NaN`, and an exclusion written with the star refuses it, where this
-specification does neither. In the sixth row, `null` is no value in the
-definition. patrun 7.3.0 reads every value of a query as its text, `null`,
-an object and an array among them. From 8.0.0 each of those three is no
-value, as in the definition.
+In the third row the releases before 11.0.0 hold one pattern, and the
+definition and 11.0.0 two. In the fourth and fifth, `NaN` is no value in
+the definition, so the key has none in the query, and the same holds of an
+infinity. From 8.0.0 to 10.0.0 the star takes `NaN` and the infinities, as
+it takes any number. So on those releases a grant written with the star
+permits a query whose key holds `NaN`, and an exclusion written with the
+star refuses it, where this specification does neither. In 11.0.0 `NaN`
+and the infinities are no value in a query, as in the definition, and a
+pattern that holds one is refused. In the sixth row, `null` is no value in
+the definition. patrun 7.3.0 reads every value of a query as its text,
+`null`, an object and an array among them. From 8.0.0 each of those three
+is no value, as in the definition.
 
 The Go module 0.5.0 takes strings alone, so the calling code writes each
 number or boolean as a string. Where it writes one as its text, the number
-and its text are one value there too.
+and its text are one value there too. The Go module 0.6.0 takes a string,
+a number or a boolean, and keeps its type.
 
-No release keeps the type of a value yet: patrun 10.0.0 and the Go module
-0.5.0 are the latest. patrun's master branch, at the commit this package
-pins, answers as the definition does in all six rows, in the npm package
-and in the Go module, where `nil` stands for `null`, as run on 2026-12-08.
-So on one of the npm releases named here an implementation answers as this
-specification says only where no key is given a number or a boolean in one
-place, a pattern or a query, and its text in another, and none is given
-`NaN` or an infinity.
+patrun 11.0.0 and the Go module 0.6.0, both released on 2026-12-09, are
+the first to keep the type of a value. Each answers as the definition does
+in the two rows of the first table and in all six of the second, where
+`nil` stands for `null` in the Go module, as run on 2026-12-09. This
+package requires patrun's definition as it is at the release of patrun
+11.0.0, and the Go module 0.6.0 has the same definition. On an npm release
+before 11.0.0 an implementation answers as this specification says only
+where no key is given a number or a boolean in one place, a pattern or a
+query, and its text in another, and none is given `NaN` or an infinity.
 
 patrun 7.3.0 reads `*` as an exact value: the pattern `{a:'*'}` matches
 only a query whose `a` it reads as the text `*`. With its `gex` option it
@@ -440,7 +446,7 @@ the definition's answers in `SenecaAccess/EntityExamples.lean`.
 A key with a mark is a key like any other to patrun. The found-value
 cases of `SenecaAccess/EntityExamples.lean` that use `@id`, `@org` and
 `%member` get the definition's answers on each npm release named here and
-on patrun's master branch, as run on 2026-12-08. The one exception is the
+on the Go module 0.6.0, as run on 2026-12-09. The one exception is the
 case with a key order, which needs patrun 8.0.0 or later: 7.3.0 has no
 `order` option, and finds the other pattern.
 
@@ -460,3 +466,8 @@ checked here:
   `Permission.toRouter` gives `()`.
 - **`remove` answers whether the pattern held data** (`Patrun.Remove`,
   `Patrun.Router.held`). Each earlier release named here answered nothing.
+
+patrun 11.0.0 keeps the type of a value, as the Go module does from 0.6.0.
+It changes the answers of the second table above, and no other answer in
+the cases checked here. The patterns that `list` and `matches` give hold
+each value in its type, where 10.0.0 gave each as a string.
