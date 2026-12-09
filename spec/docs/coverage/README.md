@@ -335,18 +335,6 @@ the Lean shows it; the failings; and the share.
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 74% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | 66 | 88% | 100% |
 
-The rule changed on 2026-12-09 in three ways that an analysis meets: a
-record that is not passed counts as left out, a fact about the request is
-a system value, and a list checks each entity as the load of that entity.
-This page gives the method as it is now. Each analysis is brought up to it
-by a change of its own. Until then the Lean of an analysis builds on the
-rule as it is now, and its page describes the rule as it was where it
-speaks of a record that is left out or of a fact about the request. Its
-Lean may not yet check the records it passes against its policies, or
-move a fact about the request to a system value.
-
-Not yet brought up to it: Slack.
-
 ## Sessions
 
 - [The access rule tried on five permission models. The method on keys that say which source they read. The method on records left out, system values and lists](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

@@ -435,19 +435,28 @@ apostrophes written plain.
 ## The facts
 
 Each key is under its mark: none for a key of the message, `@` for a field
-stored on a record, `%` for a value the application derives. The message
-is what the sender writes. The record `actor` holds the fields of the
-person who acts, as the application established them when it authenticated
-the call; here that is the person's id alone, and no fact of the session or
-the credential decides a rule. Which kind of holder acts, a person, a bot, a
-user token or a workflow token, is which policy is checked. Stored fields
-and derived values are passed with the entity's facts.
+stored on a record, `%` for a value the application derives, and `$` for a
+system value, a fact about the request that the core fills. The message is
+what the sender writes. The record `actor` holds the fields stored about
+the person who acts; here that is the person's id alone. No pattern tests
+a fact about the request that the system establishes, such as how the
+person signed in or with a second factor, so the analysis takes the core to
+fill no system value, and no pattern has a `$` key. Two facts of that kind
+bear on an answer without being a key. Which kind of holder acts, a person,
+a bot, a user token or a workflow token, decides whose policy is checked:
+each is an actor with records of its own, and the policy is built from
+those (`policyOf`). And the channels a workflow token borrows from, the one
+its workflow was run from among them, are on the token's record and are
+written into its policy (rules 60 and 61). The workspace a person acts in
+is not such a fact here: the message names it, and every grant of an
+account asks for that account's own. Stored fields and derived values are
+passed with the entity's facts.
 
 | Key | From | Means |
 | --- | ---- | ----- |
 | `cmd` | message | `load`, `create`, `remove`, `update`, or a named action such as `archive`, `mention` or `run` |
 | `name` | message | the kind of entity: `channel`, `message`, `membership`, `account`, `invitation`, `app`, `channelApp`, `workflow`, `connection`, `connectInvitation`, `setting`, `workspace` |
-| `workspace` | message | the workspace whose account the person acts under; every grant of an account asks for that account's own |
+| `workspace` | message | the workspace the sender acts in, which the sender names; every grant of an account asks for that account's own |
 | `new_role`, `new_org_role` | message | the workspace role, or the organisation role, a change of role asks for |
 | `mention` | message | the part of a message asked about: `channel` (for `@channel` and `@here`) or `everyone`. The application asks the mention question once for each mention in the text posted, with the mention it found, so a post is never checked for a mention it does not hold and never escapes the check for one it does |
 | `shared_channel` | message | for a new direct or group direct message, the channel the sender names as shared |
@@ -497,29 +506,68 @@ settings of the workspace the message names and of its organisation;
 `channel`, the channel the entity is in; `member`, the account a membership
 is for; `peer`, the person a direct message is written to; and `app`, the
 app added to a channel. A record reached by a link is passed under a flat
-name of its own.
+name of its own. For each record passed with the entity, the core writes
+the key that says it was passed, as `@channel.: true`, and the Lean writes
+it with the record. `workspace` and `org` are passed with every entity,
+`member` with a membership, and `peer` with a new direct message, or a new
+group direct message, that is checked for one person written to. A group
+direct message checked as a whole is passed no `peer`: what it asks of the
+others is derived (`%all_in_org`, `%all_in_channel`).
+
+The names meet the four conditions that the check tests (`WellNamed`):
+each field of an entity and each record has a field name, no two records
+are passed under one name, and no record passed with the entity is named
+`actor`. Where a name breaks one, an implementation gives an error that
+names it, and no answer (`Policy.check`, `NameError`). The check does not
+test the name of a field of a record, of a field of the actor's record or
+of a derived value. Each of those that a policy tests is as the grammar
+says, as every policy the analysis builds is well formed. The Lean checks
+the four conditions for every field of an entity and every record the
+analysis passes, and shows `ben` reading a message from what the
+application passes, and an error where a record passed with the message is
+named `actor`.
 
 The exclusions test the fields `@general`, `@archived` and `@visibility` of
 a channel checked, the same fields of the record `channel`, `@role` and
 `@org_role` of an account, `@approval` and `@org_resolution` of an app, and
-`@app.where` of the record `app`. The application always passes these
-records with a value for each field tested: a yes or no field as `true` or
+`@app.where` of the record `app`. So the records an exclusion tests are
+`channel` and `app` (`testedRecords`), and every check passes both, with no
+fields where the entity has none: a channel checked is in no channel, and
+an account, an app or a workflow is passed both empty.
+`excludedRecords_mem_testedRecords` checks, for the policy of every holder
+of the world and of each the rules build from them, that every record of
+`Policy.excludedRecords` is one of the two. The application passes each
+record with a value for each field tested: a yes or no field as `true` or
 `false`, and `@org_resolution` as `none` when the organisation has not
 resolved the app.
 
-A stored field that is left out does not meet an exclusion, so the
-exclusion lets the request through. Without a guard, each would let through
-the following: without `@general`, the general channel archived or left;
-without `@channel.general`, someone removed from it; without `@archived`,
-an archived channel's posting permission set; without `@channel.archived`,
-a post in an archived channel; without `@visibility`, a group direct message
-archived; without `@channel.visibility`, someone added to a group direct
-message; without `@org_resolution`, an app the organisation restricted
-installed; without `@approval`, with approval off, an app the workspace
-restricted installed; without `@org_role`, outside an Enterprise
-organisation, the Org Primary Owner deactivated by `@role` alone. The Lean
-shows each case, as facts the application must never pass, and each is
-refused.
+A record that is not passed counts as left out: a pair of an exclusion that
+tests one of its fields counts as met, and the exclusion applies wherever
+the rest of its pattern matches. The Lean shows a post of `ben`'s in
+`c-eng`, allowed with the record `channel` passed whole. With the record
+not passed, the exclusion of a post in an archived channel applies. Passed
+with no fields, the record keeps that exclusion from applying. His own
+grants refuse the post in both cases, as the next paragraphs say, so the
+Lean also puts a grant of everything under the same exclusions: there the
+post is refused with the record not passed, and allowed with it passed with
+no fields. With the record `app` not passed and `%app_listed` left out, the
+exclusion of rule 55 applies to adding any app, and the Lean shows that
+exclusion alone in the same way.
+
+A field missing from the entity checked or from a record that was passed is
+absent, and not left out: it does not meet an exclusion, so the exclusion
+lets the request through. Without a guard, each would let through the
+following: without `@general`, the general channel archived or left;
+without `general` in the record `channel`, someone removed from it; without
+`@archived`, an archived channel's posting permission set; without
+`archived` in the record `channel`, a post in an archived channel; without
+`@visibility`, a group direct message archived; without `visibility` in the
+record `channel`, someone added to a group direct message; without
+`@org_resolution`, an app the organisation restricted installed; without
+`@approval`, with approval off, an app the workspace restricted installed;
+without `@org_role`, outside an Enterprise organisation, the Org Primary
+Owner deactivated by `@role` alone. The Lean shows each case, as facts the
+application must never pass, and each is refused.
 
 The policy shuts each of these. Every grant of an action that an exclusion
 guards asks that the field tested has a value, with the star
@@ -530,27 +578,30 @@ or `approved`, as rule 52 asks for `@org_resolution: none`. What rests on
 the application is that each value passed is true: a field passed as
 `false` when it is `true` is believed.
 
-Three fields are safe left out without a guard, because every grant that
+Three fields are safe missing without a guard, because every grant that
 could be guarded asks for them: `@role` (every grant of a change of role, a
 deactivation or a removal), `@app.where` (every grant of `addApp`) and
 `@member.guest_channel` (the grant that adds a Single-Channel Guest asks for
-`none`). `@org_role` left out mattered only under
+`none`). `@org_role` missing mattered only under
 `@workspace.enterprise: false`, where the workspace's grants decide by
 `@role`; the guard shuts it there too. The grants ask for the boxes of
 `workspace` and `org`, `@workspace.enterprise` and
-`@org.mention_channel_locked` by their values, so a record left out
-refuses.
+`@org.mention_channel_locked` by their values, so a record that is not
+passed, or is passed without the field, refuses. No exclusion tests
+`workspace`, `org`, `member` or `peer`.
 
 Where an exclusion tests a derived value, the value left out counts as met:
 the exclusion of an app for all but the channels listed refuses when
-`%app_listed` is missing. A grant that asks for a derived value gives
-nothing when it is missing.
+`%app_listed` is missing. A grant that asks for a derived value, or for a
+field of a record that is not passed, gives nothing when it is missing.
 
 A list the actor holds is the actor's records: one pattern for each channel
 a person is in, each channel they manage, each contact, each managed
 workflow. A listing that names the actor is read the same way throughout,
 as a record the person holds, wherever Slack shows the list: being listed
-to post in a channel, to use an app, or to use or to copy a workflow. A
+to post in a channel, to use an app, or to use or to copy a workflow. So the
+maintainer ruled on 2026-12-09, and rules 28, 54, 63 and 64 are covered on
+that ground. A
 list that relates the entity to something other than the actor is a list
 the entity holds, and is met by a derived value: the workspaces a channel
 lies in (`%in_workspace`, `%multi_workspace`), the accounts of a person
@@ -622,6 +673,12 @@ workflow. Following an account to its
 organisation, and the organisation to its Slack Connect channels and the
 organisations in them, follows stored links.
 
+A list the store returns is checked one entity at a time, each as the load
+of that entity: with the message that asks to load one, and not with the
+message that asked for the list (`Policy.visible`). A list of messages is
+checked with the load of a message under the workspace named, and shows
+those of the channels the person is in (rule 15).
+
 Where an action bears on several records, the application asks once for
 each and goes ahead only when every answer is yes. Starting a group direct
 message asks once for each other person (rules 40 to 42) and once for the
@@ -653,7 +710,9 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 `direct_message_outside_channels`. One theorem is about every policy:
 `no_policy_sees_deadline`, for the failings below. The policy of every
 actor of the world, and of each holder the rules build from them, is proved
-well formed (`Policy.WellFormed`); the kernel checks each.
+well formed (`Policy.WellFormed`); the kernel checks each. For the same
+holders, `excludedRecords_mem_testedRecords` checks that every record an
+exclusion tests is one that every check passes.
 
 ## Rules
 
@@ -780,7 +839,10 @@ The rule tests a value for equality and puts no two values in order
 (`Policy.no_policy_orders_two_numbers`, applied in
 `no_policy_sees_deadline`). The way round: the application works out the
 comparison and passes a derived value (`%expired`, `%invitation_live`,
-`%edit_window_open`, `%token_live`).
+`%edit_window_open`, `%token_live`). A rule is classed by its own
+condition, as the maintainer ruled on 2026-12-09, and rule 60 stays as it
+is: a guest who ran the token lends nothing once expired, which is its own
+condition and a time.
 
 **A count.** Rule 33 asks whether a channel has 10,000 members or more: a
 count against a threshold, and no policy puts two numbers in order
@@ -812,7 +874,8 @@ acted under (`workspace`, `shared_channel`), and the application derives
 whether it is among them (`%in_workspace`, `%peer_in_workspace`,
 `%peer_in_channel`, `%all_in_channel`, `%all_in_org`, `%app_listed`). A
 list that names the actor is not of this kind: it is a record the actor
-holds (rules 28, 54, 63 and 64). The Lean shows one case: `adam`, an
+holds, as the maintainer ruled on 2026-12-09, so rules 28, 54, 63 and 64
+stay covered. The Lean shows one case: `adam`, an
 admin of `w-acme` and a member of `w-two`, renames no channel that lies
 only in `w-two`, under either account.
 
