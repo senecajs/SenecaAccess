@@ -8,10 +8,12 @@ Notes are entities with an `id`, an `owner` and an `org`. The message, the
 facts about the actor and the facts about each entity are written as
 queries with patrun's `queryOf`. A fact is written under its marked key, as
 the core writes it (see the module `SenecaAccess.Key`): `@owner` is the
-field `owner` of the note, and `@actor.user` is the field `user` of the
-record named `actor`. A value keeps its type, so a field that is yes or no
-is the boolean `true` or `false`. Each example is a proof by `decide`, so
-the build fails if any of them is false.
+field `owner` of the note, `@actor.user` is the field `user` of the record
+named `actor`, and `$sign_in` is a system value. A record passed with a
+note has the key that says it was passed, as `@org.` is for the record
+`org`, and then its fields. A value keeps its type, so a field that is yes
+or no is the boolean `true` or `false`. Each example is a proof by
+`decide`, so the build fails if any of them is false.
 -/
 
 namespace SenecaAccess.EntityExamples
@@ -66,7 +68,7 @@ example : sourceOf "cmd" = .message := by decide
 example : sourceOf "@owner" = .stored := by decide
 example : sourceOf "@actor.user" = .stored := by decide
 example : sourceOf "%member" = .derived := by decide
-example : sourceOf "$meta" = .system := by decide
+example : sourceOf "$sign_in" = .system := by decide
 
 -- The core writes each key from the names the calling code passes.
 example : entityFacts [("owner", "alice"), ("version", 3)] =
@@ -76,32 +78,51 @@ example : recordFacts "actor" [("two_factor", true)] =
 example : derivedFacts [("member", true)] = ([("%member", true)] : List (Key × Value)) := by
   decide
 
--- All that is passed for one check. For the actor: the fields of the actor's record.
--- For the entity: its own fields, each other record under its name, and the values
--- derived for this check.
+example : systemFacts [("sign_in", "sso")] = ([("$sign_in", "sso")] : List (Key × Value)) := by
+  decide
+
+-- All that is passed for one check. For the request: the system values, which the core
+-- fills, and the fields of the actor's record. For the entity: its own fields, each
+-- other record under its name, and the values derived for this check. For each record
+-- the core writes the key that says the record was passed, and then its fields.
 example : actorFacts [("user", "alice")] = ([("@actor.user", "alice")] : List (Key × Value)) := by
   decide
+example : requestFacts [("sign_in", "sso")] [("user", "alice")] =
+    ([("$sign_in", "sso"), ("@actor.user", "alice")] : List (Key × Value)) := by decide
 example : checkedFacts [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])]
       [("member", true)] =
-    ([("@owner", "bob"), ("@org", "acme"), ("@org.plan", "team"), ("%member", true)] :
+    ([("@owner", "bob"), ("@org", "acme"), ("@org.", true), ("@org.plan", "team"),
+        ("%member", true)] :
       List (Key × Value)) := by decide
+
+-- A record with no fields is still said to be passed.
+example : checkedFacts [("owner", "bob")] [("org", [])] [] =
+    ([("@owner", "bob"), ("@org.", true)] : List (Key × Value)) := by decide
+example : markRecord "org" = "@org." := by decide
 
 -- Every key alice's policy names is one a policy may name.
 example : policy.WellFormed := by decide
 
 -- A key with a capital letter is not a key of an access pattern, so no policy may name
--- it. Nor may a policy name a key marked `$`, as none is defined, nor a stored key
--- with two namespaces.
+-- it. Nor may a policy name a stored key with two namespaces, nor the key that says a
+-- record was passed.
 example : ¬ (Policy.grant [[("userId", "u1")]]).WellFormed := by decide
-example : ¬ (Policy.grant [[("$meta", "x")]]).WellFormed := by decide
 example : ¬ (Policy.grant [[("@org.owner.name", "x")]]).WellFormed := by decide
+example : ¬ (Policy.grant [[("@org.", true)]]).WellFormed := by decide
+
+-- A policy may name a system value.
+example : (Policy.grant [[("$sign_in", "sso")]]).WellFormed := by decide
 
 -- The grammar of a key allows more than a policy may name. A stored key is `@field` or
 -- `@record.field` and nothing else: not two namespaces, and not a name that ends at
 -- its `.`.
 example : isAccessKey "@a.b.c" = true ∧ isPolicyKey "@a.b.c" = false := by decide
 example : isAccessKey "@a." = true ∧ isPolicyKey "@a." = false := by decide
-example : isAccessKey "$meta" = true ∧ isPolicyKey "$meta" = false := by decide
+
+-- The record that a key reads a field of is what stands before the `.`.
+example : recordOf "@org.plan" = some "org" := by decide
+example : recordOf "@org." = some "org" := by decide
+example : recordOf "@status" = none := by decide
 
 -- A field name of an entity has no `.` and no capital letter.
 example : isFieldName "two_factor" = true := by decide
@@ -123,7 +144,7 @@ example : ¬ WellNamed [] [("org", [("plan", "team")]), ("org", [("plan", "free"
   decide
 example : ¬ WellNamed [] [("actor", [("two_factor", true)])] := by decide
 
--- What goes wrong where a name is not so. A field of the entity named
+-- What would go wrong where a name is not so. A field of the entity named
 -- `org.two_factor` is read where the field `two_factor` of the record `org` is asked
 -- for, and before it.
 example : gather (queryOf []) (queryOf (actorFacts [("user", "alice")]))
@@ -136,6 +157,80 @@ example : gather (queryOf []) (queryOf (actorFacts [("user", "alice")]))
     (queryOf (checkedFacts [("org", "acme")] [("actor", [("two_factor", true)])] []))
     "@actor.two_factor" = some true := by decide
 
+-- So the names are checked before the facts are gathered. With names as the grammar
+-- says there is no error.
+example : checkNames [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])] =
+    .ok () := by decide
+
+-- A wrong name gives an error that names it, and says what is wrong with it.
+example : checkNames [("org.plan", "team")] [] = .error (.field "org.plan") := by decide
+example : checkNames [] [("Org", [("plan", "team")])] = .error (.record "Org") := by decide
+example : checkNames [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] =
+    .error (.twice "org") := by decide
+example : checkNames [] [("actor", [("two_factor", true)])] = .error .actor := by decide
+example : (NameError.twice "org").name = "org" ∧ NameError.actor.name = "actor" := by decide
+
+-- The check then gives no answer. Alice's own note is allowed when it is passed with
+-- names as the grammar says.
+example : (Policy.grant [[("@org", "acme")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice"), ("org", "acme")] [] [] = .ok true := by decide
+example : (Policy.grant [[("@org", "acme")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice"), ("org", "zeta")] [] [] = .ok false := by decide
+
+-- With a wrong name it is neither allowed nor refused: the check fails with the error.
+example : (Policy.grant [[("@org", "acme")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice"), ("org", "acme"), ("org.plan", "team")] [] [] =
+    .error (.field "org.plan") := by decide
+example : (Policy.grant [[("@org", "acme")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice"), ("org", "acme")] [("actor", [("two_factor", true)])] [] =
+    .error .actor := by decide
+
+-- The four conditions are all that the check tests. It does not test the name of a
+-- field of a named record. The field `plan` of the record `org` is read under
+-- `@org.plan`. Passed as `Plan` it is written under a key that no well formed policy
+-- names, so the check answers as though the record had no such field.
+example : isPolicyKey (markRecordField "org" "Plan") = false := by decide
+example : (Policy.grant [[("@org.plan", "team")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice")] [("org", [("plan", "team")])] [] = .ok true := by decide
+example : (Policy.grant [[("@org.plan", "team")]]).check (queryOf []) [] [("user", "alice")]
+    [("owner", "alice")] [("org", [("Plan", "team")])] [] = .ok false := by decide
+
+-- An exclusion that tests the field then does not apply, as with any field that a
+-- passed record lacks.
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("@org.plan", "free")]]).check
+    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [("org", [("plan", "free")])] [] =
+    .ok false := by decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("@org.plan", "free")]]).check
+    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [("org", [("Plan", "free")])] [] =
+    .ok true := by decide
+
+-- Nor does the check test the name of a field of the actor's record. One that is not a
+-- field name is absent in the same way, and the exclusion does not apply.
+example : ((Policy.grant [[("@owner", "alice")]]).excluding
+    [[("@actor.suspended", true)]]).check (queryOf []) []
+    [("user", "alice"), ("suspended", true)] [("owner", "alice")] [] [] = .ok false := by
+  decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding
+    [[("@actor.suspended", true)]]).check (queryOf []) []
+    [("user", "alice"), ("Suspended", true)] [("owner", "alice")] [] [] = .ok true := by
+  decide
+
+-- Nor the name of a derived value. One that is not as the grammar says counts as left
+-- out, so an exclusion that tests it applies, whatever value was passed.
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("%hold", true)]]).check
+    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [] [("hold", false)] =
+    .ok true := by decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("%hold", true)]]).check
+    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [] [("Hold", false)] =
+    .ok false := by decide
+
+-- The check does not ask that the policy is well formed. A policy that is not can name
+-- the key that says a record was passed, and so test whether it was.
+example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [("org", [])] [] =
+    .ok true := by decide
+example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [] [] =
+    .ok false := by decide
+
 /-! ## Load: checked on the stored entity -/
 
 example : policy.AllowsOperation reading alice (.load own) := by decide
@@ -145,7 +240,11 @@ example : ¬ policy.AllowsOperation reading alice (.load outside) := by decide
 -- No pattern alice holds is for removing.
 example : ¬ policy.AllowsOperation removing alice (.remove own) := by decide
 
-/-! ## List: the readable entities, and no others -/
+/-! ## List: the entities the actor may load, and no others
+
+Each note is checked under `reading`, the message that asks to load a note.
+The message that asked for the list is not what is checked.
+-/
 
 example : ids (policy.visible reading alice [own, colleague, outside]) = ids [own, colleague] := by
   decide
@@ -282,9 +381,20 @@ def unmarked := queryOf [("id", "n1"), ("owner", "alice"), ("org", "acme")]
 example : ¬ policy.AllowsOperation reading alice (.load unmarked) := by decide
 example : gather reading alice unmarked "org" = none := by decide
 
--- A key marked `$` has no value, whoever passes one.
-example : gather (queryOf [("$meta", "x")]) (queryOf [("$meta", "x")]) (queryOf [("$meta", "x")])
-    "$meta" = none := by decide
+-- A key marked `$` is read from the system values, which the core fills and passes
+-- with the facts about the actor. One written in the message, or among the facts about
+-- the entity, is never read.
+example : gather (queryOf [("$sign_in", "sso")]) alice (queryOf [("$sign_in", "sso")])
+    "$sign_in" = none := by decide
+example : gather reading (queryOf (requestFacts [("sign_in", "sso")] [("user", "alice")])) own
+    "$sign_in" = some "sso" := by decide
+
+-- No name the calling code passes gives a `$` key. A field of the actor's record that
+-- is named like one is written under the record's name, and is not read as one.
+example : actorFacts [("$sign_in", "sso")] =
+    ([("@actor.$sign_in", "sso")] : List (Key × Value)) := by decide
+example : gather reading (queryOf (requestFacts [] [("$sign_in", "sso")])) own "$sign_in" =
+    none := by decide
 
 /-! ## Named records -/
 
@@ -296,14 +406,21 @@ A note of the organisation `acme`, passed with the record of that
 organisation under the name `org`. The organisation asks for a second
 factor. The note's own field `org` is the key `@org`, and the field
 `two_factor` of the record is the key `@org.two_factor`: a field name has
-no `.`, so the two never meet.
+no `.`, so the two never meet. The key `@org.` says that the record was
+passed.
 -/
 def guarded :=
-  queryOf [("@id", "n8"), ("@owner", "bob"), ("@org", "acme"), ("@org.two_factor", true)]
+  queryOf [("@id", "n8"), ("@owner", "bob"), ("@org", "acme"), ("@org.", true),
+    ("@org.two_factor", true)]
 
 /-- A note passed with the record of an organisation that asks for no second factor. -/
 def unguarded :=
-  queryOf [("@id", "n7"), ("@owner", "bob"), ("@org", "acme"), ("@org.two_factor", false)]
+  queryOf [("@id", "n7"), ("@owner", "bob"), ("@org", "acme"), ("@org.", true),
+    ("@org.two_factor", false)]
+
+/-- A note passed with the record of its organisation, where that record
+has no `two_factor` field. -/
+def unset := queryOf [("@id", "n12"), ("@owner", "bob"), ("@org", "acme"), ("@org.", true)]
 
 /--
 Alice's policy when an organisation can require a second factor. She may
@@ -328,19 +445,49 @@ example : secure.AllowsEntity reading aliceSecure unguarded := by decide
 
 example : secure.WellFormed := by decide
 
--- A named record that is left out fails open in an exclusion. `colleague` is a note of
--- `acme` passed with no record of its organisation. The exclusion then has no
--- `@org.two_factor` to test, and does not apply: alice reads the note with no second
--- factor, whatever the organisation asks for. Only a derived value that is missing
--- counts as met. So the calling code passes every record that an exclusion tests, with
--- a value for each field tested.
+-- The exclusions of the policy test one record, `org`. So a check is passed that record
+-- with every note, with no fields where the note has no organisation.
+example : secure.excludedRecords = ["org"] := by decide
+
+-- A named record that is left out counts as met in an exclusion. `colleague` is a note
+-- of `acme` passed with no record of its organisation. The exclusion has no
+-- `@org.two_factor` to test, and nothing says that the record was passed, so the pair
+-- counts as met and the exclusion applies: alice does not read the note without a
+-- second factor. Leaving the record out does not help her.
 example : gather reading alice colleague "@org.two_factor" = none := by decide
-example : secure.AllowsEntity reading alice colleague := by decide
+example : gather reading alice colleague "@org." = none := by decide
+example : leftOut (gather reading alice colleague) "@org.two_factor" = true := by decide
+example : ¬ secure.AllowsEntity reading alice colleague := by decide
+
+-- With a second factor she reads it. That grant does not test the record.
+example : secure.AllowsEntity reading aliceSecure colleague := by decide
+
+-- A field that is missing from a record that was passed is not left out. The record
+-- has no such field, and the exclusion does not apply.
+example : leftOut (gather reading alice unset) "@org.two_factor" = false := by decide
+example : secure.AllowsEntity reading alice unset := by decide
+
+-- A record that does not exist is passed with no fields. A note that belongs to no
+-- organisation is passed so, and the exclusion does not apply to it.
+example : (Policy.grant [[("sys", "entity"), ("cmd", "load"), ("name", "note")]]).excluding
+      [[("@org.two_factor", true)]] |>.AllowsEntity reading alice
+    (queryOf (checkedFacts [("id", "n13"), ("owner", "bob")] [("org", [])] [])) := by decide
+
+-- The same note with nothing passed for the organisation is refused.
+example : ¬ ((Policy.grant [[("sys", "entity"), ("cmd", "load"), ("name", "note")]]).excluding
+      [[("@org.two_factor", true)]] |>.AllowsEntity reading alice
+    (queryOf (checkedFacts [("id", "n13"), ("owner", "bob")] [] []))) := by decide
+
+-- A field of the note itself is never left out, and nor is a field of the actor's
+-- record: both are always passed.
+example : leftOut (gather reading alice colleague) "@private" = false := by decide
+example : leftOut (gather reading alice colleague) "@actor.two_factor" = false := by decide
 
 /--
 The same rule with the test written as a grant on the safe value, where the
 exclusion was. A grant that tests a field gives nothing when the field is
-missing, so this policy refuses when the organisation's record is left out.
+missing, so this policy refuses when the organisation's record is left out,
+and also when the record is passed without the field.
 -/
 def secureGrant : Policy :=
   .grant
@@ -355,16 +502,19 @@ example : secureGrant.AllowsEntity reading alice unguarded := by decide
 example : ¬ secureGrant.AllowsEntity reading alice guarded := by decide
 example : secureGrant.AllowsEntity reading aliceSecure guarded := by decide
 
--- With the record left out it refuses, where `secure` allows.
+-- With the record left out it refuses, as `secure` does.
 example : ¬ secureGrant.AllowsEntity reading alice colleague := by decide
+
+-- With the record passed without the field it refuses, where `secure` allows.
+example : ¬ secureGrant.AllowsEntity reading alice unset := by decide
 
 example : secureGrant.WellFormed := by decide
 
 /--
 The same rule with the exclusion kept, and the grant asking with the star
 that the organisation's `two_factor` has a value. This policy too refuses
-when the organisation's record is left out. It serves where the safe values
-cannot be written out one by one.
+when the record is passed without the field. It serves where the safe
+values cannot be written out one by one.
 -/
 def secureStar : Policy :=
   ((Policy.grant
@@ -380,10 +530,52 @@ example : secureStar.AllowsEntity reading alice unguarded := by decide
 example : ¬ secureStar.AllowsEntity reading alice guarded := by decide
 example : secureStar.AllowsEntity reading aliceSecure guarded := by decide
 
--- With the record left out it refuses, where `secure` allows.
+-- With the record left out it refuses, as `secure` does.
 example : ¬ secureStar.AllowsEntity reading alice colleague := by decide
 
+-- With the record passed without the field it refuses, where `secure` allows.
+example : ¬ secureStar.AllowsEntity reading alice unset := by decide
+
 example : secureStar.WellFormed := by decide
+
+/-! ## System values -/
+
+/--
+Alice's policy when a note of `acme` is not read on a request that was
+signed in with a password alone. `$sign_in` is a system value: the core
+fills it for the request, and no calling code passes it.
+-/
+def signedIn : Policy :=
+  (Policy.grant
+      [[("sys", "entity"), ("cmd", "load"), ("name", "note"), ("@org", "acme")]]).excluding
+    [[("$sign_in", "password")]]
+
+/-- What is known about alice on a request signed in by single sign-on. -/
+def aliceSso := queryOf [("$sign_in", "sso"), ("@actor.user", "alice")]
+
+/-- What is known about alice on a request signed in with a password. -/
+def alicePassword := queryOf [("$sign_in", "password"), ("@actor.user", "alice")]
+
+example : signedIn.AllowsEntity reading aliceSso colleague := by decide
+example : ¬ signedIn.AllowsEntity reading alicePassword colleague := by decide
+
+-- A system value that the core did not fill counts as met in an exclusion, as a
+-- missing derived value does.
+example : leftOut (gather reading alice colleague) "$sign_in" = true := by decide
+example : ¬ signedIn.AllowsEntity reading alice colleague := by decide
+
+-- A grant that tests a system value gives nothing when the value is missing.
+example : ¬ (Policy.grant [[("cmd", "load"), ("$sign_in", "sso")]]).AllowsEntity reading alice
+    colleague := by decide
+example : (Policy.grant [[("cmd", "load"), ("$sign_in", "sso")]]).AllowsEntity reading aliceSso
+    colleague := by decide
+
+-- A message cannot state a system value, and nor can the facts about the entity.
+example : ¬ signedIn.AllowsEntity
+    (queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("$sign_in", "sso")]) alice
+    (queryOf [("@org", "acme"), ("$sign_in", "sso")]) := by decide
+
+example : signedIn.WellFormed := by decide
 
 /-! ## Derived values -/
 
@@ -453,7 +645,7 @@ example : ¬ heldPrivate.AllowsEntity reading alice
 example : heldPrivate.AllowsEntity reading alice
     (queryOf [("@private", false), ("%member", true)]) := by decide
 
--- A stored field that is left out does not count as met. The note is under a hold, and
+-- A field that the note lacks does not count as met. The note is under a hold, and
 -- with no `private` field the exclusion does not apply.
 example : heldPrivate.AllowsEntity reading alice
     (queryOf [("%member", true), ("%hold", true)]) := by decide

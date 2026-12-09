@@ -16,22 +16,27 @@ about the loaded entity are each put as a patrun query (see the module
 
 Each source has its own keys (see the module `SenecaAccess.Key`). A key
 with no mark is read from the message and from nowhere else. A key marked
-`@` or `%` is read from the facts and never from the message. So what the
-sender of a message writes in it is never taken as a fact about a stored
-entity, and no stored field is taken for a key of the message.
+`@`, `%` or `$` is read from the facts and never from the message. So what
+the sender of a message writes in it is never taken as a fact about a
+stored entity, and no stored field is taken for a key of the message.
 
-The calling code works out each derived value before the check, and passes
-it with the facts about the entity. If it leaves one out, a grant that
-tests it gives nothing, and an exclusion that tests it still applies. So
-leaving a derived value out can never help a request
-(`Policy.AllowsEntity.supply`).
+The core fills each system value, under `$`, and the calling code passes
+none. The calling code works out each derived value before the check, and
+passes it with the facts about the entity. It passes each other record the
+check needs under a name, and the core notes which records were passed.
 
-Only a derived value is counted this way. A stored fact that is left out
-is a fact the entity does not have: an exclusion that tests it does not
-apply, as it does not for an entity that lacks the field. So an exclusion
-that tests a field of a named record keeps nothing out when the calling
-code does not pass that record. The calling code passes every record that
-an exclusion tests, with a value for each field tested.
+A value can be left out: a derived value, a system value, or a whole
+record. A grant that tests one gives nothing. An exclusion that tests one
+still applies: the pair counts as met (`leftOut`). So leaving a value or a
+record out can never help a request (`Policy.AllowsEntity.supply`,
+`Policy.AllowsEntity.supply_system`).
+
+A field that is missing from a record that was passed is not left out. It
+is a fact the record does not have: an exclusion that tests it does not
+apply, as it does not for an entity that lacks the field. The entity that
+is checked and the actor's record are always passed. A record that does
+not exist, as a repository of a person has no organisation, is passed with
+no fields, and an exclusion that tests a field of it does not apply.
 -/
 
 namespace SenecaAccess
@@ -56,7 +61,11 @@ facts about the actor, and the facts about the entity.
 * A key marked `%` has the value derived for this check, which is passed
   with the facts about the entity. It is not read from the facts about the
   actor, which are the same for every entity.
-* A key marked `$` has no value.
+* A key marked `$` has the value the core filled for the request. The
+  system values come with the facts about the actor, as they too are the
+  same for every entity (`requestFacts`). One is not read from the message
+  nor from the facts about the entity, so nothing the calling code passes
+  for an entity states one.
 -/
 def gather (message actor entity : Query) : Query :=
   fun key =>
@@ -64,7 +73,7 @@ def gather (message actor entity : Query) : Query :=
     | .message => message key
     | .stored => (actor key).or (entity key)
     | .derived => entity key
-    | .system => none
+    | .system => actor key
 
 variable {message actor entity : Query}
 
@@ -85,9 +94,11 @@ theorem gather_of_derived {key : Key} (hsource : sourceOf key = .derived) :
     gather message actor entity key = entity key := by
   simp only [gather, hsource]
 
-/-- A key marked `$` has no value, whatever the message and the facts hold. -/
+/-- A key marked `$` is read from the system values, which come with the
+facts about the actor. The message and the facts about the entity give it
+no value. -/
 theorem gather_of_system {key : Key} (hsource : sourceOf key = .system) :
-    gather message actor entity key = none := by
+    gather message actor entity key = actor key := by
   simp only [gather, hsource]
 
 /--
@@ -127,7 +138,7 @@ theorem gather_eq_of_message_agree {other : Query}
 /-! ## What a check reads of what it is passed
 
 The value each marked key has in the gathered query, when the facts are as
-the core writes them (`actorFacts` and `checkedFacts`, in the module
+the core writes them (`requestFacts` and `checkedFacts`, in the module
 `SenecaAccess.Key`). The names are taken to be as the grammar says
 (`WellNamed`): each field of the entity has a field name, each record is
 passed under a field name, no two records are passed under one name, and
@@ -138,8 +149,28 @@ the same kind, which the theorem states as well.
 
 section Passed
 
-variable {actorFields fields derived : List (String × Value)}
+variable {system actorFields fields derived : List (String × Value)}
 variable {records : List (String × List (String × Value))}
+
+/--
+**A system value is read as the core filled it**, whatever names the
+calling code passes, and whatever the message, the actor's record and the
+facts about the entity hold.
+-/
+theorem gather_markSystem (name : String) :
+    gather message (queryOf (requestFacts system actorFields)) entity (markSystem name) =
+      queryOf system name := by
+  rw [gather_of_system (sourceOf_markSystem name), queryOf_requestFacts_markSystem]
+
+/--
+**The calling code states no system value.** With no system value filled,
+a `$` key has no value, whatever the calling code passes for the actor and
+for the entity, and whatever the message holds.
+-/
+theorem gather_of_system_eq_none {key : Key} (hsource : sourceOf key = .system) :
+    gather message (queryOf (requestFacts [] actorFields)) entity key = none := by
+  rw [gather_of_system hsource]
+  exact queryOf_actorFacts_of_system actorFields hsource
 
 /--
 **A field of the entity is read as the entity has it.** The key of a field
@@ -147,10 +178,11 @@ has the value the entity has for that field, and no value when the entity
 has none.
 -/
 theorem gather_markField {field : String} (hfield : isFieldName field = true) :
-    gather message (queryOf (actorFacts actorFields))
+    gather message (queryOf (requestFacts system actorFields))
         (queryOf (checkedFacts fields records derived)) (markField field) =
       queryOf fields field := by
   rw [gather_of_stored (sourceOf_markField field),
+    queryOf_requestFacts_of_stored system actorFields (sourceOf_markField field),
     queryOf_actorFacts_markField actorFields hfield, Option.none_or,
     queryOf_checkedFacts_markField fields records derived hfield]
 
@@ -172,71 +204,245 @@ theorem gather_markRecordField_actor (field : String)
     (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
     (hnot : ∀ entry ∈ records, entry.1 ≠ "actor") :
-    gather message (queryOf (actorFacts actorFields))
+    gather message (queryOf (requestFacts system actorFields))
         (queryOf (checkedFacts fields records derived)) (markRecordField "actor" field) =
       queryOf actorFields field := by
-  rw [gather_of_stored (sourceOf_markRecordField "actor" field), queryOf_actorFacts,
+  rw [gather_of_stored (sourceOf_markRecordField "actor" field),
+    queryOf_requestFacts_of_stored system actorFields (sourceOf_markRecordField "actor" field),
+    queryOf_actorFacts,
     queryOf_checkedFacts_of_not_passed field hfields hnames (by decide) hnot, Option.or_none]
 
 /--
 **A field of a named record is read as that record has it**, when no two
-records are passed under one name.
+records are passed under one name. The field's name is not empty.
 -/
 theorem gather_markRecordField {record : String} {recordFields : List (String × Value)}
-    (field : String)
+    {field : String} (hfield : field ≠ "")
     (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
     (hdistinct : (records.map (·.1)).Nodup)
     (hmem : (record, recordFields) ∈ records) (hother : record ≠ "actor") :
-    gather message (queryOf (actorFacts actorFields))
+    gather message (queryOf (requestFacts system actorFields))
         (queryOf (checkedFacts fields records derived)) (markRecordField record field) =
       queryOf recordFields field := by
   rw [gather_of_stored (sourceOf_markRecordField record field),
+    queryOf_requestFacts_of_stored system actorFields (sourceOf_markRecordField record field),
     queryOf_actorFacts_markRecordField actorFields field (hnames _ hmem) hother, Option.none_or,
-    queryOf_checkedFacts_markRecordField field hfields hnames hdistinct hmem]
+    queryOf_checkedFacts_markRecordField hfield hfields hnames hdistinct hmem]
 
 /--
-**A record that is not passed has no value for any field.** So a pattern
-that tests one of its fields does not match. In a grant that pattern gives
-nothing, and in an exclusion it keeps nothing out.
+**A record that is not passed has no value for any field**, and none for
+the key that says a record was passed. So a pattern that tests one of its
+fields does not match. In a grant that pattern gives nothing. In an
+exclusion the pair counts as met (`leftOut_of_not_passed`).
 -/
 theorem gather_markRecordField_of_not_passed {record : String} (field : String)
     (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
     (hrecord : isFieldName record = true) (hother : record ≠ "actor")
     (hnot : ∀ entry ∈ records, entry.1 ≠ record) :
-    gather message (queryOf (actorFacts actorFields))
+    gather message (queryOf (requestFacts system actorFields))
         (queryOf (checkedFacts fields records derived)) (markRecordField record field) =
       none := by
   rw [gather_of_stored (sourceOf_markRecordField record field),
+    queryOf_requestFacts_of_stored system actorFields (sourceOf_markRecordField record field),
     queryOf_actorFacts_markRecordField actorFields field hrecord hother, Option.none_or,
     queryOf_checkedFacts_of_not_passed field hfields hnames hrecord hnot]
 
+/--
+**A record that is passed is said to be passed**, whatever fields it has,
+and when it has none.
+-/
+theorem gather_markRecord {record : String} {recordFields : List (String × Value)}
+    (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hmem : (record, recordFields) ∈ records) (hother : record ≠ "actor") :
+    gather message (queryOf (requestFacts system actorFields))
+        (queryOf (checkedFacts fields records derived)) (markRecord record) =
+      some (.boolean true) := by
+  have hactor : queryOf (actorFacts actorFields) (markRecord record) = none :=
+    queryOf_actorFacts_markRecordField actorFields "" (hnames _ hmem) hother
+  rw [gather_of_stored (sourceOf_markRecord record),
+    queryOf_requestFacts_of_stored system actorFields (sourceOf_markRecord record), hactor,
+    Option.none_or, queryOf_checkedFacts_markRecord hfields hnames hmem]
+
 end Passed
 
-/-! ## A derived value that is missing -/
+/-! ## What was left out
+
+A key with no value in the gathered query is one of two things. It may be a
+fact that is not so: the entity has no such field. Or it may be a value
+that nobody supplied: a derived value the calling code did not work out, a
+system value the core did not fill, or a field of a record the calling code
+did not pass. An exclusion must not be escaped by leaving a value out, so a
+pair of an exclusion whose key was left out counts as met.
+-/
+
+/--
+**A key that was left out.** The query has no value for it, and cannot say
+that there is none:
+
+* a key marked `%`, a derived value that was not supplied;
+* a key marked `$`, a system value that was not filled;
+* a key of a field of a named record, as `@org.plan` is, when the query
+  does not say that the record was passed (`markRecord`).
+
+No other key is left out. A key of the message is not, as the message is
+there whole. A field of the entity that is checked is not, nor is a field
+of the actor's record, as both are always passed. And a field of a record
+that was passed is not: the record has no such field.
+-/
+def leftOut (query : Query) (key : Key) : Bool :=
+  (query key).isNone &&
+    match sourceOf key with
+    | .message => false
+    | .stored =>
+      match recordOf key with
+      | none => false
+      | some record => record != "actor" && (query (markRecord record)).isNone
+    | .derived => true
+    | .system => true
+
+/-- A key that has a value was not left out. -/
+theorem leftOut_of_some {query : Query} {key : Key} {value : Value}
+    (hvalue : query key = some value) : leftOut query key = false := by
+  simp [leftOut, hvalue]
+
+/-- A key that was left out has no value. -/
+theorem eq_none_of_leftOut {query : Query} {key : Key} (h : leftOut query key = true) :
+    query key = none := by
+  simp only [leftOut, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
+  exact h.1
+
+/-- **A derived value with no value was left out.** -/
+theorem leftOut_of_derived {query : Query} {key : Key} (hsource : sourceOf key = .derived)
+    (hnone : query key = none) : leftOut query key = true := by
+  simp [leftOut, hsource, hnone]
+
+/-- **A system value with no value was left out.** -/
+theorem leftOut_of_system {query : Query} {key : Key} (hsource : sourceOf key = .system)
+    (hnone : query key = none) : leftOut query key = true := by
+  simp [leftOut, hsource, hnone]
+
+/-- A key of the message is never left out. -/
+theorem leftOut_of_message {query : Query} {key : Key} (hsource : sourceOf key = .message) :
+    leftOut query key = false := by
+  simp [leftOut, hsource]
+
+/-- **A field of the entity that is checked is never left out.** One that
+the entity lacks is a fact the entity does not have. -/
+theorem leftOut_markField {query : Query} {field : String} (hfield : isFieldName field = true) :
+    leftOut query (markField field) = false := by
+  simp [leftOut, sourceOf_markField, recordOf_markField hfield]
+
+/-- **A field of the actor's record is never left out.** The actor's record
+is always passed. -/
+theorem leftOut_markRecordField_actor {query : Query} (field : String) :
+    leftOut query (markRecordField "actor" field) = false := by
+  simp [leftOut, sourceOf_markRecordField,
+    recordOf_markRecordField (record := "actor") field (by decide)]
+
+/--
+**A field of a record that was not passed is left out.** The query does
+not say that the record was passed, and has no value for the field.
+-/
+theorem leftOut_markRecordField {query : Query} {record : String} (field : String)
+    (hrecord : isFieldName record = true) (hother : record ≠ "actor")
+    (hmarker : query (markRecord record) = none)
+    (hnone : query (markRecordField record field) = none) :
+    leftOut query (markRecordField record field) = true := by
+  simp [leftOut, sourceOf_markRecordField, recordOf_markRecordField field hrecord, hother,
+    hmarker, hnone]
+
+/--
+**A field of a record that was passed is not left out**, whether the
+record has the field or not.
+-/
+theorem leftOut_markRecordField_of_passed {query : Query} {record : String} (field : String)
+    {mark : Value} (hrecord : isFieldName record = true)
+    (hmarker : query (markRecord record) = some mark) :
+    leftOut query (markRecordField record field) = false := by
+  simp [leftOut, sourceOf_markRecordField, recordOf_markRecordField field hrecord, hmarker]
+
+/--
+A key that was left out of a query was left out of every query within it:
+a wider query can only supply more.
+-/
+theorem leftOut_of_within {query wider : Query} {key : Key} (hsame : Within query wider)
+    (h : leftOut wider key = true) : leftOut query key = true := by
+  have hnone : ∀ other, wider other = none → query other = none := by
+    intro other hwider
+    cases hquery : query other with
+    | none => rfl
+    | some value =>
+      rw [hsame other value hquery] at hwider
+      cases hwider
+  simp only [leftOut, Bool.and_eq_true, Option.isNone_iff_eq_none] at h ⊢
+  refine ⟨hnone key h.1, ?_⟩
+  have hrest := h.2
+  cases hsource : sourceOf key with
+  | message => rw [hsource] at hrest; cases hrest
+  | derived => rfl
+  | system => rfl
+  | stored =>
+    rw [hsource] at hrest
+    cases hrecord : recordOf key with
+    | none => rw [hrecord] at hrest; cases hrest
+    | some record =>
+      rw [hrecord] at hrest
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hrest ⊢
+      exact ⟨hrest.1, hnone _ hrest.2⟩
+
+section LeftOutPassed
+
+variable {system actorFields fields derived : List (String × Value)}
+variable {records : List (String × List (String × Value))}
+
+/--
+**A field of a record that the calling code did not pass is left out**,
+whatever the field is, when the names are as the grammar says.
+-/
+theorem leftOut_of_not_passed {record : String} (field : String)
+    (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hrecord : isFieldName record = true) (hother : record ≠ "actor")
+    (hnot : ∀ entry ∈ records, entry.1 ≠ record) :
+    leftOut (gather message (queryOf (requestFacts system actorFields))
+        (queryOf (checkedFacts fields records derived))) (markRecordField record field) =
+      true :=
+  leftOut_markRecordField field hrecord hother
+    (gather_markRecordField_of_not_passed "" hfields hnames hrecord hother hnot)
+    (gather_markRecordField_of_not_passed field hfields hnames hrecord hother hnot)
+
+/--
+**A field of a record that the calling code passed is not left out**,
+whether the record has the field or not, and when the record is passed
+with no fields at all.
+-/
+theorem leftOut_of_passed {record : String} {recordFields : List (String × Value)}
+    (field : String)
+    (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hmem : (record, recordFields) ∈ records) (hother : record ≠ "actor") :
+    leftOut (gather message (queryOf (requestFacts system actorFields))
+        (queryOf (checkedFacts fields records derived))) (markRecordField record field) =
+      false :=
+  leftOut_markRecordField_of_passed field (hnames _ hmem)
+    (gather_markRecord hfields hnames hmem hother)
+
+end LeftOutPassed
 
 /--
 The pairs of a pattern that a query can answer: every pair but those whose
-key is marked `%` and has no value in the query.
+key was left out (`leftOut`).
 -/
 def answerable (query : Query) (pattern : Pattern) : Pattern :=
-  pattern.filter fun pair => sourceOf pair.1 != .derived || (query pair.1).isSome
+  pattern.filter fun pair => !leftOut query pair.1
 
 /-- Which pairs of a pattern a query can answer. -/
 theorem mem_answerable_iff {query : Query} {pattern : Pattern} {pair : Key × Value} :
-    pair ∈ answerable query pattern ↔
-      pair ∈ pattern ∧ (sourceOf pair.1 = .derived → query pair.1 ≠ none) := by
-  simp only [answerable, List.mem_filter, Bool.or_eq_true, bne_iff_ne, ne_eq,
-    Option.isSome_iff_ne_none]
-  constructor
-  · intro ⟨hmem, hkeep⟩
-    exact ⟨hmem, fun hderived => hkeep.resolve_left (fun hne => hne hderived)⟩
-  · intro ⟨hmem, hkeep⟩
-    refine ⟨hmem, ?_⟩
-    by_cases hderived : sourceOf pair.1 = .derived
-    · exact .inr (hkeep hderived)
-    · exact .inl hderived
+    pair ∈ answerable query pattern ↔ pair ∈ pattern ∧ leftOut query pair.1 = false := by
+  simp only [answerable, List.mem_filter, Bool.not_eq_true']
 
 /-- A query that a pattern matches is matched by the pairs it can answer. -/
 theorem matches_answerable_of_matches {query : Query} {pattern : Pattern}
@@ -244,48 +450,46 @@ theorem matches_answerable_of_matches {query : Query} {pattern : Pattern}
   fun pair hmem => h pair (mem_answerable_iff.mp hmem).1
 
 /--
-A query that has a value for every `%` key of a pattern can answer all of
-its pairs.
+A query that no key of a pattern was left out of can answer all of its
+pairs.
 -/
 theorem answerable_eq_self {query : Query} {pattern : Pattern}
-    (hpresent : ∀ pair ∈ pattern, sourceOf pair.1 = .derived → query pair.1 ≠ none) :
+    (hpresent : ∀ pair ∈ pattern, leftOut query pair.1 = false) :
     answerable query pattern = pattern := by
   apply List.filter_eq_self.mpr
   intro pair hmem
-  by_cases hderived : sourceOf pair.1 = .derived
-  · simp [Option.isSome_iff_ne_none, hpresent pair hmem hderived]
-  · simp [hderived]
+  simp [hpresent pair hmem]
 
 /--
-Take a query and a wider one that only adds derived values to it. If the
-wider query matches the pairs of a pattern that it can answer, then the
-first query matches the pairs that it can answer.
+Take a query and a wider one that only gives values to keys that were left
+out of the first. If the wider query matches the pairs of a pattern that it
+can answer, then the first query matches the pairs that it can answer.
 -/
 theorem matches_answerable_of_wider {query wider : Query} {pattern : Pattern}
     (hsame : Within query wider)
-    (honly : ∀ key, query key = none → wider key ≠ none → sourceOf key = .derived)
+    (honly : ∀ key, query key = none → wider key ≠ none → leftOut query key = true)
     (h : Matches (answerable wider pattern) wider) :
     Matches (answerable query pattern) query := by
   intro pair hmem
   obtain ⟨hpattern, hkeep⟩ := mem_answerable_iff.mp hmem
-  have hquery : query pair.1 ≠ none := by
-    intro hnone
-    by_cases hderived : sourceOf pair.1 = .derived
-    · exact hkeep hderived hnone
-    · have hwider : wider pair.1 ≠ none := by
-        obtain ⟨value, hvalue, _⟩ :=
-          h pair (mem_answerable_iff.mpr ⟨hpattern, fun hd => absurd hd hderived⟩)
-        rw [hvalue]
-        exact Option.some_ne_none value
-      exact hderived (honly pair.1 hnone hwider)
-  obtain ⟨value, hvalue⟩ := Option.ne_none_iff_exists'.mp hquery
-  have hwiderValue : wider pair.1 = some value := hsame pair.1 value hvalue
-  obtain ⟨found, hfound, hmatch⟩ :=
-    h pair (mem_answerable_iff.mpr
-      ⟨hpattern, fun _ => by rw [hwiderValue]; exact Option.some_ne_none value⟩)
-  rw [hwiderValue] at hfound
-  cases hfound
-  exact ⟨value, hvalue, hmatch⟩
+  have hwiderKeep : leftOut wider pair.1 = false := by
+    cases hleft : leftOut wider pair.1 with
+    | false => rfl
+    | true =>
+      rw [leftOut_of_within hsame hleft] at hkeep
+      cases hkeep
+  obtain ⟨found, hfound, hmatch⟩ := h pair (mem_answerable_iff.mpr ⟨hpattern, hwiderKeep⟩)
+  cases hquery : query pair.1 with
+  | none =>
+    have hleft := honly pair.1 hquery (by rw [hfound]; exact Option.some_ne_none found)
+    rw [hleft] at hkeep
+    cases hkeep
+  | some value =>
+    have hwiderValue : wider pair.1 = some value := hsame pair.1 value hquery
+    rw [hwiderValue] at hfound
+    have hvalue : value = found := Option.some.inj hfound
+    rw [← hvalue] at hmatch
+    exact ⟨value, rfl, hmatch⟩
 
 /--
 An operation on one entity, with the facts about the entities it involves,
@@ -314,9 +518,9 @@ variable {query wider : Query}
 
 /--
 **The policy as it is asked of a query.** In every exclusion, a pair whose
-key is marked `%` and has no value in the query is left out, so that it
-counts as met. The grants are asked as they are written, and a grant that
-tests a missing value gives nothing.
+key was left out of the query (`leftOut`) is taken out of its pattern, so
+that it counts as met. The grants are asked as they are written, and a
+grant that tests a missing value gives nothing.
 -/
 def asked (query : Query) : Policy → Policy
   | .grant permission => .grant permission
@@ -350,13 +554,13 @@ theorem allows_of_asked (h : (policy.asked query).Allows query) : policy.Allows 
     exact ⟨ih h.1, fun hexcluded => h.2 (permits_answerable_of_permits hexcluded)⟩
 
 /--
-**With every derived value present, asking changes nothing.** When the
-query has a value for every `%` key that an exclusion tests, the policy as
-asked allows the query exactly when the policy as written does.
+**With nothing left out, asking changes nothing.** When no key that an
+exclusion tests was left out of the query, the policy as asked allows the
+query exactly when the policy as written does.
 -/
 theorem asked_allows_iff
     (hpresent : ∀ pattern ∈ policy.exclusions, ∀ pair ∈ pattern,
-      sourceOf pair.1 = .derived → query pair.1 ≠ none) :
+      leftOut query pair.1 = false) :
     (policy.asked query).Allows query ↔ policy.Allows query := by
   induction policy with
   | grant permission => exact Iff.rfl
@@ -377,14 +581,14 @@ theorem asked_allows_iff
       Iff.rfl
 
 /--
-**Leaving a derived value out never helps.** Take a query that the policy
-allows as asked, and a wider query that only adds derived values to it.
-The policy allows the wider query as asked. So if a request is refused
-with a derived value supplied, it is refused with that value left out.
+**Leaving a value out never helps.** Take a query that the policy allows
+as asked, and a wider query that only gives values to keys that were left
+out of it. The policy allows the wider query as asked. So if a request is
+refused with a value supplied, it is refused with that value left out.
 -/
 theorem Allows.asked_wider (h : (policy.asked query).Allows query)
     (hsame : Within query wider)
-    (honly : ∀ key, query key = none → wider key ≠ none → sourceOf key = .derived) :
+    (honly : ∀ key, query key = none → wider key ≠ none → leftOut query key = true) :
     (policy.asked wider).Allows wider := by
   induction policy with
   | grant permission => exact Permission.Permits.extend h hsame
@@ -463,12 +667,14 @@ instance decidableAllowsOperation (policy : Policy) (message actor : Query)
   cases operation <;> unfold AllowsOperation <;> infer_instance
 
 /--
-**List.** Listing comes down to the read check on each entity. Of the
-entities the store returns, the actor is shown those the policy allows them
-to read. `message` is the message of that read.
+**List.** A list shows the actor the entities that the actor may load, and
+no others. Each entity the store returns is checked as though the actor had
+asked to load it. So `load` is the message that asks to load one entity of
+that kind, and not the message that asked for the list. One grant then
+serves a load and a list, and no access pattern tests the listing itself.
 -/
-def visible (policy : Policy) (message actor : Query) (entities : List Query) : List Query :=
-  entities.filter fun entity => decide (policy.AllowsEntity message actor entity)
+def visible (policy : Policy) (load actor : Query) (entities : List Query) : List Query :=
+  entities.filter fun entity => decide (policy.AllowsOperation load actor (.load entity))
 
 variable {stored updated : Query} {entities : List Query}
 variable {operation : EntityOperation}
@@ -503,21 +709,80 @@ theorem AllowsEntity.allows (h : policy.AllowsEntity message actor entity) :
   allows_of_asked h
 
 /--
-**With every derived value present, the entity check is the policy as
-written.** When the facts give a value for every `%` key that an exclusion
-tests, an entity is allowed exactly when the policy allows the gathered
-query.
+**With nothing left out, the entity check is the policy as written.** When
+no key that an exclusion tests was left out of the facts, an entity is
+allowed exactly when the policy allows the gathered query.
 -/
 theorem allowsEntity_iff_allows
     (hpresent : ∀ pattern ∈ policy.exclusions, ∀ pair ∈ pattern,
-      sourceOf pair.1 = .derived → gather message actor entity pair.1 ≠ none) :
+      leftOut (gather message actor entity) pair.1 = false) :
     policy.AllowsEntity message actor entity ↔ policy.Allows (gather message actor entity) :=
   asked_allows_iff hpresent
 
 /--
+The records that the exclusions of a policy test: the record of each key
+`@record.field` that a pattern of an exclusion names, apart from `actor`.
+A record is listed once for each key that names it.
+
+These are the records a check has to be passed. One that is not passed
+counts as met wherever an exclusion tests it, so the exclusion applies on
+what else it tests. The calling code passes each of them with the entity,
+with no fields where the entity has no such record.
+-/
+def excludedRecords (policy : Policy) : List String :=
+  (policy.exclusions.flatMap fun pattern =>
+    pattern.filterMap fun pair => recordOf pair.1).filter (· != "actor")
+
+/-- The record of a key that an exclusion tests is one of `excludedRecords`,
+unless it is the actor's. -/
+theorem mem_excludedRecords {pattern : Pattern} {pair : Key × Value} {record : String}
+    (hpattern : pattern ∈ policy.exclusions) (hpair : pair ∈ pattern)
+    (hrecord : recordOf pair.1 = some record) (hother : record ≠ "actor") :
+    record ∈ policy.excludedRecords := by
+  simp only [excludedRecords, List.mem_filter, List.mem_flatMap, List.mem_filterMap,
+    bne_iff_ne, ne_eq]
+  exact ⟨⟨pattern, hpattern, pair, hpair, hrecord⟩, hother⟩
+
+/--
+**With every record passed and every value given, the entity check is the
+policy as written.** Suppose the query says that each record of
+`excludedRecords` was passed, and has a value for each derived value and
+each system value that an exclusion names. Then nothing an exclusion tests
+was left out, and an entity is allowed exactly when the policy allows the
+gathered query.
+-/
+theorem allowsEntity_iff_allows_of_passed
+    (hrecords : ∀ record ∈ policy.excludedRecords,
+      gather message actor entity (markRecord record) ≠ none)
+    (hvalues : ∀ pattern ∈ policy.exclusions, ∀ pair ∈ pattern,
+      sourceOf pair.1 = .derived ∨ sourceOf pair.1 = .system →
+        gather message actor entity pair.1 ≠ none) :
+    policy.AllowsEntity message actor entity ↔ policy.Allows (gather message actor entity) := by
+  refine allowsEntity_iff_allows fun pattern hpattern pair hpair => ?_
+  cases hvalue : gather message actor entity pair.1 with
+  | some value => exact leftOut_of_some hvalue
+  | none =>
+    simp only [leftOut, hvalue, Option.isNone_none, Bool.true_and]
+    cases hsource : sourceOf pair.1 with
+    | message => rfl
+    | stored =>
+      cases hrecord : recordOf pair.1 with
+      | none => rfl
+      | some record =>
+        by_cases hother : record = "actor"
+        · simp [hother]
+        · cases hmark : gather message actor entity (markRecord record) with
+          | none =>
+            exact absurd hmark
+              (hrecords record (mem_excludedRecords hpattern hpair hrecord hother))
+          | some _ => simp [hmark]
+    | derived => exact absurd hvalue (hvalues pattern hpattern pair hpair (.inl hsource))
+    | system => exact absurd hvalue (hvalues pattern hpattern pair hpair (.inr hsource))
+
+/--
 **The entity check as a flat list of clauses.** An entity is allowed
-exactly when some clause of the policy grants the gathered query and, as
-asked, does not exclude it.
+exactly when some clause of the policy grants the gathered query and, with
+the pairs whose key was left out taken as met, does not exclude it.
 -/
 theorem allowsEntity_iff_clauses :
     policy.AllowsEntity message actor entity ↔
@@ -545,21 +810,24 @@ theorem allowsEntity_congr_message {other : Query}
   rw [gather_eq_of_message_agree hagree]
 
 /--
-**Leaving a derived value out never helps.** Take an entity that the
-policy allows, and facts about it that only add derived values. The policy
-allows the entity with those facts too. So if a request is refused with a
-derived value supplied, it is refused with that value left out.
+**Leaving a derived value or a record out never helps.** Take an entity
+that the policy allows, and facts about it that only give values to keys
+that were left out: derived values, and the fields of records that were
+not passed. The policy allows the entity with those facts too. So if a
+request is refused with a value or a record supplied, it is refused with
+it left out.
 -/
 theorem AllowsEntity.supply {wider : Query}
     (h : policy.AllowsEntity message actor entity)
     (hsame : Within entity wider)
-    (honly : ∀ key, entity key = none → wider key ≠ none → sourceOf key = .derived) :
+    (honly : ∀ key, entity key = none → wider key ≠ none →
+      leftOut (gather message actor entity) key = true) :
     policy.AllowsEntity message actor wider := by
   refine Allows.asked_wider h ?_ ?_
   · intro key value hvalue
     cases hsource : sourceOf key with
     | message => rw [gather_of_message hsource] at hvalue ⊢; exact hvalue
-    | system => rw [gather_of_system hsource] at hvalue; cases hvalue
+    | system => rw [gather_of_system hsource] at hvalue ⊢; exact hvalue
     | stored =>
       rw [gather_of_stored hsource] at hvalue ⊢
       cases hactor : actor key with
@@ -576,18 +844,113 @@ theorem AllowsEntity.supply {wider : Query}
       rw [gather_of_message hsource] at hnone hwider
       exact absurd hnone hwider
     | system =>
-      rw [gather_of_system hsource] at hwider
-      exact absurd rfl hwider
-    | derived => rfl
+      rw [gather_of_system hsource] at hnone hwider
+      exact absurd hnone hwider
+    | derived =>
+      rw [gather_of_derived hsource] at hnone hwider
+      exact honly key hnone hwider
     | stored =>
       rw [gather_of_stored hsource] at hnone hwider
       cases hactor : actor key with
       | some found => rw [hactor] at hnone; cases hnone
       | none =>
         rw [hactor] at hnone hwider
-        have hderived := honly key hnone hwider
-        rw [hsource] at hderived
-        cases hderived
+        exact honly key hnone hwider
+
+/--
+**Leaving a record out never helps.** Take an entity that the policy
+allows, checked with facts that do not say that the record `record` was
+passed, and facts that add only keys of that record: its fields, and the
+key that says it was passed. The policy allows the entity with those facts
+too. The facts about the actor hold nothing under a key of that record, as
+they do not when the names are as the grammar says.
+-/
+theorem AllowsEntity.supply_record {wider : Query} {record : String}
+    (h : policy.AllowsEntity message actor entity)
+    (hrecord : isFieldName record = true) (hother : record ≠ "actor")
+    (hactor : ∀ key, recordOf key = some record → actor key = none)
+    (hnot : entity (markRecord record) = none)
+    (hsame : Within entity wider)
+    (honly : ∀ key, entity key = none → wider key ≠ none → recordOf key = some record) :
+    policy.AllowsEntity message actor wider := by
+  refine h.supply hsame fun key hnone hwider => ?_
+  have hkey := honly key hnone hwider
+  have hsource : sourceOf key = .stored := by
+    cases hs : sourceOf key with
+    | stored => rfl
+    | message => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
+    | derived => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
+    | system => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
+  have hgathered : gather message actor entity key = none := by
+    rw [gather_of_stored hsource, hactor key hkey, hnone]
+    rfl
+  have hmarker : gather message actor entity (markRecord record) = none := by
+    rw [gather_of_stored (sourceOf_markRecord record),
+      hactor _ (recordOf_markRecord hrecord), hnot]
+    rfl
+  simp [leftOut, hgathered, hsource, hkey, hother, hmarker]
+
+/--
+**Leaving a derived value out never helps.** Take an entity that the
+policy allows, and facts about it that only add derived values. The policy
+allows the entity with those facts too.
+-/
+theorem AllowsEntity.supply_derived {wider : Query}
+    (h : policy.AllowsEntity message actor entity)
+    (hsame : Within entity wider)
+    (honly : ∀ key, entity key = none → wider key ≠ none → sourceOf key = .derived) :
+    policy.AllowsEntity message actor wider :=
+  h.supply hsame fun key hnone hwider =>
+    have hsource := honly key hnone hwider
+    leftOut_of_derived hsource (by rw [gather_of_derived hsource]; exact hnone)
+
+/--
+**Leaving a system value out never helps.** Take an entity that the policy
+allows, and facts about the request that only add system values. The
+policy allows the entity with those facts too.
+-/
+theorem AllowsEntity.supply_system {wider : Query}
+    (h : policy.AllowsEntity message actor entity)
+    (hsame : Within actor wider)
+    (honly : ∀ key, actor key = none → wider key ≠ none → sourceOf key = .system) :
+    policy.AllowsEntity message wider entity := by
+  have hstored : ∀ key, sourceOf key = .stored → wider key = actor key := by
+    intro key hsource
+    cases hactor : actor key with
+    | some value => exact hsame key value hactor
+    | none =>
+      cases hwider : wider key with
+      | none => rfl
+      | some value =>
+        have hsystem := honly key hactor (by rw [hwider]; exact Option.some_ne_none value)
+        rw [hsource] at hsystem
+        cases hsystem
+  refine Allows.asked_wider h ?_ ?_
+  · intro key value hvalue
+    cases hsource : sourceOf key with
+    | message => rw [gather_of_message hsource] at hvalue ⊢; exact hvalue
+    | system =>
+      rw [gather_of_system hsource] at hvalue ⊢
+      exact hsame key value hvalue
+    | stored =>
+      rw [gather_of_stored hsource] at hvalue ⊢
+      rw [hstored key hsource]
+      exact hvalue
+    | derived => rw [gather_of_derived hsource] at hvalue ⊢; exact hvalue
+  · intro key hnone hwider
+    cases hsource : sourceOf key with
+    | message =>
+      rw [gather_of_message hsource] at hnone hwider
+      exact absurd hnone hwider
+    | derived =>
+      rw [gather_of_derived hsource] at hnone hwider
+      exact absurd hnone hwider
+    | stored =>
+      rw [gather_of_stored hsource] at hnone hwider
+      rw [hstored key hsource] at hwider
+      exact absurd hnone hwider
+    | system =>
+      exact leftOut_of_system hsource hnone
 
 /-- **Default deny.** A policy that grants no pattern allows no entity. -/
 theorem not_allowsEntity_of_grants_eq_nil (hnone : policy.grants = []) :
@@ -639,8 +1002,8 @@ theorem allowsEntity_updated_of_update
   h.2
 
 /--
-**An exclusion applies when it permits the gathered query once its pairs
-with a missing derived value are left out.** The entity is then refused.
+**An exclusion applies when it permits the gathered query once the pairs
+whose key was left out are taken as met.** The entity is then refused.
 -/
 theorem not_allowsEntity_of_excluded_asked
     (hexcluded : Permission.Permits
@@ -668,14 +1031,25 @@ theorem not_allowsOperation_update_of_excluded
     (fun hupdated => not_allowsEntity_of_excluded hupdated h.2)
 
 /--
-**A list shows exactly the readable entities.** An entity is shown when the
-store returned it and the policy allows the actor to read it, and never
-otherwise.
+**A list shows exactly what the actor may load.** An entity is shown when
+the store returned it and the policy allows the actor to load it, under
+the message that asks to load it, and never otherwise.
+-/
+theorem mem_visible_iff_load :
+    entity ∈ policy.visible message actor entities ↔
+      entity ∈ entities ∧ policy.AllowsOperation message actor (.load entity) := by
+  simp only [visible, List.mem_filter, decide_eq_true_eq]
+
+/--
+**A list shows exactly the entities the policy allows.** The load of an
+entity checks that entity as stored, so an entity is shown when the store
+returned it and the policy allows it, under the message that asks to load
+it.
 -/
 theorem mem_visible_iff :
     entity ∈ policy.visible message actor entities ↔
-      entity ∈ entities ∧ policy.AllowsEntity message actor entity := by
-  simp only [visible, List.mem_filter, decide_eq_true_eq]
+      entity ∈ entities ∧ policy.AllowsEntity message actor entity :=
+  mem_visible_iff_load
 
 /-- **Default deny.** A policy that grants no pattern shows nothing in a list. -/
 theorem visible_of_grants_eq_nil (hnone : policy.grants = []) :
@@ -697,6 +1071,102 @@ theorem not_mem_visible_of_excluded
     (hexcluded : excluded.Permits (gather message actor entity)) :
     entity ∉ (base.excluding excluded).visible message actor entities :=
   fun hmem => not_allowsEntity_of_excluded hexcluded (mem_visible_iff.mp hmem).2
+
+/-! ## The check, from what is passed
+
+The entity check as an implementation makes it. The core fills the system
+values. The calling code passes the fields of the actor's record, and for
+the entity its fields, each other record under a name, and the derived
+values. The names of the entity's fields and of the records are checked
+first, on the four conditions of `WellNamed`. Where one is broken the
+check gives no answer: it fails with an error that names the name. A wrong
+name is a mistake in the calling code, and a refusal would look like a
+rule at work. No other name is checked: a field of a record, a field of
+the actor's record and a derived value are each written under the name
+they are passed with.
+
+`check` is the check of one entity. An update is passed two entities and
+a list returns many, and an implementation makes the check for each. So
+an operation that is passed a wrong name gives no answer either.
+-/
+
+/--
+**The entity check, from what is passed.** An error when the names break
+one of the four conditions (`WellNamed`, `checkNames`), and otherwise the
+answer of the entity check on the facts as the core writes them.
+-/
+def check (policy : Policy) (message : Query) (system actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
+    Except NameError Bool :=
+  match checkNames fields records with
+  | .error error => .error error
+  | .ok _ =>
+    .ok (decide (policy.AllowsEntity message (queryOf (requestFacts system actorFields))
+      (queryOf (checkedFacts fields records derived))))
+
+section Check
+
+variable {system actorFields fields derived : List (String × Value)}
+variable {records : List (String × List (String × Value))}
+
+/--
+**The check answers exactly when the names are as the grammar says**, and
+its answer is then the entity check on the facts as the core writes them.
+-/
+theorem check_eq_ok_iff {answer : Bool} :
+    policy.check message system actorFields fields records derived = .ok answer ↔
+      WellNamed fields records ∧
+        (answer = true ↔
+          policy.AllowsEntity message (queryOf (requestFacts system actorFields))
+            (queryOf (checkedFacts fields records derived))) := by
+  unfold check
+  cases hnames : checkNames fields records with
+  | error error =>
+    have hnot : ¬ WellNamed fields records := fun hwell => by
+      rw [checkNames_eq_ok_iff.mpr hwell] at hnames
+      cases hnames
+    simp only [reduceCtorEq, false_iff]
+    exact fun hboth => hnot hboth.1
+  | ok _ =>
+    have hwell : WellNamed fields records := checkNames_eq_ok_iff.mp hnames
+    cases answer <;> simp [hwell]
+
+/-- **With names as the grammar says, the check answers.** -/
+theorem check_of_wellNamed (hwell : WellNamed fields records) :
+    policy.check message system actorFields fields records derived =
+      .ok (decide (policy.AllowsEntity message (queryOf (requestFacts system actorFields))
+        (queryOf (checkedFacts fields records derived)))) := by
+  unfold check
+  rw [checkNames_eq_ok_iff.mpr hwell]
+
+/--
+**An error of the check is true of what was passed.** The name it names
+was passed, and is wrong in the way the error says. So the check gives an
+error only when a name is wrong, and the error says which.
+-/
+theorem holds_of_check {error : NameError}
+    (h : policy.check message system actorFields fields records derived = .error error) :
+    error.Holds fields records := by
+  unfold check at h
+  cases hnames : checkNames fields records with
+  | error found =>
+    rw [hnames] at h
+    cases h
+    exact holds_of_checkNames hnames
+  | ok _ =>
+    rw [hnames] at h
+    cases h
+
+/-- **With a wrong name, the check gives an error and no answer.** -/
+theorem check_error_of_not_wellNamed (hnot : ¬ WellNamed fields records) :
+    ∃ error : NameError,
+      policy.check message system actorFields fields records derived = .error error ∧
+        error.Holds fields records := by
+  cases hcheck : policy.check message system actorFields fields records derived with
+  | error error => exact ⟨error, rfl, holds_of_check hcheck⟩
+  | ok answer => exact absurd (check_eq_ok_iff.mp hcheck).1 hnot
+
+end Check
 
 end Policy
 

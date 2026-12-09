@@ -17,11 +17,12 @@ unchanged:
 - The entity check gathers the message, the facts about the actor and the
   facts about the entity into one query, and puts it to the policy. It is
   made for `load`, `remove`, `create` and `update`, and for any other
-  message about an entity. A list is the read check on each entity.
+  message about an entity. A list checks each entity it returns as the
+  load of that entity, with the message the actor would send to load it.
 - A key says which source it reads by its mark
   ([Keys](../../README.md#keys)): no mark for a key of the message, `@`
-  for a field of a stored record, and `%` for a value the application
-  derives. No analysis uses a `$` key, as none is defined.
+  for a field of a stored record, `%` for a value the application
+  derives, and `$` for a value the system establishes about the request.
 
 No analysis changes the rule. Where the rule falls short, the failing is
 stated, and it is not fixed.
@@ -39,6 +40,11 @@ section allows.
 **It builds the policy of the actor.** The policy is built from the records
 that say what the actor holds: roles, memberships, shares, grants, tokens.
 
+- The actor is whoever the system finds the call was made by: a person, a
+  token, an app or a key. Each has records of its own, and so a policy of
+  its own. So the kind of credential that acts can decide an answer with
+  no pattern testing it, as a token is checked against the policy its own
+  record gives. An analysis says where that is so.
 - Each record gives patterns that are fixed by the kind of record, with the
   values of that record written in. A membership of an organisation gives
   patterns that name that organisation. This is how "their own" is said:
@@ -85,37 +91,64 @@ facts about the entity are each put as a query.
   a project to the organisation it is in. A record reached that way is
   passed under a flat name of its own: the organisation's plan is
   `@org.plan`, and never `@project.org.plan`.
-- **A fact about the request is passed with the actor.** How the actor
-  signed in, whether with a second factor, which kind of credential made
-  the call, and the address it came from, are facts the system
-  establishes when it authenticates the call. The sender does not state
-  them, so none is a key of the message. The application puts each among
-  the fields of the actor's record for this check, as in
-  `@actor.sign_in: sso`.
-- **Each name is as the grammar says.** Each field of the entity that is
-  checked has a field name, and so has each field of a record. The name
-  of a record is a field name as well. No two records are passed under
-  one name in one check, and no record passed with the entity is named
-  `actor`. On those conditions the check reads each fact as it was passed
-  (`gather_markField`, `gather_markRecordField`), and they can be checked
-  from the names alone (`WellNamed`). An analysis lists the records it
-  passes, with their names.
+- **A fact about the request is a system value.** How the actor signed
+  in, whether with a second factor, which kind of credential made the
+  call, the channel it came by and the address it came from are facts the
+  system establishes when it authenticates the call. The sender does not
+  state them, so none is a key of the message. The application does not
+  state them either: the core fills each one, under `$`, as in
+  `$sign_in: sso` ([System values](../../README.md#system-values)). A
+  fact that is stored about the actor, as whether a user's email address
+  is verified, is a field of the actor's record and stays under
+  `@actor.`. The specification names no system value, so an analysis
+  lists the ones it takes the core to fill. A fact about the request is a
+  system value where a pattern tests it. Where it only decides whose
+  policy is checked, as the kind of credential does when each kind has a
+  policy of its own, it is no key at all. Where an analysis does both, it
+  takes the core to fill the value in agreement with the actor whose
+  policy is checked.
+- **Each name is as the grammar says.** Each field has a field name: of
+  the entity that is checked, of a record, and of the actor's record. The
+  name of a record is a field name as well, and the name of a derived
+  value follows the grammar of a key. No two records are passed under one
+  name in one check, and no record passed with the entity is named
+  `actor`. The check tests four of these: the names of the entity's
+  fields, the names of the records, that no two records share a name, and
+  that none is named `actor` (`WellNamed`). On those four it reads each
+  fact as it was passed (`gather_markField`, `gather_markRecordField`),
+  and where a name breaks one, an implementation gives an error and no
+  answer (`Policy.check`). It does not test the name of a field of a
+  record, of a field of the actor's record or of a derived value. A fact
+  passed under such a name that the grammar does not admit is written
+  under a key that no well formed policy names, and no pattern reads it.
+  So an analysis keeps every name to the grammar, and lists the records
+  it passes, with their names.
 - **A stored fact has one value**: a string, a number or a boolean, of the
   type it is stored in. A field that holds a list is not a fact, and a
   list is not passed as one fact for each member.
-- **A record that an exclusion tests is always passed.** A stored fact
-  that is left out does not count as met. A pattern of an exclusion that
-  tests a field of a named record does not match when the record is not
-  passed, so it keeps nothing out. So wherever an exclusion tests a field
-  of a record, the application passes that record with a value for the
-  field. A yes or no field is passed as `true` or `false`, and is not left
-  out to mean no. An analysis names each record its exclusions test. A
-  grant may also ask with the star that the tested field has a value, and
-  a check made without the record is then refused. Some records rightly
-  lack a field, as an order placed by a guest has no customer. The grant
-  then asks for another field of the record, one that every such record
-  has. A check made without the record is still refused, and the
-  exclusion rests on the application for the tested field alone.
+- **Every record that an exclusion tests is passed with every entity.**
+  A record that is not passed counts as left out: a pair of an exclusion
+  that tests one of its fields counts as met, so the exclusion applies
+  wherever the rest of its pattern matches
+  ([What is left out](../../README.md#what-is-left-out)). So the
+  application passes, with each entity, each record that an exclusion of
+  some policy tests. Where the entity has no such record, it passes the
+  record with no fields, as a repository in a personal account is passed
+  an empty `org`. The core writes that the record was passed, as
+  `@org.: true` (`markRecord`), and the Lean of an analysis writes that
+  key with the record. An analysis names the records its exclusions test,
+  and its Lean checks the list against the policies its examples use
+  (`Policy.excludedRecords`).
+- **A record is passed with a value for each field an exclusion tests.**
+  A field that a passed record lacks is absent, and not left out: a
+  pattern of an exclusion that tests it does not match, so it keeps
+  nothing out. A yes or no field is passed as `true` or `false`, and is
+  not left out to mean no. A grant may also ask with the star that the
+  tested field has a value, and a check made with the field missing is
+  then refused. Some records rightly lack a field, as an order placed by
+  a guest has no customer. The grant then asks for another field of the
+  record, one that every such record has, and the exclusion rests on the
+  application for the tested field alone.
 - **Derived values** are under `%`. The application works each one out for
   this check and passes it under a name, with the facts about the entity
   that is checked. The specification says nothing of how. It may work one
@@ -222,10 +255,12 @@ Five conventions keep the classes the same from one analysis to the next.
   the record the actor already holds, which gives an exclusion, and a rule
   that needs that is covered. A limit above one is a count, and needs a
   derived value.
-- **A derived value may be left out.** The application might not supply
-  one. A grant that tests it then gives nothing, and an exclusion that
-  tests it still applies, so a rule's class does not turn on every value
-  being there (`Policy.AllowsEntity.supply`).
+- **A fact may be left out.** The application might not supply a derived
+  value or pass a record, and the core might not fill a system value. A
+  grant that tests it then gives nothing, and an exclusion that tests it
+  still applies, so a rule's class does not turn on every fact being
+  there (`Policy.AllowsEntity.supply`,
+  `Policy.AllowsEntity.supply_system`).
 - **A rule is classed by its own condition.** A grant may ask for more
   than the rule it decides: a save may also ask that the organisation is
   left unchanged, which is another rule. A rule needs a derived value
@@ -251,7 +286,7 @@ has what more than one analysis uses. It adds nothing to the rule.
   allow. A policy has no constructor for that, and needs none:
   `Policy.both` builds the policy from the three constructors there are
   (`Policy.allows_both_iff`). In the entity check it allows an entity
-  exactly when both do, with a missing derived value counted as met in
+  exactly when both do, with a fact that was left out counted as met in
   each (`Policy.allowsEntity_both_iff`).
 - **An update is two separate checks.** The stored entity and the written
   entity are each checked on their own. So whatever change the rule allows,
@@ -300,6 +335,19 @@ the Lean shows it; the failings; and the share.
 | GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 74% | 100% |
 | Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | 66 | 88% | 100% |
 
+The rule changed on 2026-12-09 in three ways that an analysis meets: a
+record that is not passed counts as left out, a fact about the request is
+a system value, and a list checks each entity as the load of that entity.
+This page gives the method as it is now. Each analysis is brought up to it
+by a change of its own. Until then the Lean of an analysis builds on the
+rule as it is now, and its page describes the rule as it was where it
+speaks of a record that is left out or of a fact about the request. Its
+Lean may not yet check the records it passes against its policies, or
+move a fact about the request to a system value.
+
+Not yet brought up to it: the online shop, the B2B SaaS, Slack, GitHub
+and Cloudflare.
+
 ## Sessions
 
-- [The access rule tried on five permission models. The method on keys that say which source they read](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [The access rule tried on five permission models. The method on keys that say which source they read. The method on records left out, system values and lists](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)

@@ -118,8 +118,8 @@ theorem allows_both_iff {first second : Policy} {query : Query} :
 
 /--
 The same for an entity. The exclusions of both are asked of the gathered
-query as each policy's own are, so a derived value that is missing counts
-as met in both.
+query as each policy's own are, so a fact that was left out counts as met
+in both.
 -/
 theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Query} :
     (both first second).AllowsEntity message actor entity ↔

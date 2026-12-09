@@ -1146,11 +1146,18 @@ policy that checked the property for every message and actor would check
 it there.
 -/
 
-/-- The policy as asked of a query depends only on which derived values the
-query has. -/
+/-- The policy as asked of a query depends only on which keys the query
+has a value for: what was left out is read from that alone. -/
 theorem asked_congr {query other : Query}
-    (hsame : ∀ key, sourceOf key = .derived → (query key).isSome = (other key).isSome)
+    (hsame : ∀ key, (query key).isSome = (other key).isSome)
     (policy : Policy) : policy.asked query = policy.asked other := by
+  have hnone : ∀ key, (query key).isNone = (other key).isNone := by
+    intro key
+    have hkey := hsame key
+    cases hquery : query key <;> cases hother : other key <;> simp_all
+  have hleft : ∀ key, leftOut query key = leftOut other key := by
+    intro key
+    simp only [leftOut, hnone]
   induction policy with
   | grant permission => rfl
   | union first second ihFirst ihSecond => simp only [Policy.asked, ihFirst, ihSecond]
@@ -1162,10 +1169,7 @@ theorem asked_congr {query other : Query}
     unfold answerable
     apply List.filter_congr
     intro pair _
-    by_cases hderived : sourceOf pair.1 = .derived
-    · rw [hderived, hsame pair.1 hderived]
-    · have hne : (sourceOf pair.1 != .derived) = true := bne_iff_ne.mpr hderived
-      rw [hne, Bool.true_or, Bool.true_or]
+    rw [hleft]
 
 /-- A list of facts under stored and derived keys gives no value to a key
 of the message, nor to a key marked `$`. -/
@@ -1180,12 +1184,12 @@ theorem queryOf_facts_eq_none {pairs : List (Key × Value)} {key : Key}
 /--
 **The entity check on facts alone.** With an empty message and an empty
 actor, the entity check on facts under stored and derived keys is the
-policy, as asked of any query with the same derived values, allowing those
-facts.
+policy, as asked of any query that has a value for the same keys, allowing
+those facts.
 -/
 theorem allowsEntity_facts_iff {policy : Policy} {pairs : List (Key × Value)} {other : Query}
     (hfacts : ∀ pair ∈ pairs, sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived)
-    (hsame : ∀ key, sourceOf key = .derived → (queryOf pairs key).isSome = (other key).isSome) :
+    (hsame : ∀ key, (queryOf pairs key).isSome = (other key).isSome) :
     policy.AllowsEntity (queryOf []) (queryOf []) (queryOf pairs) ↔
       (policy.asked other).Allows (queryOf pairs) := by
   have hgather : gather (queryOf []) (queryOf []) (queryOf pairs) = queryOf pairs := by
@@ -1196,7 +1200,9 @@ theorem allowsEntity_facts_iff {policy : Policy} {pairs : List (Key × Value)} {
       rfl
     | stored => rw [gather_of_stored hsource]; rfl
     | derived => rw [gather_of_derived hsource]
-    | system => rw [gather_of_system hsource, queryOf_facts_eq_none hfacts (.inr hsource)]
+    | system =>
+      rw [gather_of_system hsource, queryOf_facts_eq_none hfacts (.inr hsource)]
+      rfl
   unfold Policy.AllowsEntity
   rw [hgather, asked_congr hsame policy]
 
@@ -1236,7 +1242,7 @@ theorem no_policy_checks_expiry {now expiry : Key} (hne : now ≠ expiry)
     rintro pair (rfl | rfl)
     · exact hnow
     · exact hexpiry
-  rw [← allowsEntity_facts_iff hfacts (fun key _ => isSome_queryOf_two now expiry key _ _ _ _)]
+  rw [← allowsEntity_facts_iff hfacts (fun key => isSome_queryOf_two now expiry key _ _ _ _)]
   exact hexact time limit
 
 /--
@@ -1269,7 +1275,7 @@ theorem no_policy_checks_prefix :
     simp only [List.mem_cons, List.not_mem_nil, or_false]
     rintro pair rfl
     exact .inl (show sourceOf "@object_key" = .stored by decide)
-  rw [← allowsEntity_facts_iff hfacts (fun key _ => isSome_queryOf_one "@object_key" key _ _)]
+  rw [← allowsEntity_facts_iff hfacts (fun key => isSome_queryOf_one "@object_key" key _ _)]
   exact hexact text
 
 /-- **No policy checks the domain of an email address.** For every key that
@@ -1291,7 +1297,7 @@ theorem no_policy_checks_email_domain (key : Key)
       simp only [List.mem_cons, List.not_mem_nil, or_false]
       rintro pair rfl
       exact hkey
-    rw [← allowsEntity_facts_iff hfacts (fun other _ => isSome_queryOf_one key other _ _)]
+    rw [← allowsEntity_facts_iff hfacts (fun other => isSome_queryOf_one key other _ _)]
     exact hwritten text
   -- the property that the policy would decide, of every value
   let holds : Value → Prop := fun value =>
@@ -1538,11 +1544,22 @@ def ssoUser : List (Key × Value) := [("%sso_domain_user", true)]
 /-- Sara's derived value, with others given. -/
 def saraWith (values : List (Key × Value)) : List (Key × Value) := ssoUser ++ values
 
+/-- The records that an exclusion of some policy tests: the account, the
+group a place is in, the role a policy holds and the domain of a
+connector. Every check is passed each of them, with no fields where the
+entity has none. The core writes for each that it was passed
+(`markRecord`). A record that is not passed counts as left out, and an
+exclusion that tests it then applies wherever the rest of its pattern
+matches. -/
+def passed : List (Key × Value) :=
+  [("@account.", true), ("@group.", true), ("@role.", true), ("@domain.", true)]
+
 /-- The facts of an entity: its own fields and the named records it is
 passed with, then the derived values given, then `%sso_domain_user: false`
-where it is not given. -/
-def factsOf (pairs derived : List (Key × Value)) : Query :=
-  queryOf (pairs ++ derived ++ ([("%sso_domain_user", false)] : List (Key × Value)))
+where it is not given, then the keys that say which records were passed. -/
+def factsOf (pairs derived : List (Key × Value)) (marks : List (Key × Value) := passed) :
+    Query :=
+  queryOf (pairs ++ derived ++ ([("%sso_domain_user", false)] : List (Key × Value)) ++ marks)
 
 /-- The account an entity is in, its field `@account`, and the record of
 that account, `account`, with its two-factor enforcement and its API
@@ -1677,8 +1694,9 @@ example : checkedFacts [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("accou
       [("account", [("two_factor_enforced", false), ("api_access", true)])]
       [("sso_domain_user", false)] =
     ([("@id", "z1"), ("@level", "zone"), ("@zone", "z1"), ("@account", "acme"),
-      ("@account.two_factor_enforced", false), ("@account.api_access", true),
-      ("%sso_domain_user", false)] : List (Key × Value)) := by decide
+      ("@account.", true), ("@account.two_factor_enforced", false),
+      ("@account.api_access", true), ("%sso_domain_user", false)] : List (Key × Value)) := by
+  decide
 example : actorFacts [("id", "sara"), ("email_verified", true), ("two_factor", true)] =
     ([("@actor.id", "sara"), ("@actor.email_verified", true), ("@actor.two_factor", true)] :
       List (Key × Value)) := by decide
@@ -2968,17 +2986,17 @@ example : (policy (.session "boris")).AllowsOperation (messageOf "update" "ssoCo
     (actorOf "boris") (.update (connectorEntity "beta" "x.example" false true)
       (connectorEntity "beta" "x.example" false true (on := true))) := by decide
 
-/-- A connector of `beta` passed without the record `domain`: the facts as
-they must never be passed. -/
+/-- A connector of `beta` passed without the record `domain`: the facts say
+that the other records were passed, and not that one. -/
 def connectorWithoutDomain : Query :=
   factsOf (([("@id", "x.example"), ("@level", "account"), ("@sso_domain", "x.example"),
     ("@enabled", .boolean false)] : List (Key × Value)) ++ inAccount "beta") []
+    (passed.filter fun mark => mark.1 != "@domain.")
 
--- With the record `domain` left out, both connector exclusions keep nothing out: Boris
--- enables a connector of a domain neither verified nor free. This is why the application
--- always passes the record. The policy does not hold it: a guard asked only in the area
--- `ssoConnectors` is a union of the policy with itself, which doubles it.
-example : (policy (.session "boris")).AllowsEntity
+-- With the record `domain` left out, both connector exclusions apply: a field of a record
+-- that was not passed counts as met in an exclusion. So Boris enables no connector, and
+-- leaving the record out gains nothing.
+example : ¬ (policy (.session "boris")).AllowsEntity
     (messageOf "enableConnector" "ssoConnectors") (actorOf "boris") connectorWithoutDomain :=
   by decide
 
