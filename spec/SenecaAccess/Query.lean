@@ -31,8 +31,8 @@ not seen. The facts gathered for an entity (see the module
 patrun 10.0.0 reads a number or a boolean as the string it converts to, as
 each earlier release of the npm package that `docs/models.md` names does,
 so there `7` and `"7"` are one value. The definition this file imports
-keeps them apart, as patrun's master branch does at the commit this package
-pins.
+keeps them apart, as patrun does from 11.0.0 on npm and from 0.6.0 of the
+Go module.
 
 **Matching.** A pattern is a list of key/value pairs, and it matches a
 query when the query has a value for the key of every pair, and that value
