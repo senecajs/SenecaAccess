@@ -1,0 +1,56 @@
+name: spec
+
+# The specification (spec/): every proof is checked, the worked examples
+# included, and a warning fails the build. Lean is fetched by its release
+# hash. Lake fetches patrun's definition, which the specification
+# requires, at the commit that spec/lake-manifest.json pins.
+#
+# A clean build takes a quarter of an hour or more. A run that passes
+# keeps its build, spec/.lake, and a later run starts from the latest one
+# kept for the same Lean and the same commit of patrun's definition. Lake
+# then checks again only the files that changed and the files that import
+# them. A pull request starts from a build kept on main or by an earlier
+# run of its own.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer commit on a pull request takes the place of a run under way.
+# Every commit pushed to main is checked.
+concurrency:
+  group: spec-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  spec:
+    name: The specification (spec/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch Lean 4.36.0
+        env:
+          LEAN_URL: https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.zip
+          LEAN_SHA256: 92a996be487b48e1c2f2985be6b150490475c94d02f5a5e26665a9dab780902a
+        run: |
+          curl -sSL -o "$RUNNER_TEMP/lean.zip" "$LEAN_URL"
+          echo "$LEAN_SHA256  $RUNNER_TEMP/lean.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/lean.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Start from the build of an earlier run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: spec/.lake
+          key: lake-${{ hashFiles('spec/lean-toolchain', 'spec/lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            lake-${{ hashFiles('spec/lean-toolchain', 'spec/lake-manifest.json') }}-
+      - name: Check every proof
+        working-directory: spec
+        run: lake build --wfail
