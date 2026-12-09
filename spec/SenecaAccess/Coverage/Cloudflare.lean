@@ -34,7 +34,7 @@ may also take away: a denying policy, an Organization the user created, an
 Enterprise account of theirs already in an Organization. A user token
 gives its own patterns, put with its owner's by `Policy.both`. Fixed
 exclusions that hold for every principal are put around the whole, then
-the guard on the facts the exclusions test, and the sign-in an SSO domain
+the guard on the facts of the call, and the sign-in an SSO domain
 requires last. Every key a policy names is fixed by
 the kind of record, and every id is a value.
 
@@ -43,29 +43,53 @@ the kind of record, and every id is a value.
 * The message, with no mark: what is asked, the command (`cmd`) and the
   area of the entity (`area`), and, where the actor holds several records of
   one kind, the one acted under (`account` for creating an Organization).
-* The actor's record, under `@actor.`: `@actor.id`, `@actor.email_verified`
-  and `@actor.two_factor`, and the facts of the call the application
-  established when it authenticated it: the channel it came by
-  (`@actor.channel`), how the session signed in (`@actor.sign_in`) and the
-  credential that authenticated it (`@actor.credential`). For an account
-  token or the account team, which are no user, the record holds the facts
-  of the call alone.
+* The facts about the actor: the actor's record, under `@actor.`
+  (`@actor.id`, `@actor.email_verified` and `@actor.two_factor`), and the
+  system values the core fills for the request, under `$`: the channel the
+  call came by (`$channel`), the credential that authenticated it
+  (`$credential`) and how the session signed in (`$sign_in`). For an
+  account token or the account team, which are no user, there is no
+  record, and the facts are the system values alone. The credential
+  also decides whose policy is checked, with no pattern testing it: each
+  kind of principal has a policy of its own (`policyOf`). The analysis
+  takes the core to fill `$credential` in agreement with the principal
+  whose policy it checks, and rule 40 rests on that.
 * The entity's facts: its own fields, as `@account` and `@zone`; the named
   records it is passed with, as `@account.two_factor_enforced` for the
-  account it is in; and the derived values of the check, as
-  `%sso_domain_user` and `%within_validity`.
+  account it is in, each with the key that says it was passed, as
+  `@account.`; and the derived values of the check, as `%sso_domain_user`
+  and `%within_validity`.
 
-A record that an exclusion tests is always passed, with a value for each
-field tested. For the actor's own fields and the facts of the call, the
-policy holds this itself: a grant with the star asks that each has a value
-(`userFacts`, `callFacts`), so a check passed without one is refused. The
-other records rest on the application. A field that its own message writes,
+Every check is passed the four records that an exclusion tests, `account`,
+`group`, `role` and `domain` (`passed`), with no fields where the entity
+has none. A record that is not passed counts as left out, so an exclusion
+that tests it applies wherever the rest of its pattern matches. A field
+missing from a record that was passed is absent, and an exclusion that
+tests it does not apply: that each record has a value for each field
+tested rests on the application. For the fields of the actor's record the
+policy holds it itself: a grant with the star asks that each has a value
+(`userFacts`), so a check passed without one is refused. A system value
+that the core did not fill counts as met in an exclusion, as a missing
+derived value does. A grant asks besides that the core filled the channel
+and the credential (`callFacts`), so a call without them is refused even
+where no exclusion tests them. A field that its own message writes,
 such as an account's Organization or its two-factor enforcement, is not
 written by a plain `update` in another area: that is the application's
 part, as no pattern keeps a field as it is stored
 (`Policy.AllowsOperation.update_mix`). An R2 object key is written with the fixed prefix `key:`
 before it, in the entity and in the records, so that no stored key is read
 as the star.
+
+The names the check tests meet its four conditions: each field of an
+entity and each record the analysis passes has a field name, no two
+records are passed under one name, and none with the entity is named
+`actor` (`WellNamed`). Where a name breaks one of these, the check gives
+an error that names it, and no answer (`Policy.check`). The check does not
+test the name of a field of a record, of a field of the actor's record or
+of a derived value. Each of those that a policy tests is as the grammar
+says, as the policy of every principal is proved well formed. A list is
+checked one entity at a time, each as the load of that entity
+(`Policy.visible`).
 
 **Reading the file.** One section for each rule of the page, in its
 order, with an allowed case and a refused near miss, each proved by
@@ -394,7 +418,8 @@ inductive Principal where
 def readCommands : List Value := ["load"]
 
 /-- The commands of editing: Cloudflare's Edit is create, read, update,
-delete and list. -/
+delete and list. A list is checked as the load of each entity it returns,
+so it needs no command of its own. -/
 def editCommands : List Value := ["load", "create", "update", "remove"]
 
 /-- The commands that change something, named actions among them. -/
@@ -591,10 +616,11 @@ def PermissionGroup.commands : PermissionGroup → List Value
   | .r2BucketItemRead => objectReadActions
 
 /-- The pairs a permission group adds besides its area and level: a bucket
-group works only through the S3 API, the channel `@actor.channel: s3`. -/
+group works only through the S3 API, the channel `$channel: s3`, a system
+value. -/
 def PermissionGroup.channel : PermissionGroup → Pattern
-  | .r2BucketItemWrite => [("@actor.channel", "s3")]
-  | .r2BucketItemRead => [("@actor.channel", "s3")]
+  | .r2BucketItemWrite => [("$channel", "s3")]
+  | .r2BucketItemRead => [("$channel", "s3")]
   | _ => []
 
 /-- What a permission group grants besides its own area: User Details Write
@@ -677,18 +703,18 @@ def membershipPolicies (world : World) (membership : Membership) : List MemberPo
 
 /-- Two-factor enforcement: with it on for the account the entity is in, a
 member without two-factor authentication is refused. It tests the record
-`account` and the actor's record, which are always passed. -/
+`account`, which every check is passed, and the actor's record. -/
 def twoFactorExclusion : Permission :=
   [[("@account.two_factor_enforced", true), ("@actor.two_factor", false)]]
 
 /-- The member's API access setting, as an exclusion of API calls about the
-account, which the channel of the call, `@actor.channel`, says. The
-account's own setting is a field of the record `account`. -/
+account, which the channel of the call, the system value `$channel`, says.
+The account's own setting is a field of the record `account`. -/
 def apiExclusion (account : Value) : ApiAccess → Permission
   | .accountDefault =>
-    [[("@actor.channel", "api"), ("@account", account), ("@account.api_access", false)]]
+    [[("$channel", "api"), ("@account", account), ("@account.api_access", false)]]
   | .allow => []
-  | .block => [[("@actor.channel", "api"), ("@account", account)]]
+  | .block => [[("$channel", "api"), ("@account", account)]]
 
 /-- A pattern for a user with two-factor authentication, and one for a
 user whose email domain has an enabled SSO connector. -/
@@ -954,14 +980,15 @@ def principalPolicy (world : World) : Principal → Policy
         (roleExclusions .administrator ++ reservedActions))
 
 /-- What is synced by SCIM, a user group or its members, is not changed
-from the dashboard or the API, which `@actor.channel` says. A user group's
-own `@source`, and the `source` of the record `group` that a place in a
-group is passed with, are always given. -/
+from the dashboard or the API, which the system value `$channel` says. A
+user group's own `@source`, and the `source` of the record `group` that a
+place in a group is passed with, are always given. Every other entity is
+passed the record `group` with no fields. -/
 def scimLock : Permission :=
   (["create", "update", "remove"] : List Value).flatMap fun command =>
     (["dashboard", "api"] : List Value).flatMap fun channel =>
-    [ [("cmd", command), ("@source", "scim"), ("@actor.channel", channel)],
-      [("cmd", command), ("@group.source", "scim"), ("@actor.channel", channel)] ]
+    [ [("cmd", command), ("@source", "scim"), ("$channel", channel)],
+      [("cmd", command), ("@group.source", "scim"), ("$channel", channel)] ]
 
 /-- A role is put only in a policy of its own kind of scope: the pairs of
 role kind, a field of the record `role`, and scope type that do not fit. -/
@@ -973,16 +1000,17 @@ def roleScopeMisfits : Permission :=
     fun pair => [("@object", "policyRole"), ("@role.scope", pair.1), ("@scope_type", pair.2)]
 
 /-- API tokens and OAuth tokens do not create accounts in an Organization:
-the credential that authenticated the call is `@actor.credential`. -/
+the credential that authenticated the call is the system value
+`$credential`. -/
 def tokenAccountCreation : Permission :=
   (["userToken", "accountToken", "oauth"] : List Value).map fun credential =>
     [("cmd", "create"), ("area", "accounts"), ("@organisation", "*"),
-      ("@actor.credential", credential)]
+      ("$credential", credential)]
 
 /-- A connector is not enabled while its domain is not verified, nor while
 another connector is enabled for the domain. Both are fields of the record
-`domain`, which is always passed with a connector. A connector is created
-not enabled: its own field `@enabled` is `true` only after `enableConnector`. -/
+`domain`, which every check is passed. A connector is created not enabled:
+its own field `@enabled` is `true` only after `enableConnector`. -/
 def connectorExclusions : Permission :=
   [ [("cmd", "enableConnector"), ("@domain.verified", false)],
     [("cmd", "enableConnector"), ("@domain.connector_enabled", true)],
@@ -997,21 +1025,24 @@ def globalExclusions : Permission :=
     tokenAccountCreation ++ connectorExclusions
 
 /-- The sign-in an SSO domain requires: on the dashboard
-(`@actor.channel: dashboard`), a user whose email domain has an enabled
+(`$channel: dashboard`), a user whose email domain has an enabled
 connector (`%sso_domain_user: true`) is allowed only signed in by SSO
-(`@actor.sign_in: sso`). A missing `%sso_domain_user` counts as `true`
-here. -/
+(`$sign_in: sso`). A missing `%sso_domain_user` or `$channel` counts as
+met here, and a missing `$sign_in` gives nothing in the grant. -/
 def ssoGate (policy : Policy) : Policy :=
-  (policy.excluding [[("@actor.channel", "dashboard"), ("%sso_domain_user", true)]]).union
-    (Policy.both policy (.grant [[("@actor.sign_in", "sso")]]))
+  (policy.excluding [[("$channel", "dashboard"), ("%sso_domain_user", true)]]).union
+    (Policy.both policy (.grant [[("$sign_in", "sso")]]))
 
-/-- The facts of the call that every actor's record holds, whoever the
+/-- The facts of the call that the core fills for every call, whoever the
 actor is: the channel and the credential. -/
-def callFacts : Permission := [[("@actor.channel", "*"), ("@actor.credential", "*")]]
+def callFacts : Permission := [[("$channel", "*"), ("$credential", "*")]]
 
-/-- The guard on the facts of the call: a check is allowed only with a value
-for each field of `callFacts`. A check passed without one is refused by the
-policy itself, so the exclusions that test them never miss. -/
+/-- The guard on the facts of the call: a check is allowed only when the
+core filled each system value of `callFacts`. It no longer keeps an
+exclusion from missing: an exclusion that tests a system value that was not
+filled applies all the same. What it still does is refuse a call without
+them that no exclusion keeps out, such as a read of a zone of an account
+that allows API access. -/
 def requestGuard (policy : Policy) : Policy :=
   Policy.both policy (.grant callFacts)
 
@@ -1474,7 +1505,8 @@ def principals : List Principal :=
 /-! ### The policy of every actor is well formed
 
 Every key that the policy of each principal names is one a policy may
-name: a key of the message, `@field`, `@record.field`, or a derived value.
+name: a key of the message, `@field`, `@record.field`, a derived value or a
+system value.
 The kernel checks each policy, by `decide +kernel`.
 -/
 
@@ -1499,42 +1531,42 @@ def messageOf (command area : Value) (extra : List (Key × Value) := []) : Query
 def s3Message (action : Value) (extra : List (Key × Value) := []) : Query :=
   messageOf action "r2objects" extra
 
-/-- The record of a user, under `actor`: their id, whether their email
-address is verified, and whether they use two-factor authentication, with
-the facts of the call the application established when it authenticated
-it: the channel it came by, how the session signed in, if it did, and the
-credential presented. By default a session on the dashboard, signed in by
-SSO. -/
+/-- The facts about a user's request: the system values the core filled
+for it, the channel it came by, the credential presented and how the
+session signed in, if it did; and the user's record, under `actor`, with
+their id, whether their email address is verified, and whether they use
+two-factor authentication. By default a session on the dashboard, signed
+in by SSO. -/
 def actorOf (user : Value) (verified : Bool := true) (twoFactor : Bool := true)
     (channel : Value := "dashboard") (signIn : Option Value := some "sso")
     (credential : Value := "session") : Query :=
-  queryOf ([("@actor.id", user), ("@actor.email_verified", .boolean verified),
-    ("@actor.two_factor", .boolean twoFactor), ("@actor.channel", channel),
-    ("@actor.credential", credential)] ++
-    match signIn with
-    | some how => [("@actor.sign_in", how)]
-    | none => [])
+  queryOf ([("$channel", channel), ("$credential", credential)] ++
+    (match signIn with
+      | some how => [("$sign_in", how)]
+      | none => []) ++
+    [("@actor.id", user), ("@actor.email_verified", .boolean verified),
+      ("@actor.two_factor", .boolean twoFactor)])
 
-/-- The record of a user calling the API with a credential other than a
+/-- The facts about a user calling the API with a credential other than a
 session: no sign-in. -/
 def apiActor (user credential : Value) (channel : Value := "api") : Query :=
   actorOf user (channel := channel) (signIn := none) (credential := credential)
 
-/-- The record that acts for an account token or the account team, which
-is no user: the facts of the call alone. -/
+/-- The facts about a request of an account token or the account team,
+which is no user: the system values alone, and no record. -/
 def requestOf (channel credential : Value) : Query :=
-  queryOf [("@actor.channel", channel), ("@actor.credential", credential)]
+  queryOf [("$channel", channel), ("$credential", credential)]
 
-/-- Sara's record, on the dashboard. -/
+/-- The facts about Sara's request, on the dashboard. -/
 def sara : Query := actorOf "sara"
 
-/-- Sara's record, calling by a channel with a credential. -/
+/-- The facts about Sara's request, by a channel with a credential. -/
 def saraVia (channel credential : Value) : Query := apiActor "sara" credential channel
 
 /-- The facts of a call the account team makes, on the dashboard with a session. -/
 def teamCall : Query := requestOf "dashboard" "session"
 
-/-- Sara's record for an S3 call with a temporary credential. -/
+/-- The facts about Sara's S3 call with a temporary credential. -/
 def saraS3 : Query := saraVia "s3" "tempCredential"
 
 /-- The derived value of a check made for a user whose email domain has an
@@ -1553,6 +1585,12 @@ exclusion that tests it then applies wherever the rest of its pattern
 matches. -/
 def passed : List (Key × Value) :=
   [("@account.", true), ("@group.", true), ("@role.", true), ("@domain.", true)]
+
+-- `passed` names every record that an exclusion tests: for each principal of the world,
+-- each record of `Policy.excludedRecords` of its policy is one of the four. The kernel
+-- checks it, by `decide +kernel`.
+example : ∀ principal ∈ principals, ∀ record ∈ (policy principal).excludedRecords,
+    (markRecord record, Value.boolean true) ∈ passed := by decide +kernel
 
 /-- The facts of an entity: its own fields and the named records it is
 passed with, then the derived values given, then `%sso_domain_user: false`
@@ -1610,11 +1648,11 @@ def userTokenEntity (id owner : Value) (derived : List (Key × Value) := []) : Q
   factsOf [("@id", id), ("@token", id), ("@level", "user"), ("@owner_user", owner)] derived
 
 /-- The Organization an account is in, its field `@organisation`, and the
-record of that Organization, `org`, with its kind and the Distributor above
-it, if any. -/
+record of that Organization, `org`, with the key that says it was passed,
+its kind and the Distributor above it, if any. -/
 def inOrganisation (id kind : Value) (distributor : Option Value := none) :
     List (Key × Value) :=
-  [("@organisation", id), ("@org.kind", kind)] ++
+  [("@organisation", id), ("@org.", true), ("@org.kind", kind)] ++
     match distributor with
     | some above => [("@org.distributor", above)]
     | none => []
@@ -1635,7 +1673,8 @@ def orgEntity (id kind : Value) (distributor : Option Value := none)
 
 /-- A new Organization of a kind, under a parent if it has one. The record
 of the company it is made for, `company`, says whether the company already
-has an Enterprise Organization; `none` leaves the record out. -/
+has an Enterprise Organization, with the key that says it was passed;
+`none` leaves the record out. -/
 def newOrganisation (kind : Value) (parent : Option Value := none)
     (company : Option Bool := some false) (derived : List (Key × Value) := []) : Query :=
   factsOf (([("@id", "orgNew"), ("@kind", kind)] : List (Key × Value)) ++
@@ -1643,7 +1682,7 @@ def newOrganisation (kind : Value) (parent : Option Value := none)
       | some id => [("@parent", id)]
       | none => []) ++
     match company with
-    | some has => [("@company.has_enterprise_org", .boolean has)]
+    | some has => [("@company.", true), ("@company.has_enterprise_org", .boolean has)]
     | none => []) derived
 
 /-- The message of creating an Organization under an account the actor
@@ -1651,15 +1690,17 @@ runs, which it names. -/
 def creatingUnder (account : Value) : Query :=
   messageOf "create" "organisations" [("account", account)]
 
-/-- A user's record, on the dashboard, signed in by SSO with a session, with
-the field `left` left out: the facts as they must never be passed. -/
+/-- The facts about a user's request, on the dashboard, signed in by SSO
+with a session, without the key `left`. A field of the actor's record is
+then absent: the record was passed, and lacks it. A system value is then
+not filled, and counts as left out. -/
 def actorWithout (user : Value) (left : Key) (channel : Value := "dashboard") : Query :=
-  queryOf ((([("@actor.id", user), ("@actor.email_verified", true),
-    ("@actor.two_factor", true), ("@actor.channel", channel), ("@actor.sign_in", "sso"),
-    ("@actor.credential", "session")] : List (Key × Value))).filter (·.1 != left))
+  queryOf ((([("$channel", channel), ("$credential", "session"), ("$sign_in", "sso"),
+    ("@actor.id", user), ("@actor.email_verified", true),
+    ("@actor.two_factor", true)] : List (Key × Value))).filter (·.1 != left))
 
 /-- The policy of a principal without `requestGuard`: what the check would
-allow if the facts of the call could be left out. -/
+allow if the guard did not ask for the facts of the call. -/
 def withoutRequestGuard (principal : Principal) : Policy :=
   ssoGate ((principalPolicy world principal).excluding globalExclusions)
 
@@ -1677,8 +1718,8 @@ def connectorEntity (account domain : Value) (verified : Bool) (enabled : Bool :
     inAccount account ++ [("@domain.verified", .boolean verified),
       ("@domain.connector_enabled", .boolean enabled)]) derived
 
--- The names each check is passed are as the grammar says: field names, and
--- the records `account`, `org`, `target_org`, `company`, `domain`, `group` and `role`.
+-- The names the check tests meet its four conditions: the fields of the entity, and the
+-- records `account`, `org`, `target_org`, `company`, `domain`, `group` and `role`.
 example : WellNamed [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]
     [("account", [("two_factor_enforced", true), ("api_access", true)])] := by decide
 example : WellNamed [("id", "gamma"), ("level", "account"), ("account", "gamma"),
@@ -1689,6 +1730,18 @@ example : WellNamed [("id", "gamma"), ("level", "account"), ("account", "gamma")
 example : WellNamed [("id", "orgNew"), ("kind", "enterprise")]
     [("company", [("has_enterprise_org", false)])] := by decide
 
+-- The four conditions hold of every field of an entity and every record the analysis
+-- passes, taken together.
+example : WellNamed
+    [("account", ""), ("bucket", ""), ("created_by", ""), ("distributor", ""),
+      ("enabled", false), ("group", ""), ("id", ""), ("kind", ""), ("level", ""),
+      ("member", ""), ("object", ""), ("object_key", ""), ("organisation", ""),
+      ("owner_user", ""), ("parent", ""), ("resource", ""), ("scope_type", ""),
+      ("source", ""), ("sso_domain", ""), ("team_access_end", ""), ("token", ""),
+      ("two_factor_enforced", false), ("zone", "")]
+    [("account", []), ("company", []), ("domain", []), ("group", []), ("org", []),
+      ("role", []), ("target_org", [])] := by decide
+
 -- The core writes those names as the keys the examples use.
 example : checkedFacts [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]
       [("account", [("two_factor_enforced", false), ("api_access", true)])]
@@ -1697,9 +1750,48 @@ example : checkedFacts [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("accou
       ("@account.", true), ("@account.two_factor_enforced", false),
       ("@account.api_access", true), ("%sso_domain_user", false)] : List (Key × Value)) := by
   decide
-example : actorFacts [("id", "sara"), ("email_verified", true), ("two_factor", true)] =
-    ([("@actor.id", "sara"), ("@actor.email_verified", true), ("@actor.two_factor", true)] :
+example : requestFacts [("channel", "dashboard"), ("credential", "session"), ("sign_in", "sso")]
+      [("id", "sara"), ("email_verified", true), ("two_factor", true)] =
+    ([("$channel", "dashboard"), ("$credential", "session"), ("$sign_in", "sso"),
+      ("@actor.id", "sara"), ("@actor.email_verified", true), ("@actor.two_factor", true)] :
       List (Key × Value)) := by decide
+
+/-! ### The check, with its names
+
+`Policy.check` is the check as an implementation makes it, from what is
+passed: the message, the system values, the actor's fields, the entity's
+fields, the records and the derived values. With the names as the grammar
+says it gives the answer of the entity check. With a name that breaks a
+condition it gives an error that names it, and no answer.
+-/
+
+/-- The records passed with a DNS record of `acme`: the account, with its
+settings, and the other three with no fields. -/
+def acmeRecords : List (String × List (String × Value)) :=
+  [("account", [("two_factor_enforced", false), ("api_access", true)]), ("group", []),
+    ("role", []), ("domain", [])]
+
+-- Dora edits a DNS record of `acme` on the dashboard.
+example : (policy (.session "dora")).check (messageOf "update" "dns")
+    [("channel", "dashboard"), ("credential", "session"), ("sign_in", "sso")]
+    [("id", "dora"), ("email_verified", true), ("two_factor", true)]
+    [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")] acmeRecords
+    [("sso_domain_user", false)] = .ok true := by decide
+-- A field of the entity named `account.two_factor_enforced` would be read as the field of
+-- the record `account`. The check names it, and gives no answer.
+example : (policy (.session "dora")).check (messageOf "update" "dns")
+    [("channel", "dashboard"), ("credential", "session"), ("sign_in", "sso")]
+    [("id", "dora"), ("email_verified", true), ("two_factor", true)]
+    [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme"),
+      ("account.two_factor_enforced", false)] acmeRecords
+    [("sso_domain_user", false)] = .error (.field "account.two_factor_enforced") := by decide
+-- A record passed with the entity under the name `actor` would state facts about the actor.
+example : (policy (.session "dora")).check (messageOf "update" "dns")
+    [("channel", "dashboard"), ("credential", "session"), ("sign_in", "sso")]
+    [("id", "dora"), ("email_verified", true)]
+    [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]
+    (acmeRecords ++ [("actor", [("two_factor", (true : Value))])])
+    [("sso_domain_user", false)] = .error .actor := by decide
 
 /-! ## Members and sign-in to the account -/
 
@@ -1717,9 +1809,11 @@ example : ¬ (policy (.session "sven")).AllowsOperation (messageOf "create" "mem
     (actorOf "sven" (verified := false)) (.create (memberEntity "newbie")) := by decide
 example : ¬ (policy (.session "sven")).AllowsOperation (messageOf "create" "domainGroups")
     (actorOf "sven" (verified := false)) (.create (accountPart "domainGroups")) := by decide
--- With `@actor.email_verified` left out, the exclusion that tests it keeps nothing out:
--- Sven's grants let him invite. This is why the application always passes the field.
--- The policy holds it too: `userFacts` asks that it has a value, so the check is refused.
+-- With `@actor.email_verified` missing from the actor's record, the field is absent, and
+-- not left out: the actor's record is always passed. So the exclusion that tests it keeps
+-- nothing out, and Sven's grants let him invite. This is why the application always passes
+-- the field. The policy holds it too: `userFacts` asks that it has a value, so the check is
+-- refused.
 example : (userGrants world "sven").AllowsOperation (messageOf "create" "members")
     (actorWithout "sven" "@actor.email_verified") (.create (memberEntity "newbie")) := by
   decide
@@ -1822,15 +1916,48 @@ example : (policy (.session "dora")).AllowsOperation (messageOf "update" "dns")
     (actorOf "dora" (twoFactor := false)) (.update (zoneEntity "z1") (zoneEntity "z1")) := by
   decide
 
--- With `@actor.two_factor` left out, the exclusion of two-factor enforcement keeps
--- nothing out: Ben's grants let him edit `beta`'s DNS. This is why the application
--- always passes the field. `userFacts` asks that it has a value, so the check is refused.
+-- With `@actor.two_factor` missing from the actor's record, the field is absent, and the
+-- exclusion of two-factor enforcement keeps nothing out: Ben's grants let him edit `beta`'s
+-- DNS. This is why the application always passes the field. `userFacts` asks that it has a
+-- value, so the check is refused.
 example : (userGrants world "ben").AllowsOperation (messageOf "update" "dns")
     (actorWithout "ben" "@actor.two_factor")
     (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
 example : ¬ (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
     (actorWithout "ben" "@actor.two_factor")
     (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
+
+/-- A DNS record of `beta`, passed with the record `account` that lacks the field
+`two_factor_enforced`: the record was passed, so the field is absent, and not left out. -/
+def betaWithoutEnforcement : Query :=
+  factsOf [("@id", "zb"), ("@level", "zone"), ("@zone", "zb"), ("@account", "beta"),
+    ("@account.api_access", false)] []
+
+-- A field missing from a record that was passed is not met in an exclusion: the exclusion
+-- of two-factor enforcement does not apply, and Ben edits `beta`'s DNS without a second
+-- factor. This is why the application passes the record with every field tested.
+example : leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+    betaWithoutEnforcement) "@account.two_factor_enforced" = false := by decide
+example : (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
+    (actorOf "ben" (twoFactor := false))
+    (.update betaWithoutEnforcement betaWithoutEnforcement) := by decide
+
+/-- The same DNS record of `beta` passed without the record `account`: the facts say that
+the other three records were passed, and not that one. -/
+def betaWithoutAccount : Query :=
+  factsOf [("@id", "zb"), ("@level", "zone"), ("@zone", "zb"), ("@account", "beta")] []
+    (passed.filter fun mark => mark.1 != "@account.")
+
+-- With the record `account` left out, its field counts as met in the exclusion, and the
+-- exclusion of two-factor enforcement applies: Ben is refused without a second factor, and
+-- allowed with one.
+example : leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+    betaWithoutAccount) "@account.two_factor_enforced" = true := by decide
+example : ¬ (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
+    (actorOf "ben" (twoFactor := false))
+    (.update betaWithoutAccount betaWithoutAccount) := by decide
+example : (policy (.session "beth")).AllowsOperation (messageOf "update" "dns")
+    (actorOf "beth") (.update betaWithoutAccount betaWithoutAccount) := by decide
 
 /-! ### Rule 7: Under 2FA enforcement, a non-Super Administrator accepts with 2FA (Covered) -/
 
@@ -1874,13 +2001,28 @@ example : (policy (.session "dora")).AllowsOperation
 
 /-! ## Roles and scopes -/
 
--- With `@actor.channel` left out, the exclusion of API calls keeps nothing out: Beth
--- reads `beta`'s DNS, whose API access is off. This is why the application always
--- passes the field. `callFacts` asks that it has a value, so the check is refused.
-example : (withoutRequestGuard (.session "beth")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "beth" "@actor.channel") (.load (zoneEntity "zb" "beta")) := by decide
+-- With `$channel` not filled, the system value counts as left out, and the exclusion of
+-- API calls applies: Beth does not read `beta`'s DNS, whose API access is off, even without
+-- `requestGuard`. Leaving the channel out gains nothing.
+example : leftOut (gather (messageOf "load" "dns") (actorWithout "beth" "$channel")
+    (zoneEntity "zb" "beta")) "$channel" = true := by decide
+example : ¬ (withoutRequestGuard (.session "beth")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "beth" "$channel") (.load (zoneEntity "zb" "beta")) := by decide
 example : ¬ (policy (.session "beth")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "beth" "@actor.channel") (.load (zoneEntity "zb" "beta")) := by decide
+    (actorWithout "beth" "$channel") (.load (zoneEntity "zb" "beta")) := by decide
+-- What the guard still does: where no exclusion tests the channel, a call without it is
+-- allowed without `requestGuard`, and refused with it. Dora reads `acme`'s DNS, which allows
+-- API access.
+example : (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "dora" "$channel") (.load (zoneEntity "z1")) := by decide
+example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "dora" "$channel") (.load (zoneEntity "z1")) := by decide
+-- The same holds of the credential. No exclusion that tests `$credential` matches a read,
+-- so the read without it is allowed without `requestGuard`, and refused with it.
+example : (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "dora" "$credential") (.load (zoneEntity "z1")) := by decide
+example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "dora" "$credential") (.load (zoneEntity "z1")) := by decide
 
 /-! ### Rule 9: An account-scoped role applies to the account and all its domains (Covered) -/
 
@@ -1895,6 +2037,14 @@ example : (policy (.session "dan")).AllowsOperation (messageOf "update" "dns") (
     (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
 example : ¬ (policy (.session "dan")).AllowsOperation (messageOf "update" "dns")
     (actorOf "dan") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
+-- A list of `acme`'s DNS records shows Dan the one of his domain. Each record is checked as
+-- its load, with the message that loads one DNS record (`Policy.visible`), and not with the
+-- message that asked for the list, which none of Dan's grants names.
+example : ((policy (.session "dan")).visible (messageOf "load" "dns") (actorOf "dan")
+    [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).map (· "@id") =
+      [some ("z1" : Value)] := by decide
+example : ((policy (.session "dan")).visible (messageOf "list" "dns") (actorOf "dan")
+    [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).length = 0 := by decide
 
 /-! ### Rule 11: A role on a domain group applies to each domain in the group (Covered) -/
 
@@ -2072,6 +2222,26 @@ example : ¬ (policy (.session "sara")).AllowsOperation
     (messageOf "create" "members" [("channel", "scim")])
     sara (.create (groupMemberEntity "scimOps" "scim" ssoUser)) := by decide
 
+/-- A new member of `acme` passed without the record `group`: a member is in no user
+group, and the facts say that the other three records were passed, and not that one. -/
+def newbieWithoutGroup : Query :=
+  factsOf (([("@id", "newbie"), ("@object", "member"), ("@level", "account"),
+    ("@member", "newbie")] : List (Key × Value)) ++ inAccount "acme") ssoUser
+    (passed.filter fun mark => mark.1 != "@group.")
+
+-- With the record `group` left out, `@group.source` counts as met, and the exclusion of
+-- changes to what SCIM syncs applies: Sara invites no member.
+example : leftOut (gather (messageOf "create" "members") sara newbieWithoutGroup)
+    "@group.source" = true := by decide
+example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
+    (.create newbieWithoutGroup) := by decide
+-- The same member with the record `group` passed with no fields, as a member that is in no
+-- group is: the field is absent, the exclusion does not apply, and Sara invites them.
+example : leftOut (gather (messageOf "create" "members") sara
+    (memberEntity "newbie" (derived := ssoUser))) "@group.source" = false := by decide
+example : (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
+    (.create (memberEntity "newbie" (derived := ssoUser))) := by decide
+
 /-! ### Rule 22: The account team edits only while the approved window lasts (Derived value) -/
 
 /-!
@@ -2203,7 +2373,7 @@ example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "update" "org
 /-!
 No permission group grants reading, updating or deleting an Organization,
 or managing its members, so a token is refused by default deny. The
-credential is `@actor.credential`, from the actor's record: a message that
+credential is `$credential`, a system value the core fills: a message that
 writes `credential: globalKey` changes nothing. The Global API Key has its user's
 access.
 -/
@@ -2415,7 +2585,7 @@ example : (policy (.userToken "t11")).AllowsOperation
 example : ¬ (policy (.userToken "t11")).AllowsOperation
     (messageOf "create" "accounts") (apiActor "olga" "userToken")
     (.create (newAcmeAccount true)) := by decide
--- The credential is read from the actor's record: a message that writes
+-- The credential is read from the system values the core filled: a message that writes
 -- `credential: session` changes nothing.
 example : ¬ (policy (.userToken "t11")).AllowsOperation
     (messageOf "create" "accounts" [("credential", "session")]) (apiActor "olga" "userToken")
@@ -2423,15 +2593,28 @@ example : ¬ (policy (.userToken "t11")).AllowsOperation
 example : (policy (.session "olga")).AllowsOperation
     (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
     (.create (newAcmeAccount true)) := by decide
+-- The policy checked is the token's because the credential is a token, and the exclusion
+-- reads the credential from `$credential`. The rule rests on the core filling that value
+-- in agreement with the principal whose policy it checks. A pairing the core never makes
+-- shows it: the token's policy, checked with the facts of a session, would create the
+-- account.
+example : (policy (.userToken "t11")).AllowsOperation
+    (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
+    (.create (newAcmeAccount true)) := by decide
 
--- With `@actor.credential` left out, the exclusion of tokens keeps nothing out: Olga's
--- token creates an account in her Organization. This is why the application always
--- passes the field. `callFacts` asks that it has a value, so the check is refused.
-example : (withoutRequestGuard (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (actorWithout "olga" "@actor.credential" "api")
+-- With `$credential` not filled, the system value counts as met in the exclusion of
+-- tokens, which applies: Olga's token creates no account in her Organization, even without
+-- `requestGuard`. Leaving the credential out gains nothing.
+example : ¬ (withoutRequestGuard (.userToken "t11")).AllowsOperation
+    (messageOf "create" "accounts") (actorWithout "olga" "$credential" "api")
     (.create (newAcmeAccount true)) := by decide
 example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (actorWithout "olga" "@actor.credential" "api")
+    (messageOf "create" "accounts") (actorWithout "olga" "$credential" "api")
+    (.create (newAcmeAccount true)) := by decide
+-- Nor does her session, checked without it: the exclusion cannot tell a session from a
+-- token there, and applies.
+example : ¬ (withoutRequestGuard (.session "olga")).AllowsOperation
+    (messageOf "create" "accounts") (actorWithout "olga" "$credential")
     (.create (newAcmeAccount true)) := by decide
 
 /-! ### Rule 41: An account's Super Administrator adds it to an Organization if in none (Covered) -/
@@ -2477,9 +2660,9 @@ def movingTo (target : Value) : Query :=
   messageOf "moveAccount" "accounts" [("target", target)]
 
 /-- The record of the Organization an account is moved to, `target_org`,
-with the Distributor above it. -/
+with the key that says it was passed and the Distributor above it. -/
 def targetOrg (distributor : Value) : List (Key × Value) :=
-  [("@target_org.distributor", distributor)]
+  [("@target_org.", true), ("@target_org.distributor", distributor)]
 
 -- An Enterprise Organization takes one in; an MSSP or a Distributor does not.
 example : (policy (.session "olga")).AllowsEntity (messageOf "addAccount" "organisations")
@@ -2858,6 +3041,11 @@ example : ¬ (policy (.userToken "t4")).AllowsEntity
 example : ¬ (policy (.userToken "t4")).AllowsEntity
     (messageOf "PutObject" "r2objects" [("channel", "s3")]) (saraVia "api" "userToken")
     (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
+-- With `$channel` not filled, the grant that tests it gives nothing, without
+-- `requestGuard` too.
+example : ¬ (withoutRequestGuard (.userToken "t4")).AllowsEntity
+    (s3Message "PutObject") (actorWithout "sara" "$channel")
+    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
 
 /-! ### Rule 62: A temporary credential keeps to its bucket, actions and objects (Covered) -/
 
@@ -2913,9 +3101,16 @@ and the records of email domains: `true` when the part of the address after
 `@` is a domain whose record names an enabled SSO connector. A policy
 cannot ask whether an address ends with a domain
 (`no_policy_checks_email_domain`). With the value given, the dashboard is
-allowed to such a user only by a grant of `@actor.sign_in: sso`. The exclusion
-tests the value, so a check made without it is refused on the dashboard
-unless the session signed in by SSO.
+allowed to such a user only by a grant of `$sign_in: sso`, a system value.
+The exclusion tests `$channel: dashboard` and the derived value, and a pair
+whose value was left out counts as met. So a check made on the dashboard
+without the derived value is held to what a user of an SSO domain is held
+to: it is refused unless the session signed in by SSO. On another channel
+the exclusion does not apply, with the value or without it. A check made
+without `$channel` is held to what the dashboard is held to, and
+`requestGuard` refuses it besides. A check made without `$sign_in` is
+refused where the exclusion applies: the grant that tests it gives
+nothing.
 -/
 
 example : (policy (.session "sara")).AllowsOperation (messageOf "load" "dns") sara
@@ -2936,10 +3131,19 @@ example : (policy (.session "dora")).AllowsOperation
     (messageOf "load" "dns") (actorOf "dora" (signIn := some "password"))
     (.load (zoneEntity "z1")) := by decide
 
+-- With `$sign_in` not filled, the grant of `$sign_in: sso` gives nothing: Sara, of an SSO
+-- domain, is refused on the dashboard, without `requestGuard` too. Dora, of no SSO
+-- domain, is not asked for it.
+example : ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "sara" "$sign_in") (.load (zoneEntity "z1" (derived := ssoUser))) := by
+  decide
+example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorWithout "dora" "$sign_in") (.load (zoneEntity "z1")) := by decide
+
 /-- A DNS record of `z1` passed with no `%sso_domain_user`. -/
 def zoneWithoutSso : Query :=
   queryOf (([("@id", "z1"), ("@level", "zone"), ("@zone", "z1")] : List (Key × Value)) ++
-    inAccount "acme")
+    inAccount "acme" ++ passed)
 
 -- Left out, the value counts as met in the exclusion: Dora is refused on the dashboard
 -- signed in with a password, and allowed signed in by SSO.
@@ -2948,6 +3152,26 @@ example : ¬ (policy (.session "dora")).AllowsOperation
     (.load zoneWithoutSso) := by decide
 example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
     (actorOf "dora") (.load zoneWithoutSso) := by decide
+-- On the API the exclusion does not apply, with the value or without it.
+example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
+    (actorOf "dora" (channel := "api") (signIn := some "password"))
+    (.load zoneWithoutSso) := by decide
+
+/-- The facts about Sara's request with `$channel` not filled, signed in as `how`. -/
+def saraWithoutChannel (how : Value) : Query :=
+  queryOf [("$credential", "session"), ("$sign_in", how), ("@actor.id", "sara"),
+    ("@actor.email_verified", true), ("@actor.two_factor", true)]
+
+-- With `$channel` not filled, the check is held to what the dashboard is held to. Without
+-- `requestGuard`, Sara is refused signed in with a password, and allowed signed in by SSO.
+-- With the guard she is refused either way.
+example : ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+    (saraWithoutChannel "password") (.load (zoneEntity "z1" (derived := ssoUser))) := by
+  decide
+example : (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+    (saraWithoutChannel "sso") (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
+example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "load" "dns")
+    (saraWithoutChannel "sso") (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
 
 /-! ### Rule 65: An SSO domain is enabled on one account at a time (Covered) -/
 
