@@ -29,11 +29,6 @@ stated, and it is not fixed.
 Coverage is what is measured, and not cost. A check is made fresh each time
 it is needed, with nothing cached, and for one entity at a time.
 
-The five analyses listed at the end of this page were made before a key
-said which source it reads. Each is redone on this method by a change of
-its own. [The analyses](#the-analyses) says which method each is on, and
-how the earlier method differs.
-
 ## What the application does
 
 The rule answers one question: does this policy allow this query? The
@@ -132,9 +127,12 @@ data, so neither a list nor its members are facts.
 
 - A list the actor holds is the actor's records. Each record gives
   patterns that name its own value, as each channel a person is in gives a
-  pattern with `@channel: c1`.
+  pattern with `@channel: c1`. A record that names the actor is the
+  actor's, wherever the application shows it: the people listed to post in
+  a channel are each a record of the person listed, as a membership is.
 - Whether a value is in a list the entity holds, or in one reached from
-  the entity, is a derived value.
+  the entity, is a derived value. Such a list relates the entity to
+  something other than the actor, as the workspaces a channel lies in.
 - A choice among a small fixed set is not a list of data. A setting that
   says which role types may archive a channel is stored as one yes or no
   field for each role type, as in `@workspace.archive_member: true`. The
@@ -247,10 +245,7 @@ list is there to be checked.
 ## What the analyses share
 
 [`SenecaAccess/Coverage/Basic.lean`](../../SenecaAccess/Coverage/Basic.lean)
-has what more than one analysis uses, on the entity check as it now is. An
-analysis that is not yet redone uses
-[`Earlier/Basic.lean`](../../SenecaAccess/Earlier/Basic.lean), which has
-the same on the check as it was. Neither adds anything to the rule.
+has what more than one analysis uses. It adds nothing to the rule.
 
 - **Both.** A token may do only what its own grants and its owner's both
   allow. A policy has no constructor for that, and needs none:
@@ -297,51 +292,13 @@ the Lean shows it; the failings; and the share.
 
 ## The analyses
 
-Each of the five analyses was made before a key said which source it
-reads, and is redone on the method above by a change of its own. The
-Method column says which method an analysis is on: "As above" for one that
-is redone, and "Earlier" for one that is not. Until an analysis is redone,
-its page and its Lean are as they were made, and its numbers are those of
-the earlier method. For an analysis on the earlier method, the last column
-is its share with computed facts, which is what that method calls derived
-values.
-
-| Model | Analysis | Lean | Method | Rules | Covered | With derived values |
-| ----- | -------- | ---- | ------ | ----- | ------- | ------------------- |
-| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | As above | 56 | 82% | 100% |
-| A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | As above | 49 | 78% | 100% |
-| Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | Earlier | 71 | 89% | 100% |
-| GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | As above | 57 | 74% | 100% |
-| Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | As above | 66 | 88% | 100% |
-
-### The earlier method
-
-An analysis on the earlier method differs from the method above in five
-ways.
-
-- **One set of keys.** The context of the operation, the actor and the
-  entity are three queries whose keys have no marks. Where two of them
-  give a key, the context's value is taken first, then the actor's, then
-  the entity's. The Lean is built on that check, which
-  [`SenecaAccess/Earlier/`](../../SenecaAccess/Earlier/Entity.lean) keeps,
-  with what the analyses share in
-  [`Earlier/Basic.lean`](../../SenecaAccess/Earlier/Basic.lean).
-- **Computed facts.** What the method above calls a derived value is
-  called a computed fact, and is passed under a key with no mark. The
-  class is named Computed fact, and the second share is given as "with
-  computed facts".
-- **A list as keys.** A list is passed as one fact for each member, with
-  the member named in the key, as in `inOrg_acme: yes` for each
-  organisation a person is in. Every analysis but the shop's does this.
-  The method above does not allow it. A rule decided that way was classed
-  as covered. Redone, it is decided another way, and its class may change.
-- **A missing fact meets nothing.** An exclusion that tests a computed
-  fact the application leaves out is not met. So leaving the fact out can
-  let a request through.
-- **Every value is a string.** A fact is passed as a string, as in
-  `private: yes`. Redone, a value has the type it is stored in.
-
-So a share in the table may change when its analysis is redone.
+| Model | Analysis | Lean | Rules | Covered | With derived values |
+| ----- | -------- | ---- | ----- | ------- | ------------------- |
+| An online shop | [ecommerce.md](ecommerce.md) | [`Coverage/Ecommerce.lean`](../../SenecaAccess/Coverage/Ecommerce.lean) | 56 | 82% | 100% |
+| A B2B SaaS of closed organisations | [saas.md](saas.md) | [`Coverage/Saas.lean`](../../SenecaAccess/Coverage/Saas.lean) | 49 | 78% | 100% |
+| Slack | [slack.md](slack.md) | [`Coverage/Slack.lean`](../../SenecaAccess/Coverage/Slack.lean) | 71 | 72% | 100% |
+| GitHub | [github.md](github.md) | [`Coverage/GitHub.lean`](../../SenecaAccess/Coverage/GitHub.lean) | 57 | 74% | 100% |
+| Cloudflare | [cloudflare.md](cloudflare.md) | [`Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean) | 66 | 88% | 100% |
 
 ## Sessions
 
