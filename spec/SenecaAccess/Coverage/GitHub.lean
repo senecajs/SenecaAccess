@@ -1191,7 +1191,7 @@ theorem ip_list_refuses_everyone (actor : Actor) (message facts entity : Query)
   · exact ⟨_, hlist, .inr rfl⟩
   · rcases hout with hfalse | hnone
     · exact ⟨_, hfalse, .inr rfl⟩
-    · exact absurd hnone (hkeep (by decide))
+    · exact absurd ((leftOut_of_derived (by decide) hnone).symm.trans hkeep) (by decide)
 
 /-- **No actor pushes to an archived repository**, organisation owners and
 tokens included. -/
@@ -1227,7 +1227,7 @@ every actor. Take the facts of an entity with no value for a derived key.
 If the actor's policy refuses the entity once that key is given a value,
 whatever the value, it refuses the entity with the key left out. So the
 application cannot let a request through by leaving out `%org_member`,
-`%ip_allowed` or any other derived value (`Policy.AllowsEntity.supply`). -/
+`%ip_allowed` or any other derived value (`Policy.AllowsEntity.supply_derived`). -/
 theorem refused_with_derived_left_out (actor : Actor) (message facts : Query)
     (pairs : List (Key × Value)) (key : Key) (value : Value)
     (hderived : sourceOf key = .derived) (hnone : pairs.lookup key = none)
@@ -1236,7 +1236,7 @@ theorem refused_with_derived_left_out (actor : Actor) (message facts : Query)
     ¬ (policyOf actor).AllowsEntity message facts (queryOf pairs) := by
   intro hallowed
   apply hrefused
-  refine hallowed.supply ?_ ?_
+  refine hallowed.supply_derived ?_ ?_
   · intro name found hfound
     have hne : name ≠ key := by
       rintro rfl
@@ -1405,7 +1405,8 @@ def deltaRepo : List (Key × Value) :=
     List (Key × Value)) ++ deltaOrg
 
 /-- `paul/notes`, a private repository of a personal account. A personal
-account is no organisation, so no record `org` is passed. -/
+account is no organisation, so the record `org` is passed with no fields
+(`passed`). -/
 def notes : List (Key × Value) :=
   [ ("@repo", "paul/notes"), ("@account", "paul"), ("@visibility", "private"),
     ("@archived", false) ]
@@ -1805,11 +1806,20 @@ def passing : List (Key × Value) :=
   [ ("%ip_allowed", true), ("%sso_active", true), ("%interaction_limited", false),
     ("%token_live", true), ("%lifetime_ok", true), ("%admin_changes", true) ]
 
+/-- The records that an exclusion of some policy tests: the organisation
+and the pull request. Every check is passed both, with no fields where the
+entity has none: a repository in a personal account has no organisation,
+and most checks are about no pull request. The core writes for each that
+it was passed (`markRecord`). A record that is not passed counts as left
+out, and an exclusion that tests it then applies wherever the rest of its
+pattern matches. -/
+def passed : List (Key × Value) := [("@org.", true), ("@pull_request.", true)]
+
 /-- The facts of an entity for one check: its own fields, the records
-passed with it, its derived values, and those of `passing` it does not
-give. -/
+passed with it, its derived values, those of `passing` it does not give,
+and the keys that say which records were passed. -/
 def facts (entity : List (Key × Value)) : Query :=
-  queryOf (entity ++ passing)
+  queryOf (entity ++ passing ++ passed)
 
 /-- A message: the action, the kind of entity, and what else the sender
 names. -/
@@ -2305,7 +2315,7 @@ example : may eli (onBranch "push" "feature/x") (unprotected ++ apiFork) := by d
 -- Mia writes to `api` by a grant of her own, which the fork does not inherit.
 example : may mia (onBranch "push" "feature/x") (unprotected ++ api) := by decide
 example : ¬ may mia (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
--- The fork is in tara's personal account, and no record `org` is passed with it: the
+-- The fork is in tara's personal account, so the record `org` is passed with no fields: the
 -- sources say a private fork inherits the upstream's team access, and say nothing of
 -- whether the upstream organisation's two-factor rule, single sign-on or IP allow list
 -- reach that access. Here they do not. Nate, without two-factor authentication, is

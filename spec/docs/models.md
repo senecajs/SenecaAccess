@@ -50,7 +50,7 @@ Of the three properties above, a policy changes two and keeps one.
   that the grants do not permit (`Policy.Allows.permits_grants`).
 - **No longer monotone in the facts.** An added fact can turn a yes into a
   no, though only by meeting an exclusion
-  (`Policy.Allows.extend_of_not_excluded`). So a fact that is left out can
+  (`Policy.Allows.extend_of_not_excluded`). So a fact that is missing can
   escape an exclusion (`Policy.exception_exists`).
 - **Still one fact at a time.** An exclusion tests facts the way a grant
   does.
@@ -123,16 +123,18 @@ Five consequences for design:
   a fact may be missing, ask for the safe value in the grant
   (`@private: false`) rather than excluding the unsafe one
   (`@private: true`). Or have the grant ask, with the star, that the fact
-  is present (`@private: *`), so that it cannot be left out.
-- **A derived value is the exception.** In the entity check, an exclusion
-  that tests a derived value still applies when the value is missing. So
-  the calling code gains nothing for a request by leaving one out
-  (`Policy.AllowsEntity.supply`). A stored fact is no exception. A
-  pattern of an exclusion that tests a field of a named record does not
-  match when the calling code does not pass that record
-  (`gather_markRecordField_of_not_passed`). So the calling code passes
-  every record that an exclusion tests, or the grant asks for the field in
-  one of the two ways above.
+  is present (`@private: *`), so that a check without it is refused.
+- **What is left out is the exception.** In the entity check, three
+  kinds of fact count as left out: a derived value that was not passed,
+  a system value that was not filled, and a field of a named record that
+  was not passed (`leftOut`). An exclusion that tests one still applies.
+  So nothing is gained for a request by leaving one out
+  (`Policy.AllowsEntity.supply`, and `Policy.AllowsEntity.supply_system`
+  for a system value). A field that a passed record lacks is
+  no exception: a pattern of an exclusion that tests it does not match.
+  So the calling code passes each record with a value for every field an
+  exclusion tests, or the grant asks for the field in one of the two ways
+  above.
 
 ## Zanzibar in particular
 
@@ -149,8 +151,8 @@ record, but one change of membership may then touch many permissions. The
 other way round, field values have to be mirrored as relationships.
 
 What the core has that Zanzibar finds hard: a policy is already a filter,
-so listing what an actor may read needs nothing extra
-(`Policy.mem_visible_iff`).
+so listing what an actor may load needs nothing extra
+(`Policy.mem_visible_iff_load`).
 
 ## Entities
 
@@ -166,17 +168,22 @@ Each source has its own keys, and a key says which it reads by its mark
 | none, as in `cmd` | The Seneca message. |
 | `@`, as in `@status`, `@actor.role` | A stored record: the entity that is checked, or a record passed under a name, as the actor's is under `actor`. |
 | `%`, as in `%member` | A value the calling code derived for this check. |
-| `$` | Nothing. The mark is kept for Seneca's own values, and no `$` key is defined. |
+| `$`, as in `$sign_in` | A system value: one that Seneca establishes about the request. The core fills it. |
 
 The calling code passes fields, records and derived values under their
-names, and the core adds the marks. Two things follow, whatever the names
-are.
+names, and the core adds the marks. The core also fills the system
+values, and writes for each record passed with the entity that it was
+passed (`markRecord`). Three things follow, whatever the names are.
 
 - **A message cannot state a fact.** A key with a mark is never read from
   the message, so values the sender writes in a message are never taken as
   facts about a stored entity (`Policy.allowsEntity_congr_message`).
 - **A fact cannot change what the message says.** A key with no mark is
   read from the message alone (`gather_congr_facts`).
+- **The calling code states no system value.** A `$` key is read from
+  what the core filled, and from nowhere else (`gather_markSystem`,
+  `gather_of_system_eq_none`). This specification names no system value:
+  which there are is for Seneca to define.
 
 The check reads each fact as it was passed when the names are as the
 grammar says: each field of the entity has a field name, each record is
@@ -189,8 +196,14 @@ Where a name is not so, a fact can be read as another: a field of the
 entity named `org.plan` is read as the field `plan` of the record `org`,
 and a record named `actor` that is passed with the entity states facts
 about the actor wherever the actor's own record has none. So an
-implementation checks the names before it gathers the facts. Whether they
-are as the grammar says can be computed (`WellNamed`).
+implementation checks those four conditions before it gathers the facts.
+Whether the names meet them can be computed (`WellNamed`). Where one does
+not, the check gives no answer: it fails with an error that names the
+offending name (`Policy.check`, `NameError`). The check tests no other
+name. A field of a named record or of the actor's record, or a derived
+value, that is passed under a name the grammar does not admit is written
+under a key that no well formed policy names, so no pattern of one reads
+it.
 
 `SenecaAccess/EntityExamples.lean` has a message that writes `@org` and
 `@private` as if it could state them, and is refused all the same.
@@ -201,7 +214,7 @@ are as the grammar says can be computed (`WellNamed`).
 | remove | the stored entity |
 | create | the entity to be written |
 | update | the stored entity and the entity to be written, both |
-| list | the read check on each entity returned (`Policy.visible`) |
+| list | each entity returned, as the load of that entity (`Policy.visible`) |
 
 Checking both sides of an update refuses two things: writing permitted
 values over someone else's entity, and moving an entity out of the actor's
@@ -212,6 +225,12 @@ well (`Policy.not_allowsOperation_update_of_excluded`). An actor can
 neither change an entity it excludes into one they may keep, nor turn an
 entity into one it excludes. An entity it excludes is never listed
 (`Policy.not_mem_visible_of_excluded`).
+
+A list is checked one entity at a time, each as though the actor had
+asked to load it. The message of each check is the one that asks to load
+an entity, and not the one that asked for the list. So a list shows
+exactly what the actor may load, and one grant serves both
+(`Policy.mem_visible_iff_load`).
 
 ### Derived values
 
@@ -229,29 +248,42 @@ that one question as a derived value. The policy still decides who may do
 what: a derived value is about the data, and is not itself an answer
 about access.
 
-A derived value that is left out is treated in the way that is safe.
+### What is left out
 
-| Where the missing value is tested | What happens |
+A fact that is left out is treated in the way that is safe. Three kinds
+count as left out (`leftOut`): a derived value that the calling code did
+not pass, a system value that the core did not fill, and a field of a
+named record that was not passed with the entity.
+
+| Where the fact that was left out is tested | What happens |
 | --- | --- |
 | In a grant | The grant gives nothing, as for any missing fact. |
 | In an exclusion | The pair counts as met, so the exclusion still applies (`Policy.asked`). |
 
-So an entity that is allowed with a derived value left out is allowed
-with it supplied, whatever the value is (`Policy.AllowsEntity.supply`).
-With every derived value supplied, the entity check is the rule itself
-(`Policy.allowsEntity_iff_allows`), and it never allows what the rule does
-not (`Policy.AllowsEntity.allows`).
+So an entity that is allowed with a fact left out is allowed with it
+supplied, whatever its value is (`Policy.AllowsEntity.supply`). With
+nothing left out, the entity check is the rule itself
+(`Policy.allowsEntity_iff_allows`,
+`Policy.allowsEntity_iff_allows_of_passed`), and it never allows what the
+rule does not (`Policy.AllowsEntity.allows`).
 
-Only a derived value is counted this way. A pair of an exclusion that
-tests a stored field is not met when the field has no value, whether the
-record lacks the field or the calling code did not pass the record. So a
-named record that is left out fails open in an exclusion: with the
+So a named record that is left out fails closed in an exclusion: with the
 organisation's record not passed, an exclusion of `@org.suspended: true`
-keeps nothing out. The calling code passes every record that an exclusion
-tests, with a value for each field tested. Or the rule is written as a
-grant on the safe value, `@org.suspended: false`, which gives nothing when
-the record is left out. Or the exclusion stays, and the grant asks with
-the star that the field has a value, `@org.suspended: *`.
+applies, and reading is refused. The calling code passes with each entity
+every record that an exclusion tests (`Policy.excludedRecords`), with no
+fields where the entity has no such record: the core writes that it was
+passed.
+
+Nothing else is counted this way. A pair of an exclusion that tests a key
+the message lacks is not met. Nor is one that tests a field the entity
+lacks, a field the actor's record lacks, or a field that a passed record
+lacks. So a record that is passed without the field still fails open:
+with the record `org` passed and no field `suspended` in it, the
+exclusion keeps nothing out. The calling code passes each record with a
+value for each field an exclusion tests. Or the rule is written as a
+grant on the safe value, `@org.suspended: false`, which gives nothing
+when the field is missing. Or the exclusion stays, and the grant asks
+with the star that the field has a value, `@org.suspended: *`.
 `SenecaAccess/EntityExamples.lean` has each, under "Named records".
 
 Not covered: permissions on individual fields. What a derived value

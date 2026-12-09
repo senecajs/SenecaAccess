@@ -17,7 +17,8 @@ source it reads by its mark, the character it begins with:
   same way, as `@org.plan` is;
 * `%`: a value that the calling code derived for this check, such as
   `%member`;
-* `$`: reserved for Seneca's own values. No key with this mark is defined.
+* `$`: a value of Seneca's own, which the core fills for the request, such
+  as `$sign_in`. No calling code passes one.
 
 After its mark a key is a lower-case letter and then lower-case letters,
 digits, `_` and `.`, where `.` separates a namespace. As a regular
@@ -30,6 +31,14 @@ messages are as they were.
 
 Neither patrun nor this specification derives a value. The calling code
 supplies each derived value, and a pattern tests it as it tests any other.
+
+The calling code passes names, and the core writes the keys. The names of
+the entity's fields and of the records passed with it are checked, on four
+conditions (`WellNamed`). Where one is broken, the check gives no answer:
+it fails with an error that names the name (`checkNames`). No other name
+is checked. A fact that is passed under another name that is not as the
+grammar says, as a field `Plan` of a record is, is written under a key
+that no well formed policy names.
 -/
 
 namespace SenecaAccess
@@ -44,7 +53,7 @@ inductive Source where
   | stored
   /-- `%`: a value that the calling code derived. -/
   | derived
-  /-- `$`: reserved for Seneca's own values. -/
+  /-- `$`: a value of Seneca's own, which the core fills. -/
   | system
   deriving DecidableEq, Repr
 
@@ -115,14 +124,12 @@ def isStoredKey (key : Key) : Bool :=
   | _ => false
 
 /--
-**A key that a policy may name.** It is a key by the grammar. It is not a
-`$` key, since none is defined. And if it is an `@` key it is in one of
-the two forms of a stored key.
+**A key that a policy may name.** It is a key by the grammar. And if it is
+an `@` key it is in one of the two forms of a stored key.
 -/
 def isPolicyKey (key : Key) : Bool :=
   isAccessKey key &&
     match sourceOf key with
-    | .system => false
     | .stored => isStoredKey key
     | _ => true
 
@@ -132,6 +139,9 @@ The calling code passes the fields of the entity under their own names,
 each other record under a name with its fields, and each derived value
 under its name. The core adds the mark. So the calling code never writes a
 mark, and what it passes for one source cannot land under a key of another.
+
+The core fills the system values itself, each under `$` and its name. No
+name the calling code passes gives a `$` key.
 -/
 
 /-- The key of a field of the entity that is checked: `@` and the field's name. -/
@@ -143,6 +153,18 @@ def markRecordField (record field : String) : Key := "@" ++ record ++ "." ++ fie
 
 /-- The key of a derived value: `%` and its name. -/
 def markDerived (name : String) : Key := "%" ++ name
+
+/-- The key of a system value: `$` and its name. -/
+def markSystem (name : String) : Key := "$" ++ name
+
+/--
+**The key that says a record was passed**: `@`, the record's name and `.`,
+with no field after it. The core writes it for each record that is passed
+with the entity, and for one with no fields too. It is not a key that a
+policy may name (`isPolicyKey_markRecord`), so no well formed policy tests
+it.
+-/
+def markRecord (record : String) : Key := markRecordField record ""
 
 /-- A string that begins with a mark has the mark's first byte. -/
 theorem markByte_append_of_pos {mark rest : String} (hpos : 0 < mark.toUTF8.size) :
@@ -179,6 +201,16 @@ theorem sourceOf_markDerived (name : String) : sourceOf (markDerived name) = .de
   rw [markByte_append_of_pos (by decide)]
   decide
 
+/-- **A system value is read as a system value**, whatever its name is. -/
+theorem sourceOf_markSystem (name : String) : sourceOf (markSystem name) = .system := by
+  unfold sourceOf markSystem
+  rw [markByte_append_of_pos (by decide)]
+  decide
+
+/-- The key that says a record was passed is read as a stored fact. -/
+theorem sourceOf_markRecord (record : String) : sourceOf (markRecord record) = .stored :=
+  sourceOf_markRecordField record ""
+
 /-- The characters of a field's key. -/
 theorem toList_markField (field : String) : (markField field).toList = '@' :: field.toList := by
   simp [markField, String.toList_append]
@@ -191,6 +223,22 @@ theorem toList_markRecordField (record field : String) :
 /-- The characters of a derived value's key. -/
 theorem toList_markDerived (name : String) : (markDerived name).toList = '%' :: name.toList := by
   simp [markDerived, String.toList_append]
+
+/-- The characters of a system value's key. -/
+theorem toList_markSystem (name : String) : (markSystem name).toList = '$' :: name.toList := by
+  simp [markSystem, String.toList_append]
+
+/-- The characters of the key that says a record was passed. -/
+theorem toList_markRecord (record : String) :
+    (markRecord record).toList = '@' :: (record.toList ++ ['.']) := by
+  rw [markRecord, toList_markRecordField, String.toList_empty]
+
+/-- Two system values never share a key. -/
+theorem markSystem_inj {name other : String} (h : markSystem name = markSystem other) :
+    name = other := by
+  have hlist := congrArg String.toList h
+  rw [toList_markSystem, toList_markSystem] at hlist
+  exact String.toList_inj.mp (List.cons.inj hlist).2
 
 /-- Two fields of the entity never share a key. -/
 theorem markField_inj {field other : String} (h : markField field = markField other) :
@@ -292,11 +340,37 @@ theorem markRecordField_ne_markDerived (record field name : String) :
   rw [sourceOf_markRecordField, sourceOf_markDerived] at hsource
   cases hsource
 
+/-- A stored fact and a system value never share a key. -/
+theorem markField_ne_markSystem (field name : String) : markField field ≠ markSystem name := by
+  intro h
+  have hsource := congrArg sourceOf h
+  rw [sourceOf_markField, sourceOf_markSystem] at hsource
+  cases hsource
+
+/-- A field of a named record and a system value never share a key. -/
+theorem markRecordField_ne_markSystem (record field name : String) :
+    markRecordField record field ≠ markSystem name := by
+  intro h
+  have hsource := congrArg sourceOf h
+  rw [sourceOf_markRecordField, sourceOf_markSystem] at hsource
+  cases hsource
+
+/-- A derived value and a system value never share a key. -/
+theorem markDerived_ne_markSystem (derived name : String) :
+    markDerived derived ≠ markSystem name := by
+  intro h
+  have hsource := congrArg sourceOf h
+  rw [sourceOf_markDerived, sourceOf_markSystem] at hsource
+  cases hsource
+
 /-! ## The marks and the grammar
 
-The key the core writes for a field name, or for a derived value whose
-name is a name, is a key that a policy may name. So a policy can test
-every fact that the calling code can pass.
+The key the core writes for a field name, or for a derived value or a
+system value whose name is a name, is a key that a policy may name. So a
+well formed policy can test every fact that is passed under a name as the
+grammar says, and every value the core fills. The key that says a record
+was passed is not a key that a policy may name, so no well formed policy
+tests it.
 -/
 
 /-- Cutting a list where every element passes the test leaves it whole. -/
@@ -437,6 +511,88 @@ theorem isPolicyKey_markDerived {name : String} (h : isNameChars name.toList = t
     isPolicyKey (markDerived name) = true := by
   simp only [isPolicyKey, isAccessKey_markDerived h, sourceOf_markDerived, Bool.and_self]
 
+/-- The key of a system value is a key by the grammar, when its name is a name. -/
+theorem isAccessKey_markSystem {name : String} (h : isNameChars name.toList = true) :
+    isAccessKey (markSystem name) = true := by
+  unfold isAccessKey
+  rw [toList_markSystem]
+  exact h
+
+/-- **A policy may name every system value** whose name is a name. -/
+theorem isPolicyKey_markSystem {name : String} (h : isNameChars name.toList = true) :
+    isPolicyKey (markSystem name) = true := by
+  simp only [isPolicyKey, isAccessKey_markSystem h, sourceOf_markSystem, Bool.and_self]
+
+/--
+**The key that says a record was passed is not a key that a policy may
+name.** After its `.` there is no field name. So a well formed policy
+cannot test whether a record was passed, and nothing it names can be taken
+for that key.
+-/
+theorem isPolicyKey_markRecord {record : String} (h : isFieldName record = true) :
+    isPolicyKey (markRecord record) = false := by
+  have hstored : isStoredKey (markRecord record) = false := by
+    unfold isStoredKey
+    rw [toList_markRecord]
+    simp only [span_append_dot (not_dot_mem_of_isFieldChars h)]
+    simp [isFieldChars]
+  simp only [isPolicyKey, sourceOf_markRecord, hstored, Bool.and_false]
+
+/-! ## The record of a stored key
+
+A stored key with a `.` reads a field of a named record, and the name of
+that record is what stands before the `.`. A stored key with no `.` reads
+a field of the entity that is checked.
+-/
+
+/--
+**The record that a key reads a field of.** For an `@` key with a `.`, it
+is what stands between the `@` and the first `.`. Any other key has none.
+-/
+def recordOf (key : Key) : Option String :=
+  match key.toList with
+  | '@' :: rest =>
+    match rest.span (· != '.') with
+    | (_, []) => none
+    | (record, _ :: _) => some (String.ofList record)
+  | _ => none
+
+/-- The key of a field of the entity reads no named record. -/
+theorem recordOf_markField {field : String} (h : isFieldName field = true) :
+    recordOf (markField field) = none := by
+  unfold recordOf
+  rw [toList_markField]
+  simp only [span_of_not_dot_mem (not_dot_mem_of_isFieldChars h)]
+
+/-- The key of a field of a named record reads that record, whatever the
+field is named. -/
+theorem recordOf_markRecordField {record : String} (field : String)
+    (h : isFieldName record = true) :
+    recordOf (markRecordField record field) = some record := by
+  unfold recordOf
+  rw [toList_markRecordField]
+  simp only [span_append_dot (not_dot_mem_of_isFieldChars h), String.ofList_toList]
+
+/-- The key that says a record was passed reads that record. -/
+theorem recordOf_markRecord {record : String} (h : isFieldName record = true) :
+    recordOf (markRecord record) = some record :=
+  recordOf_markRecordField "" h
+
+/-- A key that is not marked `@` reads no named record. -/
+theorem recordOf_of_sourceOf_ne {key : Key} (h : sourceOf key ≠ .stored) :
+    recordOf key = none := by
+  unfold recordOf
+  split
+  · rename_i rest hlist
+    exfalso
+    apply h
+    have hkey : key = markField (String.ofList rest) := by
+      apply String.toList_inj.mp
+      rw [toList_markField, hlist, String.toList_ofList]
+    rw [hkey]
+    exact sourceOf_markField _
+  · rfl
+
 /-! ## The facts the core writes
 
 What the core makes of the fields and the values it is passed: a list of
@@ -456,6 +612,10 @@ def recordFacts (record : String) (fields : List (String × Value)) : List (Key 
 /-- The derived values, as the core writes them: each under its marked name. -/
 def derivedFacts (values : List (String × Value)) : List (Key × Value) :=
   values.map fun value => (markDerived value.1, value.2)
+
+/-- The system values, as the core writes them: each under its marked name. -/
+def systemFacts (values : List (String × Value)) : List (Key × Value) :=
+  values.map fun value => (markSystem value.1, value.2)
 
 /-- Marking the names of a list of pairs keeps the value of each name, when
 no two names are marked alike. -/
@@ -500,6 +660,11 @@ theorem queryOf_derivedFacts (values : List (String × Value)) (name : String) :
     queryOf (derivedFacts values) (markDerived name) = queryOf values name :=
   lookup_map_mark (fun _ _ => markDerived_inj) values name
 
+/-- **A system value keeps its value.** -/
+theorem queryOf_systemFacts (values : List (String × Value)) (name : String) :
+    queryOf (systemFacts values) (markSystem name) = queryOf values name :=
+  lookup_map_mark (fun _ _ => markSystem_inj) values name
+
 /-- Every fact of the entity is under a key that is read as a stored fact. -/
 theorem sourceOf_of_mem_entityFacts {fields : List (String × Value)} {pair : Key × Value}
     (hmem : pair ∈ entityFacts fields) : sourceOf pair.1 = .stored := by
@@ -519,13 +684,22 @@ theorem sourceOf_of_mem_derivedFacts {values : List (String × Value)} {pair : K
   obtain ⟨value, _, rfl⟩ := List.mem_map.mp hmem
   exact sourceOf_markDerived value.1
 
+/-- Every system value is under a key that is read as a system value. -/
+theorem sourceOf_of_mem_systemFacts {values : List (String × Value)} {pair : Key × Value}
+    (hmem : pair ∈ systemFacts values) : sourceOf pair.1 = .system := by
+  obtain ⟨value, _, rfl⟩ := List.mem_map.mp hmem
+  exact sourceOf_markSystem value.1
+
 /-! ## What one check is passed
 
-For the actor, the calling code passes the fields of the actor's record.
-For the entity that is checked, it passes the entity's own fields, each
-other record under a name with its fields, and the values it derived for
-this check. The core writes each under its marked key and puts them
-together.
+For the request, the core fills the system values, and the calling code
+passes the fields of the actor's record. For the entity that is checked,
+the calling code passes the entity's own fields, each other record under a
+name with its fields, and the values it derived for this check. The core
+writes each under its marked key and puts them together. For each record
+passed with the entity it also writes the key that says the record was
+passed (`markRecord`), so that a record passed with no fields is told
+apart from a record that was not passed.
 
 What follows says which value each key then has. It holds when the names
 are as the grammar says (`WellNamed`): each field of the entity has a field
@@ -536,9 +710,10 @@ Where a name breaks one of these, a fact can be read as another. A field
 of the entity named `org.plan` is written under the key of the field `plan`
 of the record `org`, and is read before it. A record named `actor` that is
 passed with the entity gives a value to every key of the actor that the
-actor's own record leaves without one. So the conditions are to be checked
+actor's own record leaves without one. So the conditions are checked
 before the facts are gathered, and they can be: `WellNamed` is computed
-from what is passed.
+from what is passed. Where one is broken the check gives no answer. It
+fails with an error that names a name that breaks it (`checkNames`).
 -/
 
 /-- The facts about the actor, as the core writes them: the fields of the
@@ -546,10 +721,23 @@ actor's record, under the name `actor`. -/
 def actorFacts (fields : List (String × Value)) : List (Key × Value) :=
   recordFacts "actor" fields
 
+/-- The facts about the request, as the core writes them: the system
+values, which the core fills, and then the fields of the actor's record.
+They are the same for every entity that the request checks. -/
+def requestFacts (system actorFields : List (String × Value)) : List (Key × Value) :=
+  systemFacts system ++ actorFacts actorFields
+
+/-- The facts of one record that is passed with the entity, as the core
+writes them: the key that says the record was passed, and then each field
+of the record under the record's name and its own. -/
+def passedFacts (record : String) (fields : List (String × Value)) : List (Key × Value) :=
+  (markRecord record, Value.boolean true) :: recordFacts record fields
+
 /-- The facts of the named records an entity is passed with, as the core
-writes them: the fields of each record under that record's name. -/
+writes them: for each record, the key that says it was passed, and its
+fields under that record's name. -/
 def namedFacts (records : List (String × List (String × Value))) : List (Key × Value) :=
-  records.flatMap fun record => recordFacts record.1 record.2
+  records.flatMap fun record => passedFacts record.1 record.2
 
 /-- The facts about the entity that is checked, as the core writes them:
 its own fields, the fields of each named record it is passed with, and the
@@ -595,11 +783,53 @@ theorem queryOf_append (first second : List (Key × Value)) (key : Key) :
     queryOf (first ++ second) key = (queryOf first key).or (queryOf second key) :=
   List.lookup_append
 
+/-- Every fact of a record that is passed is under a key of that record: the
+key of one of its fields, or the key that says it was passed. -/
+theorem key_of_mem_passedFacts {record : String} {fields : List (String × Value)}
+    {pair : Key × Value} (hmem : pair ∈ passedFacts record fields) :
+    ∃ field, pair.1 = markRecordField record field := by
+  cases List.mem_cons.mp hmem with
+  | inl hmarker => exact ⟨"", by rw [hmarker]; rfl⟩
+  | inr hfield =>
+    obtain ⟨entry, _, rfl⟩ := List.mem_map.mp hfield
+    exact ⟨entry.1, rfl⟩
+
 /-- Every fact of a named record is under a key that is read as a stored fact. -/
 theorem sourceOf_of_mem_namedFacts {records : List (String × List (String × Value))}
     {pair : Key × Value} (hmem : pair ∈ namedFacts records) : sourceOf pair.1 = .stored := by
   obtain ⟨record, _, hpair⟩ := List.mem_flatMap.mp hmem
-  exact sourceOf_of_mem_recordFacts hpair
+  obtain ⟨field, hkey⟩ := key_of_mem_passedFacts hpair
+  rw [hkey]
+  exact sourceOf_markRecordField record.1 field
+
+/-- **A system value keeps its value** among the facts about the request,
+whatever the actor's record holds. -/
+theorem queryOf_requestFacts_markSystem (system actorFields : List (String × Value))
+    (name : String) :
+    queryOf (requestFacts system actorFields) (markSystem name) = queryOf system name := by
+  have hactor : queryOf (actorFacts actorFields) (markSystem name) = none :=
+    queryOf_eq_none_of_sourceOf_ne (fun _ hmem => sourceOf_of_mem_recordFacts hmem)
+      (by rw [sourceOf_markSystem]; decide)
+  unfold requestFacts
+  rw [queryOf_append, queryOf_systemFacts, hactor, Option.or_none]
+
+/-- **No name the calling code passes gives a `$` key.** A `$` key has no
+value among the fields of the actor's record, whatever they are named. -/
+theorem queryOf_actorFacts_of_system (actorFields : List (String × Value)) {key : Key}
+    (hkey : sourceOf key = .system) : queryOf (actorFacts actorFields) key = none :=
+  queryOf_eq_none_of_sourceOf_ne (fun _ hmem => sourceOf_of_mem_recordFacts hmem)
+    (by rw [hkey]; decide)
+
+/-- A stored key has, among the facts about the request, the value the
+actor's record gives it. No system value is under a stored key. -/
+theorem queryOf_requestFacts_of_stored (system actorFields : List (String × Value)) {key : Key}
+    (hkey : sourceOf key = .stored) :
+    queryOf (requestFacts system actorFields) key = queryOf (actorFacts actorFields) key := by
+  have hsystem : queryOf (systemFacts system) key = none :=
+    queryOf_eq_none_of_sourceOf_ne (fun _ hmem => sourceOf_of_mem_systemFacts hmem)
+      (by rw [hkey]; decide)
+  unfold requestFacts
+  rw [queryOf_append, hsystem, Option.none_or]
 
 /-- **A field of the actor keeps its value.** -/
 theorem queryOf_actorFacts (fields : List (String × Value)) (field : String) :
@@ -637,11 +867,13 @@ theorem queryOf_namedFacts_markField (records : List (String × List (String × 
     queryOf (namedFacts records) (markField field) = none :=
   queryOf_eq_none_of_ne fun pair hmem => by
     obtain ⟨record, _, hpair⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨entry, _, rfl⟩ := List.mem_map.mp hpair
+    obtain ⟨other, hkey⟩ := key_of_mem_passedFacts hpair
+    rw [hkey]
     exact (markField_ne_markRecordField hfield).symm
 
 /-- **A record that is not passed has no facts.** No field of it has a
-value, when each record that is passed has a field name for its name. -/
+value, and nor has the key that says it was passed, when each record that
+is passed has a field name for its name. -/
 theorem queryOf_namedFacts_of_not_passed {records : List (String × List (String × Value))}
     {record : String} (field : String)
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
@@ -649,14 +881,72 @@ theorem queryOf_namedFacts_of_not_passed {records : List (String × List (String
     queryOf (namedFacts records) (markRecordField record field) = none :=
   queryOf_eq_none_of_ne fun pair hmem => by
     obtain ⟨entry, hentry, hpair⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨other, _, rfl⟩ := List.mem_map.mp hpair
+    obtain ⟨other, hkey⟩ := key_of_mem_passedFacts hpair
+    rw [hkey]
     intro h
     exact hnot entry hentry (markRecordField_inj (hnames entry hentry) hrecord h).1
+
+/-- The facts of a record that is passed say that it was passed. -/
+theorem queryOf_passedFacts_markRecord (record : String) (fields : List (String × Value)) :
+    queryOf (passedFacts record fields) (markRecord record) = some (.boolean true) := by
+  simp [queryOf, passedFacts]
+
+/-- A field of a record that is passed keeps its value among that record's
+facts. The field's name is not empty: the key with nothing after the `.`
+is the one that says the record was passed. -/
+theorem queryOf_passedFacts (record : String) (fields : List (String × Value)) {field : String}
+    (hfield : field ≠ "") :
+    queryOf (passedFacts record fields) (markRecordField record field) = queryOf fields field := by
+  have hne : (markRecordField record field == markRecord record) = false :=
+    beq_eq_false_iff_ne.mpr fun h => hfield (markRecordField_inj_field h)
+  show ((markRecord record, Value.boolean true) :: recordFacts record fields).lookup
+    (markRecordField record field) = _
+  rw [List.lookup_cons, hne]
+  exact queryOf_recordFacts record fields field
+
+/-- The facts of a record that is passed give no value to a key of a record
+with another name. -/
+theorem queryOf_passedFacts_of_ne {record other : String} (fields : List (String × Value))
+    (field : String) (hother : isFieldName other = true) (hrecord : isFieldName record = true)
+    (hne : other ≠ record) :
+    queryOf (passedFacts other fields) (markRecordField record field) = none :=
+  queryOf_eq_none_of_ne fun pair hpair => by
+    obtain ⟨otherField, hkey⟩ := key_of_mem_passedFacts hpair
+    rw [hkey]
+    intro h
+    exact hne (markRecordField_inj hother hrecord h).1
+
+/-- **A record that is passed is said to be passed**, whatever fields it
+has, when each record has a field name for its name. -/
+theorem queryOf_namedFacts_markRecord {records : List (String × List (String × Value))}
+    {record : String} {recordFields : List (String × Value)}
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hmem : (record, recordFields) ∈ records) :
+    queryOf (namedFacts records) (markRecord record) = some (.boolean true) := by
+  induction records with
+  | nil => cases hmem
+  | cons head tail ih =>
+    have hheadName : isFieldName head.1 = true := hnames head List.mem_cons_self
+    have htailNames : ∀ entry ∈ tail, isFieldName entry.1 = true :=
+      fun entry hentry => hnames entry (List.mem_cons_of_mem _ hentry)
+    show queryOf (passedFacts head.1 head.2 ++ namedFacts tail) _ = _
+    rw [queryOf_append]
+    by_cases hhead : head.1 = record
+    · rw [← hhead, queryOf_passedFacts_markRecord]
+      rfl
+    · have htail : (record, recordFields) ∈ tail := by
+        cases List.mem_cons.mp hmem with
+        | inl hfirst => exact absurd (congrArg Prod.fst hfirst).symm hhead
+        | inr hrest => exact hrest
+      have hheadNone : queryOf (passedFacts head.1 head.2) (markRecord record) = none :=
+        queryOf_passedFacts_of_ne head.2 "" hheadName (hnames _ hmem) hhead
+      rw [hheadNone, Option.none_or]
+      exact ih htailNames htail
 
 /-- **A field of a named record keeps its value**, when each record has a
 field name for its name and no two records have the same name. -/
 theorem queryOf_namedFacts {records : List (String × List (String × Value))} {record : String}
-    {recordFields : List (String × Value)} (field : String)
+    {recordFields : List (String × Value)} {field : String} (hfield : field ≠ "")
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
     (hdistinct : (records.map (·.1)).Nodup) (hmem : (record, recordFields) ∈ records) :
     queryOf (namedFacts records) (markRecordField record field) = queryOf recordFields field := by
@@ -667,7 +957,7 @@ theorem queryOf_namedFacts {records : List (String × List (String × Value))} {
     have htailNames : ∀ entry ∈ tail, isFieldName entry.1 = true :=
       fun entry hentry => hnames entry (List.mem_cons_of_mem _ hentry)
     rw [List.map_cons, List.nodup_cons] at hdistinct
-    show queryOf (recordFacts head.1 head.2 ++ namedFacts tail) _ = _
+    show queryOf (passedFacts head.1 head.2 ++ namedFacts tail) _ = _
     rw [queryOf_append]
     cases List.mem_cons.mp hmem with
     | inl hhead =>
@@ -675,17 +965,11 @@ theorem queryOf_namedFacts {records : List (String × List (String × Value))} {
       have htailNone : queryOf (namedFacts tail) (markRecordField record field) = none :=
         queryOf_namedFacts_of_not_passed field htailNames hheadName fun entry hentry heq =>
           hdistinct.1 (List.mem_map.mpr ⟨entry, hentry, heq⟩)
-      rw [queryOf_recordFacts, htailNone, Option.or_none]
+      rw [queryOf_passedFacts record recordFields hfield, htailNone, Option.or_none]
     | inr htail =>
       have hne : head.1 ≠ record := fun heq =>
         hdistinct.1 (List.mem_map.mpr ⟨(record, recordFields), htail, heq.symm⟩)
-      have hheadNone :
-          queryOf (recordFacts head.1 head.2) (markRecordField record field) = none :=
-        queryOf_eq_none_of_ne fun pair hpair => by
-          obtain ⟨other, _, rfl⟩ := List.mem_map.mp hpair
-          intro h
-          exact hne (markRecordField_inj hheadName (hnames _ hmem) h).1
-      rw [hheadNone, Option.none_or]
+      rw [queryOf_passedFacts_of_ne head.2 field hheadName (hnames _ hmem) hne, Option.none_or]
       exact ih htailNames hdistinct.2 htail
 
 /-- **A field of the entity keeps its value** among all the facts about the
@@ -722,7 +1006,8 @@ the entity, when the names are as the grammar says and no two records have
 the same name. -/
 theorem queryOf_checkedFacts_markRecordField {fields : List (String × Value)}
     {records : List (String × List (String × Value))} {derived : List (String × Value)}
-    {record : String} {recordFields : List (String × Value)} (field : String)
+    {record : String} {recordFields : List (String × Value)} {field : String}
+    (hfield : field ≠ "")
     (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
     (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
     (hdistinct : (records.map (·.1)).Nodup) (hmem : (record, recordFields) ∈ records) :
@@ -733,10 +1018,31 @@ theorem queryOf_checkedFacts_markRecordField {fields : List (String × Value)}
       (by rw [sourceOf_markRecordField]; decide)
   unfold checkedFacts
   rw [queryOf_append, queryOf_append, queryOf_entityFacts_markRecordField record field hfields,
-    queryOf_namedFacts field hnames hdistinct hmem, hderived, Option.none_or, Option.or_none]
+    queryOf_namedFacts hfield hnames hdistinct hmem, hderived, Option.none_or, Option.or_none]
+
+/-- **A record that is passed is said to be passed** among all the facts
+about the entity, whatever fields it has, when the names are as the grammar
+says. -/
+theorem queryOf_checkedFacts_markRecord {fields : List (String × Value)}
+    {records : List (String × List (String × Value))} {derived : List (String × Value)}
+    {record : String} {recordFields : List (String × Value)}
+    (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hmem : (record, recordFields) ∈ records) :
+    queryOf (checkedFacts fields records derived) (markRecord record) =
+      some (.boolean true) := by
+  have hentity : queryOf (entityFacts fields) (markRecord record) = none :=
+    queryOf_entityFacts_markRecordField record "" hfields
+  have hderived : queryOf (derivedFacts derived) (markRecord record) = none :=
+    queryOf_eq_none_of_sourceOf_ne (fun _ hpair => sourceOf_of_mem_derivedFacts hpair)
+      (by rw [sourceOf_markRecord]; decide)
+  unfold checkedFacts
+  rw [queryOf_append, queryOf_append, hentity, queryOf_namedFacts_markRecord hnames hmem,
+    hderived, Option.none_or, Option.or_none]
 
 /-- **A record that is not passed has no value for any field** among all
-the facts about the entity, when the names are as the grammar says. -/
+the facts about the entity, and none for the key that says it was passed,
+when the names are as the grammar says. -/
 theorem queryOf_checkedFacts_of_not_passed {fields : List (String × Value)}
     {records : List (String × List (String × Value))} {derived : List (String × Value)}
     {record : String} (field : String)
@@ -751,6 +1057,246 @@ theorem queryOf_checkedFacts_of_not_passed {fields : List (String × Value)}
   rw [queryOf_append, queryOf_append, queryOf_entityFacts_markRecordField record field hfields,
     queryOf_namedFacts_of_not_passed field hnames hrecord hnot, hderived, Option.none_or,
     Option.or_none]
+
+/-! ## A name that is not as the grammar says
+
+The calling code passes names, and a name can be wrong: a field named
+`org.plan`, two records under one name, a record named `actor`. A wrong
+name is a mistake in the calling code. The check then gives no answer,
+since any answer would rest on a fact read as another. It fails with an
+error that names one name that is wrong, and says what is wrong with it.
+
+The check tests the four conditions of `WellNamed`, and no other name. The
+name of a field of a named record, of a field of the actor's record or of
+a derived value is not tested. A fact under such a name that is not as the
+grammar says is read as no other fact: it is written under a key that no
+well formed policy names, so no pattern of one reads it.
+-/
+
+/-- What is wrong with a name the calling code passed. -/
+inductive NameError where
+  /-- A field of the entity is passed under a name that is not a field name. -/
+  | field (name : String)
+  /-- A record is passed under a name that is not a field name. -/
+  | record (name : String)
+  /-- Two records are passed under this one name. -/
+  | twice (name : String)
+  /-- A record passed with the entity is named `actor`. -/
+  | actor
+  deriving DecidableEq, Repr
+
+-- Whether two outcomes of a check are the same can be computed: two
+-- answers, two errors, or an answer and an error.
+deriving instance DecidableEq for Except
+
+namespace NameError
+
+/-- The name that an error names. -/
+def name : NameError → String
+  | .field name => name
+  | .record name => name
+  | .twice name => name
+  | .actor => "actor"
+
+/--
+**An error is true of what was passed** when the name it names was passed,
+and is wrong in the way the error says.
+-/
+def Holds (fields : List (String × Value)) (records : List (String × List (String × Value))) :
+    NameError → Prop
+  | .field name => name ∈ fields.map (·.1) ∧ isFieldName name = false
+  | .record name => name ∈ records.map (·.1) ∧ isFieldName name = false
+  | .twice name => 1 < (records.map (·.1)).count name
+  | .actor => "actor" ∈ records.map (·.1)
+
+end NameError
+
+/-- The first name of a list that comes again later in it. -/
+def firstRepeated : List String → Option String
+  | [] => none
+  | name :: rest => if name ∈ rest then some name else firstRepeated rest
+
+/-- A list has no name that comes again exactly when no two of its names
+are the same. -/
+theorem firstRepeated_eq_none_iff {names : List String} :
+    firstRepeated names = none ↔ names.Nodup := by
+  induction names with
+  | nil => simp [firstRepeated]
+  | cons name rest ih =>
+    simp only [firstRepeated, List.nodup_cons]
+    by_cases hmem : name ∈ rest
+    · simp [hmem]
+    · simp [hmem, ih]
+
+/-- A name that comes again is in the list more than once. -/
+theorem count_of_firstRepeated {names : List String} {name : String}
+    (h : firstRepeated names = some name) : 1 < names.count name := by
+  induction names with
+  | nil => simp [firstRepeated] at h
+  | cons head rest ih =>
+    simp only [firstRepeated] at h
+    by_cases hmem : head ∈ rest
+    · simp only [hmem, ite_true] at h
+      have hname : head = name := Option.some.inj h
+      subst hname
+      have hpos : 0 < rest.count head := List.count_pos_iff.mpr hmem
+      rw [List.count_cons_self]
+      omega
+    · simp only [hmem, ite_false] at h
+      have hrest := ih h
+      have hle : rest.count name ≤ (head :: rest).count name := List.count_le_count_cons
+      omega
+
+/--
+**The check of the names.** It gives no error when the names are as the
+grammar says. Otherwise it gives an error that names one name that is
+wrong: a field of the entity whose name is not a field name, or else a
+record whose name is not one, or else a name that two records are passed
+under, or else the name `actor`.
+
+Which wrong name an implementation reports, when several are wrong, is not
+fixed. Any error that is true of what was passed (`NameError.Holds`) is a
+right one.
+-/
+def checkNames (fields : List (String × Value))
+    (records : List (String × List (String × Value))) : Except NameError Unit :=
+  match fields.find? (fun pair => !isFieldName pair.1) with
+  | some pair => .error (.field pair.1)
+  | none =>
+    match records.find? (fun entry => !isFieldName entry.1) with
+    | some entry => .error (.record entry.1)
+    | none =>
+      match firstRepeated (records.map (·.1)) with
+      | some name => .error (.twice name)
+      | none => if "actor" ∈ records.map (·.1) then .error .actor else .ok ()
+
+section Names
+
+variable {fields : List (String × Value)} {records : List (String × List (String × Value))}
+
+/--
+**The names are checked exactly.** The check gives no error exactly when
+the names are as the grammar says.
+-/
+theorem checkNames_eq_ok_iff : checkNames fields records = .ok () ↔ WellNamed fields records := by
+  unfold checkNames WellNamed
+  cases hfield : fields.find? (fun pair => !isFieldName pair.1) with
+  | some pair =>
+    have hbad : isFieldName pair.1 = false := by simpa using List.find?_some hfield
+    simp only [reduceCtorEq, false_iff]
+    intro hwell
+    rw [hwell.1 pair (List.mem_of_find?_eq_some hfield)] at hbad
+    cases hbad
+  | none =>
+    have hfields : ∀ pair ∈ fields, isFieldName pair.1 = true := by
+      intro pair hmem
+      have := List.find?_eq_none.mp hfield pair hmem
+      simpa using this
+    cases hrecord : records.find? (fun entry => !isFieldName entry.1) with
+    | some entry =>
+      have hbad : isFieldName entry.1 = false := by simpa using List.find?_some hrecord
+      simp only [reduceCtorEq, false_iff]
+      intro hwell
+      rw [hwell.2.1 entry (List.mem_of_find?_eq_some hrecord)] at hbad
+      cases hbad
+    | none =>
+      have hrecords : ∀ entry ∈ records, isFieldName entry.1 = true := by
+        intro entry hmem
+        have := List.find?_eq_none.mp hrecord entry hmem
+        simpa using this
+      cases hrepeated : firstRepeated (records.map (·.1)) with
+      | some name =>
+        simp only [reduceCtorEq, false_iff]
+        intro hwell
+        have hnone := firstRepeated_eq_none_iff.mpr hwell.2.2.1
+        rw [hrepeated] at hnone
+        cases hnone
+      | none =>
+        have hdistinct := firstRepeated_eq_none_iff.mp hrepeated
+        by_cases hactor : "actor" ∈ records.map (·.1)
+        · simp only [hactor, ite_true, reduceCtorEq, false_iff]
+          intro hwell
+          obtain ⟨entry, hentry, hname⟩ := List.mem_map.mp hactor
+          exact hwell.2.2.2 entry hentry hname
+        · simp only [hactor, ite_false, true_iff]
+          exact ⟨hfields, hrecords, hdistinct, fun entry hentry hname =>
+            hactor (List.mem_map.mpr ⟨entry, hentry, hname⟩)⟩
+
+/--
+**An error the check gives is true of what was passed.** The name it names
+was passed, and is wrong in the way the error says.
+-/
+theorem holds_of_checkNames {error : NameError}
+    (h : checkNames fields records = .error error) : error.Holds fields records := by
+  unfold checkNames at h
+  cases hfield : fields.find? (fun pair => !isFieldName pair.1) with
+  | some pair =>
+    rw [hfield] at h
+    cases h
+    exact ⟨List.mem_map.mpr ⟨pair, List.mem_of_find?_eq_some hfield, rfl⟩,
+      by simpa using List.find?_some hfield⟩
+  | none =>
+    rw [hfield] at h
+    cases hrecord : records.find? (fun entry => !isFieldName entry.1) with
+    | some entry =>
+      rw [hrecord] at h
+      cases h
+      exact ⟨List.mem_map.mpr ⟨entry, List.mem_of_find?_eq_some hrecord, rfl⟩,
+        by simpa using List.find?_some hrecord⟩
+    | none =>
+      rw [hrecord] at h
+      cases hrepeated : firstRepeated (records.map (·.1)) with
+      | some name =>
+        rw [hrepeated] at h
+        cases h
+        exact count_of_firstRepeated hrepeated
+      | none =>
+        rw [hrepeated] at h
+        by_cases hactor : "actor" ∈ records.map (·.1)
+        · simp only [hactor, ite_true] at h
+          cases h
+          exact hactor
+        · simp only [hactor, ite_false] at h
+          cases h
+
+/-- No error is true of names that are as the grammar says. -/
+theorem not_holds_of_wellNamed {error : NameError} (hwell : WellNamed fields records) :
+    ¬ error.Holds fields records := by
+  intro hholds
+  cases error with
+  | field name =>
+    obtain ⟨pair, hmem, hname⟩ := List.mem_map.mp hholds.1
+    have hgood := hwell.1 pair hmem
+    rw [hname, hholds.2] at hgood
+    cases hgood
+  | record name =>
+    obtain ⟨entry, hmem, hname⟩ := List.mem_map.mp hholds.1
+    have hgood := hwell.2.1 entry hmem
+    rw [hname, hholds.2] at hgood
+    cases hgood
+  | twice name =>
+    have hle := List.nodup_iff_count.mp hwell.2.2.1 name
+    have hmore : 1 < (records.map (·.1)).count name := hholds
+    omega
+  | actor =>
+    obtain ⟨entry, hmem, hname⟩ := List.mem_map.mp hholds
+    exact hwell.2.2.2 entry hmem hname
+
+/--
+**There is an error to raise exactly when a name is wrong.** Some error is
+true of what was passed exactly when the names are not as the grammar says.
+-/
+theorem exists_holds_iff :
+    (∃ error : NameError, error.Holds fields records) ↔ ¬ WellNamed fields records := by
+  constructor
+  · intro ⟨error, hholds⟩ hwell
+    exact not_holds_of_wellNamed hwell hholds
+  · intro hnot
+    cases hcheck : checkNames fields records with
+    | ok _ => exact absurd (checkNames_eq_ok_iff.mp hcheck) hnot
+    | error error => exact ⟨error, holds_of_checkNames hcheck⟩
+
+end Names
 
 namespace Policy
 
