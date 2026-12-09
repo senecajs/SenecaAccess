@@ -32,13 +32,15 @@ messages are as they were.
 Neither patrun nor this specification derives a value. The calling code
 supplies each derived value, and a pattern tests it as it tests any other.
 
-The calling code passes names, and the core writes the keys. The names of
-the entity's fields and of the records passed with it are checked, on four
-conditions (`WellNamed`). Where one is broken, the check gives no answer:
-it fails with an error that names the name (`checkNames`). No other name
-is checked. A fact that is passed under another name that is not as the
-grammar says, as a field `Plan` of a record is, is written under a key
-that no well formed policy names.
+The calling code passes names, and the core writes the keys. Every name
+the calling code passes is checked, on seven conditions (`WellNamed`): the
+names of the fields of the actor's record, of the entity's fields, of the
+records passed with the entity and of their fields, and of the derived
+values. Where one is broken, the check gives no answer: it fails with an
+error that names the name (`checkNames`). The names of the system values
+are not checked, as the core fills them and no caller passes them. A
+system value under a name that is not as the grammar says is written under
+a key that no well formed policy names, and is as one left out.
 -/
 
 namespace SenecaAccess
@@ -98,6 +100,13 @@ capital letter and no `.`.
 -/
 def isFieldName (name : String) : Bool :=
   isFieldChars name.toList
+
+/--
+**A name**, as a key is after its mark: `/^[a-z][a-z_0-9.]*$/`. A derived
+value is passed under a name.
+-/
+def isName (name : String) : Bool :=
+  isNameChars name.toList
 
 /--
 **A key of an access pattern**: `/^[$@%]?[a-z][a-z_0-9.]*$/`. A mark or
@@ -702,18 +711,31 @@ passed (`markRecord`), so that a record passed with no fields is told
 apart from a record that was not passed.
 
 What follows says which value each key then has. It holds when the names
-are as the grammar says (`WellNamed`): each field of the entity has a field
-name, each record is passed under a field name, no two records are passed
-under one name, and no record passed with the entity is named `actor`.
+are as the grammar says (`WellNamed`), and each theorem states the
+conditions it needs: each field of the entity has a field name, each record
+is passed under a field name, no two records are passed under one name, and
+no record passed with the entity is named `actor`.
 
 Where a name breaks one of these, a fact can be read as another. A field
 of the entity named `org.plan` is written under the key of the field `plan`
 of the record `org`, and is read before it. A record named `actor` that is
 passed with the entity gives a value to every key of the actor that the
-actor's own record leaves without one. So the conditions are checked
-before the facts are gathered, and they can be: `WellNamed` is computed
-from what is passed. Where one is broken the check gives no answer. It
-fails with an error that names a name that breaks it (`checkNames`).
+actor's own record leaves without one.
+
+`WellNamed` asks three conditions more, of the other names the calling code
+passes: each field of the actor's record and each field of each record has
+a field name, and each derived value's name is a name. A fact under a name
+that breaks one of them is read as no other fact, but it is written under a
+key that no well formed policy names. A policy that tests the fact would
+find it missing, and the check would answer as though the calling code had
+not passed it. With every name as the seven conditions say, each fact that
+is passed is under a key that a policy may name, apart from the key that
+says a record was passed (`isPolicyKey_of_wellNamed`).
+
+So all seven conditions are checked before the facts are gathered, and
+they can be: `WellNamed` is computed from what is passed. Where one is
+broken the check gives no answer. It fails with an error that names a name
+that breaks it (`checkNames`).
 -/
 
 /-- The facts about the actor, as the core writes them: the fields of the
@@ -750,21 +772,61 @@ def checkedFacts (fields : List (String × Value))
 /--
 **The names one check is passed are as the grammar says** when each field
 of the entity has a field name, each record is passed under a name that is
-a field name, no two records are passed under one name, and no record
-passed with the entity is named `actor`.
+a field name, no two records are passed under one name, no record passed
+with the entity is named `actor`, each field of the actor's record has a
+field name, each field of each record has a field name, and each derived
+value's name is a name.
+
+These are all the names the calling code passes. The system values are
+not among them, as the core fills them.
 -/
-def WellNamed (fields : List (String × Value))
-    (records : List (String × List (String × Value))) : Prop :=
+def WellNamed (actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
+    Prop :=
   (∀ pair ∈ fields, isFieldName pair.1 = true) ∧
     (∀ entry ∈ records, isFieldName entry.1 = true) ∧
-    (records.map (·.1)).Nodup ∧ (∀ entry ∈ records, entry.1 ≠ "actor")
+    (records.map (·.1)).Nodup ∧ (∀ entry ∈ records, entry.1 ≠ "actor") ∧
+    (∀ pair ∈ actorFields, isFieldName pair.1 = true) ∧
+    (∀ entry ∈ records, ∀ pair ∈ entry.2, isFieldName pair.1 = true) ∧
+    (∀ pair ∈ derived, isName pair.1 = true)
 
 /-- Whether the names one check is passed are as the grammar says can be
 computed, before the facts are gathered. -/
-instance decidableWellNamed (fields : List (String × Value))
-    (records : List (String × List (String × Value))) : Decidable (WellNamed fields records) := by
+instance decidableWellNamed (actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
+    Decidable (WellNamed actorFields fields records derived) := by
   unfold WellNamed
   infer_instance
+
+/--
+**With names as the grammar says, a policy may name every fact that is
+passed.** Each fact the core writes from what the calling code passes (the
+fields of the actor's record, the entity's fields, the fields of each
+record and the derived values) is under a key that a policy may name. The
+one exception is the key that says a record was passed (`markRecord`),
+which no policy may name.
+-/
+theorem isPolicyKey_of_wellNamed {actorFields fields derived : List (String × Value)}
+    {records : List (String × List (String × Value))}
+    (hwell : WellNamed actorFields fields records derived) {pair : Key × Value}
+    (hmem : pair ∈ actorFacts actorFields ++ checkedFacts fields records derived) :
+    isPolicyKey pair.1 = true ∨ ∃ entry ∈ records, pair.1 = markRecord entry.1 := by
+  obtain ⟨hfields, hnames, _, _, hactor, hrecordFields, hderived⟩ := hwell
+  simp only [checkedFacts, List.mem_append] at hmem
+  rcases hmem with hmem | (hmem | hmem) | hmem
+  · obtain ⟨field, hfield, rfl⟩ := List.mem_map.mp hmem
+    exact .inl (isPolicyKey_markRecordField (by decide) (hactor field hfield))
+  · obtain ⟨field, hfield, rfl⟩ := List.mem_map.mp hmem
+    exact .inl (isPolicyKey_markField (hfields field hfield))
+  · obtain ⟨entry, hentry, hpair⟩ := List.mem_flatMap.mp hmem
+    cases List.mem_cons.mp hpair with
+    | inl hmarker => exact .inr ⟨entry, hentry, by rw [hmarker]⟩
+    | inr hfield =>
+      obtain ⟨field, hfieldMem, rfl⟩ := List.mem_map.mp hfield
+      exact .inl (isPolicyKey_markRecordField (hnames entry hentry)
+        (hrecordFields entry hentry field hfieldMem))
+  · obtain ⟨value, hvalue, rfl⟩ := List.mem_map.mp hmem
+    exact .inl (isPolicyKey_markDerived (hderived value hvalue))
 
 /-- A list of pairs gives no value to a key that none of its pairs is under. -/
 theorem queryOf_eq_none_of_ne {pairs : List (Key × Value)} {key : Key}
@@ -1061,16 +1123,18 @@ theorem queryOf_checkedFacts_of_not_passed {fields : List (String × Value)}
 /-! ## A name that is not as the grammar says
 
 The calling code passes names, and a name can be wrong: a field named
-`org.plan`, two records under one name, a record named `actor`. A wrong
-name is a mistake in the calling code. The check then gives no answer,
-since any answer would rest on a fact read as another. It fails with an
-error that names one name that is wrong, and says what is wrong with it.
+`org.plan`, two records under one name, a record named `actor`, a field
+`Plan` of a record, a derived value whose name has a capital letter. A
+wrong name is a mistake in the calling code. The check then gives no
+answer, since any answer would rest on a fact read as another or on a fact
+that no well formed policy reads. It fails with an error that names one
+name that is wrong, and says what is wrong with it.
 
-The check tests the four conditions of `WellNamed`, and no other name. The
-name of a field of a named record, of a field of the actor's record or of
-a derived value is not tested. A fact under such a name that is not as the
-grammar says is read as no other fact: it is written under a key that no
-well formed policy names, so no pattern of one reads it.
+The check tests the seven conditions of `WellNamed`, which cover every name
+the calling code passes. It does not test the names of the system values,
+which the core fills. A system value under a name that is not as the
+grammar says is written under a key that no well formed policy names, so
+it is as one left out.
 -/
 
 /-- What is wrong with a name the calling code passed. -/
@@ -1083,6 +1147,13 @@ inductive NameError where
   | twice (name : String)
   /-- A record passed with the entity is named `actor`. -/
   | actor
+  /-- A field of the actor's record is passed under a name that is not a field name. -/
+  | actorField (name : String)
+  /-- A field of the record named `record` is passed under a name that is not a field
+  name. -/
+  | recordField (record name : String)
+  /-- A derived value is passed under a name that is not a name. -/
+  | derived (name : String)
   deriving DecidableEq, Repr
 
 -- Whether two outcomes of a check are the same can be computed: two
@@ -1091,23 +1162,33 @@ deriving instance DecidableEq for Except
 
 namespace NameError
 
-/-- The name that an error names. -/
+/-- The name that an error names. For a field of a named record, it is the
+field's name; the error carries the record's name as well. -/
 def name : NameError → String
   | .field name => name
   | .record name => name
   | .twice name => name
   | .actor => "actor"
+  | .actorField name => name
+  | .recordField _ name => name
+  | .derived name => name
 
 /--
 **An error is true of what was passed** when the name it names was passed,
 and is wrong in the way the error says.
 -/
-def Holds (fields : List (String × Value)) (records : List (String × List (String × Value))) :
+def Holds (actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
     NameError → Prop
   | .field name => name ∈ fields.map (·.1) ∧ isFieldName name = false
   | .record name => name ∈ records.map (·.1) ∧ isFieldName name = false
   | .twice name => 1 < (records.map (·.1)).count name
   | .actor => "actor" ∈ records.map (·.1)
+  | .actorField name => name ∈ actorFields.map (·.1) ∧ isFieldName name = false
+  | .recordField recordName name =>
+    ∃ recordFields, (recordName, recordFields) ∈ records ∧
+      name ∈ recordFields.map (·.1) ∧ isFieldName name = false
+  | .derived name => name ∈ derived.map (·.1) ∧ isName name = false
 
 end NameError
 
@@ -1147,152 +1228,233 @@ theorem count_of_firstRepeated {names : List String} {name : String}
       have hle : rest.count name ≤ (head :: rest).count name := List.count_le_count_cons
       omega
 
+/-- The first name of a list of pairs that fails a test. -/
+def firstFailing {α : Type} (test : String → Bool) (pairs : List (String × α)) :
+    Option String :=
+  (pairs.find? fun pair => !test pair.1).map (·.1)
+
+/-- No name of a list of pairs fails a test exactly when each passes it. -/
+theorem firstFailing_eq_none_iff {α : Type} {test : String → Bool}
+    {pairs : List (String × α)} :
+    firstFailing test pairs = none ↔ ∀ pair ∈ pairs, test pair.1 = true := by
+  simp [firstFailing, List.find?_eq_none]
+
+/-- A name that fails the test is the name of a pair of the list. -/
+theorem of_firstFailing_eq_some {α : Type} {test : String → Bool}
+    {pairs : List (String × α)} {name : String} (h : firstFailing test pairs = some name) :
+    name ∈ pairs.map (·.1) ∧ test name = false := by
+  obtain ⟨pair, hfind, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ⟨List.mem_map.mpr ⟨pair, List.mem_of_find?_eq_some hfind, rfl⟩,
+    by simpa using List.find?_some hfind⟩
+
+/-- The first field of a record of a list whose name is not a field name,
+with the name of its record. -/
+def firstFailingRecordField : List (String × List (String × Value)) → Option (String × String)
+  | [] => none
+  | entry :: rest =>
+    match firstFailing isFieldName entry.2 with
+    | some name => some (entry.1, name)
+    | none => firstFailingRecordField rest
+
+/-- No field of a record fails exactly when each field of each record has a
+field name. -/
+theorem firstFailingRecordField_eq_none_iff {records : List (String × List (String × Value))} :
+    firstFailingRecordField records = none ↔
+      ∀ entry ∈ records, ∀ pair ∈ entry.2, isFieldName pair.1 = true := by
+  induction records with
+  | nil => simp [firstFailingRecordField]
+  | cons entry rest ih =>
+    simp only [firstFailingRecordField, List.mem_cons, forall_eq_or_imp]
+    cases hfirst : firstFailing isFieldName entry.2 with
+    | some name =>
+      simp only [reduceCtorEq, false_iff]
+      intro hall
+      rw [firstFailing_eq_none_iff.mpr hall.1] at hfirst
+      cases hfirst
+    | none =>
+      exact ih.trans
+        ⟨fun hrest => ⟨firstFailing_eq_none_iff.mp hfirst, hrest⟩, fun hall => hall.2⟩
+
+/-- A field that fails is a field of a record of the list, under a name
+that is not a field name. -/
+theorem of_firstFailingRecordField_eq_some {records : List (String × List (String × Value))}
+    {record name : String} (h : firstFailingRecordField records = some (record, name)) :
+    ∃ recordFields, (record, recordFields) ∈ records ∧ name ∈ recordFields.map (·.1) ∧
+      isFieldName name = false := by
+  induction records with
+  | nil => cases h
+  | cons entry rest ih =>
+    simp only [firstFailingRecordField] at h
+    cases hfirst : firstFailing isFieldName entry.2 with
+    | some found =>
+      rw [hfirst] at h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+      exact ⟨entry.2, List.mem_cons_self, of_firstFailing_eq_some hfirst⟩
+    | none =>
+      rw [hfirst] at h
+      obtain ⟨recordFields, hmem, hrest⟩ := ih h
+      exact ⟨recordFields, List.mem_cons_of_mem _ hmem, hrest⟩
+
+/-- The first error of the names one check is passed, in the order of the
+seven conditions of `WellNamed`, or none. -/
+def firstNameError (actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
+    Option NameError :=
+  ((firstFailing isFieldName fields).map .field).or <|
+  ((firstFailing isFieldName records).map .record).or <|
+  ((firstRepeated (records.map (·.1))).map .twice).or <|
+  (if "actor" ∈ records.map (·.1) then some .actor else none).or <|
+  ((firstFailing isFieldName actorFields).map .actorField).or <|
+  ((firstFailingRecordField records).map fun found => .recordField found.1 found.2).or <|
+  (firstFailing isName derived).map .derived
+
 /--
 **The check of the names.** It gives no error when the names are as the
 grammar says. Otherwise it gives an error that names one name that is
 wrong: a field of the entity whose name is not a field name, or else a
 record whose name is not one, or else a name that two records are passed
-under, or else the name `actor`.
+under, or else the name `actor`, or else a field of the actor's record
+whose name is not a field name, or else such a field of a named record, or
+else a derived value whose name is not a name.
 
 Which wrong name an implementation reports, when several are wrong, is not
 fixed. Any error that is true of what was passed (`NameError.Holds`) is a
 right one.
 -/
-def checkNames (fields : List (String × Value))
-    (records : List (String × List (String × Value))) : Except NameError Unit :=
-  match fields.find? (fun pair => !isFieldName pair.1) with
-  | some pair => .error (.field pair.1)
-  | none =>
-    match records.find? (fun entry => !isFieldName entry.1) with
-    | some entry => .error (.record entry.1)
-    | none =>
-      match firstRepeated (records.map (·.1)) with
-      | some name => .error (.twice name)
-      | none => if "actor" ∈ records.map (·.1) then .error .actor else .ok ()
+def checkNames (actorFields fields : List (String × Value))
+    (records : List (String × List (String × Value))) (derived : List (String × Value)) :
+    Except NameError Unit :=
+  match firstNameError actorFields fields records derived with
+  | some error => .error error
+  | none => .ok ()
 
 section Names
 
-variable {fields : List (String × Value)} {records : List (String × List (String × Value))}
+variable {actorFields fields derived : List (String × Value)}
+variable {records : List (String × List (String × Value))}
+
+/-- There is no first error exactly when the names are as the grammar says. -/
+theorem firstNameError_eq_none_iff :
+    firstNameError actorFields fields records derived = none ↔
+      WellNamed actorFields fields records derived := by
+  simp only [firstNameError, Option.or_eq_none_iff, Option.map_eq_none_iff,
+    firstFailing_eq_none_iff, firstRepeated_eq_none_iff, firstFailingRecordField_eq_none_iff,
+    WellNamed]
+  have hactor : (if "actor" ∈ records.map (·.1) then some NameError.actor else none) = none ↔
+      ∀ entry ∈ records, entry.1 ≠ "actor" := by
+    by_cases hmem : "actor" ∈ records.map (·.1)
+    · simp only [hmem, ite_true, reduceCtorEq, false_iff]
+      intro hall
+      obtain ⟨entry, hentry, hname⟩ := List.mem_map.mp hmem
+      exact hall entry hentry hname
+    · simp only [hmem, ite_false, true_iff]
+      exact fun entry hentry hname => hmem (List.mem_map.mpr ⟨entry, hentry, hname⟩)
+  rw [hactor]
+
+/-- The first error is true of what was passed. -/
+theorem holds_of_firstNameError {error : NameError}
+    (h : firstNameError actorFields fields records derived = some error) :
+    error.Holds actorFields fields records derived := by
+  simp only [firstNameError, Option.or_eq_some_iff, Option.map_eq_some_iff] at h
+  rcases h with ⟨name, hname, rfl⟩ | ⟨_, h⟩
+  · exact of_firstFailing_eq_some hname
+  rcases h with ⟨name, hname, rfl⟩ | ⟨_, h⟩
+  · exact of_firstFailing_eq_some hname
+  rcases h with ⟨name, hname, rfl⟩ | ⟨_, h⟩
+  · exact count_of_firstRepeated hname
+  rcases h with hactor | ⟨_, h⟩
+  · by_cases hmem : "actor" ∈ records.map (·.1)
+    · simp only [hmem, ite_true, Option.some.injEq] at hactor
+      subst hactor
+      exact hmem
+    · simp only [hmem, ite_false, reduceCtorEq] at hactor
+  rcases h with ⟨name, hname, rfl⟩ | ⟨_, h⟩
+  · exact of_firstFailing_eq_some hname
+  rcases h with ⟨found, hfound, rfl⟩ | ⟨_, name, hname, rfl⟩
+  · exact of_firstFailingRecordField_eq_some hfound
+  · exact of_firstFailing_eq_some hname
 
 /--
 **The names are checked exactly.** The check gives no error exactly when
 the names are as the grammar says.
 -/
-theorem checkNames_eq_ok_iff : checkNames fields records = .ok () ↔ WellNamed fields records := by
-  unfold checkNames WellNamed
-  cases hfield : fields.find? (fun pair => !isFieldName pair.1) with
-  | some pair =>
-    have hbad : isFieldName pair.1 = false := by simpa using List.find?_some hfield
-    simp only [reduceCtorEq, false_iff]
-    intro hwell
-    rw [hwell.1 pair (List.mem_of_find?_eq_some hfield)] at hbad
-    cases hbad
-  | none =>
-    have hfields : ∀ pair ∈ fields, isFieldName pair.1 = true := by
-      intro pair hmem
-      have := List.find?_eq_none.mp hfield pair hmem
-      simpa using this
-    cases hrecord : records.find? (fun entry => !isFieldName entry.1) with
-    | some entry =>
-      have hbad : isFieldName entry.1 = false := by simpa using List.find?_some hrecord
-      simp only [reduceCtorEq, false_iff]
-      intro hwell
-      rw [hwell.2.1 entry (List.mem_of_find?_eq_some hrecord)] at hbad
-      cases hbad
-    | none =>
-      have hrecords : ∀ entry ∈ records, isFieldName entry.1 = true := by
-        intro entry hmem
-        have := List.find?_eq_none.mp hrecord entry hmem
-        simpa using this
-      cases hrepeated : firstRepeated (records.map (·.1)) with
-      | some name =>
-        simp only [reduceCtorEq, false_iff]
-        intro hwell
-        have hnone := firstRepeated_eq_none_iff.mpr hwell.2.2.1
-        rw [hrepeated] at hnone
-        cases hnone
-      | none =>
-        have hdistinct := firstRepeated_eq_none_iff.mp hrepeated
-        by_cases hactor : "actor" ∈ records.map (·.1)
-        · simp only [hactor, ite_true, reduceCtorEq, false_iff]
-          intro hwell
-          obtain ⟨entry, hentry, hname⟩ := List.mem_map.mp hactor
-          exact hwell.2.2.2 entry hentry hname
-        · simp only [hactor, ite_false, true_iff]
-          exact ⟨hfields, hrecords, hdistinct, fun entry hentry hname =>
-            hactor (List.mem_map.mpr ⟨entry, hentry, hname⟩)⟩
+theorem checkNames_eq_ok_iff :
+    checkNames actorFields fields records derived = .ok () ↔
+      WellNamed actorFields fields records derived := by
+  rw [← firstNameError_eq_none_iff]
+  unfold checkNames
+  cases firstNameError actorFields fields records derived <;> simp
 
 /--
 **An error the check gives is true of what was passed.** The name it names
 was passed, and is wrong in the way the error says.
 -/
 theorem holds_of_checkNames {error : NameError}
-    (h : checkNames fields records = .error error) : error.Holds fields records := by
+    (h : checkNames actorFields fields records derived = .error error) :
+    error.Holds actorFields fields records derived := by
   unfold checkNames at h
-  cases hfield : fields.find? (fun pair => !isFieldName pair.1) with
-  | some pair =>
-    rw [hfield] at h
-    cases h
-    exact ⟨List.mem_map.mpr ⟨pair, List.mem_of_find?_eq_some hfield, rfl⟩,
-      by simpa using List.find?_some hfield⟩
+  cases hfirst : firstNameError actorFields fields records derived with
   | none =>
-    rw [hfield] at h
-    cases hrecord : records.find? (fun entry => !isFieldName entry.1) with
-    | some entry =>
-      rw [hrecord] at h
-      cases h
-      exact ⟨List.mem_map.mpr ⟨entry, List.mem_of_find?_eq_some hrecord, rfl⟩,
-        by simpa using List.find?_some hrecord⟩
-    | none =>
-      rw [hrecord] at h
-      cases hrepeated : firstRepeated (records.map (·.1)) with
-      | some name =>
-        rw [hrepeated] at h
-        cases h
-        exact count_of_firstRepeated hrepeated
-      | none =>
-        rw [hrepeated] at h
-        by_cases hactor : "actor" ∈ records.map (·.1)
-        · simp only [hactor, ite_true] at h
-          cases h
-          exact hactor
-        · simp only [hactor, ite_false] at h
-          cases h
+    rw [hfirst] at h
+    cases h
+  | some found =>
+    rw [hfirst] at h
+    cases h
+    exact holds_of_firstNameError hfirst
 
 /-- No error is true of names that are as the grammar says. -/
-theorem not_holds_of_wellNamed {error : NameError} (hwell : WellNamed fields records) :
-    ¬ error.Holds fields records := by
+theorem not_holds_of_wellNamed {error : NameError}
+    (hwell : WellNamed actorFields fields records derived) :
+    ¬ error.Holds actorFields fields records derived := by
+  obtain ⟨hfields, hnames, hdistinct, hnotActor, hactor, hrecordFields, hderived⟩ := hwell
   intro hholds
   cases error with
   | field name =>
     obtain ⟨pair, hmem, hname⟩ := List.mem_map.mp hholds.1
-    have hgood := hwell.1 pair hmem
+    have hgood := hfields pair hmem
     rw [hname, hholds.2] at hgood
     cases hgood
   | record name =>
     obtain ⟨entry, hmem, hname⟩ := List.mem_map.mp hholds.1
-    have hgood := hwell.2.1 entry hmem
+    have hgood := hnames entry hmem
     rw [hname, hholds.2] at hgood
     cases hgood
   | twice name =>
-    have hle := List.nodup_iff_count.mp hwell.2.2.1 name
+    have hle := List.nodup_iff_count.mp hdistinct name
     have hmore : 1 < (records.map (·.1)).count name := hholds
     omega
   | actor =>
     obtain ⟨entry, hmem, hname⟩ := List.mem_map.mp hholds
-    exact hwell.2.2.2 entry hmem hname
+    exact hnotActor entry hmem hname
+  | actorField name =>
+    obtain ⟨pair, hmem, hname⟩ := List.mem_map.mp hholds.1
+    have hgood := hactor pair hmem
+    rw [hname, hholds.2] at hgood
+    cases hgood
+  | recordField record name =>
+    obtain ⟨recordFields, hentry, hfield, hbad⟩ := hholds
+    obtain ⟨pair, hmem, hname⟩ := List.mem_map.mp hfield
+    have hgood := hrecordFields _ hentry pair hmem
+    rw [hname, hbad] at hgood
+    cases hgood
+  | derived name =>
+    obtain ⟨pair, hmem, hname⟩ := List.mem_map.mp hholds.1
+    have hgood := hderived pair hmem
+    rw [hname, hholds.2] at hgood
+    cases hgood
 
 /--
 **There is an error to raise exactly when a name is wrong.** Some error is
 true of what was passed exactly when the names are not as the grammar says.
 -/
 theorem exists_holds_iff :
-    (∃ error : NameError, error.Holds fields records) ↔ ¬ WellNamed fields records := by
+    (∃ error : NameError, error.Holds actorFields fields records derived) ↔
+      ¬ WellNamed actorFields fields records derived := by
   constructor
   · intro ⟨error, hholds⟩ hwell
     exact not_holds_of_wellNamed hwell hholds
   · intro hnot
-    cases hcheck : checkNames fields records with
+    cases hcheck : checkNames actorFields fields records derived with
     | ok _ => exact absurd (checkNames_eq_ok_iff.mp hcheck) hnot
     | error error => exact ⟨error, holds_of_checkNames hcheck⟩
 
@@ -1314,6 +1476,157 @@ def WellFormed (policy : Policy) : Prop :=
 /-- Whether a policy is well formed can be computed. -/
 instance decidableWellFormed (policy : Policy) : Decidable policy.WellFormed :=
   inferInstanceAs (Decidable (∀ key ∈ policy.keys, isPolicyKey key = true))
+
+variable {policy first second : Policy}
+
+/-- The keys of a union are those of its two parts. -/
+theorem keys_union : (first.union second).keys = first.keys ++ second.keys := by
+  simp only [keys, patterns, List.flatMap_append]
+
+/-- The keys of an exclusion are those of its base and those of the
+permission it excludes. -/
+theorem keys_excluding {base : Policy} {excluded : Permission} :
+    (base.excluding excluded).keys = base.keys ++ excluded.flatMap Pattern.keys := by
+  simp only [keys, patterns, List.flatMap_append]
+
+/-- **A union is well formed exactly when both its parts are.** -/
+theorem wellFormed_union :
+    (first.union second).WellFormed ↔ first.WellFormed ∧ second.WellFormed := by
+  simp only [WellFormed, keys_union, List.mem_append]
+  constructor
+  · intro hall
+    exact ⟨fun key hkey => hall key (.inl hkey), fun key hkey => hall key (.inr hkey)⟩
+  · rintro ⟨hfirst, hsecond⟩ key (hkey | hkey)
+    · exact hfirst key hkey
+    · exact hsecond key hkey
+
+/-- **The merge of well formed policies is well formed.** So a merge of
+policies that were each given back when they were defined needs no second
+check. -/
+theorem WellFormed.merge {policies : List Policy}
+    (hall : ∀ policy ∈ policies, policy.WellFormed) : (Policy.merge policies).WellFormed := by
+  induction policies with
+  | nil =>
+    intro key hkey
+    simp [Policy.merge, keys, patterns] at hkey
+  | cons head tail ih =>
+    show (head.union (Policy.merge tail)).WellFormed
+    exact wellFormed_union.mpr ⟨hall head List.mem_cons_self,
+      ih fun policy hmem => hall policy (List.mem_cons_of_mem _ hmem)⟩
+
+end Policy
+
+/-! ## A policy that is not well formed
+
+A policy is written by people, and a key in it can be wrong: `userId`, with
+a capital letter, `@org.owner.name`, with two namespaces, or `@org.`, the
+key that says a record was passed. An implementation refuses such a policy
+when the policy is defined, with an error that names one key that a policy
+may not name (`Policy.define`). It can, as whether a policy is well formed
+can be computed. So an implementation makes no check with a policy that is
+not well formed. The entity check is defined for every policy all the
+same, and says what such a policy would answer.
+-/
+
+/-- What is wrong with a policy that is not well formed. -/
+inductive PolicyError where
+  /-- The policy names this key, and a policy may not name it. -/
+  | key (key : Key)
+  deriving DecidableEq, Repr
+
+-- Whether two outcomes of a definition are the same can be computed: two
+-- policies, two errors, or a policy and an error.
+deriving instance DecidableEq for Policy
+
+namespace PolicyError
+
+/--
+**An error is true of a policy** when the policy names the key the error
+names, and a policy may not name it.
+-/
+def Holds (policy : Policy) : PolicyError → Prop
+  | .key named => named ∈ policy.keys ∧ isPolicyKey named = false
+
+end PolicyError
+
+namespace Policy
+
+variable {policy : Policy}
+
+/--
+**A policy as it is defined.** The policy itself when it is well formed.
+Otherwise an error that names a key the policy names and that a policy may
+not name.
+
+Which key an implementation reports, when several are wrong, is not fixed.
+Any error that is true of the policy (`PolicyError.Holds`) is a right one.
+-/
+def define (policy : Policy) : Except PolicyError Policy :=
+  match policy.keys.find? (fun key => !isPolicyKey key) with
+  | some key => .error (.key key)
+  | none => .ok policy
+
+/--
+**A policy is given back exactly when it is well formed**, and what is
+given back is the policy as it was written.
+-/
+theorem define_eq_ok_iff {other : Policy} :
+    policy.define = .ok other ↔ policy.WellFormed ∧ other = policy := by
+  unfold define
+  cases hfind : policy.keys.find? (fun key => !isPolicyKey key) with
+  | some key =>
+    simp only [reduceCtorEq, false_iff, not_and]
+    intro hwell
+    have hbad : isPolicyKey key = false := by simpa using List.find?_some hfind
+    rw [hwell key (List.mem_of_find?_eq_some hfind)] at hbad
+    cases hbad
+  | none =>
+    have hwell : policy.WellFormed := fun key hkey => by
+      simpa using List.find?_eq_none.mp hfind key hkey
+    constructor
+    · intro hok
+      cases hok
+      exact ⟨hwell, rfl⟩
+    · rintro ⟨_, rfl⟩
+      rfl
+
+/-- **A well formed policy is given back as it was written.** -/
+theorem define_of_wellFormed (hwell : policy.WellFormed) : policy.define = .ok policy :=
+  define_eq_ok_iff.mpr ⟨hwell, rfl⟩
+
+/--
+**An error of the definition is true of the policy.** The key it names is
+one the policy names, and one a policy may not name.
+-/
+theorem holds_of_define {error : PolicyError} (h : policy.define = .error error) :
+    error.Holds policy := by
+  unfold define at h
+  cases hfind : policy.keys.find? (fun key => !isPolicyKey key) with
+  | some key =>
+    rw [hfind] at h
+    cases h
+    exact ⟨List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind⟩
+  | none =>
+    rw [hfind] at h
+    cases h
+
+/--
+**There is an error to raise exactly when a policy is not well formed.**
+Some error is true of a policy exactly when it is not well formed.
+-/
+theorem exists_holds_iff_not_wellFormed :
+    (∃ error : PolicyError, error.Holds policy) ↔ ¬ policy.WellFormed := by
+  constructor
+  · rintro ⟨error, hholds⟩ hwell
+    cases error with
+    | key key =>
+      have hbad := hholds.2
+      rw [hwell key hholds.1] at hbad
+      cases hbad
+  · intro hnot
+    cases hdefine : policy.define with
+    | ok _ => exact absurd (define_eq_ok_iff.mp hdefine).1 hnot
+    | error error => exact ⟨error, holds_of_define hdefine⟩
 
 end Policy
 

@@ -183,18 +183,20 @@ with the entity, the core writes the key that says it was passed, as
 record. A yes or no is passed as the boolean `true` or `false`, and a
 number as a number.
 
-The names follow the grammar. The check tests four conditions
-(`WellNamed`), and the analysis meets them: each field of an entity and
-each of these records has a field name, no two records are passed under
-one name, and no record passed with the entity is named `actor`. Where a
-name breaks one of those conditions, the check gives no answer, and an
-error that names the offending name (`Policy.check`). The check does not
-test the name of a field of a record, of a field of the actor's record or
-of a derived value. Each of those that a policy tests is as the grammar
-says, as the policy of each actor is proved well formed. The Lean checks
-the four conditions for every field of an entity and every record the
-analysis passes, taken together, and shows the answer and the error on
-Sue's own return.
+The names follow the grammar. The check tests every name the calling code
+passes, on seven conditions (`WellNamed`), and the analysis meets them:
+each field of the actor's record, of an entity and of each of these
+records has a field name, each record is passed under a field name, no two
+records are passed under one name, no record passed with the entity is
+named `actor`, and each derived value's name is a name by the grammar.
+Where a name breaks one of those conditions, the check gives no answer,
+and an error that names the offending name (`Policy.check`). The check
+does not test the names of the system values, which the core fills, and
+the analysis takes the core to fill none. The Lean checks the seven
+conditions for every name the analysis passes, taken together: the fields
+of the actor's record, the fields of an entity, each record with its
+fields, and the derived values. It shows the answer and the error on Sue's
+own return.
 
 Besides the actor's record, which is never left out, two records are
 tested by exclusions: `shop` and `order`. A record that is not passed

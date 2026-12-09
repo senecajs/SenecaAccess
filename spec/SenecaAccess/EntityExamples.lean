@@ -113,6 +113,20 @@ example : ¬ (Policy.grant [[("@org.", true)]]).WellFormed := by decide
 -- A policy may name a system value.
 example : (Policy.grant [[("$sign_in", "sso")]]).WellFormed := by decide
 
+-- So a policy is checked when it is defined. A well formed policy is given back as it
+-- was written.
+example : policy.define = .ok policy := by decide
+example : (Policy.grant [[("$sign_in", "sso")]]).define =
+    .ok (Policy.grant [[("$sign_in", "sso")]]) := by decide
+
+-- A policy that is not well formed is refused, with an error that names a key a policy
+-- may not name. One that names `@org.` would test whether the record `org` was passed.
+example : (Policy.grant [[("@org.", true)]]).define = .error (.key "@org.") := by decide
+example : (Policy.grant [[("@org", "acme")], [("userId", "u1")]]).define =
+    .error (.key "userId") := by decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding
+    [[("@org.owner.name", "x")]]).define = .error (.key "@org.owner.name") := by decide
+
 -- The grammar of a key allows more than a policy may name. A stored key is `@field` or
 -- `@record.field` and nothing else: not two namespaces, and not a name that ends at
 -- its `.`.
@@ -136,13 +150,19 @@ example : markField "org.plan" = markRecordField "org" "plan" := by decide
 
 -- The names one check is passed are as the grammar says when each field of the entity
 -- has a field name, each record is passed under a field name, no two under one name,
--- and none is named `actor`. That can be computed from what is passed.
-example : WellNamed [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])] := by
+-- and none is named `actor`; and when each field of the actor's record and of each
+-- record has a field name, and each derived value's name is a name. That can be
+-- computed from what is passed.
+example : WellNamed [("user", "alice")] [("owner", "bob"), ("org", "acme")]
+    [("org", [("plan", "team")])] [("member", true), ("team.lead", true)] := by
   decide
-example : ¬ WellNamed [("org.plan", "team")] [] := by decide
-example : ¬ WellNamed [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] := by
+example : ¬ WellNamed [] [("org.plan", "team")] [] [] := by decide
+example : ¬ WellNamed [] [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] [] := by
   decide
-example : ¬ WellNamed [] [("actor", [("two_factor", true)])] := by decide
+example : ¬ WellNamed [] [] [("actor", [("two_factor", true)])] [] := by decide
+example : ¬ WellNamed [("Suspended", true)] [] [] [] := by decide
+example : ¬ WellNamed [] [] [("org", [("Plan", "team")])] [] := by decide
+example : ¬ WellNamed [] [] [] [("Hold", true)] := by decide
 
 -- What would go wrong where a name is not so. A field of the entity named
 -- `org.two_factor` is read where the field `two_factor` of the record `org` is asked
@@ -159,16 +179,24 @@ example : gather (queryOf []) (queryOf (actorFacts [("user", "alice")]))
 
 -- So the names are checked before the facts are gathered. With names as the grammar
 -- says there is no error.
-example : checkNames [("owner", "bob"), ("org", "acme")] [("org", [("plan", "team")])] =
-    .ok () := by decide
+example : checkNames [("user", "alice")] [("owner", "bob"), ("org", "acme")]
+    [("org", [("plan", "team")])] [("member", true)] = .ok () := by decide
 
 -- A wrong name gives an error that names it, and says what is wrong with it.
-example : checkNames [("org.plan", "team")] [] = .error (.field "org.plan") := by decide
-example : checkNames [] [("Org", [("plan", "team")])] = .error (.record "Org") := by decide
-example : checkNames [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] =
+example : checkNames [] [("org.plan", "team")] [] [] = .error (.field "org.plan") := by decide
+example : checkNames [] [] [("Org", [("plan", "team")])] [] = .error (.record "Org") := by
+  decide
+example : checkNames [] [] [("org", [("plan", "team")]), ("org", [("plan", "free")])] [] =
     .error (.twice "org") := by decide
-example : checkNames [] [("actor", [("two_factor", true)])] = .error .actor := by decide
+example : checkNames [] [] [("actor", [("two_factor", true)])] [] = .error .actor := by decide
+example : checkNames [("Suspended", true)] [] [] [] = .error (.actorField "Suspended") := by
+  decide
+example : checkNames [] [] [("org", [("plan", "team")]), ("team", [("Lead", "bob")])] [] =
+    .error (.recordField "team" "Lead") := by decide
+example : checkNames [] [] [] [("member", true), ("Hold", true)] = .error (.derived "Hold") := by
+  decide
 example : (NameError.twice "org").name = "org" ∧ NameError.actor.name = "actor" := by decide
+example : (NameError.recordField "team" "Lead").name = "Lead" := by decide
 
 -- The check then gives no answer. Alice's own note is allowed when it is passed with
 -- names as the grammar says.
@@ -185,47 +213,47 @@ example : (Policy.grant [[("@org", "acme")]]).check (queryOf []) [] [("user", "a
     [("owner", "alice"), ("org", "acme")] [("actor", [("two_factor", true)])] [] =
     .error .actor := by decide
 
--- The four conditions are all that the check tests. It does not test the name of a
--- field of a named record. The field `plan` of the record `org` is read under
--- `@org.plan`. Passed as `Plan` it is written under a key that no well formed policy
--- names, so the check answers as though the record had no such field.
+-- The check tests the name of a field of a named record too. The field `plan` of the
+-- record `org` is read under `@org.plan`. Passed as `Plan` it would be written under a
+-- key that no well formed policy names, so the check gives an error that names it.
 example : isPolicyKey (markRecordField "org" "Plan") = false := by decide
 example : (Policy.grant [[("@org.plan", "team")]]).check (queryOf []) [] [("user", "alice")]
     [("owner", "alice")] [("org", [("plan", "team")])] [] = .ok true := by decide
 example : (Policy.grant [[("@org.plan", "team")]]).check (queryOf []) [] [("user", "alice")]
-    [("owner", "alice")] [("org", [("Plan", "team")])] [] = .ok false := by decide
+    [("owner", "alice")] [("org", [("Plan", "team")])] [] =
+    .error (.recordField "org" "Plan") := by decide
 
--- An exclusion that tests the field then does not apply, as with any field that a
--- passed record lacks.
-example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("@org.plan", "free")]]).check
-    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [("org", [("plan", "free")])] [] =
-    .ok false := by decide
-example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("@org.plan", "free")]]).check
-    (queryOf []) [] [("user", "alice")] [("owner", "alice")] [("org", [("Plan", "free")])] [] =
-    .ok true := by decide
-
--- Nor does the check test the name of a field of the actor's record. One that is not a
--- field name is absent in the same way, and the exclusion does not apply.
+-- So does the name of a field of the actor's record.
 example : ((Policy.grant [[("@owner", "alice")]]).excluding
     [[("@actor.suspended", true)]]).check (queryOf []) []
     [("user", "alice"), ("suspended", true)] [("owner", "alice")] [] [] = .ok false := by
   decide
 example : ((Policy.grant [[("@owner", "alice")]]).excluding
     [[("@actor.suspended", true)]]).check (queryOf []) []
-    [("user", "alice"), ("Suspended", true)] [("owner", "alice")] [] [] = .ok true := by
-  decide
+    [("user", "alice"), ("Suspended", true)] [("owner", "alice")] [] [] =
+    .error (.actorField "Suspended") := by decide
 
--- Nor the name of a derived value. One that is not as the grammar says counts as left
--- out, so an exclusion that tests it applies, whatever value was passed.
+-- And the name of a derived value.
 example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("%hold", true)]]).check
     (queryOf []) [] [("user", "alice")] [("owner", "alice")] [] [("hold", false)] =
     .ok true := by decide
 example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("%hold", true)]]).check
     (queryOf []) [] [("user", "alice")] [("owner", "alice")] [] [("Hold", false)] =
+    .error (.derived "Hold") := by decide
+
+-- The check does not test the names of the system values, which the core fills. One
+-- under a name that is not as the grammar says is as one left out: an exclusion that
+-- tests the value applies.
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("$sign_in", "password")]]).check
+    (queryOf []) [("sign_in", "sso")] [("user", "alice")] [("owner", "alice")] [] [] =
+    .ok true := by decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("$sign_in", "password")]]).check
+    (queryOf []) [("Sign_in", "sso")] [("user", "alice")] [("owner", "alice")] [] [] =
     .ok false := by decide
 
--- The check does not ask that the policy is well formed. A policy that is not can name
--- the key that says a record was passed, and so test whether it was.
+-- The check is defined for every policy, well formed or not. A policy that is not can
+-- name the key that says a record was passed, and so test whether it was. An
+-- implementation refuses such a policy when it is defined, and makes no check with it.
 example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [("org", [])] [] =
     .ok true := by decide
 example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [] [] =

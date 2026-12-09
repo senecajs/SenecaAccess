@@ -80,16 +80,15 @@ part, as no pattern keeps a field as it is stored
 before it, in the entity and in the records, so that no stored key is read
 as the star.
 
-The names the check tests meet its four conditions: each field of an
-entity and each record the analysis passes has a field name, no two
-records are passed under one name, and none with the entity is named
-`actor` (`WellNamed`). Where a name breaks one of these, the check gives
-an error that names it, and no answer (`Policy.check`). The check does not
-test the name of a field of a record, of a field of the actor's record or
-of a derived value. Each of those that a policy tests is as the grammar
-says, as the policy of every principal is proved well formed. A list is
-checked one entity at a time, each as the load of that entity
-(`Policy.visible`).
+The check tests every name the analysis passes, on seven conditions
+(`WellNamed`), and the names meet them: each field of the actor's record,
+of an entity and of each record has a field name, each record has a field
+name for its name, no two records are passed under one name, none with the
+entity is named `actor`, and each derived value's name is a name. Where a
+name breaks one of these, the check gives an error that names it, and no
+answer (`Policy.check`). The check does not test the names of the system
+values, which the core fills. A list is checked one entity at a time, each
+as the load of that entity (`Policy.visible`).
 
 **Reading the file.** One section for each rule of the page, in its
 order, with an allowed case and a refused near miss, each proved by
@@ -1718,29 +1717,44 @@ def connectorEntity (account domain : Value) (verified : Bool) (enabled : Bool :
     inAccount account ++ [("@domain.verified", .boolean verified),
       ("@domain.connector_enabled", .boolean enabled)]) derived
 
--- The names the check tests meet its four conditions: the fields of the entity, and the
--- records `account`, `org`, `target_org`, `company`, `domain`, `group` and `role`.
-example : WellNamed [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]
-    [("account", [("two_factor_enforced", true), ("api_access", true)])] := by decide
-example : WellNamed [("id", "gamma"), ("level", "account"), ("account", "gamma"),
+/-- Names, each with a value, for a check of the names alone: the values are not
+read. -/
+def named (names : List String) : List (String × Value) :=
+  names.map fun name => (name, .boolean true)
+
+-- The names the check tests meet its conditions: the fields of the actor's record and of
+-- the entity, the records `account`, `org`, `target_org`, `company`, `domain`, `group`
+-- and `role` with their fields, and the derived values.
+example : WellNamed [("id", "dora"), ("email_verified", true), ("two_factor", true)]
+    [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]
+    [("account", [("two_factor_enforced", true), ("api_access", true)])]
+    [("sso_domain_user", false)] := by decide
+example : WellNamed [] [("id", "gamma"), ("level", "account"), ("account", "gamma"),
       ("organisation", "mssp")]
     [("account", [("two_factor_enforced", false), ("api_access", true)]),
       ("org", [("kind", "mssp"), ("distributor", "dist")]),
-      ("target_org", [("distributor", "dist")])] := by decide
-example : WellNamed [("id", "orgNew"), ("kind", "enterprise")]
-    [("company", [("has_enterprise_org", false)])] := by decide
+      ("target_org", [("distributor", "dist")])] [] := by decide
+example : WellNamed [] [("id", "orgNew"), ("kind", "enterprise")]
+    [("company", [("has_enterprise_org", false)])] [] := by decide
 
--- The four conditions hold of every field of an entity and every record the analysis
--- passes, taken together.
-example : WellNamed
-    [("account", ""), ("bucket", ""), ("created_by", ""), ("distributor", ""),
-      ("enabled", false), ("group", ""), ("id", ""), ("kind", ""), ("level", ""),
-      ("member", ""), ("object", ""), ("object_key", ""), ("organisation", ""),
-      ("owner_user", ""), ("parent", ""), ("resource", ""), ("scope_type", ""),
-      ("source", ""), ("sso_domain", ""), ("team_access_end", ""), ("token", ""),
-      ("two_factor_enforced", false), ("zone", "")]
-    [("account", []), ("company", []), ("domain", []), ("group", []), ("org", []),
-      ("role", []), ("target_org", [])] := by decide
+-- The seven conditions hold of every name the analysis passes, taken together: the
+-- fields of the actor's record, the fields of an entity, each record with its fields,
+-- and the derived values.
+example : WellNamed (named ["email_verified", "id", "two_factor"])
+    (named ["account", "bucket", "created_by", "distributor", "enabled", "group", "id", "kind",
+      "level", "member", "object", "object_key", "organisation", "owner_user", "parent",
+      "resource", "scope_type", "source", "sso_domain", "team_access_end", "token",
+      "two_factor_enforced", "zone"])
+    [("account", named ["api_access", "two_factor_enforced"]),
+      ("company", named ["has_enterprise_org"]),
+      ("domain", named ["connector_enabled", "verified"]),
+      ("group", named ["source"]),
+      ("org", named ["distributor", "kind"]),
+      ("role", named ["scope"]),
+      ("target_org", named ["distributor"])]
+    (named ["below_free_account_limit", "client_ip_allowed", "editing_window_open",
+      "sso_domain_user", "within_nesting_limit", "within_prefixes", "within_validity"]) := by
+  decide
 
 -- The core writes those names as the keys the examples use.
 example : checkedFacts [("id", "z1"), ("level", "zone"), ("zone", "z1"), ("account", "acme")]

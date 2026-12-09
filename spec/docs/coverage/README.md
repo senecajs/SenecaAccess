@@ -57,7 +57,8 @@ that say what the actor holds: roles, memberships, shares, grants, tokens.
   organisation, a channel or a person is a value, and is never part of a
   key. Every key follows the grammar, so each policy is well formed
   (`Policy.WellFormed`), and an analysis proves that of the policies its
-  examples use.
+  examples use. An implementation refuses a policy that is not well
+  formed when the policy is defined (`Policy.define`).
 - A value written in from a record is never the text `*`, which a pattern
   reads as the star. The application sees to that, by a mechanism of its
   own choice: see
@@ -110,19 +111,19 @@ facts about the entity are each put as a query.
 - **Each name is as the grammar says.** Each field has a field name: of
   the entity that is checked, of a record, and of the actor's record. The
   name of a record is a field name as well, and the name of a derived
-  value follows the grammar of a key. No two records are passed under one
-  name in one check, and no record passed with the entity is named
-  `actor`. The check tests four of these: the names of the entity's
-  fields, the names of the records, that no two records share a name, and
-  that none is named `actor` (`WellNamed`). On those four it reads each
-  fact as it was passed (`gather_markField`, `gather_markRecordField`),
-  and where a name breaks one, an implementation gives an error and no
-  answer (`Policy.check`). It does not test the name of a field of a
-  record, of a field of the actor's record or of a derived value. A fact
-  passed under such a name that the grammar does not admit is written
-  under a key that no well formed policy names, and no pattern reads it.
-  So an analysis keeps every name to the grammar, and lists the records
-  it passes, with their names.
+  value follows the grammar of a key after its mark. No two records are
+  passed under one name in one check, and no record passed with the entity
+  is named `actor`. The check tests all of these (`WellNamed`), and where
+  a name breaks one, an implementation gives an error and no answer
+  (`Policy.check`). With the names so, it reads each fact as it was
+  passed (`gather_markField`, `gather_markRecordField`). It does not test
+  the names of the system values, which the core fills. So an analysis
+  keeps every name to the grammar, lists the records it passes, with
+  their names, and checks every name it passes on the conditions, all
+  taken together. That one check shows that each name is as the grammar
+  says and that no record is named `actor`. It does not show that no
+  single check passes two records under one name. That rests on how an
+  analysis writes a check: as a query, which gives each key one value.
 - **A stored fact has one value**: a string, a number or a boolean, of the
   type it is stored in. A field that holds a list is not a fact, and a
   list is not passed as one fact for each member.

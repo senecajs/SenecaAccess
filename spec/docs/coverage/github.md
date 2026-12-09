@@ -323,21 +323,23 @@ The application passes these records:
   repository, each with its own `%applies`. A repository with none is
   asked once, with `@protection.protected: no`.
 
-The names follow the grammar. The check tests four conditions
-(`WellNamed`), and the analysis meets them: the fields of the entity
-(`repo`, `account`, `visibility`, `archived`, `upstream`,
-`fork_write_tokens`, `team`, `person`) and the records (`org`,
-`pull_request`, `target`, `protection`) each have a field name, no two
-records are passed under one name in one check, and no record passed with
-the entity is named `actor`. Where a name breaks one of these, the check
-gives an error that names it, and no answer (`Policy.check`). The check
-does not test the name of a field of a record, of a field of the actor's
-record or of a derived value. Each of those that a policy tests is as the
-grammar says, as every policy the examples use is well formed. The
-section "The names each check is passed" of the Lean checks the four
-conditions for the names above, and shows the check of a push to
-`tara/apiFork` from what is passed, and the error for a record passed
-twice and for one named `actor`.
+The names follow the grammar. The check tests every name the calling code
+passes, on seven conditions (`WellNamed`), and the analysis meets them.
+The fields of the actor's record, the fields of the entity (`repo`,
+`account`, `visibility`, `archived`, `upstream`, `fork_write_tokens`,
+`team`, `person`, `create_public`), the records (`org`, `pull_request`,
+`target`, `protection`) and the fields of each record have field names.
+No two records are passed under one name in one check, no record passed
+with the entity is named `actor`, and each derived value's name is a name
+by the grammar. Where a name breaks one of these, the check gives an
+error that names it, and no answer (`Policy.check`). The check does not
+test the names of the system values, which the core fills. The section
+"The names each check is passed" of the Lean checks the seven conditions
+for every name the analysis passes, taken together: the fields of the
+actor's record, the fields of an entity, each record with its fields, and
+the derived values. It shows the check of a push to `tara/apiFork` from
+what is passed, and the error for a record passed twice and for one named
+`actor`.
 
 The exclusions test the fields of two records, `org` and `pull_request`,
 and of no other. So every check is passed both, and the core writes for

@@ -195,15 +195,24 @@ is read as it was derived, whatever the names are (`gather_markDerived`).
 Where a name is not so, a fact can be read as another: a field of the
 entity named `org.plan` is read as the field `plan` of the record `org`,
 and a record named `actor` that is passed with the entity states facts
-about the actor wherever the actor's own record has none. So an
-implementation checks those four conditions before it gathers the facts.
-Whether the names meet them can be computed (`WellNamed`). Where one does
-not, the check gives no answer: it fails with an error that names the
-offending name (`Policy.check`, `NameError`). The check tests no other
-name. A field of a named record or of the actor's record, or a derived
-value, that is passed under a name the grammar does not admit is written
-under a key that no well formed policy names, so no pattern of one reads
-it.
+about the actor wherever the actor's own record has none. A field of a
+named record or of the actor's record, or a derived value, that is passed
+under a name the grammar does not admit is written under a key that no
+well formed policy names, so no pattern of one reads it. So an
+implementation checks seven conditions before it gathers the facts: those
+four, and that each field of the actor's record and of each record has a
+field name, and each derived value's name is a name by the grammar.
+Together they cover every name the calling code passes. Whether the names
+meet them can be computed (`WellNamed`). Where one does not, the check
+gives no answer: it fails with an error that names the offending name
+(`Policy.check`, `NameError`). The names of the system values are not
+checked, as the core fills them: a system value under a name that is not
+as the grammar says is as one left out.
+
+A policy that names a key a policy may not name, such as `@org.`, is not
+well formed. An implementation refuses it when it is defined, with an
+error that names the key (`Policy.define`, `PolicyError`), and makes no
+check with it.
 
 `SenecaAccess/EntityExamples.lean` has a message that writes `@org` and
 `@private` as if it could state them, and is refused all the same.

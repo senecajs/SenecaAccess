@@ -297,19 +297,19 @@ user group always has its `@source`. An account in no Organization has no
 `@organisation`, by design, so the exclusions on `@organisation: *` do not
 apply to it.
 
-The names follow the grammar. The check tests four conditions
-(`WellNamed`), and the analysis meets them: each field of an entity has a
+The names follow the grammar. The check tests every name the calling code
+passes, on seven conditions (`WellNamed`), and the analysis meets them:
+each field of the actor's record, of an entity and of each record has a
 field name, each record is passed under a field name, no two under one
-name in one check, and none with the entity under `actor`. Where a name
-breaks one of these, the check gives an error that names it, and no
-answer (`Policy.check`, `NameError`). The check does not test the name of
-a field of a record, of a field of the actor's record or of a derived
-value. Each of those that a policy tests is as the grammar says, as the
-policy of every principal is proved well formed. The Lean checks the four
-conditions for every field of an entity and every record the analysis
-passes, taken together. It shows a field of the entity named
-`account.two_factor_enforced`, and a record named `actor`, each given an
-error that names it and no answer.
+name in one check, none with the entity under `actor`, and each derived
+value's name is a name by the grammar. Where a name breaks one of these,
+the check gives an error that names it, and no answer (`Policy.check`,
+`NameError`). The check does not test the names of the system values,
+which the core fills. The Lean checks the seven conditions for every name
+the analysis passes, taken together: the fields of the actor's record, the
+fields of an entity, each record with its fields, and the derived values.
+It shows a field of the entity named `account.two_factor_enforced`, and a
+record named `actor`, each given an error that names it and no answer.
 
 A fact that is left out is one of three kinds: a record that was not
 passed, a system value the core did not fill, and a derived value that was

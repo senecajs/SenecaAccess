@@ -2108,16 +2108,21 @@ example : (policyOf (.deployKey (.readOnly "acme/api"))).excludedRecords.eraseDu
 
 /-! ## The names each check is passed
 
-The names the check tests meet its four conditions: the fields of the
-entity (`repo`, `account`, `visibility`, `archived`, `upstream`,
-`fork_write_tokens`, `team`, `person`) and the records (`org`, `target`,
-`protection`, `pull_request`) each have a field name, no two records are
-passed under one name, and none is named `actor` (`WellNamed`). Where a
+The check tests every name the analysis passes, on seven conditions
+(`WellNamed`), and the names meet them. The fields of the actor's record,
+the fields of the entity (`repo`, `account`, `visibility`, `archived`,
+`upstream`, `fork_write_tokens`, `team`, `person`, `create_public`), the
+records (`org`, `target`, `protection`, `pull_request`) and the fields of
+each record have field names. No two records are passed under one name,
+none is named `actor`, and each derived value's name is a name. Where a
 name breaks one of these, the check gives an error that names it, and no
-answer (`Policy.check`). The check does not test the name of a field of a
-record, of a field of the actor's record or of a derived value. Each of
-those that a policy tests is as the grammar says, as every policy the
-examples use is well formed. -/
+answer (`Policy.check`). The check does not test the names of the system
+values, which the core fills. -/
+
+/-- Names, each with a value, for a check of the names alone: the values are not
+read. -/
+def named (names : List String) : List (String × Value) :=
+  names.map fun name => (name, .boolean true)
 
 /-- The fields of `tara/apiFork`, as the application passes them, without
 their marks. -/
@@ -2137,14 +2142,28 @@ no fields, and `protection`. -/
 def forkRecords : List (String × List (String × Value)) :=
   [("org", []), ("pull_request", []), ("protection", [("protected", "no")])]
 
-example : WellNamed forkFields forkRecords := by decide
+example : WellNamed [("user", "nate"), ("two_factor", false)] forkFields forkRecords
+    passingValues := by decide
 
--- The four conditions hold of every field of an entity and every record the analysis
--- passes, taken together.
-example : WellNamed
-    [("repo", ""), ("account", ""), ("visibility", ""), ("archived", false), ("upstream", ""),
-      ("fork_write_tokens", false), ("team", ""), ("person", "")]
-    [("org", []), ("target", []), ("protection", []), ("pull_request", [])] := by decide
+-- The seven conditions hold of every name the analysis passes, taken together: the
+-- fields of the actor's record, the fields of an entity, each record with its fields,
+-- and the derived values.
+example : WellNamed (named ["token_approval", "two_factor", "user"])
+    (named ["account", "archived", "create_public", "fork_write_tokens", "person", "repo",
+      "team", "upstream", "visibility"])
+    [("org", named ["account", "admins_delete", "admins_invite", "admins_visibility",
+        "classic_tokens", "create_internal", "create_private", "create_public", "deploy_keys",
+        "enterprise", "fine_approval", "fine_tokens", "ip_list", "members_create_teams",
+        "private_forking", "sso", "two_factor_rule"]),
+      ("target", named ["create_internal", "create_private", "create_public"]),
+      ("protection", named ["admin_bypass", "block_force_push", "bypass_admin",
+        "bypass_maintain", "bypass_write", "deletions", "force_pushes", "locked", "protected",
+        "require_pull_request", "restrict_deletions", "restrict_push", "restrict_updates",
+        "reviews", "rule", "ruleset"]),
+      ("pull_request", named ["author"])]
+    (named ["admin_changes", "applies", "approvals", "block_live", "code_owners",
+      "interaction_limited", "ip_allowed", "last_push", "lifetime_ok", "org_member",
+      "sso_active", "token_live"]) := by decide
 
 -- The check as an implementation makes it, from what is passed. Nate pushes to the fork,
 -- as `may` says (rule 20).

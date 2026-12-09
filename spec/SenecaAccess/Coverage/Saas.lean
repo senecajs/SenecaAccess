@@ -1141,13 +1141,18 @@ them. `Policy.check` takes what is passed before the marks: the system
 values the core fills, the fields of the actor's record, the entity's
 fields, each record under its name, and the derived values. It checks the
 names, and then gives the answer of the entity check, or an error that
-names a name that breaks a condition, and no answer. The names it tests
-are those of the four conditions (`WellNamed`): the fields of the entity
-and the names of the records. It does not test the name of a field of a
-record, of a field of the actor's record or of a derived value. Each of
-those that a policy tests is as the grammar says, as each policy the
-examples use is proved well formed.
+names a name that breaks a condition, and no answer. It tests every name
+the calling code passes, on seven conditions (`WellNamed`): each field of
+the actor's record, of the entity and of each record has a field name,
+each record has a field name for its name, no two records are passed under
+one name, none is named `actor`, and each derived value's name is a name.
+It does not test the names of the system values, which the core fills.
 -/
+
+/-- Names, each with a value, for a check of the names alone: the values are not
+read. -/
+def named (names : List String) : List (String × Value) :=
+  names.map fun name => (name, .boolean true)
 
 /-- The record of `acme`, as the application passes it, before the marks. -/
 def acmeFields : List (String × Value) :=
@@ -1160,13 +1165,17 @@ example : (policyOf carol).check (message "load" "document")
     [("org", acmeFields), ("project", [("visibility", "open"), ("archived", false)])]
     [("address_allowed", true)] = .ok true := by decide
 
--- The four conditions hold of every field of an entity and both records the analysis
--- passes, taken together.
-example : WellNamed
-    [("author", ""), ("creator", ""), ("expires_at", ""), ("folder", ""), ("id", ""),
-      ("invitee", ""), ("key_state", ""), ("org", ""), ("project", ""), ("role", ""),
-      ("state", ""), ("text", ""), ("title", ""), ("user", "")]
-    [("org", []), ("project", [])] := by decide
+-- The seven conditions hold of every name the analysis passes, taken together: the
+-- fields of the actor's record, the fields of an entity, both records with their fields,
+-- and the derived values.
+example : WellNamed (named ["email_verified", "id", "key", "key_state"])
+    (named ["author", "creator", "expires_at", "folder", "id", "invitee", "key_state", "org",
+      "project", "role", "state", "text", "title", "user"])
+    [("org", named ["guests", "sso", "standing", "two_factor"]),
+      ("project", named ["archived", "visibility"])]
+    (named ["address_allowed", "guest_current", "invitation_current", "invitee_in_domain",
+      "key_current", "last_owner", "org_changed", "place_changed", "seat_free",
+      "support_current", "under_folder"]) := by decide
 
 -- A field of the entity named `org.guests` would be written under the key of the field
 -- `guests` of the record `org`. The record `org` is not passed here, so the field would be

@@ -140,11 +140,11 @@ theorem gather_eq_of_message_agree {other : Query}
 The value each marked key has in the gathered query, when the facts are as
 the core writes them (`requestFacts` and `checkedFacts`, in the module
 `SenecaAccess.Key`). The names are taken to be as the grammar says
-(`WellNamed`): each field of the entity has a field name, each record is
-passed under a field name, no two records are passed under one name, and
-no record passed with the entity is named `actor`. Each theorem states the
-ones it needs. The key that is asked about must be written from names of
-the same kind, which the theorem states as well.
+(`WellNamed`). Each theorem states the conditions it needs, of these: each
+field of the entity has a field name, each record is passed under a field
+name, no two records are passed under one name, and no record passed with
+the entity is named `actor`. The key that is asked about must be written
+from names of the same kind, which the theorem states as well.
 -/
 
 section Passed
@@ -579,6 +579,34 @@ theorem asked_allows_iff
     rw [hsame]
     exact and_congr (ih fun pattern hmem => hpresent pattern (List.mem_append.mpr (.inl hmem)))
       Iff.rfl
+
+/-- Every key of a policy as asked is a key of the policy as written. -/
+theorem mem_keys_asked {key : Key} (h : key ∈ (policy.asked query).keys) :
+    key ∈ policy.keys := by
+  induction policy with
+  | grant permission => exact h
+  | union first second ihFirst ihSecond =>
+    rw [asked, keys_union, List.mem_append] at h
+    rw [keys_union, List.mem_append]
+    exact h.imp ihFirst ihSecond
+  | excluding base excluded ih =>
+    rw [asked, keys_excluding, List.mem_append] at h
+    rw [keys_excluding, List.mem_append]
+    rcases h with h | h
+    · exact .inl (ih h)
+    · obtain ⟨answered, hmem, hkey⟩ := List.mem_flatMap.mp h
+      obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
+      refine .inr (List.mem_flatMap.mpr ⟨pattern, hpattern, ?_⟩)
+      obtain ⟨pair, hpair, rfl⟩ := List.mem_map.mp hkey
+      exact List.mem_map.mpr ⟨pair, (mem_answerable_iff.mp hpair).1, rfl⟩
+
+/--
+**Asking keeps a policy well formed.** Asking takes pairs out of the
+exclusions and names no key that the policy does not. So the policy as
+asked of a query needs no second check.
+-/
+theorem WellFormed.asked (hwell : policy.WellFormed) : (policy.asked query).WellFormed :=
+  fun key hkey => hwell key (mem_keys_asked hkey)
 
 /--
 **Leaving a value out never helps.** Take a query that the policy allows
@@ -1076,29 +1104,32 @@ theorem not_mem_visible_of_excluded
 
 The entity check as an implementation makes it. The core fills the system
 values. The calling code passes the fields of the actor's record, and for
-the entity its fields, each other record under a name, and the derived
-values. The names of the entity's fields and of the records are checked
-first, on the four conditions of `WellNamed`. Where one is broken the
-check gives no answer: it fails with an error that names the name. A wrong
-name is a mistake in the calling code, and a refusal would look like a
-rule at work. No other name is checked: a field of a record, a field of
-the actor's record and a derived value are each written under the name
-they are passed with.
+the entity its fields, each other record under a name with its fields, and
+the derived values. Every name the calling code passes is checked first,
+on the seven conditions of `WellNamed`. Where one is broken the check
+gives no answer: it fails with an error that names the name. A wrong name
+is a mistake in the calling code, and a refusal would look like a rule at
+work. The names of the system values are not checked, as the core fills
+them.
 
 `check` is the check of one entity. An update is passed two entities and
 a list returns many, and an implementation makes the check for each. So
 an operation that is passed a wrong name gives no answer either.
+
+`check` is defined for every policy, well formed or not. An implementation
+refuses a policy that is not well formed when the policy is defined
+(`Policy.define`), and so makes no check with it.
 -/
 
 /--
 **The entity check, from what is passed.** An error when the names break
-one of the four conditions (`WellNamed`, `checkNames`), and otherwise the
+one of the seven conditions (`WellNamed`, `checkNames`), and otherwise the
 answer of the entity check on the facts as the core writes them.
 -/
 def check (policy : Policy) (message : Query) (system actorFields fields : List (String × Value))
     (records : List (String × List (String × Value))) (derived : List (String × Value)) :
     Except NameError Bool :=
-  match checkNames fields records with
+  match checkNames actorFields fields records derived with
   | .error error => .error error
   | .ok _ =>
     .ok (decide (policy.AllowsEntity message (queryOf (requestFacts system actorFields))
@@ -1115,24 +1146,24 @@ its answer is then the entity check on the facts as the core writes them.
 -/
 theorem check_eq_ok_iff {answer : Bool} :
     policy.check message system actorFields fields records derived = .ok answer ↔
-      WellNamed fields records ∧
+      WellNamed actorFields fields records derived ∧
         (answer = true ↔
           policy.AllowsEntity message (queryOf (requestFacts system actorFields))
             (queryOf (checkedFacts fields records derived))) := by
   unfold check
-  cases hnames : checkNames fields records with
+  cases hnames : checkNames actorFields fields records derived with
   | error error =>
-    have hnot : ¬ WellNamed fields records := fun hwell => by
+    have hnot : ¬ WellNamed actorFields fields records derived := fun hwell => by
       rw [checkNames_eq_ok_iff.mpr hwell] at hnames
       cases hnames
     simp only [reduceCtorEq, false_iff]
     exact fun hboth => hnot hboth.1
   | ok _ =>
-    have hwell : WellNamed fields records := checkNames_eq_ok_iff.mp hnames
+    have hwell : WellNamed actorFields fields records derived := checkNames_eq_ok_iff.mp hnames
     cases answer <;> simp [hwell]
 
 /-- **With names as the grammar says, the check answers.** -/
-theorem check_of_wellNamed (hwell : WellNamed fields records) :
+theorem check_of_wellNamed (hwell : WellNamed actorFields fields records derived) :
     policy.check message system actorFields fields records derived =
       .ok (decide (policy.AllowsEntity message (queryOf (requestFacts system actorFields))
         (queryOf (checkedFacts fields records derived)))) := by
@@ -1146,9 +1177,9 @@ error only when a name is wrong, and the error says which.
 -/
 theorem holds_of_check {error : NameError}
     (h : policy.check message system actorFields fields records derived = .error error) :
-    error.Holds fields records := by
+    error.Holds actorFields fields records derived := by
   unfold check at h
-  cases hnames : checkNames fields records with
+  cases hnames : checkNames actorFields fields records derived with
   | error found =>
     rw [hnames] at h
     cases h
@@ -1158,10 +1189,10 @@ theorem holds_of_check {error : NameError}
     cases h
 
 /-- **With a wrong name, the check gives an error and no answer.** -/
-theorem check_error_of_not_wellNamed (hnot : ¬ WellNamed fields records) :
+theorem check_error_of_not_wellNamed (hnot : ¬ WellNamed actorFields fields records derived) :
     ∃ error : NameError,
       policy.check message system actorFields fields records derived = .error error ∧
-        error.Holds fields records := by
+        error.Holds actorFields fields records derived := by
   cases hcheck : policy.check message system actorFields fields records derived with
   | error error => exact ⟨error, rfl, holds_of_check hcheck⟩
   | ok answer => exact absurd (check_eq_ok_iff.mp hcheck).1 hnot

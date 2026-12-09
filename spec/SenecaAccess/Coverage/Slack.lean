@@ -3915,29 +3915,85 @@ example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpa
 
 /-! ## The names
 
-The names the check tests meet its four conditions: each field of an entity
-and each record has a field name, no record is passed twice, and none
-passed with the entity is named `actor` (`WellNamed`). The check is made on
-those names before the facts are gathered. Where one breaks a condition, it
-gives an error that names it, and no answer (`Policy.check`, `NameError`).
-The check does not test the name of a field of a record, of a field of the
-actor's record or of a derived value. Each of those that a policy tests is
-as the grammar says, as every policy the analysis builds is well formed.
+The check tests every name the analysis passes, on seven conditions
+(`WellNamed`), and the names meet them: each field of the actor's record,
+of an entity and of each record has a field name, each record has a field
+name for its name, no record is passed twice, none passed with the entity
+is named `actor`, and each derived value's name is a name. The check is
+made on those names before the facts are gathered. Where one breaks a
+condition, it gives an error that names it, and no answer (`Policy.check`,
+`NameError`). The check does not test the names of the system values,
+which the core fills.
 -/
 
--- Every field of an entity and every record the analysis passes, taken together.
-example : WellNamed
-    ((["added_by", "allow_channel_mentions", "allow_everyone_mentions", "approval",
+/-- Names, each with a value, for a check of the names alone: the values are not
+read. -/
+def named (names : List String) : List (String × Value) :=
+  names.map fun name => (name, .boolean true)
+
+-- The seven conditions hold of every name the analysis passes, taken together: the
+-- fields of the actor's record, the fields of an entity, each record with its fields,
+-- and the derived values.
+example : WellNamed (named ["id"])
+    (named ["added_by", "allow_channel_mentions", "allow_everyone_mentions", "approval",
       "archive_restricted", "archived", "author", "author_kind", "channel", "connected_org",
       "copy", "external_invites_restricted", "from_org", "general", "id", "invites_restricted",
       "org_resolution", "org_role", "owner_org", "posting_by", "role", "use", "visibility",
-      "workspace"] : List String).map fun field => (field, Value.boolean true))
-    ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
-      fun record => (record, ([] : List (String × Value)))) := by decide
+      "workspace"])
+    [("workspace", named ["app_approval", "archive_admin", "archive_member",
+        "archive_multi_guest", "archive_org_admin", "archive_owner", "archive_single_guest",
+        "connect_invite_admin", "connect_invite_member", "connect_invite_multi_guest",
+        "connect_invite_org_admin", "connect_invite_owner", "connect_invite_single_guest",
+        "convert_group_dm_admin", "convert_group_dm_member", "convert_group_dm_multi_guest",
+        "convert_group_dm_org_admin", "convert_group_dm_owner", "convert_group_dm_single_guest",
+        "convert_to_private_admin", "convert_to_private_member",
+        "convert_to_private_multi_guest", "convert_to_private_org_admin",
+        "convert_to_private_owner", "convert_to_private_single_guest",
+        "convert_to_public_admin", "convert_to_public_member", "convert_to_public_multi_guest",
+        "convert_to_public_org_admin", "convert_to_public_owner",
+        "convert_to_public_single_guest", "create_private_admin", "create_private_member",
+        "create_private_multi_guest", "create_private_org_admin", "create_private_owner",
+        "create_private_single_guest", "create_public_admin", "create_public_member",
+        "create_public_multi_guest", "create_public_org_admin", "create_public_owner",
+        "create_public_single_guest", "delete_channel_admin", "delete_channel_member",
+        "delete_channel_multi_guest", "delete_channel_org_admin", "delete_channel_owner",
+        "delete_channel_single_guest", "delete_own_admin", "delete_own_member",
+        "delete_own_multi_guest", "delete_own_org_admin", "delete_own_owner",
+        "delete_own_single_guest", "enterprise", "invite_approval", "mention_channel_admin",
+        "mention_channel_member", "mention_channel_multi_guest", "mention_channel_org_admin",
+        "mention_channel_owner", "mention_channel_single_guest", "mention_everyone_admin",
+        "mention_everyone_member", "mention_everyone_multi_guest", "mention_everyone_org_admin",
+        "mention_everyone_owner", "mention_everyone_single_guest", "remove_from_private_admin",
+        "remove_from_private_member", "remove_from_private_multi_guest",
+        "remove_from_private_org_admin", "remove_from_private_owner",
+        "remove_from_private_single_guest", "remove_from_public_admin",
+        "remove_from_public_member", "remove_from_public_multi_guest",
+        "remove_from_public_org_admin", "remove_from_public_owner",
+        "remove_from_public_single_guest", "rename_admin", "rename_member",
+        "rename_multi_guest", "rename_org_admin", "rename_owner", "rename_single_guest",
+        "set_posting_admin", "set_posting_member", "set_posting_multi_guest",
+        "set_posting_org_admin", "set_posting_owner", "set_posting_single_guest",
+        "unarchive_admin", "unarchive_member", "unarchive_multi_guest", "unarchive_org_admin",
+        "unarchive_owner", "unarchive_single_guest"]),
+      ("org", named ["create_multi_workspace_admin", "create_multi_workspace_member",
+        "create_multi_workspace_multi_guest", "create_multi_workspace_org_admin",
+        "create_multi_workspace_owner", "create_multi_workspace_single_guest",
+        "mention_channel_admin", "mention_channel_locked", "mention_channel_member",
+        "mention_channel_multi_guest", "mention_channel_org_admin", "mention_channel_owner",
+        "mention_channel_single_guest"]),
+      ("channel", named ["allow_channel_mentions", "allow_everyone_mentions", "archived",
+        "general", "invites_restricted", "owner_org", "posting_by", "visibility"]),
+      ("app", named ["where"]),
+      ("member", named ["guest_channel", "role"]),
+      ("peer", named ["id", "org", "role"])]
+    (named ["all_in_channel", "all_in_org", "app_listed", "edit_window_open", "expired",
+      "in_workspace", "invitation_live", "large_channel", "multi_workspace", "one_workspace",
+      "peer_in_channel", "peer_in_workspace", "token_live"]) := by decide
 
-example : checkNames [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+example : checkNames [("id", "ben")]
+    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
     ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
-      fun record => (record, ([] : List (String × Value)))) = .ok () := by decide
+      fun record => (record, ([] : List (String × Value)))) [] = .ok () := by decide
 
 -- Ben reads a message of `c-eng`, from what the application passes. The settings of the
 -- workspace and of the organisation are passed here with no fields, as the read tests none.
