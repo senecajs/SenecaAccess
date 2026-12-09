@@ -1864,18 +1864,24 @@ example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
 
 /-! ## The names a check is passed
 
-The application passes the fields of the entity under their own names,
-and three records: `shop` and `order` at every check, and `customer`
-while a member of support acts for a customer. The names the check tests
-meet its four conditions: each field of an entity and each record has a
-field name, no two records are passed under one name, and none is named
-`actor` (`WellNamed`). So the check answers (`Policy.check`). Were a
-record passed under the name `actor`, it would give no answer, and an
-error that names it. The check does not test the name of a field of a
-record, of a field of the actor's record or of a derived value. Each of
-those that a policy tests is as the grammar says, as the policy of each
-actor is proved well formed.
+The application passes the fields of the actor's record, the fields of the
+entity under their own names, three records with their fields (`shop` and
+`order` at every check, and `customer` while a member of support acts for a
+customer), and the derived values. The check tests every one of those
+names, on seven conditions (`WellNamed`): each field of the actor's record,
+of an entity and of each record has a field name, each record is passed
+under a field name, no two records are passed under one name, none is named
+`actor`, and each derived value's name is a name. The names the analysis
+passes meet them, taken together, so the check answers (`Policy.check`).
+Were a record passed under the name `actor`, it would give no answer, and
+an error that names it. The check does not test the names of the system
+values, which the core fills. The analysis takes the core to fill none.
 -/
+
+/-- Names, each with a value, for a check of the names alone: the values are not
+read. -/
+def named (names : List String) : List (String × Value) :=
+  names.map fun name => (name, .boolean true)
 
 /-- The facts about Sue on a request: the fields of her record, and no system value. -/
 def sueFields : List (String × Value) := [("id", "sue"), ("status", "active")]
@@ -1903,15 +1909,19 @@ def aliceReturnRecords : List (String × List (String × Value)) :=
     ("order",
       [("customer", "alice"), ("email", "alice@example.com"), ("status", "delivered")])]
 
-example : checkNames sueReturnNamed sueReturnRecords = .ok () := by decide
+example : checkNames sueFields sueReturnNamed sueReturnRecords [] = .ok () := by decide
 
--- The four conditions hold of every field of an entity and every record the analysis
--- passes, taken together.
-example : WellNamed
-    [("age_limit", ""), ("audience", ""), ("customer", ""), ("display", ""), ("email", ""),
-      ("id", ""), ("note", ""), ("order", ""), ("product", ""), ("role", ""), ("session", ""),
-      ("staff", ""), ("staff_account", ""), ("status", ""), ("total", ""), ("visibility", "")]
-    [("shop", []), ("order", []), ("customer", [])] := by decide
+-- The seven conditions hold of every name the analysis passes, taken together: the
+-- fields of the actor's record, the fields of an entity, each record with its fields,
+-- and the derived values.
+example : WellNamed (named ["id", "status"])
+    (named ["age_limit", "audience", "customer", "display", "email", "id", "note", "order",
+      "product", "role", "session", "staff", "staff_account", "status", "total", "visibility"])
+    [("shop", named ["guest_checkout", "maintenance"]),
+      ("order", named ["customer", "email", "status"]),
+      ("customer", named ["status"])]
+    (named ["admin_remains", "changes", "customer_uses", "dates", "email_matches", "of_age",
+      "refund_size", "return_window", "token_valid", "uses"]) := by decide
 
 example : (policyOf sue).check (request "approve" "return") [] sueFields aliceReturnNamed
     aliceReturnRecords [] = .ok true := by decide

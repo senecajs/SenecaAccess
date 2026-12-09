@@ -402,20 +402,22 @@ keeps:
   id or a project id `*` would reach every folder or project. The
   application gives ids and addresses that are never `*`: see
   [Escaping the star](../../README.md#escaping-the-star).
-- **The names the check tests meet its four conditions** (`WellNamed`).
-  Each field of an entity has a field name, with no `.`, so a field a
-  sender writes on an entity cannot be read as `@org.guests` or
-  `@project.archived`. The records `org` and `project` are looked up in
-  the store, each is passed under a field name and once, and no record
-  passed with the entity is named `actor`. Where a name breaks one of
-  these conditions, the check gives an error that names it, and no answer
-  (`Policy.check`, `NameError`). The check does not test the name of a
-  field of a record, of a field of the actor's record or of a derived
-  value. Each of those that a policy tests is as the grammar says, as
-  each policy the examples use is proved well formed. The file checks the
-  four conditions for every field of an entity and both records, taken
-  together. It shows the check answering on facts passed by name, and
-  giving an error for a field of an entity named `org.guests`.
+- **The names the check tests meet its seven conditions** (`WellNamed`).
+  The check tests every name the calling code passes. Each field of an
+  entity has a field name, with no `.`, so a field a sender writes on an
+  entity cannot be read as `@org.guests` or `@project.archived`. The
+  records `org` and `project` are looked up in the store, each is passed
+  under a field name and once, and no record passed with the entity is
+  named `actor`. Each field of the actor's record and of each record has
+  a field name, and each derived value's name is a name by the grammar.
+  Where a name breaks one of these conditions, the check gives an error
+  that names it, and no answer (`Policy.check`, `NameError`). The check
+  does not test the names of the system values, which the core fills.
+  The file checks the seven conditions for every name the analysis
+  passes, taken together: the fields of the actor's record, the fields of
+  an entity, both records with their fields, and the derived values. It
+  shows the check answering on facts passed by name, and giving an error
+  for a field of an entity named `org.guests`.
 - **For a project, `@project` is the project's own id, passed by the
   application.** The sender does not write `@project` on a project. A
   policy cannot check that a field is the entity's own id, as no policy

@@ -514,18 +514,19 @@ group direct message, that is checked for one person written to. A group
 direct message checked as a whole is passed no `peer`: what it asks of the
 others is derived (`%all_in_org`, `%all_in_channel`).
 
-The names meet the four conditions that the check tests (`WellNamed`):
-each field of an entity and each record has a field name, no two records
-are passed under one name, and no record passed with the entity is named
-`actor`. Where a name breaks one, an implementation gives an error that
-names it, and no answer (`Policy.check`, `NameError`). The check does not
-test the name of a field of a record, of a field of the actor's record or
-of a derived value. Each of those that a policy tests is as the grammar
-says, as every policy the analysis builds is well formed. The Lean checks
-the four conditions for every field of an entity and every record the
-analysis passes, and shows `ben` reading a message from what the
-application passes, and an error where a record passed with the message is
-named `actor`.
+The names meet the seven conditions that the check tests (`WellNamed`),
+which cover every name the calling code passes: each field of the actor's
+record, of an entity and of each record has a field name, each record is
+passed under a field name, no two records are passed under one name, no
+record passed with the entity is named `actor`, and each derived value's
+name is a name by the grammar. Where a name breaks one, an implementation
+gives an error that names it, and no answer (`Policy.check`,
+`NameError`). The check does not test the names of the system values,
+which the core fills. The Lean checks the seven conditions for every name
+the analysis passes, taken together: the fields of the actor's record, the
+fields of an entity, each record with its fields, and the derived values.
+It shows `ben` reading a message from what the application passes, and an
+error where a record passed with the message is named `actor`.
 
 The exclusions test the fields `@general`, `@archived` and `@visibility` of
 a channel checked, the same fields of the record `channel`, `@role` and

@@ -220,14 +220,19 @@ policy may name (`isPolicyKey_markRecord`), so no well formed policy tests
 it. The check reads it to tell a record that was not passed from a record
 that lacks a field. See [What is left out](#what-is-left-out).
 
-The names are the calling code's to choose, under four conditions:
+The names are the calling code's to choose, under seven conditions:
 
 - each field of the entity has a field name;
 - each record is passed under a name that is a field name;
 - no two records are passed under one name;
-- no record passed with the entity is named `actor`.
+- no record passed with the entity is named `actor`;
+- each field of the actor's record has a field name;
+- each field of each record passed with the entity has a field name;
+- each derived value's name is a name by the grammar of a key after its
+  mark, `/^[a-z][a-z_0-9.]*$/` (`isName`).
 
-Under those conditions the check reads each fact as it was passed.
+These are all the names the calling code passes. Under the first four the
+check reads each fact as it was passed.
 
 - The key of a field of the entity has the value the entity has for that
   field (`gather_markField`).
@@ -245,7 +250,7 @@ Under those conditions the check reads each fact as it was passed.
   (`gather_markRecordField_of_not_passed`), and counts as left out
   (`leftOut_of_not_passed`).
 
-Where a name breaks a condition, a fact can be read as another.
+Where a name breaks one of the first four, a fact can be read as another.
 
 - A field of the entity named `org.plan` is written under `@org.plan`, the
   key of the field `plan` of the record `org`, and is read before that
@@ -255,7 +260,16 @@ Where a name breaks a condition, a fact can be read as another.
   So does a field of the entity with a name such as `actor.role`. The
   entity then states a fact about the actor.
 
-So an implementation checks the four conditions before it gathers the
+Where a name breaks one of the last three, the fact is read as no other,
+but it is written under a key that no well formed policy names: the field
+`Plan` of the record `org` is written under `@org.Plan`. A policy that
+tests the fact would find it missing, and the check would answer as though
+the calling code had not passed it. With every name as the conditions say,
+each fact the core writes from what the calling code passes is under a key
+that a policy may name, apart from the key that says a record was passed
+(`isPolicyKey_of_wellNamed`).
+
+So an implementation checks the seven conditions before it gathers the
 facts. They can be checked: whether what is passed meets them is computed
 from the names alone (`WellNamed`, `checkNames`).
 
@@ -264,30 +278,28 @@ an error that names the offending name (`NameError`). A broken name is a
 mistake in the calling code. An error shows it at once, where a refusal
 would look like a rule at work.
 
-| Error    | The condition broken                                      | The name it gives |
-| -------- | --------------------------------------------------------- | ----------------- |
-| `field`  | A field of the entity has a name that is not a field name. | That field's.     |
-| `record` | A record is passed under a name that is not a field name. | That record's.    |
-| `twice`  | Two records are passed under one name.                    | The name.         |
-| `actor`  | A record passed with the entity is named `actor`.         | `actor`.          |
+| Error         | The condition broken                                                | The name it gives                   |
+| ------------- | ------------------------------------------------------------------- | ----------------------------------- |
+| `field`       | A field of the entity has a name that is not a field name.          | That field's.                       |
+| `record`      | A record is passed under a name that is not a field name.           | That record's.                      |
+| `twice`       | Two records are passed under one name.                              | The name.                           |
+| `actor`       | A record passed with the entity is named `actor`.                   | `actor`.                            |
+| `actorField`  | A field of the actor's record has a name that is not a field name.  | That field's.                       |
+| `recordField` | A field of a record has a name that is not a field name.            | That field's, with the record's.    |
+| `derived`     | A derived value has a name that is not a name.                      | That value's.                       |
 
-The four conditions are the ones on which a fact could be read as another,
-and they are all that the check tests. It does not test the name of a
-field of a named record, of a field of the actor's record or of a derived
-value. Where such a name is not as the grammar says, the fact is written
-under a key that no well formed policy names: the field `Plan` of the
-record `org` is written under `@org.Plan`. No pattern of a well formed
-policy reads it, so the check answers as though the fact had not been
-passed. A field so named is as a field the record lacks, and an exclusion
-that tests the field does not apply. A derived value so named is as one
-left out, and an exclusion that tests it applies.
+The check does not test the names of the system values. The core fills
+them, and no caller passes them. A system value under a name that is not
+as the grammar says is written under a key that no well formed policy
+names, so it is as one left out: a grant that tests it gives nothing, and
+an exclusion that tests it applies.
 
 `Policy.check` is the check as an implementation makes it. It takes the
 message, the system values, the actor's fields, the entity's fields, the
 records and the derived values. It checks the names, and then gives the
 answer of the entity check, or an error.
 
-- It gives an answer exactly when the names meet the four conditions, and
+- It gives an answer exactly when the names meet the seven conditions, and
   the answer is that of the entity check on the facts the core writes
   (`Policy.check_eq_ok_iff`, `Policy.check_of_wellNamed`).
 - An error it gives is true of what it was passed: the name was passed,
@@ -306,7 +318,7 @@ each entity that an operation is passed: twice for an update, for the
 entity as stored and for the entity as it would be written, and once for
 each entity that a list returns. So a broken name in any of them gives an
 error. `SenecaAccess/EntityExamples.lean` has a case of each error, and of
-each kind of name that the check does not test.
+a system value whose name the check does not test.
 
 In the Lean, `gather` takes the facts as queries, under their marked keys.
 The theorems above are about the queries the core makes of what it is
@@ -340,11 +352,33 @@ key the core writes for every field, every field of a named record, every
 derived value and every system value, when the names follow the grammar
 (`isPolicyKey_markField`, `isPolicyKey_markRecordField`,
 `isPolicyKey_markDerived`, `isPolicyKey_markSystem`). It may not name the
-key that says a record was passed. The entity check gives every policy an
-answer, well formed or not. A policy that is not well formed can name a
-key that a well formed one cannot: one that names `@org.` tests whether
-the record `org` was passed. This specification does not say what an
-implementation does with such a policy.
+key that says a record was passed.
+
+A policy that is not well formed can name a key that a well formed one
+cannot: one that names `@org.` tests whether the record `org` was passed.
+An implementation refuses such a policy when the policy is defined, with
+an error that names a key the policy names and that a policy may not name
+(`Policy.define`, `PolicyError`). It can, as whether a policy is well
+formed can be computed.
+
+- It gives the policy back exactly when the policy is well formed
+  (`Policy.define_eq_ok_iff`, `Policy.define_of_wellFormed`).
+- An error it gives is true of the policy: the key is one the policy
+  names, and one a policy may not name (`Policy.holds_of_define`,
+  `PolicyError.Holds`).
+- Some error is true of a policy exactly when it is not well formed
+  (`Policy.exists_holds_iff_not_wellFormed`).
+
+Where a policy names more than one such key, the specification does not
+fix which one is reported. The merge of well formed policies is well
+formed (`Policy.WellFormed.merge`), and so is a well formed policy as it
+is asked of a query (`Policy.WellFormed.asked`). So a merge of policies
+that were given back needs no second check. A policy built in another way,
+such as by excluding a permission from one, is defined as a whole.
+
+The entity check, and `Policy.check`, are defined for every policy, well
+formed or not, and say what a policy that is not would answer. An
+implementation makes no check with a policy it refused.
 
 ### Derived values
 
@@ -641,11 +675,15 @@ says what its matchers read.
 | A field of a record that is not passed has no value, under the same conditions | `gather_markRecordField_of_not_passed` |
 | A record that is passed is said to be passed, under the same conditions | `gather_markRecord` |
 | A field of a record that was not passed counts as left out, and a field of a record that was passed does not | `leftOut_of_not_passed`, `leftOut_of_passed` |
-| Whether the names a check is passed meet those conditions can be computed | the `Decidable` instance for `WellNamed`, `checkNames_eq_ok_iff` |
+| Whether the names a check is passed meet the seven conditions can be computed | the `Decidable` instance for `WellNamed`, `checkNames_eq_ok_iff` |
+| The check of the names gives an error exactly when a name breaks a condition, and the error is true of what was passed | `checkNames_eq_ok_iff`, `holds_of_checkNames`, `exists_holds_iff` |
 | The check gives an answer exactly when the names meet the conditions, and otherwise an error that is true of what it was passed | `Policy.check_eq_ok_iff`, `Policy.holds_of_check`, `Policy.check_error_of_not_wellNamed` |
+| With the names as the conditions say, a policy may name the key of every fact the calling code passes, apart from the key that says a record was passed | `isPolicyKey_of_wellNamed` |
 | A well formed policy may name the key of every field, field of a named record, derived value and system value whose names follow the grammar | `isPolicyKey_markField`, `isPolicyKey_markRecordField`, `isPolicyKey_markDerived`, `isPolicyKey_markSystem` |
 | The key that says a record was passed is not a key that a policy may name | `isPolicyKey_markRecord` |
 | Whether a policy is well formed can be computed | the `Decidable` instance for `Policy.WellFormed`     |
+| A policy is given back when it is defined exactly when it is well formed, and is otherwise refused with an error that is true of it | `Policy.define_eq_ok_iff`, `Policy.holds_of_define`, `Policy.exists_holds_iff_not_wellFormed` |
+| The merge of well formed policies is well formed, and so is a well formed policy as it is asked | `Policy.WellFormed.merge`, `Policy.WellFormed.asked` |
 | Leaving a derived value, a system value or a record out never helps | `Policy.AllowsEntity.supply`, `Policy.AllowsEntity.supply_derived`, `Policy.AllowsEntity.supply_system`, `Policy.AllowsEntity.supply_record` |
 | With nothing left out, the entity check is the rule | `Policy.allowsEntity_iff_allows`, `Policy.allowsEntity_iff_allows_of_passed` |
 | The entity check allows nothing the rule does not | `Policy.AllowsEntity.allows`                       |
@@ -715,15 +753,15 @@ anything beyond Lean's three standard axioms: `propext`,
 - A key of an access pattern follows the grammar under [Keys](#keys), and
   a well formed policy names no other key. So a key of a message that the
   grammar does not admit, one with a capital letter among them, is tested
-  by no well formed policy. The names the calling code passes are
-  checked in part. A field of the entity whose name is not a field name
-  gives an error, and so does a record passed under a name that is not
-  one. The name of a field of a named record, of a field of the actor's
-  record or of a derived value is not checked. Where one is not as the
-  grammar says, its fact is written under a key that no well formed
-  policy names, and no pattern of one reads it. So every name is kept to
-  the grammar. The grammar is for access patterns alone: the patterns
-  that route Seneca messages are as they were.
+  by no well formed policy, and an implementation refuses a policy that
+  is not well formed when the policy is defined. Every name the calling
+  code passes is checked: the fields of the actor's record, the entity's
+  fields, the records and their fields, and the derived values. A name
+  that is not as the grammar says gives an error, and no answer. The names
+  of the system values are not checked, as the core fills them. A system
+  value under a name that is not as the grammar says is as one left out.
+  The grammar is for access patterns alone: the patterns that route
+  Seneca messages are as they were.
 - A key holds no data, and its value is never a list. An id is a value.
   Whether a value is one of a list is a derived value.
 - Neither patrun nor this specification derives a value. The calling code
@@ -737,9 +775,9 @@ anything beyond Lean's three standard axioms: `propext`,
   fields of the actor's record, under `@actor.`. The facts about the
   entity are its own fields, the fields of each record it is passed with,
   and the derived values. The check reads each as it was passed under the
-  four conditions on names that [Keys](#keys) gives, and an
-  implementation checks them before it gathers the facts, and gives an
-  error where one is broken (`Policy.check`). `gather` itself takes the
+  first four of the conditions on names that [Keys](#keys) gives, and an
+  implementation checks all seven before it gathers the facts, and gives
+  an error where one is broken (`Policy.check`). `gather` itself takes the
   facts as queries and checks no name, and what follows is what it reads
   where a condition is broken. Where a record passed with the entity is
   named `actor`, `gather` takes the actor's value for a key the two
@@ -819,6 +857,11 @@ states limits that the analyses meet:
 - An `inductive` type lists the ways a value can be built. A `Policy` is a
   `grant`, a `union` or an `excluding`, and a definition over policies has
   one line for each.
+- `Except NameError Bool`, what `Policy.check` gives, is `.ok answer` or
+  `.error error`, where the error says which name is wrong and how.
+  `Policy.define` gives `Except PolicyError Policy`: `.ok policy`, the
+  policy given back, or `.error error`, which names a key that a policy
+  may not name.
 - `open Patrun` near the top of each file lets it use patrun's names
   without the prefix: there `Matches` is `Patrun.Matches`.
 - A `Query` is a function. `query key` is the value the query gives the
@@ -874,4 +917,4 @@ the files that changed and the files that import them.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
