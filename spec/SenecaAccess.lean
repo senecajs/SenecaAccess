@@ -12,6 +12,7 @@ import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
 import SenecaAccess.Coverage.Cloudflare
 import SenecaAccess.Coverage.GitHub
+import SenecaAccess.Coverage.Slack
 
 /-!
 # SenecaAccess specification
@@ -64,11 +65,5 @@ from outside, and say how much of each it decides:
 * `SenecaAccess.Coverage.Cloudflare`: Cloudflare's members, roles, Organizations and tokens.
 * `SenecaAccess.Coverage.GitHub`: GitHub's repositories, organisations, teams, branch rules
   and tokens.
-
-The analyses were written before a key said which source it reads. One
-that is not yet redone is built from the root `Earlier`, on the entity
-check as it was (`SenecaAccess.Earlier.Entity`, with what such analyses
-share in `SenecaAccess.Earlier.Basic`):
-
 * `SenecaAccess.Coverage.Slack`: Slack's workspace, channels, guests, Slack Connect and apps.
 -/

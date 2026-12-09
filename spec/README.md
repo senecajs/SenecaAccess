@@ -645,18 +645,10 @@ rules, builds it with the rule as it stands, and says what share of the
 rules a policy decides. The examples are proofs, under
 `SenecaAccess/Coverage/`.
 
-The five analyses there were made before a key said which source it
-reads, and each is redone on the [keys](#keys) above by a change of its
-own. The [table of analyses](docs/coverage/README.md#the-analyses) says
-which are redone. Until an analysis is, its page says so, and its Lean is
-built on the entity check as it was, which `SenecaAccess/Earlier/` keeps.
-
-`SenecaAccess/Coverage/Basic.lean` has what the analyses share once they
-are redone. Until then each uses `SenecaAccess/Earlier/Basic.lean`, which
-has the same on the entity check as it was. A policy that allows what two
-policies both allow can be built from the three constructors there are
-(`Policy.both`, `Policy.allows_both_iff`). It also states limits that the
-analyses meet:
+`SenecaAccess/Coverage/Basic.lean` has what the analyses share. A policy
+that allows what two policies both allow can be built from the three
+constructors there are (`Policy.both`, `Policy.allows_both_iff`). It also
+states limits that the analyses meet:
 
 | Limit | Where |
 | ----- | ----- |
@@ -722,12 +714,6 @@ lake build --wfail
 
 The build checks every proof, the worked examples included. `--wfail` turns
 warnings into failures, so a proof left as `sorry` fails the build.
-
-The package has two libraries, and the build makes both. `SenecaAccess` is
-the specification. `Earlier` is the coverage analyses that are not yet
-redone on the [keys](#keys), with the entity check as it was
-(`SenecaAccess/Earlier/`). Each analysis moves to `SenecaAccess` when it is
-redone, and `Earlier` goes when the last has.
 
 ## Sessions
 
