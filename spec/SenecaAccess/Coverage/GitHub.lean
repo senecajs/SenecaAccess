@@ -64,9 +64,15 @@ The tables of the model (what each role may do) are written out.
   writes the entity of the kind the message names, so a message that
   names `organisation` is never checked against a repository. This is
   the one thing about the message the analysis rests on.
-* The actor's record, under `@actor.`: `@actor.user`,
-  `@actor.two_factor` and, for a fine-grained token,
-  `@actor.token_approval`. Nothing else is in this query.
+* The facts about the request: the actor's record, under `@actor.`:
+  `@actor.user`, `@actor.two_factor` and, for a fine-grained token,
+  `@actor.token_approval`. Each is stored: on the person's account, or on
+  the token's record. The system values the core fills would sit beside
+  them, under `$`, but no policy here tests one, so the analysis takes the
+  core to fill none, and nothing else is in this query. Which kind of
+  credential acts is not among the facts. It decides whose policy is
+  checked: a person signed in, each kind of token, a deploy key and an
+  app are each an actor with a policy of its own (`policyOf`).
 * The entity's facts: the repository's own fields, bare, as `@repo` and
   `@visibility`; the settings of the organisation it belongs to, as the
   record `org`; for an action on a branch the fields of the protection
@@ -80,6 +86,15 @@ The tables of the model (what each role may do) are written out.
   the record `org`. An action on a team passes the team's own fields and its organisation.
   An action on a person passes the person's name, the organisation the
   action is for, and whether the person is a member of it.
+* The keys that say which records were passed (`markRecord`): `@org.` and
+  `@pull_request.`. The exclusions test the fields of these two records
+  and of no other (`TestsPassed`). Every check is passed both, with no fields
+  where the entity has none: a repository in a personal account is passed
+  the record `org` empty, and a check about no pull request the record
+  `pull_request` empty. A field that a passed record lacks is absent, and
+  a pair of an exclusion that tests it is not met. A record that is not
+  passed is left out, and a pair that tests one of its fields counts as
+  met (see "A missing field, and a record left out" at the end).
 
 **It asks more than once.** An action on a branch is asked about once for
 each branch protection rule and each ruleset of the repository, or once
@@ -162,8 +177,10 @@ a review can decide: `comment`, `requestChanges` or `approve`. The message
 names what the review decides, and a review that names none is given
 nothing. A review that approves asks that the record `pull_request` give
 its author (`@pull_request.author: *`), so it is refused where the record
-is left out: each person's exclusion on the author then always has its
-field to test. -/
+is passed without an author. A missing author is absent, and an exclusion
+that tests it is not met, so without this the author's own exclusion
+would have nothing to test. Where the record is not passed at all, the
+author is left out, and each person's exclusion on it applies as well. -/
 def reviewPatterns (scope : Pattern) : List Pattern :=
   [ scope ++ ([("cmd", "review"), ("decision", "comment")] : Pattern),
     scope ++ ([("cmd", "review"), ("decision", "requestChanges")] : Pattern),
@@ -511,9 +528,10 @@ def basePermission (org : Organisation) : BaseLevel :=
 
 /-- The scope of what a membership gives on every repository of an
 organisation: the repository's account, and the record `org` of that
-organisation, which the grant asks for by its account. A check made
-without the record `org` is refused, so the exclusions that test its
-fields are never passed by leaving it out. -/
+organisation, which the grant asks for by its account. A check whose
+record `org` is passed without the account, or is not passed, gets nothing
+from these grants. Where the record is not passed, the exclusions that
+test its fields apply as well. -/
 def orgRepos (org : Value) : Pattern := [("@account", org), ("@org.account", org)]
 
 /-- What a base permission allows within a scope. -/
@@ -634,7 +652,7 @@ def collaborationPatterns (grant : RepoGrant) : List Pattern :=
 /-- The patterns a team gives its members: each role that reaches the team,
 on the repository, which is its organisation's and asks for the record
 `org` by its account, and on every private fork of it, which may be in a
-personal account and has no record `org`. -/
+personal account and is then passed the record `org` with no fields. -/
 def teamPatterns (team : Team) : List Pattern :=
   team.inherited.flatMap fun grant =>
     memberRoleGrant [("@repo", grant.repo), ("@org.account", team.org.name)] grant.role ++
@@ -989,7 +1007,9 @@ def classicTokenExclusions : Permission :=
 
 /-- The grants of a fine-grained token on its repositories: where the
 organisation needs no approval, or the token is approved, and its lifetime
-is within the maximum. The approval is a field of the actor's record. -/
+is within the maximum. The approval is stored on the token's record, and
+is passed as a field of the actor's record. It is not a system value: the
+system does not establish it about the request. -/
 def fineGrants (token : FineToken) : List Pattern :=
   credentialPatterns [("@account", token.resourceOwner), ("@org.fine_approval", false),
       ("%lifetime_ok", true)] token.repos token.permissions [] ++
@@ -1072,7 +1092,8 @@ def limitedActions : List Value := ["openIssue", "comment", "openPullRequest"]
 an address outside it, fork a private or internal repository where the
 organisation forbids it, change an archived repository, or take an action
 an interaction limit covers. Where `%ip_allowed` or `%interaction_limited`
-is left out, the exclusion that tests it still applies. -/
+is left out, the exclusion that tests it still applies, and so does one
+that tests a field of the record `org` where that record is not passed. -/
 def everyoneExclusions : Permission :=
   ([ [("@org.ip_list", true), ("%ip_allowed", false)],
     [("cmd", "fork"), ("@visibility", "private"), ("@org.private_forking", false)],
@@ -1123,13 +1144,17 @@ def policyOf (actor : Actor) : Policy :=
   (innerOf actor).excluding (everyoneExclusions ++ ownExclusions actor)
 
 /-- The actor's record for a person who asks: their name, and whether they
-use two-factor authentication. -/
+use two-factor authentication. Both are stored on the person's account.
+Whether they use two-factor authentication is not how this request was
+signed in, which would be a system value. -/
 def personQuery (person : Person) : Query :=
   queryOf [("@actor.user", person.name), ("@actor.two_factor", .boolean person.twoFactor)]
 
 /-- The actor's record for an actor that asks: the person, and a
 fine-grained token's approval. An app, a key and a workflow token pass no
-field. The actor query holds `@actor.` keys and nothing else. -/
+field. The system values would sit in this query beside the `@actor.`
+keys, but no policy of the analysis tests one, so it holds the `@actor.`
+keys and nothing else. -/
 def actorQuery : Actor → Query
   | .person person => personQuery person
   | .fineToken token =>
@@ -1412,7 +1437,7 @@ def notes : List (Key × Value) :=
     ("@archived", false) ]
 
 /-- `tara/apiFork`, tara's private fork of `acme/api`, in her personal
-account. -/
+account. It too is passed the record `org` with no fields. -/
 def apiFork : List (Key × Value) :=
   [ ("@repo", "tara/apiFork"), ("@account", "tara"), ("@visibility", "private"),
     ("@archived", false), ("@upstream", "acme/api") ]
@@ -1815,6 +1840,13 @@ out, and an exclusion that tests it then applies wherever the rest of its
 pattern matches. -/
 def passed : List (Key × Value) := [("@org.", true), ("@pull_request.", true)]
 
+/-- The names of the records every check is passed. -/
+def passedRecords : List String := ["org", "pull_request"]
+
+-- `passed` holds the key the core writes for each of them.
+example : passed = passedRecords.map fun record => (markRecord record, .boolean true) := by
+  decide +kernel
+
 /-- The facts of an entity for one check: its own fields, the records
 passed with it, its derived values, those of `passing` it does not give,
 and the keys that say which records were passed. -/
@@ -1922,7 +1954,9 @@ instance (actor : Actor) (branch : Value) (sets : List (List (Key × Value)))
     (repo : List (Key × Value)) : Decidable (forcePushSays actor branch sets repo) :=
   inferInstanceAs (Decidable (_ ∧ _))
 
-/-- Whether a person may read a repository: the load check. -/
+/-- Whether a person may read a repository: the load check, with the
+message that asks to load one repository. A list checks each repository it
+returns with this same message (rule 9). -/
 def mayRead (person : Person) (entity : List (Key × Value)) : Prop :=
   (policyOf (.person person)).AllowsOperation (onRepo "read") (personQuery person)
     (.load (facts entity))
@@ -1992,6 +2026,142 @@ example : (policyOf (.workflow apiWorkflow)).WellFormed := by decide +kernel
 example : (policyOf (.workflow apiForkWorkflow)).WellFormed := by decide +kernel
 example : (policyOf (.workflow hrForkWorkflow)).WellFormed := by decide +kernel
 example : (policyOf (.workflow siteForkWorkflow)).WellFormed := by decide +kernel
+
+/-! ## Every record an exclusion tests is passed
+
+A record that an exclusion tests and that a check is not passed counts as
+left out, and the exclusion then applies wherever the rest of its pattern
+matches. So each check is passed every record of `Policy.excludedRecords`.
+For every policy the analysis builds, each of those records is one that
+`passed` names: `org` or `pull_request`. With `facts`, then, nothing an
+exclusion tests is a field of a record left out
+(`Policy.allowsEntity_iff_allows_of_passed`). -/
+
+/-- Every record that an exclusion of a policy tests is one of
+`passedRecords`. -/
+def TestsPassed (policy : Policy) : Prop :=
+  ∀ record ∈ policy.excludedRecords, record ∈ passedRecords
+
+/-- `TestsPassed` can be computed. -/
+instance (policy : Policy) : Decidable (TestsPassed policy) :=
+  inferInstanceAs (Decidable (∀ record ∈ policy.excludedRecords, record ∈ passedRecords))
+
+example : TestsPassed (policyOf (.person olivia)) := by decide +kernel
+example : TestsPassed (policyOf (.person nico)) := by decide +kernel
+example : TestsPassed (policyOf (.person mia)) := by decide +kernel
+example : TestsPassed (policyOf (.person eli)) := by decide +kernel
+example : TestsPassed (policyOf (.person tara)) := by decide +kernel
+example : TestsPassed (policyOf (.person kim)) := by decide +kernel
+example : TestsPassed (policyOf (.person ray)) := by decide +kernel
+example : TestsPassed (policyOf (.person tia)) := by decide +kernel
+example : TestsPassed (policyOf (.person mona)) := by decide +kernel
+example : TestsPassed (policyOf (.person oscar)) := by decide +kernel
+example : TestsPassed (policyOf (.person owen)) := by decide +kernel
+example : TestsPassed (policyOf (.person osa)) := by decide +kernel
+example : TestsPassed (policyOf (.person ben)) := by decide +kernel
+example : TestsPassed (policyOf (.person sam)) := by decide +kernel
+example : TestsPassed (policyOf (.person mo)) := by decide +kernel
+example : TestsPassed (policyOf (.person ada)) := by decide +kernel
+example : TestsPassed (policyOf (.person nick)) := by decide +kernel
+example : TestsPassed (policyOf (.person nate)) := by decide +kernel
+example : TestsPassed (policyOf (.person zed)) := by decide +kernel
+example : TestsPassed (policyOf (.person una)) := by decide +kernel
+example : TestsPassed (policyOf (.person ivy)) := by decide +kernel
+example : TestsPassed (policyOf (.person tom)) := by decide +kernel
+example : TestsPassed (policyOf (.person tod)) := by decide +kernel
+example : TestsPassed (policyOf (.person bo)) := by decide +kernel
+example : TestsPassed (policyOf (.person bea)) := by decide +kernel
+example : TestsPassed (policyOf (.person wes)) := by decide +kernel
+example : TestsPassed (policyOf (.person wesForceOnly)) := by decide +kernel
+example : TestsPassed (policyOf (.person moe)) := by decide +kernel
+example : TestsPassed (policyOf (.person cid)) := by decide +kernel
+example : TestsPassed (policyOf (.person dan)) := by decide +kernel
+example : TestsPassed (policyOf (.person paul)) := by decide +kernel
+example : TestsPassed (policyOf (.person cara)) := by decide +kernel
+example : TestsPassed (policyOf (.person zoe)) := by decide +kernel
+example : TestsPassed (policyOf (.fineToken miaReadToken)) := by decide +kernel
+example : TestsPassed (policyOf (.fineToken miaPendingToken)) := by decide +kernel
+example : TestsPassed (policyOf (.fineToken miaDeniedToken)) := by decide +kernel
+example : TestsPassed (policyOf (.fineToken oscarToken)) := by decide +kernel
+example : TestsPassed (policyOf (.classicToken miaClassic)) := by decide +kernel
+example : TestsPassed (policyOf (.classicToken miaUnauthorised)) := by decide +kernel
+example : TestsPassed (policyOf (.classicToken zedClassic)) := by decide +kernel
+example : TestsPassed (policyOf (.classicToken zoeClassic)) := by decide +kernel
+example : TestsPassed (policyOf (.classicToken oliviaClassic)) := by decide +kernel
+example : TestsPassed (policyOf (.installation ciApp)) := by decide +kernel
+example : TestsPassed (policyOf (.installation shipApp)) := by decide +kernel
+example : TestsPassed (policyOf (.installation strayApp)) := by decide +kernel
+example : TestsPassed (policyOf (.appUser ciApp oscar)) := by decide +kernel
+example : TestsPassed (policyOf (.deployKey (.readOnly "acme/api"))) := by decide +kernel
+example : TestsPassed (policyOf (.deployKey (.readOnly "zeta/vault"))) := by decide +kernel
+example : TestsPassed (policyOf (.deployKey (.readWrite "acme/api"))) := by decide +kernel
+example : TestsPassed (policyOf (.workflow apiWorkflow)) := by decide +kernel
+example : TestsPassed (policyOf (.workflow apiForkWorkflow)) := by decide +kernel
+example : TestsPassed (policyOf (.workflow hrForkWorkflow)) := by decide +kernel
+example : TestsPassed (policyOf (.workflow siteForkWorkflow)) := by decide +kernel
+
+-- Both records are tested: a person's policy tests each, and a deploy key's tests `org`.
+example : (policyOf (.person olivia)).excludedRecords.eraseDups = ["org", "pull_request"] := by
+  decide +kernel
+example : (policyOf (.deployKey (.readOnly "acme/api"))).excludedRecords.eraseDups = ["org"] := by
+  decide +kernel
+
+/-! ## The names each check is passed
+
+The names the check tests meet its four conditions: the fields of the
+entity (`repo`, `account`, `visibility`, `archived`, `upstream`,
+`fork_write_tokens`, `team`, `person`) and the records (`org`, `target`,
+`protection`, `pull_request`) each have a field name, no two records are
+passed under one name, and none is named `actor` (`WellNamed`). Where a
+name breaks one of these, the check gives an error that names it, and no
+answer (`Policy.check`). The check does not test the name of a field of a
+record, of a field of the actor's record or of a derived value. Each of
+those that a policy tests is as the grammar says, as every policy the
+examples use is well formed. -/
+
+/-- The fields of `tara/apiFork`, as the application passes them, without
+their marks. -/
+def forkFields : List (String × Value) :=
+  [ ("repo", "tara/apiFork"), ("account", "tara"), ("visibility", "private"),
+    ("archived", false), ("upstream", "acme/api") ]
+
+/-- The derived values of `passing`, as the application passes them,
+without their marks. -/
+def passingValues : List (String × Value) :=
+  [ ("ip_allowed", true), ("sso_active", true), ("interaction_limited", false),
+    ("token_live", true), ("lifetime_ok", true), ("admin_changes", true) ]
+
+/-- The records of a push to an unprotected branch of `tara/apiFork`: `org`
+with no fields, as the fork is in a personal account, `pull_request` with
+no fields, and `protection`. -/
+def forkRecords : List (String × List (String × Value)) :=
+  [("org", []), ("pull_request", []), ("protection", [("protected", "no")])]
+
+example : WellNamed forkFields forkRecords := by decide
+
+-- The four conditions hold of every field of an entity and every record the analysis
+-- passes, taken together.
+example : WellNamed
+    [("repo", ""), ("account", ""), ("visibility", ""), ("archived", false), ("upstream", ""),
+      ("fork_write_tokens", false), ("team", ""), ("person", "")]
+    [("org", []), ("target", []), ("protection", []), ("pull_request", [])] := by decide
+
+-- The check as an implementation makes it, from what is passed. Nate pushes to the fork,
+-- as `may` says (rule 20).
+example : (policyOf (.person nate)).check (onBranch "push" "feature/x") []
+    [("user", "nate"), ("two_factor", false)] forkFields forkRecords passingValues =
+    .ok true := by decide
+
+-- A record named twice gives an error that names it, and no answer.
+example : (policyOf (.person nate)).check (onBranch "push" "feature/x") []
+    [("user", "nate"), ("two_factor", false)] forkFields (forkRecords ++ [("org", [])])
+    passingValues = .error (.twice "org") := by decide
+
+-- So does a record passed with the entity under the name `actor`.
+example : (policyOf (.person nate)).check (onBranch "push" "feature/x") []
+    [("user", "nate"), ("two_factor", false)] forkFields
+    (forkRecords ++ [("actor", [("two_factor", .boolean true)])]) passingValues =
+    .error .actor := by decide
 
 -- The keys the core reads are written under their marks. A message key has none.
 example : sourceOf "cmd" = .message ∧ sourceOf "org" = .message ∧
@@ -2183,7 +2353,10 @@ example : ¬ (policyOf (.person osa)).AllowsOperation (onRepo "delete") (personQ
 /-- The names of a list of repositories. -/
 def ids (entities : List Query) : List (Option Value) := entities.map (· "@repo")
 
--- A list shows oscar the repository he is added to, and the public one.
+-- A list shows oscar the repository he is added to, and the public one. Each repository
+-- it returns is checked as the load of that repository: with `onRepo "read"`, the
+-- message that asks to load one repository, as `mayRead` is, and not with the message
+-- that asked for the list.
 example : ids ((policyOf (.person oscar)).visible (onRepo "read") (personQuery oscar)
       [facts api, facts hr, facts site, facts tools]) =
     ids [facts api, facts site] := by decide
@@ -2318,9 +2491,11 @@ example : ¬ may mia (onBranch "push" "feature/x") (unprotected ++ apiFork) := b
 -- The fork is in tara's personal account, so the record `org` is passed with no fields: the
 -- sources say a private fork inherits the upstream's team access, and say nothing of
 -- whether the upstream organisation's two-factor rule, single sign-on or IP allow list
--- reach that access. Here they do not. Nate, without two-factor authentication, is
--- refused on `api` and pushes to the fork; eli, with no session and outside the list,
--- likewise.
+-- reach that access. Here they do not: the empty record has none of their fields, each is
+-- absent, and an exclusion that tests it is not met. Nate, without two-factor
+-- authentication, is refused on `api` and pushes to the fork; eli, with no session and
+-- outside the list, likewise. Were the record `org` not passed at all, each of those
+-- fields would be left out and the exclusions would apply: see the last section.
 example : ¬ may nate (onBranch "push" "feature/x") (unprotected ++ api) := by decide
 example : may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
 example : ¬ may eli (onBranch "push" "feature/x")
@@ -2384,7 +2559,8 @@ example : may zed (onRepo "comment") (("%interaction_limited", false) :: site) :
 example : ¬ may zed (onRepo "comment") (("%interaction_limited", true) :: site) := by decide
 -- Left out, the limit holds.
 example : ¬ (policyOf (.person zed)).AllowsEntity (onRepo "comment") (personQuery zed)
-    (queryOf (("%ip_allowed", true) :: ("%sso_active", true) :: site)) := by decide
+    (queryOf (("%ip_allowed", true) :: ("%sso_active", true) :: (site ++ passed))) := by
+  decide
 
 /-- **An account's age against a limit is not a fact a policy can see.** No
 policy allows exactly the queries in which an account's age is below the
@@ -2467,8 +2643,9 @@ example : mayRead mo hr := by decide
 example : mayRead nick site := by decide
 -- An owner without it reaches nothing of the organisation either.
 example : ¬ mayRead nico api := by decide
--- Whether a person uses two-factor authentication is a field of the actor's record. A
--- message that writes it is not read: nick is still refused.
+-- Whether a person uses two-factor authentication is stored on their account, and is a
+-- field of the actor's record. It is not how this request was signed in, so it is not a
+-- system value. A message that writes it is not read: nick is still refused.
 example : ¬ (policyOf (.person nick)).AllowsOperation
     (act "read" "repository" [("two_factor", true), ("@actor.two_factor", true)])
     (personQuery nick) (.load (facts hr)) := by decide
@@ -2490,9 +2667,9 @@ example : may oscar (onRepo "read") (("%sso_active", false) :: api) := by decide
 -- Left out, mia is refused as without a session. Oscar, an outside collaborator, is not
 -- asked.
 example : ¬ (policyOf (.person mia)).AllowsEntity (onRepo "read") (personQuery mia)
-    (queryOf (("%ip_allowed", true) :: api)) := by decide
+    (queryOf (("%ip_allowed", true) :: (api ++ passed))) := by decide
 example : (policyOf (.person oscar)).AllowsEntity (onRepo "read") (personQuery oscar)
-    (queryOf (("%ip_allowed", true) :: api)) := by decide
+    (queryOf (("%ip_allowed", true) :: (api ++ passed))) := by decide
 -- A public repository: mia reads it without a session, and may not comment.
 example : may mia (onRepo "read") (("%sso_active", false) :: site) := by decide
 example : ¬ may mia (onRepo "comment") (("%sso_active", false) :: site) := by decide
@@ -2535,10 +2712,10 @@ example : ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: api) := by de
 example : ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: site) := by decide
 -- Left out, the list holds.
 example : ¬ (policyOf (.person olivia)).AllowsEntity (onRepo "read") (personQuery olivia)
-    (queryOf (("%sso_active", true) :: api)) := by decide
+    (queryOf (("%sso_active", true) :: (api ++ passed))) := by decide
 -- `zeta` has no list, and the value is not asked for.
 example : (policyOf (.person zed)).AllowsEntity (onRepo "read") (personQuery zed)
-    (queryOf vault) := by decide
+    (queryOf (vault ++ passed)) := by decide
 
 /-- **An IP range is not something a policy can ask for.** No policy allows
 exactly the addresses, written as text, that start with `10.1.`, as those
@@ -2682,8 +2859,11 @@ Each person's policy excludes approving a pull request whose author is that
 person (`author_never_approves`), and submitting a review of it that
 approves (`author_never_reviews_approving`). The author is a field of the
 record `pull_request`. The grant of an approval, and of a review that
-approves, asks for it (`@pull_request.author: *`), so a check made
-without the record is refused.
+approves, asks for it (`@pull_request.author: *`). So a check whose record
+`pull_request` is passed with no author is refused: there the author is
+absent, and the exclusion has nothing to test. A check that is not passed
+the record at all is refused too, by the grant, and by the exclusion, as
+the author is then left out and the pair that tests it counts as met.
 
 `approve` is the approval that counts toward a merge, which the roles table
 gives to write and above. Submitting a review is `review`, which read has,
@@ -2705,9 +2885,9 @@ example : may mia (onReview "comment") miaPullRequest := by decide
 example : ¬ may mia (onReview "approve") miaPullRequest := by decide
 -- A review that names no decision is given nothing.
 example : ¬ may mia (onRepo "review") miaPullRequest := by decide
--- The record `pull_request` left out: an approval asks for its author
--- (`@pull_request.author: *`), so mia's approval of her own pull request is refused, and
--- so is anyone's.
+-- The record `pull_request` passed with no fields, as for a check about no pull request:
+-- an approval asks for its author (`@pull_request.author: *`), so mia's approval is
+-- refused, and so is anyone's. The record not passed at all is in the last section.
 example : ¬ may mia (onRepo "approve") (mainRule ++ api) := by decide
 example : ¬ may mia (onReview "approve") (mainRule ++ api) := by decide
 example : ¬ may eli (onRepo "approve") (mainRule ++ api) := by decide
@@ -2969,8 +3149,9 @@ example : ¬ actorMay (.fineToken oscarToken) (onRepo "read") api := by decide
 
 /-! ### Rule 49: An organisation may block tokens or require their approval (Covered)
 
-The approval is a field of the actor's record, `@actor.token_approval`,
-and a positive condition of the token's grant: only an approved token, or
+The approval is stored on the token's record, and passed as a field of the
+actor's record, `@actor.token_approval`. It is not a system value. It is a
+positive condition of the token's grant: only an approved token, or
 one of an organisation that needs no approval, passes.
 -/
 
@@ -3017,7 +3198,8 @@ example : ¬ actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x")
 -- Left out, the token reads nothing.
 example : ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
     (actorQuery (.fineToken miaReadToken))
-    (queryOf (("%ip_allowed", true) :: ("%lifetime_ok", true) :: api)) := by decide
+    (queryOf (("%ip_allowed", true) :: ("%lifetime_ok", true) :: (api ++ passed))) := by
+  decide
 
 /-! ### Rule 51: A token whose lifetime breaks the maximum is blocked (Derived value)
 
@@ -3034,7 +3216,8 @@ example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read")
 -- Left out, the grant does not match.
 example : ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
     (actorQuery (.fineToken miaReadToken))
-    (queryOf (("%ip_allowed", true) :: ("%token_live", true) :: api)) := by decide
+    (queryOf (("%ip_allowed", true) :: ("%token_live", true) :: (api ++ passed))) := by
+  decide
 
 /-- **A lifetime within a limit is not a fact a policy can see.** No policy
 allows exactly the queries in which the organisation's maximum lifetime is
@@ -3147,28 +3330,46 @@ example : ¬ actorMay (.workflow apiForkWorkflow)
     (act "push" "repository" [("branch", "feature/x"), ("trigger", "push")])
     (unprotected ++ api) := by decide
 
-/-! ## A field left out
+/-! ## A missing field, and a record left out
 
-An exclusion refuses only what it matches, and a stored field left out
-matches nothing: a missing field lets the request through. So the
-application always passes the records a check names, whole. Each example
-below takes one field an exclusion tests out of a check it refuses, and
-the request goes through. The record `pull_request` is held by the policy
-(rule 36), and so is the record `org` where a membership or a team gives
-the grant: those grants ask for it by its account, and a check made
-without it is refused.
+A field that a record which was passed does not have is absent. It is not
+left out: a pair of an exclusion that tests it is not met, so the
+exclusion keeps nothing out. The same holds of a field of the entity
+itself and of a field of the actor's record, which are never left out. So
+the application passes each record with a value for each field an
+exclusion tests. Each example below takes one such field out of a check
+that is refused, with the record still passed (`passed` says so), and the
+request goes through.
+
+A record that is not passed at all is left out. A pair of an exclusion
+that tests one of its fields counts as met, and the exclusion applies
+wherever the rest of its pattern matches. So leaving out a record never
+lets a request through (`Policy.AllowsEntity.supply_record`). The second
+part of this section shows it for `org` and for `pull_request`, beside the
+same entity passed the record with no fields.
+
+Two grants also ask for a field with a value. An approval asks for
+`@pull_request.author` (rule 36), and the grants of a membership or a team
+ask for `@org.account`. Where that field is missing, those grants give
+nothing.
 -/
 
 /-- An entity's facts with one field taken out. -/
 def without (key : Key) (entity : List (Key × Value)) : List (Key × Value) :=
   entity.filter fun pair => pair.1 != key
 
+/-! ### A field missing from a record that is passed -/
+
 -- `@org.ip_list`: olivia, outside the list, reads `api`.
 example : may olivia (onRepo "read") (("%ip_allowed", false) :: without "@org.ip_list" api) := by
   decide
+-- The field is absent, and not left out: the record `org` was passed.
+example : leftOut (gather (onRepo "read") (personQuery olivia)
+    (facts (("%ip_allowed", false) :: without "@org.ip_list" api))) "@org.ip_list" = false := by
+  decide
 -- `@org.private_forking`: olivia forks `api`.
 example : may olivia (onRepo "fork") (without "@org.private_forking" api) := by decide
--- `@visibility`: likewise.
+-- `@visibility`, a field of the repository itself: likewise.
 example : may olivia (onRepo "fork") (without "@visibility" api) := by decide
 -- `@archived`: olivia pushes to `legacy`.
 example : may olivia (onBranch "push" "feature/x") (unprotected ++ without "@archived" legacy) :=
@@ -3177,7 +3378,7 @@ example : may olivia (onBranch "push" "feature/x") (unprotected ++ without "@arc
 example : may mia (onRepo "read") (("%sso_active", false) :: without "@org.sso" api) := by decide
 -- `@org.two_factor_rule`: nick, without two-factor authentication, reads `hr`.
 example : mayRead nick (without "@org.two_factor_rule" hr) := by decide
--- `@actor.two_factor`, in the actor's record: likewise.
+-- `@actor.two_factor`, missing from the actor's record, which is never left out: likewise.
 example : (policyOf (.person nick)).AllowsOperation (onRepo "read")
     (queryOf [("@actor.user", "nick")]) (.load (facts hr)) := by decide
 -- `@org.deploy_keys`: a key reads `vault`, where `zeta` disables deploy keys.
@@ -3187,17 +3388,80 @@ example : actorMay (.deployKey (.readOnly "zeta/vault")) (onRepo "read")
 example : actorMay (.classicToken zedClassic) (onRepo "read")
     (without "@org.classic_tokens" vault) := by decide
 -- `@org.fine_tokens`: were `acme` to block fine-grained tokens, mia's would not read
--- `api`; with the field left out, it does.
+-- `api`; with the field missing, it does.
 example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read")
     (("@org.fine_tokens", false) :: api) := by decide
 example : actorMay (.fineToken miaReadToken) (onRepo "read")
     (without "@org.fine_tokens" api) := by decide
--- `@account`: bo, blocked by `acme`, forks `site`.
+-- `@account`, a field of the repository itself: bo, blocked by `acme`, forks `site`.
 example : may bo (onRepo "fork") (without "@account" site) := by decide
 
--- The record `org` left out where a membership gives the grant: refused.
+-- `@org.account` missing where a membership or a team gives the grant: refused, as the
+-- grant asks for it.
 example : ¬ may olivia (onRepo "read") (without "@org.account" api) := by decide
 example : ¬ may eli (onBranch "push" "feature/x") (unprotected ++ without "@org.account" tools) :=
   by decide
+
+/-! ### A record that is not passed -/
+
+/-- The facts of an entity for a check that is not passed the record
+`record`, one of those of `passed`. They hold neither the key that would
+say the record was passed nor any field of it, as the core writes neither
+for a record it is not passed. -/
+def unpassed (record : String) (entity : List (Key × Value)) : Query :=
+  queryOf ((entity.filter fun pair => recordOf pair.1 != some record) ++ passing ++
+    passed.filter fun mark => recordOf mark.1 != some record)
+
+-- `oscarPullRequest` names its author. With the record not passed, the author goes with
+-- the key that says the record was passed, and the other record is still passed.
+example : unpassed "pull_request" oscarPullRequest "@pull_request.author" = none ∧
+    unpassed "pull_request" oscarPullRequest "@pull_request." = none ∧
+    unpassed "pull_request" oscarPullRequest "@org." = some (.boolean true) := by decide
+
+-- Cara reads `paul/notes`, a repository of a personal account, from an address outside
+-- an IP allow list. With the record `org` passed with no fields, as the application
+-- passes it, `@org.ip_list` is absent, the exclusion is not met, and she reads it.
+example : mayRead cara (("%ip_allowed", false) :: notes) := by decide
+-- With the record not passed, `@org.ip_list` is left out, the pair counts as met, and the
+-- exclusion applies on `%ip_allowed: false`: she is refused.
+example : leftOut (gather (onRepo "read") (personQuery cara)
+    (unpassed "org" (("%ip_allowed", false) :: notes))) "@org.ip_list" = true := by decide
+example : ¬ (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
+    (.load (unpassed "org" (("%ip_allowed", false) :: notes))) := by decide
+-- The exclusion applies only where the rest of its pattern matches: from an address the
+-- application allows, she reads it with the record not passed.
+example : (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
+    (.load (unpassed "org" notes)) := by decide
+
+-- The fork of rule 20. Passed the record `org` with no fields, nate pushes to it. Not
+-- passed the record, `@org.two_factor_rule` is left out, the two-factor exclusion
+-- applies, and he is refused.
+example : leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
+    (facts (unprotected ++ apiFork))) "@org.two_factor_rule" = false := by decide
+example : may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
+example : leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
+    (unpassed "org" (unprotected ++ apiFork))) "@org.two_factor_rule" = true := by decide
+example : ¬ (policyOf (.person nate)).AllowsEntity (onBranch "push" "feature/x")
+    (personQuery nate) (unpassed "org" (unprotected ++ apiFork)) := by decide
+-- The same, as an implementation checks it from what is passed: no record `org`.
+example : (policyOf (.person nate)).check (onBranch "push" "feature/x") []
+    [("user", "nate"), ("two_factor", false)] forkFields
+    [("pull_request", []), ("protection", [("protected", "no")])] passingValues =
+    .ok false := by decide
+
+-- The record `pull_request` not passed: eli's approval is refused. The author is left
+-- out, so the pair of each person's exclusion that tests it counts as met.
+example : leftOut (gather (onRepo "approve") (personQuery eli)
+    (unpassed "pull_request" (mainRule ++ api))) "@pull_request.author" = true := by decide
+example : ¬ (policyOf (.person eli)).AllowsEntity (onRepo "approve") (personQuery eli)
+    (unpassed "pull_request" (mainRule ++ api)) := by decide
+-- The exclusion refuses it on its own. A grant of every approval, under eli's own
+-- exclusions, allows his approval when the record is passed with no fields, and refuses
+-- it when the record is not passed.
+example : ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
+    (onRepo "approve") (personQuery eli) (facts (mainRule ++ api)) := by decide
+example : ¬ ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
+    (onRepo "approve") (personQuery eli) (unpassed "pull_request" (mainRule ++ api)) := by
+  decide
 
 end SenecaAccess.Coverage.GitHub
