@@ -10,6 +10,8 @@ patterns: it grants, merges and excludes.
 - [sketch/](sketch/access-resolution/README.md) holds working papers.
   Nothing in them is adopted. The first plans how access is resolved
   quickly.
+- [sketch/HANDOVER.md](sketch/HANDOVER.md) says where the work stands, what
+  the maintainer has ruled, and every question that is still open.
 
 The plugin is not written yet.
 
