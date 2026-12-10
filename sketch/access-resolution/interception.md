@@ -65,7 +65,7 @@ settles.
 |---|---|---|---|---|---|
 | An inward task | no | yes | a replay answered from history; an action's function called by hand | no | yes, without waiting (ran) |
 | A divert from an inward task | yes | yes | a `direct$` message, which cannot wait | yes, for each message | yes, on internals (ran) |
-| An inward task that swaps the function on the action's definition | yes | yes | nothing that an inward task sees | yes, of the shared definition, for good | yes, on internals (ran) |
+| An inward task that swaps the function on the action's definition | yes | yes | a `direct$` message, which cannot wait | yes, of the shared definition, for good | yes, on internals (ran) |
 | A task in the `add` list that replaces the action's function | yes | yes | actions added before it, unless they are walked | yes | yes (ran) |
 | An action modifier | yes | yes | actions added before the plugin has loaded | yes | yes (ran) |
 | `act` replaced on the root instance | yes | yes | `post`, `direct`, a prior step sent without a callback, a function called by hand | yes, of the API | yes (ran, but for the prior step, which was read) |
