@@ -3,7 +3,13 @@
 This is a working paper. It illustrates [plan.md](plan.md) with a small
 issue tracker and eleven requests, each taken through the plan's steps.
 Nothing in it is adopted. Where the plan says "proposed", this paper follows
-the proposal as written.
+the proposal as it was first written: every policy is merged in every
+context, and each pattern names the ids of where it holds. The maintainer
+has since set the direction that an operation context adds policies. [The
+same requests under the scope rule](#the-same-requests-under-the-scope-rule)
+says what that changes here: the set-up, and none of the answers.
+[dynamodb.md](dynamodb.md) section 9 plans each request on DynamoDB.
+
 
 ## Set-up
 
@@ -304,7 +310,35 @@ router for each actor answers this request without the store.
 | 10. Remove closed | context, policy | no | equality |
 | 11. Project report | system values | not a list | nothing |
 
+## The same requests under the scope rule
+
+[contexts.md](contexts.md) proposes that a policy holds only inside the
+scope of the actor that owns it. The set-up then reads as follows.
+
+| Actor | Its record holds | Its scope | Stored patterns |
+|---|---|---|---|
+| `o0` | | org `o0` | A1: `{ sys: 'entity', cmd: 'load', name: 'issue' }`, excluding `{ @confidential: true }` |
+| `t0` | `org_id: 'o0'`, `project_id: 'p0'` | org `o0`, project `p0` | T1 to T4 with no `@org_id`, `@project_id`, `$org` or `$project` |
+| `g1` | `org_id: 'o1'` | org `o1` | G1 and G2 with no `@org_id` |
+
+- **No pattern names an id.** The ids come from the record of each owner,
+  when its policy is built.
+- **Two memberships go.** `g1` lies in `o1` by its record, and need not be a
+  member of it. `o0` need not be a member of its projects. Each context
+  above is consistent, because `p0`, `p1` and `p2` have `org_id: 'o0'`.
+- **Every condition and every answer is the same.** The clauses of requests
+  2, 6 and 7 are the ones written above, since building adds the ids that
+  the patterns there name.
+- **Request 7.** The policies of `o0` and `t0` are not in force in `o1`, and
+  are not loaded.
+- **Request 9.** In a context that names only `o0`, the move to `p3` is
+  refused because T2 is in force for an issue of `p0` alone. The stored
+  issue passes and the updated one does not.
+- **Request 11.** T4 is `{ role: 'report', cmd: 'project' }`. The message
+  lies in the scope of `t0` only where the context names `o0` and `p0`.
+
 ## What the examples show
+
 
 - The operation context alone makes a list cheap where one grant covers the
   whole context, as T1 covers `p0` in request 1.

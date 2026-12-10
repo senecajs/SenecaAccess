@@ -1,0 +1,332 @@
+diff --git a/lib/act.ts b/lib/act.ts
+index bbac2fe..114b5ea 100644
+--- a/lib/act.ts
++++ b/lib/act.ts
+@@ -359,7 +359,53 @@ const intern = {
+     // TODO: move to a process_inward function
+     const data: any = { meta: meta, msg: msg, reply: reply }
+ 
+-    const inwardres = act_instance.order.inward.execSync(actctxt, data)
++    // An inward task may return a promise. Ordu then goes on with the
++    // list when it settles, execSync returns undefined, and Ordu calls
++    // done at the end of the list: the action runs from there. A list
++    // without a promise ends before execSync returns, as before.
++    let waiting = false
++    const inwardres = act_instance.order.inward.execSync(actctxt, data, {
++      done: (res: any) => {
++        if (!waiting) return
++        try {
++          // Replied already (timed out): the action is not run.
++          if (null == meta.end) {
++            intern.after_inward(res, act_instance, opts, actctxt, data,
++              actdef, delegate)
++          }
++        } catch (e: any) {
++          reply(opts.error.identify(e) ? e : new Error(inspect(e)))
++        }
++      },
++    })
++
++    if (undefined === inwardres) {
++      if (meta.direct) {
++        throw error('inward_wait_direct', {
++          pattern: actdef ? actdef.pattern : null,
++        })
++      }
++      waiting = true
++      return
++    }
++
++    return intern.after_inward(inwardres, act_instance, opts, actctxt, data,
++      actdef, delegate)
++  },
++
++
++  after_inward: function(
++    inwardres: any,
++    act_instance: any,
++    opts: any,
++    actctxt: any,
++    data: any,
++    actdef: any,
++    delegate: any
++  ) {
++    const private$ = act_instance.private$
++    const msg = data.msg
++    const meta = data.meta
+ 
+     if (inwardres.err) {
+       throw inwardres.err
+diff --git a/lib/api.ts b/lib/api.ts
+index 85d815d..a0bdf4d 100644
+--- a/lib/api.ts
++++ b/lib/api.ts
+@@ -246,9 +246,11 @@ function fail(this: any, ...args: any[]) {
+ }
+ 
+ 
++// The step is added last, unless place names a step to go before or
++// after, such as { before: 'inward_sub' }. A step may return a promise.
+ function inward(this: any) {
+-  const args = Argu(arguments, { inward: Function })
+-  this.root.order.inward.add(args.inward)
++  const args = Argu(arguments, { inward: Function, place: Skip(Object) })
++  this.root.order.inward.add(args.inward, args.place && { ...args.place })
+   return this
+ }
+ 
+diff --git a/lib/errors.ts b/lib/errors.ts
+index 6b26ba3..1e9352a 100644
+--- a/lib/errors.ts
++++ b/lib/errors.ts
+@@ -113,6 +113,10 @@ const messages = {
+   unknown_message_reply:
+     'Reply for message <%=id%> failed as message is unknown: <%=args%>',
+ 
++  inward_wait_direct:
++    'An inward step waited on a direct message, which cannot wait' +
++    ' (pattern <%=pattern%>).',
++
+   maxparents:
+     'Message has too many parent messages (<%=maxparents%>). There may be an infinite loop. Parents: <%=parents%>, Message: <%=args%>',
+ 
+diff --git a/seneca.ts b/seneca.ts
+index ebfdae2..6072fde 100644
+--- a/seneca.ts
++++ b/seneca.ts
+@@ -1008,7 +1008,10 @@ namespace Seneca {
+       pick?: string | string[] | Record<string, boolean>,
+       flags?: Record<string, any>,
+     ): this
+-    inward(step: (spec: any) => any): this
++    inward(
++      step: (spec: any) => any,
++      place?: { name?: string; before?: string; after?: string },
++    ): this
+     outward(step: (spec: any) => any): this
+ 
+     // Message flow
+diff --git a/test/inward-wait.test.js b/test/inward-wait.test.js
+new file mode 100644
+index 0000000..c96d449
+--- /dev/null
++++ b/test/inward-wait.test.js
+@@ -0,0 +1,218 @@
++/* Tests of an inward step that waits (written for the access6 probe). */
++'use strict'
++
++const assert = require('node:assert/strict')
++const { describe, it } = require('node:test')
++const Seneca = require('..')
++const { make_simple_transport } = require('./stubs/transports.js')
++
++const later = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms))
++
++function mk() {
++  return Seneca({ legacy: false, log: 'silent' }).test(null, 'silent')
++}
++
++// A check that waits when its policy is not in memory.
++function access(log, policies) {
++  const cache = {}
++  return function access_check(spec) {
++    const meta = spec.data.meta
++    const id = meta.custom && meta.custom.policy
++    if (null == id) return
++    log.push('check' + (meta.prior ? ':prior' : ''))
++    const decide = (p) =>
++      'allow' === p
++        ? undefined
++        : { op: 'stop', out: { kind: 'error', code: 'access-denied' } }
++    if (undefined !== cache[id]) return decide(cache[id])
++    return later(10).then(() => {
++      const p = policies[id]
++      if ('throw' === p) throw new Error('policy store down')
++      cache[id] = p
++      log.push('loaded')
++      return decide(p)
++    })
++  }
++}
++
++function call(s, policy, msg) {
++  return new Promise((r) =>
++    s
++      .delegate(null, { custom: { policy } })
++      .act(msg, (err, out) => r({ err, out }))
++  )
++}
++
++describe('inward-wait', function () {
++  it('place-before-sub', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'allow' }), { before: 'inward_sub' })
++    const names = s.root.order.inward.tasks().map((t) => t.name)
++    assert.equal(names.indexOf('access_check') + 1, names.indexOf('inward_sub'))
++  })
++
++  it('wait-allow', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'allow' }), { before: 'inward_sub' })
++    s.sub('a:1', () => log.push('sub'))
++    s.on('act-in', (msg) => msg.a && log.push('act-in'))
++    s.add('a:1', (msg, reply) => (log.push('action'), reply({ x: 1 })))
++    await s.ready()
++    const r = await call(s, 'p', 'a:1')
++    assert.equal(r.err, null)
++    assert.deepEqual(r.out, { x: 1 })
++    assert.deepEqual(log, ['check', 'loaded', 'sub', 'act-in', 'action'])
++  })
++
++  it('wait-refuse', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'deny' }), { before: 'inward_sub' })
++    s.sub('a:1', () => log.push('sub'))
++    s.add('a:1', (msg, reply) => (log.push('action'), reply({ x: 1 })))
++    await s.ready()
++    const r = await call(s, 'p', 'a:1')
++    assert.equal(r.err.code, 'access-denied')
++    assert.equal(r.out, null)
++    assert.deepEqual(log, ['check', 'loaded'])
++    // second message: in memory, refused without waiting
++    const r2 = await call(s, 'p', 'a:1')
++    assert.equal(r2.err.code, 'access-denied')
++    assert.deepEqual(log, ['check', 'loaded', 'check'])
++  })
++
++  it('wait-throw', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'throw' }), { before: 'inward_sub' })
++    s.add('a:1', (msg, reply) => (log.push('action'), reply({ x: 1 })))
++    await s.ready()
++    const r = await call(s, 'p', 'a:1')
++    assert.match(r.err.message, /policy store down/)
++    assert.deepEqual(log, ['check'])
++  })
++
++  it('no-wait-same-tick', async () => {
++    // A step that does not wait adds no tick: a microtask queued by the
++    // step has not run when the action starts.
++    const s = mk()
++    let mark = 'none'
++    s.inward(
++      function quick(spec) {
++        if (!spec.data.msg.a) return
++        mark = 'none'
++        Promise.resolve().then(() => (mark = 'microtask ran'))
++      },
++      { before: 'inward_sub' }
++    )
++    let seen = null
++    s.add('a:1', (msg, reply) => ((seen = mark), reply({})))
++    await s.ready()
++    await new Promise((r) => s.act('a:1', r))
++    assert.equal(seen, 'none')
++  })
++
++  it('direct-no-wait', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'allow' }), { before: 'inward_sub' })
++    s.add('d:1', () => ({ d: 1 }))
++    s.add('a:1', (msg, reply) => reply({}))
++    await s.ready()
++    // warm the cache with an ordinary message
++    await call(s, 'p', 'a:1')
++    const d = s.delegate(null, { custom: { policy: 'p' } })
++    assert.deepEqual(d.direct('d:1'), { d: 1 })
++  })
++
++  it('direct-wait-refused', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'allow' }), { before: 'inward_sub' })
++    let ran = 0
++    s.add('d:1', () => (ran++, { d: 1 }))
++    await s.ready()
++    const d = s.delegate(null, { custom: { policy: 'p' } })
++    const r = await new Promise((r) =>
++      d.direct('d:1', (err, out) => r({ err, out }))
++    )
++    assert.equal(r.err.code, 'inward_wait_direct')
++    await later(30)
++    assert.equal(ran, 0)
++  })
++
++  it('prior-chain', async () => {
++    const s = mk()
++    const log = []
++    s.inward(access(log, { p: 'allow' }), { before: 'inward_sub' })
++    s.add('b:1', (msg, reply) => reply({ base: 1 }))
++    s.add('b:1', function (msg, reply) {
++      this.prior(msg, (err, out) => reply(err, { ...out, over: 1 }))
++    })
++    await s.ready()
++    const r = await call(s, 'p', 'b:1')
++    assert.deepEqual(r.out, { base: 1, over: 1 })
++    assert.deepEqual(log, ['check', 'loaded', 'check:prior'])
++  })
++
++  it('timeout-while-waiting', async () => {
++    const s = mk()
++    let ran = 0
++    s.inward(() => later(300), { before: 'inward_sub' })
++    s.add('a:1', (msg, reply) => (ran++, reply({})))
++    const r = await new Promise((r) =>
++      s.act('a:1,timeout$:50', (err, out) => r({ err, out }))
++    )
++    assert.equal(r.err.code, 'action_timeout')
++    await later(400)
++    assert.equal(ran, 0)
++  })
++
++  it('gate-order', async () => {
++    const s = mk()
++    let first = true
++    s.inward(
++      (spec) => {
++        if (spec.data.msg.g && first) {
++          first = false
++          return later(30)
++        }
++      },
++      { before: 'inward_sub' }
++    )
++    s.add('g:1', (msg, reply) => reply({ n: msg.n }))
++    await s.ready()
++    const order = []
++    const g = s.gate()
++    await new Promise((r) => {
++      let n = 0
++      for (let i = 0; i < 3; i++) {
++        g.act('g:1', { n: i }, (err, out) => {
++          order.push(out.n)
++          if (3 === ++n) r()
++        })
++      }
++    })
++    assert.deepEqual(order, [0, 1, 2])
++  })
++
++  it('transport-receiver-waits', async () => {
++    const st = make_simple_transport()
++    const log = []
++    const srv = mk().use(st)
++    srv.inward(access(log, { p: 'allow', q: 'deny' }), { before: 'inward_sub' })
++    srv.add('foo:1', (msg, reply) => reply({ foo: 1 }))
++    srv.listen({ type: 'simple', pin: 'foo:1' })
++    await srv.ready()
++    const cln = mk().use(st)
++    cln.client({ type: 'simple', pin: 'foo:1' })
++    await cln.ready()
++    const ok = await call(cln, 'p', 'foo:1')
++    assert.equal(ok.err, null)
++    assert.equal(ok.out.foo, 1)
++    const no = await call(cln, 'q', 'foo:1')
++    assert.equal(no.err.code, 'access-denied')
++  })
++})
