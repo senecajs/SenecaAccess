@@ -317,7 +317,9 @@ Modelled on moving an issue in Jira and transferring a repository on GitHub.
 - **Notes.** A create leaves `user_id` empty unless a rule fills it from the
   acting user. After (d) the issues of `p0`, and `dev0`'s record, still have
   `org_id: o0`. A move is a migration of entities and actor records, and it
-  is not atomic.
+  is not atomic. The update of (d) also names `p0`'s policy and bound anew
+  where those carry `org_id: o0`, or the save is refused (contexts.md
+  section 5).
 
 ### 13. Entities that carry no field of some kind
 
@@ -442,16 +444,16 @@ Modelled on the service control policies of AWS.
   billing" can be written. A user owns no bound of a place. With one, a
   message about another user, which names that user in its context, would
   escape the acting user's bound and meet the named user's. What limits
-  everything one user does is a bound that each of the user's credentials
-  carries (case 17). The administrator of `o0` cannot clear the bound that
-  takes export away. A write that changes the field of `o0`'s record which
-  names the bound is checked from above, where no role of `o0` is in force
-  (contexts.md section 5). In `{}` no organisation's bound applies to a
-  message that names no entity, so a site group that grants `role:export`
-  escapes `o0`'s plan there. The action is then given no organisation, and
-  option M refuses a key that names one, so it has nothing of `o0` to
-  export. A context that is not consistent is answered in the same way, and
-  `{ org: o0, project: p5 }` is one.
+  everything one user does is the bound of that user, which follows the
+  acting user wherever the context points. The administrator of `o0` cannot
+  clear the bound that takes export away. A write that changes the field of
+  `o0`'s record which names the bound is checked from above, where no role
+  of `o0` is in force (contexts.md section 5). In `{}` no organisation's
+  bound applies to a message that names no entity, so a site group that
+  grants `role:export` escapes `o0`'s plan there. The action is then given
+  no organisation, and option M refuses a key that names one, so it has
+  nothing of `o0` to export. A context that is not consistent is answered in
+  the same way, and `{ org: o0, project: p5 }` is one.
 
 ### 17. An API token with less access than its user
 
@@ -475,7 +477,10 @@ Modelled on GitHub's fine-grained tokens, which have one resource owner.
   context then has to name `o0`. The token reads nothing that lies outside
   "org o0", and so not the catalogue of case 13. A second part with no scope
   would grant that. A service account is its own actor, and the union suits
-  it.
+  it. `u0`'s own policy grants `u0`'s tokens, so a request made with a token
+  whose bound allowed the save could clear that bound. contexts.md section 7
+  refuses a request made with a bounded credential where it would write a
+  credential.
 
 ### 18. Support staff in any organisation, and impersonation
 
@@ -503,7 +508,12 @@ Modelled on the support tools of help desks.
 - **List.** (a) `org_id = o1`. One lookup. (b) No condition: a scan of every
   tenant.
 - **Notes.** The bounds of `o1` bind support too (case 16). A bound on the
-  credential needs no system value that the core might forget to fill.
+  credential needs no system value that the core might forget to fill. In
+  (c) that bound allows a save, so the rule that a bounded credential writes
+  no credential is what keeps it in place. The message that starts an
+  impersonation is not confined to its context. So no role of an
+  organisation is to be granted it, and contexts.md section 8 says what
+  guard that needs.
 
 ### 19. One entity shared with a user of another organisation
 
@@ -678,10 +688,12 @@ no bound, so it cannot deny for everyone or limit a token (cases 16 and 17).
   no entity gets no policy scoped to an organisation, and no bound of one
   (cases 11, 16 and 20).
 - Option M holds only for keys named as ownership fields (case 11).
-- A limit on one user is not a bound of a place. Each of the user's
-  credentials carries it, and a change to it rewrites them (case 16).
-- The record of an organisation, a project or a user is created from above,
-  and its policy and its bound are named from above (case 16).
+- A limit on one user is not a bound of a place. It is the bound of a user,
+  which follows the acting user (case 16).
+- The record of an organisation, a project or a user is created from above.
+  Its bound is named from above, as a user's own policy is (case 16).
+- A scoped policy can grant any message, so a message whose action is not
+  confined to its context needs a guard (case 18).
 
 **What stays open.** Exemptions from bounds (case 16). What a refused load
 answers (case 8). Who reaches an organisation that is itself a member (case

@@ -339,10 +339,12 @@ implemented. The methods are grouped by what they save.
   only where it is as new as the two numbers read for the request. The reach
   copies memberships alone. Each write is conditional, and the number is
   raised by an atomic add, so that two writers at once cannot leave old data
-  under a new number. A writer records each change before it starts, so that
-  a change which stops part way is finished. A version on a membership
-  record alone does not show that the record is gone. loading.md section 5
-  says what is kept, under what, and how it is known to be current.
+  under a new number. A writer that stops part way is bounded. A kept copy
+  is read again after a stated time, and a change of membership is recorded
+  before it starts, so that another process finishes it. A version on a
+  membership record alone does not show that the record is gone. loading.md
+  section 5 says what is kept, under what, and how it is known to be
+  current.
 - **Kept answers.** The answer for a message is kept under the version of
   the policy that applies and the values of the keys it names. For an entity
   it is also kept under which records were passed, because a field of a
@@ -660,13 +662,22 @@ on.
   raises the number by an atomic add.
 - **A writer that stops part way.** A change whose data is written and whose
   number is not raised is in force for some services and not for others.
-  loading.md section 5 has the writer record each change before it starts,
-  so that another process finishes it.
+  loading.md section 5 bounds that. A kept copy is read again after a stated
+  time, and a change of membership is recorded before it starts, so that
+  another process finishes it.
 - **A place that sets its own limits.** The record of an organisation, a
   project or a user places itself by its own id. So a role held in the place
-  could rewrite the fields of that record which name its policy and its
-  bound. contexts.md section 5 has those fields, and the creation of the
-  record, checked from above.
+  could clear its bound, and a user could name the user's own policy.
+  contexts.md section 5 has those writes, and the creation of the record,
+  checked from above.
+- **A bounded credential that writes credentials** clears its own bound, or
+  makes a credential without one. contexts.md section 7 refuses such a
+  write.
+- **A message that acts beyond its context.** A scoped policy can grant any
+  message, and an organisation that writes its own policies can grant one to
+  its own role. An action that is not confined to the context it is given is
+  then open to that role. contexts.md section 8 names two guards, and its
+  question 14 asks which.
 - **A list in pages.** A cursor that marks how far the store has read passes
   over entities that were read and not given. A page that is cut inside a
   run of entities which tie on the order passes over the rest of the run.

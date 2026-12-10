@@ -147,12 +147,13 @@ adds](#questions-added-by-the-reply) follow the list.
     grows whenever a stored policy or an actor's record changes. The gateway
     reads both numbers for each request and stamps it, and a kept copy is
     used only where it is as new as the stamp. So a change takes effect at
-    the next request. That holds where every write is conditional, the
-    number is raised by an atomic add, and a writer records each change
-    before it starts, so that another process finishes one that stops part
-    way. A change of membership that touches many users is complete only
-    when the last reach is written. A bounded delay is a separate, weaker
-    method. See [loading.md](loading.md) section 5.
+    the next request. That holds where every write is conditional and the
+    number is raised by an atomic add. A writer that stops part way is
+    bounded: a kept copy is read again after a stated time, and a change of
+    membership is finished by another process. A change of membership that
+    touches many users is complete only when the last reach is written. A
+    bounded delay is a separate, weaker method. See [loading.md](loading.md)
+    section 5.
 12. **What does a limit mean?** Proposed: the first entities, in the order
     asked for, that the actor may load. A count counts only those, and is
     taken from the store only where the condition is exact. A page continues
@@ -197,8 +198,8 @@ adds](#questions-added-by-the-reply) follow the list.
     from the policy it is written in, so the merge cannot say that an
     organisation is suspended. The first draft proposed to accept that.
     Proposed now: a bound, a second policy that a request must also be
-    allowed by. An organisation or a project may have one, and so may a
-    credential. See contexts.md section 7.
+    allowed by. An organisation or a project may have one, and so may a user
+    and a credential. See contexts.md section 7.
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest. Otherwise: it
     refuses the whole remove.

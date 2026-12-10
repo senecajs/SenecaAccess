@@ -190,10 +190,12 @@ query matches, within the context, where some clause allows it.
      given in order of id. So the list has one order, by the attribute and
      then the id, whatever order the store gives to a tie. No item of a tie
      is given before every Query has been read to the end of that tie. Where
-     the budget is spent first, the page ends before the tie. Where one tie
-     alone takes more than a budget, the order is refused. Where no index
-     gives the order, the ranges are read whole and sorted in memory where
-     the budget allows, and the order is refused where it does not.
+     the budget is spent first, the page ends before the tie. A page that
+     begins at a tie has a whole budget for it. Where that page cannot give
+     one item of the tie, counting every read that the tie needs, the order
+     is refused. Where no index gives the order, the ranges are read whole
+     and sorted in memory where the budget allows, and the order is refused
+     where it does not.
    - **With no order,** the Queries are read one after another. An item is
      dropped from a later Query where it meets the key condition and the
      tests of an earlier one, so it is given once, from the first Query that
@@ -510,9 +512,13 @@ below assume 0.15 KB for each actor in a reach.
   neither reads the heads in one batch, and then the versions in another. A
   version is written on the condition that no item is stored under its id
   and number. A process keeps each version, so it reads each once.
-- **The writer's record of a change.** One write before a change and one
-  delete after it, as loading.md section 5 proposes, and a Query at a stated
-  interval for the records left behind. Changes are few beside requests.
+- **The record of a change of membership.** One write before the change, a
+  renewal while it runs and one delete after it, as loading.md section 5
+  proposes, and a Query at a stated interval for the records left behind.
+  Changes are few beside requests.
+- **The greatest age of a kept copy.** A process reads again each reach,
+  record and head that it uses, once in the stated time: 1 read unit each,
+  each minute by default.
 - **The read at the gateway.** The head of the reach and the policy number:
   one batch read of two small items, and no data. Read strongly consistent,
   as loading.md section 5 needs, that is 2 read units for each request, or
@@ -533,7 +539,8 @@ below assume 0.15 KB for each actor in a reach.
   in force for every reader once the last copy is written. Until then, two
   requests of one user that read different copies would meet the change and
   then not meet it. So the copy is chosen from the user's id, and the
-  requests of one user read one copy.
+  requests of one user read one copy. One caller that alone makes more than
+  that rate reads one copy, and the copies do not relieve it.
 - **Change notices.** A stream of the table's changes arrives in order for
   each item, in what Amazon calls near-real time, with no figure given. It
   can carry change notices, with a bounded delay as the guard.
@@ -569,7 +576,7 @@ not apply IAM, so this was not run.
   Plane. It matters only for a range in the application's own query.
 - Whether one transaction that writes a change and raises its number
   together keeps the order of loading.md section 5 for every reader. It
-  would take the place of the writer's record of a change. It was not tried.
+  would leave no gap between the data and the number. It was not tried.
 - The order that an index gives to items with equal key values. Step 8
   relies on none.
 

@@ -299,28 +299,33 @@ Each point is proposed with the rule.
   every ownership field that the policy carries, with the same id. So a role
   of `o0` owns a policy of `o0`, or one that carries no field, and never a
   policy of `o1`. Otherwise an administrator of `o1` would decide what the
-  members of `o0` may do in `o0`.
+  members of `o0` may do in `o0`. The plugin tests this on every write of an
+  actor's record, a move among them, and again when it reads the record. A
+  record that names a policy which its fields do not give holds no policy.
+  One that names such a bound refuses every request that the bound would
+  apply to.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
-  record of `o0` as well. Two fields of that record decide what can be done
-  in the place: the field that names the actor's own policy, and the field
-  that names its bound, where bounds are adopted. Proposed: a write that
-  creates such a record, or that changes either field, is checked with the
-  record placed by its other ownership fields alone. That holds for the
-  policies in force and for the bounds that apply. So a role of the
+  record of `o0` as well. Two fields of such a record must not be in the
+  hands of whoever holds the place: the field that names its bound, where
+  bounds are adopted, and on a user's record the field that names the user's
+  own policy. Proposed: a write that creates such a record, or that changes
+  either of those fields, is checked with the record placed by its other
+  ownership fields alone. That holds for the policies in force and for the
+  bounds that apply. For that check, a policy whose scope gives the record's
+  own kind is left out, and no kind is pinned on `id`. So a role of the
   organisation creates a project and sets its bound, and a role of the
   project cannot lift that bound. Only a policy that is held everywhere
-  creates an organisation or a user, sets the bound of an organisation, or
-  names a user's own policy. For such a record, the stored policy that
-  either field names carries only ownership fields that those other fields
-  give. So whoever may not change the field may not rewrite the policy
-  behind it. Without this, the administrator of a suspended organisation
-  clears its bound. A user who may edit the user's own record names a policy
-  that grants everything, and that policy is in force for the user's
-  messages in every context that names no other user. The rule is needed for
-  a bound and for a user's own policy. For the policy of an organisation or
-  a project it only keeps the rule the same for every such record.
+  creates an organisation or a user, sets the bound of either, or names a
+  user's own policy. The stored policy that such a field names carries only
+  ownership fields that those other fields give. So whoever may not change
+  the field may not rewrite the policy behind it. Without this, the
+  administrator of a suspended organisation clears its bound. A user who may
+  edit the user's own record names a policy that grants everything, and that
+  policy is in force for the user's messages in every context that names no
+  other user. The own policy of an organisation or a project is named as any
+  actor's is, since the pin keeps it to that place.
 - **The kind `user` is a dimension of its own.** A user lies in no
   organisation. So a user's own policy is in force for every entity that
   carries that user's id, in any organisation. Take a draft that carries
@@ -336,8 +341,9 @@ Each point is proposed with the rule.
   carried kind, unless a setting allows it.
 - **A move is a rewrite.** Scopes are copied into the records of actors, and
   ownership fields into entities. Moving a project to another organisation
-  rewrites its issues and the records of its roles. A store that looks up by
-  key needs the copies.
+  rewrites its issues and the records of its roles. The move also names the
+  project's policy and bound anew, where those carry the id of the
+  organisation it left. A store that looks up by key needs the copies.
 
 ## 6. To be proved
 
@@ -373,12 +379,13 @@ stated for the rule without bounds.
    tell a consistent context from one that is not only by what an action
    does with the context it is given, where a policy held everywhere or the
    user's own grants the message.
-7. A write that creates the record of an organisation, a project or a user,
-   or that changes the field which names its policy, is allowed only by the
-   policy of an actor that is held in a scope which does not give that
-   record's own kind. So no user chooses the user's own policy. Where bounds
-   are adopted, the same holds of the field that names a bound, so no role
-   of a place lifts the bound of that place.
+7. A write that creates the record of an organisation, a project or a user
+   is allowed only by the policy of an actor that is held in a scope which
+   does not give that record's own kind. The same holds of a write that
+   changes the field which names a user's own policy. So no user's own
+   policy lets that user choose it. Where bounds are adopted, the same holds
+   of a field that names a bound, so no role of a place lifts the bound of
+   that place.
 
 ## 7. Bounds, an option
 
@@ -388,7 +395,7 @@ a feature, and a freeze before a release cannot be written. Question 21 of
 README.md asked what to do.
 
 Proposed: a **bound**, a second policy that a request must also be allowed
-by. A bound grants nothing. There are two sorts.
+by. A bound grants nothing. There are three sorts.
 
 - **The bound of a place.** An organisation or a project may own one: an
   actor of a carried kind, the kind `user` apart. It applies to every
@@ -402,6 +409,12 @@ by. A bound grants nothing. There are two sorts.
   message about another user names that user in the context. A user's bound
   of a place would then be lifted from the acting user's own message, and
   the named user's bound would be laid on someone else's work.
+- **The bound of a user.** The record of a user may name one, and that field
+  is set from above, as section 5 proposes. It applies to every request that
+  the user makes, whatever the context names and whatever the request is on.
+  It follows the acting user, and not the place. So it holds for a message
+  about another user, and for a message from a timer that carries the user's
+  id and no credential.
 - **The bound of a credential.** An API token, or a session in which support
   staff act as a user, may carry one. It is built as a user's policy is:
   from parts, each a stored policy with a scope, pinned and merged. Every
@@ -409,11 +422,7 @@ by. A bound grants nothing. There are two sorts.
   only read one organisation has one part, scoped to that organisation. It
   then reads nothing outside it, and so no catalogue that no organisation
   owns. A token that is to read the catalogue has a second part with no
-  scope. A limit on everything that one user does is a bound that each of
-  the user's credentials carries, beside any bound of its own, and each
-  bound that a credential carries must allow the request. The code that
-  issues credentials gives it to each, and a change to it rewrites the
-  records of the credentials already issued.
+  scope.
 
 A bound is a policy, so it can say "everything but saves", or "only
 billing". A request is allowed when it is within the context, a policy in
@@ -422,7 +431,7 @@ has the operation for that (`Policy.both`). A bound for the whole
 installation, for an hour in which nothing may be written, would be
 configuration of the plugin.
 
-Two things follow for the check.
+Three things follow for the check.
 
 - The bounds of a place are found from the entity, so a list over many
   projects reads the bound of each project it meets. Bounds are kept as
@@ -430,12 +439,22 @@ Two things follow for the check.
 - A bound that cannot be found has to refuse. So where the record of an
   entity's organisation or project cannot be found, the request is refused.
   Without bounds, no such read is made.
+- A bound holds only while the credential that carries it cannot write
+  credentials. A user's own policy grants the user's tokens, and a token
+  carries that user's id. So a request made with a token whose bound allows
+  the save could clear that bound, or make a token without one. Proposed:
+  the configuration names the kinds of entity that are credentials, and a
+  request made with a credential that carries a bound is refused where it
+  would create or change such an entity. That holds for the saves that an
+  action makes for the request as well, such as the save behind a message
+  that sets a password. The bound of a user needs no such rule, since the
+  user's record is set from above.
 
 AWS service control policies work as the bound of a place does: they grant
 nothing, and an account has only what every level above it permits. AWS
 session policies work as the bound of a credential does. An AWS permissions
 boundary is set on a user or a role and binds every session of it. Here that
-is the bound of a credential which every credential of one user carries.
+is the bound of a user.
 
 ## 8. What the rule costs
 
@@ -455,12 +474,21 @@ is the bound of a credential which every credential of one user carries.
 - An actor that is held everywhere is kept in by no scope. An id forgotten
   in one of its patterns is a leak, as it was for every policy in the first
   draft.
+- A scoped policy can grant any message. The pin keeps it to the contexts
+  that name its scope, and does not confine what the action does. So a
+  message whose action is not confined to the context it is given, such as
+  one that acts as another user, is safe to grant only from a policy that is
+  held everywhere. An organisation that writes its own policies, or names
+  one that the installation wrote for its staff, can grant such a message to
+  a role of its own, and the rule does not prevent it. A guard is needed,
+  and question 14 asks which: the bound of the organisation, set from above,
+  or a list in the configuration of the messages for which only an actor
+  held everywhere is in force.
 - With bounds, a list reads the bound of each organisation and project that
-  its entities name. A limit on one user is copied into each of the user's
-  credentials.
+  its entities name.
 - The record of an organisation, a project or a user is checked in two ways:
-  from above where it is created or its policy or bound is named, and by its
-  own id otherwise.
+  from above where it is created, where its bound is named, or where a
+  user's own policy is named, and by its own id otherwise.
 
 ## 9. Questions this raises
 
@@ -490,9 +518,9 @@ open.
 6. **Are there chosen kinds?** Proposed: yes. A chosen role adds to the
    others in force, and does not replace them.
 7. **Are there bounds?** Proposed: yes, as policies that must also allow:
-   the bound of a place, owned by an organisation or a project, and the
-   bound of a credential. A user owns no bound of a place, and a limit on
-   one user is a bound that each of the user's credentials carries. To
+   the bound of a place, owned by an organisation or a project, the bound of
+   a user, which follows the acting user, and the bound of a credential. A
+   request made with a bounded credential may not write credentials. To
    settle: whether support staff and the system's own messages are bound by
    them.
 8. **Who fills an ownership field on a create?** Proposed: the plugin fills
@@ -522,6 +550,11 @@ open.
     a stored policy carries the ownership fields of the organisation that
     wrote it, or none, and its write is checked there. An actor owns a
     policy whose fields its own scope gives, or one that carries none. The
-    record of an organisation, a project or a user is created from above,
-    and its policy and its bound are named from above: the write is checked
-    with the record placed by its other ownership fields alone.
+    record of an organisation, a project or a user is created from above.
+    Its bound is named from above, and so is a user's own policy: the write
+    is checked with the record placed by its other ownership fields alone.
+    To settle: whether an organisation may write policies of its own, and
+    what keeps its roles from a message whose action is not confined to the
+    context. That is the organisation's bound, or a list in the
+    configuration of the messages that only an actor held everywhere may be
+    granted.

@@ -249,19 +249,19 @@ policy. It is fetched, built, prepared and kept as any other.
 
 - **The bound of a place** is named by the record of its actor, which is an
   organisation or a project. For a message that names no entity, they are
-  the organisation and the project that the completed context gives, and
-  step 3 has read their records. For an entity they are the organisation and
-  the project that its ownership fields name. So a list reads the record of
-  each organisation and project that its entities name, once, and keeps them
-  under the policy number. A user owns no bound of a place, as contexts.md
-  section 7 explains.
+  the organisation and the project that the completed context gives, and the
+  step Complete has read their records. For an entity they are the
+  organisation and the project that its ownership fields name. So a list
+  reads the record of each organisation and project that its entities name,
+  once, and keeps them under the policy number.
+- **The bound of a user** is named by the record of the acting user, which
+  the step Resolve has read with the reach. It applies to every request that
+  the user makes.
 - **The bound of a credential** is named by the credential's record, which
   has a version as a reach has. The identification names the credential by
   its id. The gateway reads that record to identify the user, and stamps its
   version beside the other two numbers. A service keeps the parts of the
-  bound under the credential's id and that version. The record may name more
-  than one bound, and each must allow: the credential's own, and one that
-  every credential of its user carries.
+  bound under the credential's id and that version.
 
 A request is then allowed when a policy in force allows it and every bound
 that applies allows it (`Policy.both`).
@@ -304,8 +304,8 @@ pattern's answer.
 | Kept | Under | Goes out of date |
 |---|---|---|
 | a prepared policy | the policy's id and version | never |
-| a user's reach | the user's id and the reach's version | when a higher version is written |
-| the records of actors, and the heads of policies | the policy number | when the number grows |
+| a user's reach | the user's id and the reach's version | when a higher version is written, or at its greatest age |
+| the records of actors, and the heads of policies | the policy number | when the number grows, or at their greatest age |
 | the actors in force | the reach's version, the policy number, the completed context and the entity's ownership fields | with the reach or the number |
 
 Proposed: there are three ways to know that what is kept is current, and the
@@ -331,31 +331,44 @@ The first way is safe only with an order of writing and of reading.
   policy is written, then the head is moved, then the policy number is
   raised. An actor's record is written, then the policy number is raised. A
   reach is written whole, with its new version inside, and then its head.
-- **A writer records the change before it starts.** A writer that stops
-  between the data and the number leaves the old number standing. A service
-  that keeps the old data then goes on using it, a service that keeps
-  nothing reads the new, and nothing ends that until some other change
-  raises the number. So the writer first stores a record of the change it is
-  about to make, and removes that record after its last write. A record that
-  is older than a stated age counts as left behind. The plugin looks for
-  such records at a stated interval, and a process that finds one finishes
-  the change: it moves the head, raises the number, or works out and writes
-  the reaches that remain. Raising a number a second time costs some reads
-  and changes no answer. Until the change is finished, some services answer
-  by the old state and some by the new. The age and the interval bound how
-  long that lasts.
+- **A kept copy has a greatest age.** A writer that stops between the data
+  and the number leaves the old number standing. A service that keeps the
+  old data would then go on using it, while a service that keeps nothing
+  reads the new, until some other change raised the number. So a kept reach,
+  record or head is read again once it is older than a stated time, a minute
+  by default, whatever the numbers say. That time bounds how long a change
+  that was written and not announced goes unseen.
+- **A change of membership is finished by another process where its writer
+  stops.** Such a change can touch the reach of many users. It is complete
+  when the last reach and its head are written. The writer first stores a
+  record of the change. It holds that record as a lease, which it renews
+  while it works, and removes it after its last write. A writer whose lease
+  has run out makes no further write. A record whose lease has run out
+  counts as left behind, and the plugin looks for such records at a stated
+  interval. A process that finds one works the reaches out again from the
+  memberships as they are stored, and writes them and their heads. It works
+  from what is stored, and never from what the record says was to be
+  written. So finishing an old record undoes no later change. A change that
+  still cannot be finished after a stated number of tries is reported to the
+  operator, and the head of each reach that could not be written is moved
+  on. A service then finds that reach older than its stamp, and refuses the
+  user until the reach is written.
 - **A reader takes the number first and the data after.** The gateway reads
   the numbers. A service reads the data later, when it finds that a stamp is
   ahead of what it keeps. What it then keeps, it keeps under the stamp of
   the request that began the read, and never under a higher stamp that
-  another request brought while the read was under way.
+  another request brought while the read was under way. A reach that is
+  still older than its stamp after that read is not used, and the request is
+  refused.
 - **No write overwrites blindly.** A version of a policy is written only
   where none is stored under that id and number. A reach is written only
   where its stored version is still the one it was worked out from, and a
-  writer that finds otherwise starts again from the stored reach. A head is
-  moved only to a higher number. The policy number is raised by an atomic
-  add in the store, and never by a read and then a write. Without these, two
-  writers at once can leave old data under a new number.
+  writer that finds otherwise starts again from the stored reach. Its new
+  version is above its head's. A head is moved only to a higher number. An
+  actor's record carries a version, and is written only where the stored
+  version is still the one that was read. The policy number is raised by an
+  atomic add in the store, and never by a read and then a write. Without
+  these, two writers at once can leave old data under a new number.
 - **Every one of these reads is strongly consistent.** A read that may be a
   moment out of date can return the old number after a change, or the old
   data after the new number.
@@ -366,17 +379,13 @@ stamp. That is the state of a moment later, and never an older one. Without
 the order, a service can read a new number and then an old head, keep the
 old head under the new number, and use it until the next change.
 
-Four smaller points.
+Three smaller points.
 
-- A user with no reach record has the reach of the user alone. A user who is
-  removed keeps a head, with a higher version and an empty reach, so that a
-  kept copy of the old reach is not taken as current. Where the gateway
-  finds no head, the stamp says so, and a service then takes the reach of
-  the user alone, whatever it keeps.
-- A change of membership can touch the reach of many users. It is complete
-  when the last of them is written. The writer's record of the change covers
-  the whole of it, so that another process finishes the work where the
-  writer stops part way.
+- A user with neither a reach record nor a head has the reach of the user
+  alone. A user who is removed keeps a head, with a higher version and an
+  empty reach, so that a kept copy of the old reach is not taken as current.
+  Where the gateway finds no head, the stamp says so, and a service then
+  takes the reach of the user alone, whatever it keeps.
 - A stamp is good for a stated time, a few seconds by default. A service
   that meets an older one reads the numbers itself. So a chain of messages
   that runs long does not keep the state of its start.
@@ -450,8 +459,8 @@ to stay as fast as it is now.
 
 ## 7. When a step fails
 
-Proposed: every failure refuses, and none allows, but for the last in the
-list, which is a writer's.
+Proposed: a failure refuses, and does not allow. The one exception is the
+last in the list.
 
 - **A store that cannot be read.** The request is refused with an error that
   says the policy could not be found. Nothing kept is used in place of a
@@ -475,15 +484,21 @@ list, which is a writer's.
   everywhere.
 - **A reach whose head is missing.** The stamp says that there is none, and
   the user has the reach of the user alone.
-
+- **A reach that is older than its stamp after a fresh read.** The request
+  is refused. A change of membership that cannot be finished leaves its
+  users in that state on purpose.
+- **An actor's record that names a policy or a bound which its ownership
+  fields do not give.** The actor holds no policy, and such a bound refuses
+  every request that it would apply to, as contexts.md section 5 proposes.
 - **A reach that is too large to read or keep.** The request is refused, and
   the limit is configuration. dynamodb.md section 11 gives the limit that
   DynamoDB sets.
-- **A writer that stops part way.** This failure does not refuse. Until
-  another process finishes the change from the record that the writer left,
-  as section 5 has it, a service that keeps the old state answers by it. So
-  a grant that was taken away can go on allowing, for as long as the stated
-  age and interval permit.
+- **A writer that stops part way.** This failure does not refuse at once. A
+  change to a policy or to an actor's record that was written and not
+  announced is seen by every service within the greatest age of a kept copy.
+  A change of membership is finished by another process. Until then a
+  service that keeps the old state answers by it. So a grant that was taken
+  away can go on allowing for that time, as section 5 has it.
 
 ## 8. What this adds to the Lean
 
@@ -506,8 +521,9 @@ items are its step 1.
 4. **Kept copies.** For a reach, a head and an actor's record, "equal to a
    fresh read", with the theorem that follows, as step 8 of plan.md has it.
    The order of writing and reading, with writes that do not overwrite
-   blindly and a change that is always finished, is stated as the condition
-   under which the first way gives that equality.
+   blindly, is stated as the condition under which the first way gives that
+   equality. The theorem is about writers that finish. Section 5 says what
+   bounds the harm of one that does not.
 
 ## 9. Questions this raises
 
@@ -520,7 +536,9 @@ These add to the questions of [README.md](README.md). All stay open.
    data, and each service completes the context itself.
 3. **Does a change take effect at the next request, and not at the next
    check?** Proposed: yes. A request is answered as of the moment it
-   arrived, and a stamp is good for a few seconds.
+   arrived, and a stamp is good for a few seconds. A kept copy is read again
+   after a minute whatever the numbers say, which bounds the harm of a
+   writer that stops part way.
 4. **May a stored policy leave the acting user's id open?** Proposed: yes,
    for that id alone.
 5. **What becomes of a stored policy that cannot be defined when it is
@@ -528,8 +546,8 @@ These add to the questions of [README.md](README.md). All stay open.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
    actions that write a membership, so that the application cannot forget.
    The actions that write an actor's record raise the policy number in the
-   same way. Each records its change before it starts, so that a change
-   which stops part way is finished by another process.
+   same way. A change of membership is recorded before it starts, so that
+   another process finishes one that stops part way.
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it. The other choice is a number
    for each organisation, which a request with an empty context cannot use.
