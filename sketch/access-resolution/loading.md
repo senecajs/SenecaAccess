@@ -29,56 +29,71 @@ worked out from them.
   loses nothing: every policy, however it was put together, allows exactly
   what its list of clauses allows (`Policy.clauses`,
   `Policy.allows_iff_clauses`). A stored policy names no actor. Under the
-  rule of contexts.md the policy of a scoped actor holds no id of an
-  organisation or a project either, so one stored policy serves the same
-  role everywhere.
+  rule of contexts.md the policy of a scoped actor needs no id of an
+  organisation or a project to say where it holds, so one stored policy
+  serves the same role everywhere. A stored policy is an entity. It carries
+  the ownership fields of the organisation that wrote it, or none, as
+  contexts.md section 5 proposes.
 - **The head of a stored policy.** The policy's id, and the number of its
   current version.
 - **An actor's record.** Its kind and id, its ownership fields, and the id
   of the stored policy it owns. The ownership fields, with the kind and id,
-  give the actor its scope. Where bounds are adopted, it may name a second
-  stored policy as its bound.
+  give the actor its scope. The configuration says which ownership fields
+  the record of each kind must carry, and a record that lacks one counts as
+  no record. Where bounds are adopted, a record may name a second stored
+  policy as its bound.
 - **A membership.** A member actor and the actor it is a member of.
 - **The reach of a user.** Every actor the user reaches by membership, in
-  any number of steps. Each is listed with the scope it is held in and the
-  id of its policy. This is a copy, kept as one record so that one read
-  finds it and no reader sees it half written. Whoever writes a membership
-  or an actor's record keeps it true. It carries a version, a number that
-  only grows. A small record beside it, its head, holds that number alone,
-  so that the number can be read without the whole.
+  any number of steps. Each is listed with the actors that led to it. This
+  is a copy of memberships, kept as one record so that one read finds it and
+  no reader sees it half written. It copies nothing from an actor's record.
+  The scope that an actor is held in, and the policy it owns, are worked out
+  from the actors' records each time. So a change to an actor's record
+  rewrites no reach. Whoever writes a membership keeps the copy true. It
+  carries a version, a number that only grows. A small record beside it, its
+  head, holds that number alone, so that the number can be read without the
+  whole.
 
 A version of a stored policy is never changed once written. A change writes
 a new version and moves the head. A copy kept under the id and the version
 can then never be out of date. Only the head can.
 
-One more number is kept, the **policy number**. It grows whenever a head
-moves or an actor's record changes. Section 5 says what it is for.
+One more number is kept, the **policy number**. It grows whenever the head
+of a policy moves, or an actor's record is written or removed. Section 5
+says what it is for.
 
 ## 2. The steps
+
+Proposed.
 
 | Step | From | To | Waits on a store | Kept under |
 |---|---|---|---|---|
 | 1. Identify | the meta data of the message | the acting user's id, the operation context, the stamps | no | nothing |
-| 2. Resolve | the user's id | the user's reach | yes, one read | the user's id and the version of the reach |
+| 2. Resolve | the user's id | the user's reach, and the records of its actors | yes, one read, and one more for records not kept | the reach under the user's id and its version, the records under the policy number |
 | 3. Complete | the context | the completed context, or the fact that it is not consistent | yes, one read, unless the gateway did it | the policy number |
-| 4. Select | the reach, the completed context, and for an entity its ownership fields | the actors in force | no | the same three |
+| 4. Select | the reach with its records, the completed context, and for an entity its ownership fields | the actors in force, each with the scope it is held in | no | the same, with the policy number |
 | 5. Fetch | the ids of the policies in force | their heads, and the stored versions | yes, unless kept | the policy number, and the policy's id and version |
 | 6. Build | a stored version | a policy as the specification has it, or an error | no | with step 7 |
 | 7. Prepare | a policy | patrun routers | no | the policy's id and version |
 | 8. Ask | the prepared policies in force and the facts | yes, no or an error | only for the facts of an entity | see plan.md section 6 |
 
 Three steps wait: resolving the reach, completing the context, and fetching
-a head or a version that is not kept. A stored policy is shared by many
-actors and changes rarely, so a process fetches each version once. A reach
-belongs to one user and changes when a membership does. So for a process
-that has been running a while, the waits in steps 1 to 7 are these: the
-first message of a user, the first after that user's reach changed, and the
-first after anything was published.
+a head or a version that is not kept. A process that keeps nothing makes up
+to four reads in turn for its first message: the reach, the records of its
+actors, the heads of their policies, and the versions. Each needs what the
+one before found. A stored policy and an actor's record are shared by many
+users and change rarely, so a process fetches each once, and makes one read
+for a user who is new to it. A reach belongs to one user and changes when a
+membership does. So for a process that has been running a while, the waits
+in steps 1 to 7 are these: the first message of a user, the first after that
+user's reach changed, and the first after anything was published.
 
 The facts of step 8 wait as well, for an entity that has to be read. That
 wait is separate, and plan.md section 6 and dynamodb.md deal with it.
 
 ## 3. Each step, and what the specification would say
+
+Proposed, step by step.
 
 ### Identify
 
@@ -109,22 +124,26 @@ actor is not in the reach, and nothing is reached through it. To prove:
 - a new membership never takes an actor out of a reach.
 
 The kept copy is a faster method, and has the usual condition. It is
-**faithful** when it lists exactly the actors reached, and gives each the
-scope and the policy that the walk would give. Where the copy is faithful,
-every later step gives what a walk of the memberships would give. Keeping it
-faithful is an obligation on whoever writes memberships. A test can check
-it: walk the memberships, and compare.
+**faithful** when it lists exactly the actors that the memberships reach,
+each with the actors that led to it. It may list an actor that has no
+record. That actor is dropped, with whatever is reached only through it,
+when the records are read, and so is an actor whose record lacks a field
+that its kind must carry. The scope that each actor is held in is then
+worked out along the paths, as contexts.md section 2 defines it. Where the
+copy is faithful, every later step gives what a walk of the memberships
+would give. Keeping it faithful is an obligation on whoever writes
+memberships. A test can check it: walk the memberships, and compare.
 
 ### Complete
 
 The records of the actors that the context names are read. Where each has a
 record and they agree, they give the completed context. Otherwise the
 context is not consistent, and point 6 of the rule in contexts.md applies:
-no policy scoped to a kind that the context names is in force.
+the completed context gives the user alone.
 
 To define: "consistent" and the completed context. To prove: statement 6 of
-contexts.md section 6, that such a context tells a user with no part in it
-nothing.
+contexts.md section 6, on what a user with no part in a context can learn
+from it.
 
 ### Select
 
@@ -142,9 +161,9 @@ contexts.md section 6. Two of them shape this step.
 - An actor outside the reach is never in force, whatever the context says.
   So naming an actor in a context cannot bring in a policy that the user
   does not hold.
-- An actor whose scope contradicts the completed context is in force for
-  nothing in it. So it is passed over before any policy is fetched, and the
-  context decides which policies are loaded.
+- An actor that is held only in scopes which contradict the completed
+  context is in force for nothing in it. So it is passed over before any
+  policy is fetched, and the context decides which policies are loaded.
 
 ### Fetch and build
 
@@ -158,20 +177,24 @@ A stored policy becomes a policy of the specification in three moves.
 2. The result is passed through `Policy.define`. A policy that names a key
    that a policy may not name is refused with an error
    (`Policy.define_eq_ok_iff`). plan.md proposes that a pattern that gives
-   one key twice is refused there as well. contexts.md proposes two more
-   refusals: a pattern that names a system value of a kind, and a granted
-   pattern that names a field which the next move pins.
-3. Each granted pattern is given the ids of the scope that the actor is held
-   in. contexts.md section 5 describes the two forms: one for a request on
-   an entity, pinned on the fields by which the entity carries each kind,
-   and one for a message that names no entity, pinned on the system values
-   of the completed context. To prove, for each form: the pinned policy
-   allows a request exactly when the request lies in the scope and the
-   policy as stored allows it.
+   one key twice is refused there as well. contexts.md proposes one more
+   refusal: a pattern that names a system value of a kind.
+3. Each granted pattern is given the ids of a scope that the actor is held
+   in, once for each such scope. A granted pattern that already names a
+   field which this move pins is refused, since the pin would give that key
+   twice. contexts.md section 5 describes the two forms. One is for a
+   message that names no entity, pinned on the system values of the
+   completed context. The other is for a request on an entity. It is built
+   for the kind of entity, and pinned on the fields by which that kind of
+   entity carries each kind of the scope. To prove, for each form: the
+   pinned policy allows a request exactly when the request lies in the scope
+   and the policy as stored allows it.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it
-is loaded, because the store can be written by other code.
+is loaded, because the store can be written by other code. The refusal of
+the third move depends on the owner. So it is also made when an actor's
+record is written to name a policy.
 
 The third move is how the rule is stated, and it need not be how it is run.
 By its theorem, an implementation tests that the request lies in the scope,
@@ -214,6 +237,26 @@ Unchanged from plan.md section 4, with one difference. The policies asked
 are those in force for the request, and for a list they are found for each
 entity.
 
+### Bounds, where they are adopted
+
+contexts.md section 7 proposes bounds as an option. A bound is a stored
+policy. It is fetched, built, prepared and kept as any other.
+
+- **The bound of a place** is named by the record of its actor. For a
+  message that names no entity, the actors are those that the completed
+  context gives, and step 3 has read their records. For an entity they are
+  the actors that its ownership fields name. So a list reads the record of
+  each organisation and project that its entities name, once, and keeps them
+  under the policy number.
+- **The bound of a credential** is named by the credential's record, which
+  has a version as a reach has. The identification names the credential by
+  its id. The gateway reads that record to identify the user, and stamps its
+  version beside the other two numbers. A service keeps the parts of the
+  bound under the credential's id and that version.
+
+A request is then allowed when a policy in force allows it and every bound
+that applies allows it (`Policy.both`).
+
 ## 4. Open values in a stored policy
 
 A grant such as "an issue assigned to the acting user" names the user. A
@@ -254,7 +297,7 @@ pattern's answer.
 | a prepared policy | the policy's id and version | never |
 | a user's reach | the user's id and the reach's version | when a higher version is written |
 | the records of actors, and the heads of policies | the policy number | when the number grows |
-| the actors in force | the reach's version, the completed context and the entity's ownership fields | with the reach |
+| the actors in force | the reach's version, the policy number, the completed context and the entity's ownership fields | with the reach or the number |
 
 Proposed: there are three ways to know that what is kept is current, and the
 first is the default.
@@ -281,7 +324,16 @@ The first way is safe only with an order of writing and of reading.
   its head.
 - **A reader takes the number first and the data after.** The gateway reads
   the numbers. A service reads the data later, when it finds that a stamp is
-  ahead of what it keeps.
+  ahead of what it keeps. What it then keeps, it keeps under the stamp of
+  the request that began the read, and never under a higher stamp that
+  another request brought while the read was under way.
+- **No write overwrites blindly.** A version of a policy is written only
+  where none is stored under that id and number. A reach is written only
+  where its stored version is still the one it was worked out from, and a
+  writer that finds otherwise starts again from the stored reach. A head is
+  moved only to a higher number. The policy number is raised by an atomic
+  add in the store, and never by a read and then a write. Without these, two
+  writers at once can leave old data under a new number.
 - **Every one of these reads is strongly consistent.** A read that may be a
   moment out of date can return the old number after a change, or the old
   data after the new number.
@@ -292,11 +344,17 @@ stamp. That is the state of a moment later, and never an older one. Without
 the order, a service can read a new number and then an old head, keep the
 old head under the new number, and use it until the next change.
 
-Three smaller points.
+Four smaller points.
 
 - A user with no reach record has the reach of the user alone. A user who is
   removed keeps a head, with a higher version and an empty reach, so that a
-  kept copy of the old reach is not taken as current.
+  kept copy of the old reach is not taken as current. Where the gateway
+  finds no head, the stamp says so, and a service then takes the reach of
+  the user alone, whatever it keeps.
+- A change of membership can touch the reach of many users. It is complete
+  when the last of them is written. The writer records what it is about to
+  do before it starts, so that another process finishes the work where the
+  writer stops part way.
 - A stamp is good for a stated time, a few seconds by default. A service
   that meets an older one reads the numbers itself. So a chain of messages
   that runs long does not keep the state of its start.
@@ -350,8 +408,9 @@ The waits, then:
 
 - **At the edge, for every request:** the small read of step 3.
 - **In any service, on the first message of a user or after a change:** the
-  read of the reach, and of any head or version not yet kept. This is the
-  wait that the check itself has to make, and interception.md is about how.
+  read of the reach, and of any actor's record, head or version not yet
+  kept. This is the wait that the check itself has to make, and
+  interception.md is about how.
 - **In any service, for an entity operation:** the read of the entity, where
   the answer needs its fields and the operation does not already return it.
 
@@ -374,19 +433,25 @@ Proposed: every failure refuses, and none allows.
   `Policy.allowsEntity_union`, `Policy.AllowsOperation.mono`). The other
   choice is to refuse every request of every user who holds it.
 - **A bound that cannot be loaded or defined, or whose owner has no
-  record.** Every request in its scope is refused. A bound takes away, so
-  leaving it out would allow more.
+  record.** Every request in its scope is refused, or every request made
+  with the credential that carries it. A bound takes away, so leaving it out
+  would allow more.
 - **A membership whose actor has no record.** The walk stops there. That
   actor is not in the reach, and nothing is reached through it. So a missing
   record can only take policies away.
+- **An actor's record that lacks a field its kind must carry.** It counts as
+  no record. Otherwise a role that lost its `org_id` would be held
+  everywhere.
+- **A reach whose head is missing.** The stamp says that there is none, and
+  the user has the reach of the user alone.
 - **A reach that is too large to read or keep.** The request is refused, and
   the limit is configuration. dynamodb.md section 11 gives the limit that
   DynamoDB sets.
 
 ## 8. What this adds to the Lean
 
-These fill in steps 1, 2 and 8 of plan.md section 8. The first two items are
-its step 1.
+Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
+items are its step 1.
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open
@@ -403,8 +468,9 @@ its step 1.
    in.
 4. **Kept copies.** For a reach, a head and an actor's record, "equal to a
    fresh read", with the theorem that follows, as step 8 of plan.md has it.
-   The order of writing and reading is stated as the condition under which
-   the first way gives that equality.
+   The order of writing and reading, with writes that do not overwrite
+   blindly, is stated as the condition under which the first way gives that
+   equality.
 
 ## 9. Questions this raises
 
@@ -412,8 +478,8 @@ These add to the questions of [README.md](README.md). All stay open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Proposed:
-   yes. It costs one small read for each request and makes every kept copy
-   safe to use.
+   yes. It costs one small read for each request, and it lets a service know
+   whether what it keeps is current.
 3. **Does a change take effect at the next request, and not at the next
    check?** Proposed: yes. A request is answered as of the moment it
    arrived, and a stamp is good for a few seconds.
@@ -422,8 +488,16 @@ These add to the questions of [README.md](README.md). All stay open.
 5. **What becomes of a stored policy that cannot be defined when it is
    loaded?** Proposed: its actor holds no policy, and the error is reported.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
-   actions that write a membership or an actor's record, so that the
-   application cannot forget.
+   actions that write a membership, so that the application cannot forget.
+   The actions that write an actor's record raise the policy number in the
+   same way.
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it. The other choice is a number
    for each organisation, which a request with an empty context cannot use.
+8. **Does the reach copy what an actor's record holds?** Proposed: no. It
+   copies memberships alone. The scope and the policy of each actor are read
+   from the actors' records, which are kept under the policy number. A
+   change to a record is then one write, and it takes effect at the next
+   request. The other choice copies them into each reach. A process that
+   keeps nothing then makes one read less in turn, and a change to an
+   actor's record rewrites the reach of every user who reaches that actor.
