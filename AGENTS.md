@@ -1,5 +1,35 @@
 # Agent guide
 
+## Keep the plugin to the specification
+
+The Lean specification under `spec/` says what SenecaAccess answers. The
+plain check is the reference: each message, and each entity, is checked
+against the policy exactly as the specification defines it. An
+implementation always has the plain check, and falls back to it.
+
+The plain check is too slow for real use, so an implementation answers
+faster where it can. Every faster method must give the same answers as the
+plain check, for every input. Hold to these rules:
+
+- State a faster method in the specification first, with a theorem that it
+  gives the same answers as the plain check. Where the plain check still
+  runs afterwards, as it does on each entity of a list, the theorem may be
+  that the method never drops what the plain check allows.
+- Do not implement, change or widen an optimisation that the specification
+  does not state and prove.
+- Keep the plain check in the code for every optimised path, with a switch
+  that turns the optimisation off, and test both paths against the rows the
+  specification checks.
+- Where an optimised path and the plain check disagree, the plain check is
+  right and the optimisation has a defect.
+- Say in the documentation which theorem each optimisation rests on.
+
+[spec/README.md](spec/README.md#the-plain-check-and-faster-methods) states
+the principle for readers of the specification.
+
+`sketch/` holds working papers. Nothing in it is adopted until the
+maintainer rules on it, and no page under `spec/` relies on it.
+
 ## Client work
 
 Never mention or identify a private work-tracking repository, even indirectly,

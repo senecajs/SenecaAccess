@@ -1,0 +1,522 @@
+# Plan: resolving access quickly, and keeping to the specification
+
+This is a working paper. It plans, in words, how the Lean specification
+under [spec/](../../spec/README.md) is extended. It holds no Lean, and
+nothing in it is adopted until the maintainer rules on it. Where it proposes
+something the maintainer did not state, it says "proposed", and the open
+points are gathered in [README.md](README.md#questions-for-the-maintainer).
+
+## 1. What was set out
+
+The maintainer's request of 2026-12-10 says the following. The numbers are
+used through the rest of this paper.
+
+1. **The plain check is the fallback.** A basic implementation checks each
+   message and each entity against a policy. That is too slow, so an
+   implementation uses optimisations, and the Lean specification is used to
+   keep them in parity with it at all times.
+2. **Interception.** The plugin sees each message through Seneca's internal
+   mechanisms, and not by wrapping an action or by a prior.
+3. **Identification travels, the policy does not.** The meta data of a
+   message says who is acting. The policy is found from that, from a cache
+   or from the store, and is prepared by loading its permissions into a
+   patrun instance.
+4. **Entities.** The fields of an entity enter the check, so the entity is
+   loaded as needed. One entity is cheap and may be cached.
+5. **Lists.** A list selects the smallest superset of entities from the
+   store, and each entity it returns is still checked.
+6. **Actors.** A policy is owned by an actor. An actor has a kind and an id.
+   Only the kind `user` is assumed, and the other kinds, such as an
+   organisation, a group or a role, are configuration.
+7. **Membership.** Actors can be members of other actors, and a member also
+   gets the policy of what it is a member of. The union of the policies of
+   the actor context is the policy that applies.
+8. **The operation context.** It holds the current actors of a message, with
+   one of each kind at most. An entity can be worked with only where it is
+   owned by those actors.
+9. **Ownership fields.** A field named for a kind, such as `user_id` or
+   `org_id`, says which actor owns an entity. Not every kind appears on an
+   entity, or in a context. These fields never give a permission.
+10. **More is needed.** The operation context narrows a query, but not
+    enough, and further optimisations are wanted.
+
+## 2. What the specification has today
+
+- A policy grants permissions, merges and excludes (`Policy.grant`,
+  `Policy.union`, `Policy.excluding`, `Policy.merge`), and answers yes or no
+  for a query (`Policy.Allows`).
+- A query is gathered from the message, the system values, the actor's
+  record, the entity's fields, the records passed with the entity and the
+  derived values (`gather`, `Policy.check`).
+- An entity operation is a load, a remove, a create or an update
+  (`EntityOperation`, `Policy.AllowsOperation`).
+- A list is the entities the store returned, each checked as a load
+  (`Policy.visible`, `Policy.mem_visible_iff_load`).
+
+Four things are absent, and this plan adds them.
+
+- Which permissions an actor holds "is worked out before the policy is
+  asked, and is outside this spec". There are no kinds of actor, no
+  membership and no policy that an actor owns.
+- There is no operation context and no ownership field.
+- Nothing says how the store selects the list that `Policy.visible` is
+  given. The store is not modelled at all.
+- No theorem says, in terms of keys, that an answer depends only on the keys
+  a policy names and on which records were passed. The nearest are stated in
+  terms of patterns (`Policy.allows_congr`, `matches_congr`). Caches and
+  partial reads rest on it.
+
+## 3. The model to add
+
+### The request
+
+- A **request** is a message with its identification: the acting user and
+  the operation context. The core sets both from the meta data, as it sets a
+  system value. No field of the message states them, so a sender cannot.
+- The identification is ids only. The user's record, the memberships and the
+  policies are found from it, and do not travel.
+- A message may have no identification. Section 5 says what becomes of it.
+
+### Actors, membership and the policy that applies
+
+- An **actor** is a kind and an id. A kind is a name from the plugin's
+  configuration, and `user` is always one. An id is a value.
+- Each actor **owns** one policy. An actor with none owns the policy that
+  grants nothing.
+- **Membership** is a relation between actors that the application's records
+  give: this actor is a member of that one.
+- The **actor context** of a request is the acting user and every actor it
+  reaches by membership. Proposed: in any number of steps, so a user in a
+  team of an organisation reaches the organisation.
+- The **policy that applies** is the merge of the policies those actors own.
+  This is statement 7, and it is `Policy.merge` over the actor context.
+- Proposed: a role is an actor like any other. "A guest of organisation o1"
+  is membership of an actor that stands for the guests of o1, and that owns
+  the guests' policy. That actor is a member of o1, so a guest reaches o1
+  and can work in it. What o1 itself owns is then held by everyone who
+  reaches it, guests too. What only its members hold is owned by an actor
+  that stands for the members.
+
+To be proved, all from theorems the specification has:
+
+- the order in which the actors are found, and an actor found twice, change
+  no answer (`Policy.allows_merge`, `Policy.allows_union_comm`);
+- a new membership never takes access away (`Policy.Allows.union_left`,
+  `Policy.mem_visible_mono`);
+- the policy that applies is well formed where each owned policy is
+  (`Policy.WellFormed.merge`).
+
+The second point has a cost that must be said plainly. An exclusion sits
+inside the policy of one actor. It cannot take away what the policy of
+another actor grants. So nothing can be denied for everyone, as an
+organisation that is suspended would want. That needs a rule this plan does
+not have, and it is a question for the maintainer.
+
+### The operation context and ownership
+
+- The **operation context** gives each kind one id at most. The core fills
+  it from the identification of the request, as it fills a system value. A
+  sender cannot state it.
+- Each kind has an **ownership field**, by default the kind's name and
+  `_id`. Proposed: the configuration says, for each kind of entity, which
+  ownership fields it carries.
+- An entity is **within** an operation context when, for each kind that the
+  context names and the kind of entity carries, the field holds the
+  context's id. Proposed: a field with no value there is not a match.
+- A kind that the context does not name puts no condition on the entity.
+  That is what lets "all my issues over all projects" be asked: the context
+  names the organisation and no project.
+
+Proposed: the acting user is identified apart from the operation context. A
+context names the kind `user` only where the work is on the user's own
+entities. Otherwise an administrator could work with nothing but what the
+administrator owns.
+
+Proposed: being within the context is a condition of its own, beside the
+policy. A request on an entity is allowed when the entity is within the
+context **and** the policy allows it. So the ownership fields can refuse and
+can never grant, which is statement 9. The theorem to prove is that every
+request allowed in a context is allowed by the policy alone. A policy may
+itself test an ownership field, as it may test any stored field. Then it is
+the policy that allows.
+
+Proposed: for a create, the entity as it will be stored is the one checked,
+and an implementation may first fill an empty ownership field from the
+context. For an update, both the stored and the updated entity are within
+the context, so an update cannot move an entity out of a kind the context
+names.
+
+The policy that applies is merged over every actor of the actor context,
+whichever operation context is current. So the policy of the actor that
+stands for the guests of organisation `o1` is in force while a guest works
+in `o0`. Each such policy has to say where it holds. For an entity it can
+test the ownership field, as in `@org_id: 'o1'`. For a message that names no
+entity it has nothing to test. Proposed: the core also writes each actor of
+the operation context as a system value named for its kind, such as `$org`,
+and a pattern tests that. The id is a value there, and never part of a key.
+
+Proposed: a context is valid when each actor it names is the acting user or
+an actor the user reaches by membership. A request with any other context is
+refused. The context is a fact as well as a filter: a pattern can test it
+once it is a system value, and an action reads it to choose what to work on.
+So a context that the user has no part in is refused, and not merely left
+empty. The application's records then say how a user reaches each actor it
+may work in. An organisation that is a member of its projects lets everyone
+who reaches it work in them, and passes them whatever policy a project owns.
+
+## 4. The plain check as a procedure
+
+The plain check is the reference. Each faster method below is measured
+against it.
+
+- **A message.** Find the acting user and the operation context from the
+  meta data. Find the actor context. Load the policy each actor owns and
+  merge them. Gather the facts. Ask the policy. Proposed: a message that
+  names no entity is asked as an entity is, with no entity (`Policy.check`).
+  So a pair of an exclusion whose fact was left out counts as met there too.
+- **One entity.** Do the same, and load the entity, the records the policy's
+  exclusions test and the derived values. Refuse if the entity is not within
+  the context. Otherwise ask the policy.
+- **A list.** Let the store return every entity that the application's query
+  matches, each one whole, whatever fields the application asked for. Check
+  each one as a load, as for one entity. Return those that pass, trimmed to
+  the fields that were asked for.
+- **An error.** The check of an entity can also end in an error, where a
+  name it is passed is broken. The plain check of a list gives that error
+  where any entity the query matches has a broken name.
+
+## 5. How a message reaches the check
+
+The specification proves nothing about Seneca's internals. It can say what
+the plugin needs of them, and [seneca-today.md](seneca-today.md) says what
+they give now.
+
+- **Where.** The core runs its inward tasks on every message that finds an
+  action, and its outward tasks on every reply. The plugin adds a task to
+  each. That is statement 2: no action is wrapped and no prior is added, so
+  an action that is added later is covered too.
+- **When.** The inward task runs once the core has settled the meta data,
+  and before a subscriber or a log is shown the message. The method the core
+  offers for adding a task puts it last, after the subscribers, so the core
+  needs a way to place a task.
+- **Waiting.** The core runs these tasks without waiting, and a task that
+  waits breaks every message. So a check that loads a policy or an entity
+  cannot run there now. Proposed: the core gains an inward step that may
+  wait. Without one, the plugin can check only against what is in memory.
+- **Refusing.** The task stops the message with an error, and the action
+  does not run.
+- **Entity messages.** A load, a list, a remove and a save are messages to
+  the store. A load is checked when the store has answered, and a list has
+  each refused entity taken out of its answer. A remove and an update load
+  the stored entity first. The plugin reads every field the policy names and
+  every ownership field, whatever fields the application asked for, and
+  trims the answer after the check. Proposed: a remove of every match
+  becomes a read of the matches, a check of each as a remove, and a remove
+  of each that passes. The other choice is to refuse the whole remove where
+  any match is refused. Proposed: a load by a query, and a remove of one
+  match, take the first entity the actor may load or remove, as a list with
+  a limit of one does.
+- **Ways round.** A message that asks for the store's own driver, as
+  `native$` does, is checked as a message, and nothing that is done with the
+  driver can be. A query in the store's own language, where a store takes
+  one, cannot be narrowed or understood. Proposed: both are refused unless a
+  permission grants that message by name.
+- **Seen more than once.** Each step of a chain of priors is a message.
+  Proposed: it is checked once, at the first step. A message that the core
+  translates into another is checked as the message it becomes, so that an
+  allowed name cannot reach a refused one.
+- **No identification.** The set-up messages of a plugin carry none, and
+  neither does a message sent from the root instance. Proposed: such a
+  message is the system's own where it began in this process, and is checked
+  against a policy the configuration gives the system. One that arrived from
+  outside is refused.
+- **Identification that can be trusted.** Today the identification is the
+  whole user and login records, held where any action can replace them for
+  the rest of the call chain, and a transport passes them on unchecked. The
+  plan needs ids only: the acting user and the operation context. It also
+  needs the core to keep them where an action cannot write. Whether a
+  receiving service trusts what a transport hands it is a question for the
+  maintainer.
+
+## 6. Faster methods, and what each must prove
+
+Each method is stated in the specification with its theorem before it is
+implemented. The methods are grouped by what they save.
+
+### Finding and preparing the policy
+
+- **A prepared policy for each actor.** Each owned policy is prepared once,
+  in its own shape: a patrun router for each of its grants and for each of
+  its exclusions. A request is allowed when the prepared policy of some
+  actor of its context allows it. Rests on `Policy.allows_merge` and
+  `Permission.find_toRouter_isSome_iff`. Two conditions go with it. Each
+  pattern gives each key once (`Permission.WellKeyed`): a router keeps one
+  value for a key, and the specification reads a pattern that gives a key
+  two values as one that matches nothing. And an exclusion is asked as the
+  specification asks it, where a pair whose fact was left out counts as met
+  (`Policy.asked`). A router of the exclusion as written does not do that.
+  So an exclusion is prepared once for each set of its keys that can be left
+  out, with those pairs removed, or it is tested without a router. An
+  exclusion stays inside the policy it was written in.
+- **Kept policies and kept memberships.** A prepared policy and an actor
+  context are kept between requests. The theorem is conditional: where what
+  is kept equals what a fresh read would give, the answers are the same.
+  Keeping them fresh is an obligation on the implementation, with a version
+  on each policy and on each actor's set of memberships. A version on a
+  membership record does not show that the record is gone.
+- **Kept answers.** The answer for a message is kept under the version of
+  the policy that applies and the values of the keys it names. For an entity
+  it is also kept under which records were passed, because a field of a
+  record that is not passed counts as met in an exclusion. Needs the new
+  theorem that an answer depends on nothing else.
+
+### One entity
+
+- **An answer before the entity is read.** With the message, the system
+  values and the actor's record known, some requests are refused whatever
+  the entity holds, because no granted pattern can still match. Those are
+  refused without a read. A pattern that contradicts the context counts as
+  one that cannot match: an entity it could match is outside the context,
+  and is refused for that. Others are allowed whatever it holds, and a
+  remove or an update then reads only the ownership fields.
+- **Reading only what is tested.** A check reads only the ownership fields
+  and the fields the policy names. Needs the new theorem that
+  `Policy.AllowsEntity` depends on the entity only at those fields, and at
+  which records were passed. The same theorem is what lets the application
+  ask for some fields only: the check is given the fields it reads, and the
+  answer is trimmed after.
+- **A kept entity.** As for a kept policy, on the condition that it equals a
+  fresh read.
+
+### Lists
+
+A **condition** is a test on the stored fields of one entity: a field equals
+a value, a field is one of some values, a field is present, and "and", "or"
+and "not" of these. The store is sent the application's query and a
+condition. A condition is **sound** for a request when every entity that the
+plain check would return satisfies it. It is **exact** when it is sound and
+every entity that satisfies it would be returned.
+
+The theorem all of the list methods rest on: where the condition is sound,
+the list from the narrowed query, checked one entity at a time, is the list
+the plain check returns. The final check is never skipped, so a condition
+that is sound but not exact costs time and changes no answer.
+
+- **The context's condition.** For each kind the context names and the kind
+  of entity carries, the ownership field equals the context's id. Sound and
+  exact for the "within" half of the check.
+- **The policy's condition.** Before the store is read, the message, the
+  system values and the actor's record are known. Proposed: so is a record
+  that the application passes once for the whole request, such as the record
+  of the project that the context names, on the condition that it passes
+  that same record with every entity of the list. The message is the load of
+  each entity for a list, as the specification defines, and the remove for a
+  remove of every match. A granted pattern whose known pairs fail can never
+  match, and is dropped. Each pattern that is left gives a condition from
+  its pairs on the entity's own fields: `@state: 'open'` gives "`state`
+  equals `open`", and a star gives "is present". Its pairs on a derived
+  value, or on a record that hangs off the entity, give no condition. The
+  condition of the policy is the "or" over the patterns left, and the "or"
+  over the parts of a merge. Each pattern of an exclusion whose every pair
+  is known, or is on the entity's own fields, takes out the entities it
+  matches. A pattern of an exclusion with any other pair takes out nothing,
+  and is left to the final check. A known pair of an exclusion is judged as
+  the specification asks it: one whose fact was left out counts as met
+  (`Policy.asked`).
+- **Three outcomes.** The condition may be settled before the store is read.
+  Where no pattern is left, no entity can pass: the list is empty, and the
+  store is not read. Where a pattern is left that has no pair on the
+  entity's own fields, and no exclusion takes anything out, the policy's
+  part is true of every entity, and only the context's condition is sent.
+  Otherwise the condition is sent. A pair that the context's condition
+  already settles is treated as known first. One that agrees with it is
+  removed, and a pattern with one that disagrees, such as "`org_id` equals
+  `o1`" in a context that names `o0`, is dropped.
+- **When it is exact.** The condition is exact where no pattern that is
+  left, and no pattern of an exclusion, has a pair on a derived value or on
+  a record that hangs off the entity, and the store makes every test as the
+  specification does, no more loosely. Then the final check refuses nothing,
+  and it is still made.
+- **Sound, and smallest in a stated sense.** The condition is stated first
+  with the specification's own test of a value, and section 7 says what
+  becomes of a test that a store cannot make. To prove: this condition is
+  sound for every policy. For a policy whose exclusions read no derived
+  value and no record that hangs off the entity, it is also the smallest
+  condition on stored fields that is sound whatever those unread facts turn
+  out to be. That is the precise meaning this plan gives to "the smallest
+  superset" of statement 5.
+- **Conditions the application declares.** A derived value such as "the
+  actor is the assignee" is worked out by the application, and the
+  specification does not say how. Proposed: the application may declare a
+  condition that holds whenever a derived value has a given value, such as
+  "`assignee_id` equals the actor's id". The theorem takes that as a
+  hypothesis. The application vouches for it, and tests it. A declaration
+  that holds one way only can never make a condition exact. So a declaration
+  may also say "exactly when", and its pair is then as good as a pair on a
+  stored field. A declared condition may ask that a list the entity holds
+  contains a value, as in "`watcher_ids` contains the actor's id", where the
+  store can test that. A pattern cannot test a list, and a derived value
+  with such a declaration stands in for it.
+- **Helper fields.** The plugin writes extra fields on an entity when it is
+  saved, worked out from the entity's own fields and from nothing else. The
+  form that stores can index is a list of tokens. The patterns of the
+  policies test a few sets of fields together. For each set, the entity
+  holds one token: a hash of the set's field names and the entity's typed
+  values for them. A pattern left after the known pairs then asks for one
+  token, and the policy's condition is "the tokens hold one of these". A
+  pair that only asks that a field is present needs a token of its own. A
+  token says nothing about any actor, so a change of membership rewrites no
+  entity. A bit for each fact that patterns test often is smaller, but few
+  stores can use an index for a test of bits, so bits serve only once an
+  entity is read. A condition on a helper field is sound where the helper
+  agrees with the fields. For the patterns of a grant, hashes that collide,
+  and bits shared as in a Bloom filter, only let more entities through, and
+  the final check removes them. Under "not" a collision takes an allowed
+  entity out, so helpers stand for the patterns of grants alone. A policy
+  that brings a new set of fields is not served by tokens until every entity
+  carries the new token, and the method is off until then. See
+  [prior-art.md](prior-art.md).
+- **Limits, order and counts.** Proposed meaning: a list with a limit
+  returns the first entities, in the order asked for, that the actor may
+  load. Where the condition is exact, the store applies the order, the skip,
+  the limit and a count. Where it is not, the implementation reads on until
+  it has enough, and a count needs every entity checked. A page continues
+  from the last entity returned, and not from a number of rows to skip,
+  because the store cannot tell which rows were refused.
+
+### Errors
+
+The check of an entity can end in an error, where a name it is passed is
+broken. A method that does not read an entity cannot give the error that the
+plain check would give for it. Proposed: parity is stated for a store in
+which every entity is well named. The plugin keeps the store so by checking
+the names of an entity when it is saved. An entity with a broken name that
+was written round the plugin gives its error only where a method reads it.
+
+### What cannot change an answer
+
+The order in which entities are checked, checking them at once, and loading
+a record once for a whole list change no answer, because the plain check is
+a function of its inputs. They are stated so that nobody has to ask.
+
+## 7. What the store must do
+
+The specification will treat the store as a list of entities for each kind
+of entity, and a function that returns those that satisfy a query and a
+condition. An implementation is correct on a store only where the store
+keeps this contract:
+
+- it returns every entity that satisfies what it was sent, read as the
+  specification reads it, and it may return more;
+- for a test that is not under "not", it never treats two values as
+  different that the specification treats as equal. A value of one type is
+  never equal to a value of another, so a store that makes such a test more
+  loosely is safe, and one that makes it more strictly is not;
+- under "not" it is the other way about. A test that the store makes more
+  loosely takes out entities that the specification leaves in. What the
+  specification does not count as a value, such as a list or a null, is no
+  value, and "not" of a test on it passes. A store that cannot make a test
+  under "not" exactly as the specification does is sent the condition
+  without that part;
+- a test on a field that has no value fails, and "not" of that test passes.
+  A store in which a missing field fails every test, "not" included, as a
+  null does in SQL, is sent "is missing, or is not" in place of "not", or
+  the condition without that part;
+- a query in the store's own language, where a store takes one, is not
+  narrowed, so it is either refused or checked entity by entity.
+
+That contract keeps a condition sound. It does not keep it exact. A store
+that compares more loosely returns entities the final check refuses, so its
+count is too high and its limit gives short pages. The store applies the
+order, the limit and the count only where it makes each test exactly as the
+specification does.
+
+A condition the store cannot express is made weaker before it is sent. A
+store with no "or" is sent one query for each part, or only the pairs that
+all parts share, or "one of" where the parts differ in one field alone. A
+store with no "not" is sent the condition without its exclusions. Each
+weaker condition is still sound, and the specification proves that once.
+
+## 8. The Lean, in order
+
+Each step is one pull request, read by an independent reviewer, and each
+adds its rows to "What is proved". None is started before this plan is ruled
+on.
+
+1. **Actors.** Actor, kind, id, owned policy, membership, the actor context
+   and the policy that applies. The three theorems of section 3. The
+   prepared policy of an actor, with its two conditions: each pattern gives
+   each key once, which `Policy.define` then requires, and an exclusion is
+   asked with its left-out pairs counted as met.
+2. **The operation context.** The request and its identification, the
+   context, the ownership fields, "within", the check in a context for each
+   operation and for a list, and the theorem that ownership never grants.
+   The statement of what it is to conform changes with this step: an answer
+   in a context is "within" and `Policy.AllowsOperation`, and not the second
+   alone.
+3. **What an answer depends on.** `Policy.Allows` depends on the query only
+   at the keys the policy names, and the entity check on the entity only at
+   the fields it names and at which records were passed. Built from
+   `matches_congr`, `Policy.allows_congr` and `gather_congr_facts`.
+4. **The store and conditions.** The store, a condition and what it is for
+   an entity to satisfy one, sound and exact, weaker conditions, and the
+   theorem that a sound condition changes no list.
+5. **The policy's condition.** Known and unread facts, the condition of a
+   pattern, a permission and a policy, soundness, the three outcomes, the
+   "smallest" theorem for the stated policies, and the answer before a read.
+   The "smallest" theorem is for patterns that give each key once, as a
+   router holds them, because a pattern that gives a key two values can
+   never match.
+6. **Declared conditions and helper fields.** Each as a hypothesis, with the
+   theorem that follows from it.
+7. **Limits, order and counts.** The meaning of a limited list, the exact
+   case, and reading on until enough are found.
+8. **Kept policies, memberships, entities and answers.** Each as "equal to a
+   fresh read", with the theorem that follows.
+9. **A worked example.** The issue tracker of [queries.md](queries.md), with
+   each query's condition and list proved by `decide`.
+
+## 9. How parity is kept
+
+- **Theorem first.** No faster method is implemented before its theorem is
+  merged. The page on the plain check lists each method with its theorem.
+- **Rows.** The specification's build writes its worked cases out as rows: a
+  policy, a request, a store, and the answer or the list. The plugin's tests
+  run every row twice, on the plain check and on the faster methods, and
+  both must give the row's answer. patrun already shares rows between its
+  definition and its two ports in this way.
+- **Random cases.** The plugin's tests also make policies, requests and
+  stores at random, and compare its two paths. The same cases can be put to
+  the specification itself, built as a program. Cedar is tested against its
+  Lean model in that way.
+- **A switch and a watch.** Each faster method can be turned off. A watch
+  mode runs the plain check beside the faster methods and reports any
+  difference.
+
+## 10. What can go wrong
+
+- **A store that compares more strictly** than the specification drops an
+  entity the plain check allows. The contract of section 7 is the guard, and
+  each store needs a test of it.
+- **A write that goes round the plugin** leaves a helper field wrong. A
+  helper that is wrong can drop an entity. So helpers need a way to be
+  checked and rebuilt, and are not used on a store that other code writes
+  to.
+- **Something kept that is out of date** gives an old answer. Whether any
+  delay is acceptable is a question for the maintainer.
+- **A limit applied before the check** returns short pages, and a count
+  taken in the store tells the actor how many entities it may not see.
+- **A change between the check and the write.** An entity can change after
+  it is checked and before it is written or removed. The plain check has the
+  same gap. Closing it needs the store to test the condition again as it
+  writes.
+- **A count from the store** reads no entity, so no final check stands
+  behind it. It is the one answer that rests on the store alone, and it is
+  right only where the condition is exact.
+- **A message with no identification** has no policy. The existing plugins
+  let it through, which is the wrong default for this one. Treating it as
+  the system's own, as section 5 proposes, trusts every action in the
+  process not to send its work from the root instance.
+- **Identification that an action can replace** makes every check worthless.
+  Until the core protects it, the plugin is only as strong as the least
+  careful action.

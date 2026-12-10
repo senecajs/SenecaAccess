@@ -632,6 +632,41 @@ them on has more to escape. A prefix is not enough there: where globs work,
 [How a match is chosen](https://rjrodger.github.io/patrun/reference/matching.html)
 says what its matchers read.
 
+## The plain check and faster methods
+
+The plain check is this specification read as a procedure. For an entity
+operation, it gathers the facts and asks the policy, for each entity that
+the operation is passed (`Policy.check`, `Policy.AllowsOperation`). For a
+list, it does so for each entity the store returns, one at a time
+(`Policy.visible`). For a message that names no entity, it does so with no
+entity: the message, the system values and the actor's record are the
+facts.
+
+The plain check is the reference, and an implementation keeps it as its
+fallback. It is too slow for real use, most of all for a list, where it
+reads and checks every entity the query matches. So an implementation
+answers by faster methods where it can. Those are its optimisations: a
+prepared policy, a kept answer, a narrower query to the store. Three rules
+hold for every one of them.
+
+- **A faster method gives the same answers.** For every policy and every
+  request, it answers as the plain check does. A method that only chooses
+  which entities to read reads every entity the plain check would return,
+  and may read others, and the plain check then runs on each entity read.
+- **The specification states it first.** A faster method is defined here,
+  with a theorem that it agrees with the plain check, before it is
+  implemented. An optimisation that is not stated and proved here is not
+  part of SenecaAccess.
+- **The implementation is held to it.** It keeps the plain check beside
+  each faster method, can turn each method off, and is tested on both
+  paths against the cases this specification checks. Where the two paths
+  differ, the plain check is right.
+
+No faster method is stated here yet. A plan for the first of them, and for
+the actors, contexts and ownership fields they rest on, is in
+[sketch/access-resolution](../sketch/access-resolution/README.md). It is a
+working paper, and nothing in it is adopted.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -795,6 +830,9 @@ anything beyond Lean's three standard axioms: `propext`,
   specific. An implementation conforms when its answers agree with
   `Policy.Allows` and `Policy.AllowsOperation`. One without exclusions has
   only to agree with them for a single grant, which is `Permission.Permits`.
+  That holds for every method it answers by, as
+  [The plain check and faster methods](#the-plain-check-and-faster-methods)
+  says.
 - The rule gives every list of pairs a meaning. A pattern as a router
   holds it gives each key once, as an object's properties do, and has no
   empty key, which patrun refuses.
@@ -917,4 +955,4 @@ the files that changed and the files that import them.
 ## Sessions
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
-- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
