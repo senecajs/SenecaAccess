@@ -471,10 +471,12 @@ that is sound but not exact costs time and changes no answer.
   than the limit, and the end of the list is a reply with no cursor: see
   dynamodb.md section 5. A page continues from a cursor, and not from a
   number of rows to skip, because the store cannot tell which rows were
-  refused. The cursor marks the last entity that was dealt with, given or
-  refused. It never marks how far the store has read, since a read can go
-  past what the page had room for. It can mark an entity that was refused,
-  so it is sealed.
+  refused. The cursor marks the place before which every entity has been
+  dealt with: given, refused, or dropped by the store's filter. Where the
+  page filled first, that is the last entity dealt with, since a read can go
+  past what the page had room for. Where the budget was spent first, it is
+  how far the store has read, so that a long run which the filter drops is
+  passed. It can mark an entity that was refused, so it is sealed.
 
 ### Errors
 
@@ -686,10 +688,12 @@ on.
   then open to that role. contexts.md section 8 names two guards, and its
   question 14 asks which.
 - **A list in pages.** A cursor that marks how far the store has read passes
-  over entities that were read and not given. A page that is cut inside a
-  run of entities which tie on the order passes over the rest of the run.
-  Two reads that are merged can give an entity twice. dynamodb.md section 5
-  has the rule for each.
+  over entities that were read and not given. One that marks only the last
+  entity dealt with never passes a run that the store's filter drops and
+  that costs more than a budget to read. A page that is cut inside a run of
+  entities which tie on the order passes over the rest of the run. Two reads
+  that are merged can give an entity twice. dynamodb.md section 5 has the
+  rule for each.
 - **A read that is not by key** is a scan, on a store that charges for every
   item. Proposed: the planning rule of dynamodb.md refuses it, and a denial
   in the store's own access control makes a scan a failed call.

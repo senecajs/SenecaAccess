@@ -18,7 +18,7 @@ section 5 has the rule in full.
   read.** The other course is a scan, or a filter over a whole tenant, which
   is a scan under another name.
 - **Each request reads within a budget, and returns a cursor.** A list may
-  then give a short page, and a short page is not the end.
+  then give a short page, or an empty one, and neither is the end.
 
 Five findings shape the rest. They were read in Amazon's pages and run on
 DynamoDB Local. Nothing was run on the service itself, and section 12 says
@@ -192,11 +192,11 @@ query matches, within the context, where some clause allows it.
      is given before every Query has been read to the end of that tie. Where
      the budget is spent first, the page ends before the tie. A page that
      begins at a tie, or inside one, has a whole budget for it. Where that
-     budget cannot read the tie to its end and deal with one item of it,
-     counting every read that the tie needs, the order is refused. To deal
-     with an item is to give it, to refuse it by the check or to drop it as
-     a duplicate. Where no index gives the order, the ranges are read whole
-     and sorted in memory where the budget allows, and the order is refused
+     budget cannot read the tie to its end in every Query, counting every
+     read that the tie needs, the order is refused. The plugin reads next
+     the Query that is furthest behind, so that every Query moves on within
+     a budget. Where no index gives the order, the ranges are read whole and
+     sorted in memory where the budget allows, and the order is refused
      where it does not.
    - **With no order,** the Queries are read one after another. An item is
      dropped from a later Query where it meets the key condition and the
@@ -205,30 +205,41 @@ query matches, within the context, where some clause allows it.
 9. **A budget.** A request has a budget of read units, counted as the store
    reports them, and a largest number of Queries. Both are configuration. A
    list reads until it has the number asked for, or its key ranges end, or
-   the budget is spent. It then returns what it has, with a cursor. The end
-   of a list is a reply with no cursor. Each call sets `Limit`, since a call
-   reads up to 1 MB without one. `Limit` counts the items read, so it is the
-   number still wanted with a margin for what the filter and the check will
-   drop. A number of rows to skip is refused, since DynamoDB has no offset.
+   the budget is spent. It then returns what it has, with a cursor. A page
+   that gives nothing can still move the place on, as step 10 says. A list
+   whose page has a whole budget and cannot move the place on is refused,
+   since the next page would do the same. The end of a list is a reply with
+   no cursor. Each call sets `Limit`, since a call reads up to 1 MB without
+   one. `Limit` counts the items read, so it is the number still wanted with
+   a margin for what the filter and the check will drop. A number of rows to
+   skip is refused, since DynamoDB has no offset.
 10. **The cursor.** It holds the place in the list after which the next page
-    begins: the last item that the plugin dealt with, whether it was given,
-    refused by the check or dropped as a duplicate. It is never the last
-    item that the store read. A call can read past what the page had room
-    for, and those items are read again. With an order the place is a value
-    of the order and an id. It can lie inside a tie, since the tie was read
-    whole before any of it was given. To go on from there, every Query is
-    read again from that value, and the items at or before the place are
-    dropped in memory. So a page that begins inside a tie reads the whole
-    tie again. The store promises no order inside a tie, so a Query cannot
-    be told to go on from an id. Where the place is the end of a tie, the
-    cursor says so, and every Query goes on from the next value. With no
-    order the place is the Query being read and a key in it. The place can
-    be the key of an item that the check refused, so the cursor is encrypted
-    under a key of the service. It is sealed with the user's id and a digest
-    of the query and of the plan. A cursor that does not fit the request it
-    comes back with is refused, and the caller starts the list again. So a
-    change of policy between two pages cannot point a place into another
-    plan.
+    begins. Everything before the place has been dealt with: given, refused
+    by the check, dropped as a duplicate, or dropped by the store's filter.
+    Where the page filled first, the place is the last item that the plugin
+    dealt with. A call can read past what the page had room for, and those
+    items are read again. Where the budget was spent first, and nothing that
+    the store returned is left over, the place is where the store stopped
+    reading, which each call reports. A call whose items the filter all
+    dropped returns none, and still moves the place on. Without that, a list
+    never passes a run of items that the filter drops and that costs more
+    than one budget to read. With an order the place is a value of the order
+    and an id. It can lie inside a tie, since the tie was read whole before
+    any of it was given. To go on from there, every Query is read again from
+    that value, and the items at or before the place are dropped in memory.
+    So a page that begins inside a tie reads the whole tie again. The store
+    promises no order inside a tie, so a Query cannot be told to go on from
+    an id. Where the place is the end of a tie, the cursor says so, and
+    every Query goes on from the next value. Where the budget was spent
+    first, the place is the lowest value at which any Query stopped, and
+    every Query goes on from the start of that value. With no order the
+    place is the Query being read and a key in it. The place can be the key
+    of an item that the check refused or the filter dropped, so the cursor
+    is encrypted under a key of the service. It is sealed with the user's id
+    and a digest of the query and of the plan. A cursor that does not fit
+    the request it comes back with is refused, and the caller starts the
+    list again. So a change of policy between two pages cannot point a place
+    into another plan.
 11. **A count.** A count is given by the store only where one Query holds
     the whole of the condition, in its key condition and its filter, so that
     nothing is left to memory or to the final check. It costs what reading
@@ -276,7 +287,7 @@ key, the read is a scan. So on DynamoDB a store may refuse, and parity is
 stated so: wherever the planned read answers, it gives the list that the
 plain check gives. Its pages, taken in turn, are that list in parts: no
 entity is given twice and none is passed over. A page that the budget cuts
-short is the next part, and is shorter.
+short is the next part, and is shorter or empty.
 
 ## 6. Where the tests agree with the specification
 
@@ -647,4 +658,5 @@ These add to the questions of [README.md](README.md). All stay open.
    item has been checked to carry it.
 9. **Is the cursor sealed?** Proposed: yes. It can hold the key of an entity
    that the caller may not see. It is tied to the user, the query and the
-   plan, and it marks the last item dealt with, not the last item read.
+   plan. It marks the place before which every item has been dealt with.
+   That is the last item read only where nothing returned is left over.

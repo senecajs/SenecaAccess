@@ -158,7 +158,8 @@ adds](#questions-added-by-the-reply) follow the list.
     asked for, that the actor may load. A count counts only those, and is
     taken from the store only where the condition is exact. A page continues
     from a cursor, and not from a number of rows to skip. The cursor marks
-    the last entity dealt with, and never how far the store has read. A load
+    the place before which every entity has been dealt with. That is how far
+    the store has read only where nothing it returned is left over. A load
     by a query, and a remove of one match, take the first entity the actor
     may load or remove. On a store that charges for every item read, a page
     is the next part of that list and may be shorter than the limit. See
