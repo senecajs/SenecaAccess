@@ -319,7 +319,9 @@ Modelled on moving an issue in Jira and transferring a repository on GitHub.
   `org_id: o0`. A move is a migration of entities and actor records, and it
   is not atomic. The update of (d) also names `p0`'s policy and bound anew
   where those carry `org_id: o0`, or the save is refused (contexts.md
-  section 5).
+  section 5). The record of each role of `p0` is moved under the same
+  condition. `dev0` names DEV, which carries no field of an organisation, so
+  its record changes and its policy stays.
 
 ### 13. Entities that carry no field of some kind
 
@@ -478,9 +480,10 @@ Modelled on GitHub's fine-grained tokens, which have one resource owner.
   "org o0", and so not the catalogue of case 13. A second part with no scope
   would grant that. A service account is its own actor, and the union suits
   it. `u0`'s own policy grants `u0`'s tokens, so a request made with a token
-  whose bound allowed the save could clear that bound. contexts.md section 7
-  refuses a request made with a bounded credential where it would write a
-  credential.
+  whose bound allowed the save could clear that bound. READONLY grants no
+  save, so this token cannot. contexts.md section 7 gives the condition that
+  the bound of a credential holds under, and the three ways known to break
+  it.
 
 ### 18. Support staff in any organisation, and impersonation
 
@@ -509,11 +512,14 @@ Modelled on the support tools of help desks.
   tenant.
 - **Notes.** The bounds of `o1` bind support too (case 16). A bound on the
   credential needs no system value that the core might forget to fill. In
-  (c) that bound allows a save, so the rule that a bounded credential writes
-  no credential is what keeps it in place. The message that starts an
-  impersonation is not confined to its context. So no role of an
-  organisation is to be granted it, and contexts.md section 8 says what
-  guard that needs.
+  (c) that bound grants everything but one message, so it is only as strong
+  as its exclusions. It allows the save of a token, of a stored policy and
+  of a scheduled job, and each is a way out of it (contexts.md section 7).
+  The list in the configuration closes those three, or the bound is written
+  to grant named things. Where users have bounds, that of `s1` applies in
+  (c) as well as that of `u0`. The message that starts an impersonation is
+  not confined to its context. So no role of an organisation is to be
+  granted it, and contexts.md section 8 says what guard that needs.
 
 ### 19. One entity shared with a user of another organisation
 
@@ -690,19 +696,22 @@ no bound, so it cannot deny for everyone or limit a token (cases 16 and 17).
 - Option M holds only for keys named as ownership fields (case 11).
 - A limit on one user is not a bound of a place. It is the bound of a user,
   which follows the acting user (case 16).
-- The record of an organisation, a project or a user is created from above.
-  Its bound is named from above, as a user's own policy is (case 16).
+- The record of an organisation, a project or a user is created from above,
+  and its policy and its bound are named from above (case 16).
+- The bound of a credential holds only while no request that it allows can
+  cause one that is free of it (cases 17 and 18).
 - A scoped policy can grant any message, so a message whose action is not
   confined to its context needs a guard (case 18).
 
-**What stays open.** Exemptions from bounds (case 16). What a refused load
-answers (case 8). Who reaches an organisation that is itself a member (case
-9). An entity with two owners of one kind (case 10). Keys of a message that
-are not named as ownership fields (case 11). Who fills `user_id` on a
-create, and how a move is carried out (case 12). Which kinds of entity carry
-`user` (case 14). Which memberships a tenant may write (cases 9 and 21):
-contexts.md proposes that the write is checked in the scope of the actor
-joined. Long lists of clauses (case 22).
+**What stays open.** Exemptions from bounds (case 16). How the bound of a
+credential is kept (cases 17 and 18). What a refused load answers (case 8).
+Who reaches an organisation that is itself a member (case 9). An entity with
+two owners of one kind (case 10). Keys of a message that are not named as
+ownership fields (case 11). Who fills `user_id` on a create, and how a move
+is carried out (case 12). Which kinds of entity carry `user` (case 14).
+Which memberships a tenant may write (cases 9 and 21): contexts.md proposes
+that the write is checked in the scope of the actor joined. Long lists of
+clauses (case 22).
 
 ## Sources
 

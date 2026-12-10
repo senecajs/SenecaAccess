@@ -659,20 +659,27 @@ on.
 - **Two writers at once.** A policy number raised by a read and then a
   write, or a reach written over another writer's change, leaves old data
   under a new number. loading.md section 5 makes each write conditional and
-  raises the number by an atomic add.
+  raises the number by an atomic add. A writer that finds the users below an
+  actor by a read that may be a moment out of date passes over a user who
+  joined a moment before. The same section has a writer read strongly
+  consistent.
 - **A writer that stops part way.** A change whose data is written and whose
   number is not raised is in force for some services and not for others.
   loading.md section 5 bounds that. A kept copy is read again after a stated
-  time, and a change of membership is recorded before it starts, so that
-  another process finishes it.
+  time. A change of membership is recorded before it starts and held as a
+  lease, which each of its writes tests, so that another process finishes it
+  and the first writer then writes nothing more.
 - **A place that sets its own limits.** The record of an organisation, a
   project or a user places itself by its own id. So a role held in the place
-  could clear its bound, and a user could name the user's own policy.
-  contexts.md section 5 has those writes, and the creation of the record,
-  checked from above.
-- **A bounded credential that writes credentials** clears its own bound, or
-  makes a credential without one. contexts.md section 7 refuses such a
-  write.
+  could clear its bound or name another policy as the place's own, and a
+  user could name the user's own policy. contexts.md section 5 has those
+  writes, and the creation of the record, checked from above.
+- **A bounded credential that gets free of its bound.** A request that the
+  bound allows may write a credential, write the stored policy that the
+  bound names, or leave work that is sent later without the credential.
+  contexts.md section 7 states the condition and proposes a list of kinds
+  that such a request may not write. A kind left off the list is a way out.
+  This part of bounds is the least settled.
 - **A message that acts beyond its context.** A scoped policy can grant any
   message, and an organisation that writes its own policies can grant one to
   its own role. An action that is not confined to the context it is given is

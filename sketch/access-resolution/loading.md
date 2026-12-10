@@ -256,7 +256,9 @@ policy. It is fetched, built, prepared and kept as any other.
   once, and keeps them under the policy number.
 - **The bound of a user** is named by the record of the acting user, which
   the step Resolve has read with the reach. It applies to every request that
-  the user makes.
+  the user makes. Where support staff act as a user, the credential of the
+  impersonation names the staff member. That member's record is read as
+  well, and both bounds apply.
 - **The bound of a credential** is named by the credential's record, which
   has a version as a reach has. The identification names the credential by
   its id. The gateway reads that record to identify the user, and stamps its
@@ -306,7 +308,7 @@ pattern's answer.
 | a prepared policy | the policy's id and version | never |
 | a user's reach | the user's id and the reach's version | when a higher version is written, or at its greatest age |
 | the records of actors, and the heads of policies | the policy number | when the number grows, or at their greatest age |
-| the actors in force | the reach's version, the policy number, the completed context and the entity's ownership fields | with the reach or the number |
+| the actors in force | the reach's version, the policy number, the completed context and the entity's ownership fields | with the reach or the number, or when a copy it was worked out from is read again |
 
 Proposed: there are three ways to know that what is kept is current, and the
 first is the default.
@@ -336,20 +338,37 @@ The first way is safe only with an order of writing and of reading.
   old data would then go on using it, while a service that keeps nothing
   reads the new, until some other change raised the number. So a kept reach,
   record or head is read again once it is older than a stated time, a minute
-  by default, whatever the numbers say. That time bounds how long a change
-  that was written and not announced goes unseen.
+  by default, whatever the numbers say. Whatever was worked out from a copy
+  is dropped when that copy is read again, and the actors in force are of
+  that sort. That time then bounds how long a change that was written and
+  not announced goes unseen.
+- **A change of membership writes the membership first.** Its writer then
+  finds the users that the change touches: the member, where that is a user,
+  and otherwise every user below it, by walking down the memberships as they
+  are stored. For each of those users it works the reach out by the rule
+  below: the stored version is read first, and the memberships are walked up
+  from the user after. Both walks are strongly consistent reads. Take two
+  changes made at the same time. The writer whose membership was stored
+  second makes both its walks after the first was stored, so it sees it. A
+  walk that may be a moment out of date breaks this. A user who joined a
+  role a moment before is then passed over by the writer that takes the role
+  out of a group, and keeps that group's policies.
 - **A change of membership is finished by another process where its writer
   stops.** Such a change can touch the reach of many users. It is complete
   when the last reach and its head are written. The writer first stores a
-  record of the change. It holds that record as a lease, which it renews
-  while it works, and removes it after its last write. A writer whose lease
-  has run out makes no further write. A record whose lease has run out
-  counts as left behind, and the plugin looks for such records at a stated
-  interval. A process that finds one works the reaches out again from the
-  memberships as they are stored, and writes them and their heads. It works
-  from what is stored, and never from what the record says was to be
-  written. So finishing an old record undoes no later change. A change that
-  still cannot be finished after a stated number of tries is reported to the
+  record of the change, which names the member. It holds that record as a
+  lease, which it renews while it works, and removes it after its last
+  write. Each write of the change is made on the condition that its writer
+  still holds the lease, in one transaction with that test. So a writer that
+  has lost the lease writes nothing more, however late it finds that out.
+  This asks the store for a write that is conditional on another record. A
+  record whose lease has run out counts as left behind, and the plugin looks
+  for such records at a stated interval. A process that finds one takes the
+  lease first. It then finds the users as a writer does, works their reaches
+  out again and writes them and their heads. It works from the memberships
+  as they are stored, and never from what the record says was to be written.
+  So finishing an old record undoes no later change. A change that still
+  cannot be finished after a stated number of tries is reported to the
   operator, and the head of each reach that could not be written is moved
   on. A service then finds that reach older than its stamp, and refuses the
   user until the reach is written.
@@ -361,9 +380,12 @@ The first way is safe only with an order of writing and of reading.
   still older than its stamp after that read is not used, and the request is
   refused.
 - **No write overwrites blindly.** A version of a policy is written only
-  where none is stored under that id and number. A reach is written only
-  where its stored version is still the one it was worked out from, and a
-  writer that finds otherwise starts again from the stored reach. Its new
+  where none is stored under that id and number. A reach is worked out from
+  the memberships as they are stored, and never by changing the stored
+  reach. Its writer reads the stored version first and the memberships
+  after. It writes only where the stored version is still the one it read,
+  and a writer that finds otherwise reads and works the reach out again. So
+  a reach that was left wrong is put right by the next writer. Its new
   version is above its head's. A head is moved only to a higher number. An
   actor's record carries a version, and is written only where the stored
   version is still the one that was read. The policy number is raised by an
@@ -473,9 +495,9 @@ last in the list.
   `Policy.allowsEntity_union`, `Policy.AllowsOperation.mono`). The other
   choice is to refuse every request of every user who holds it.
 - **A bound that cannot be loaded or defined, or whose owner has no
-  record.** Every request in its scope is refused, or every request made
-  with the credential that carries it. A bound takes away, so leaving it out
-  would allow more.
+  record.** Every request in its scope is refused, or every request of the
+  user it is named for, or every request made with the credential that
+  carries it. A bound takes away, so leaving it out would allow more.
 - **A membership whose actor has no record.** The walk stops there. That
   actor is not in the reach, and nothing is reached through it. So a missing
   record can only take policies away.

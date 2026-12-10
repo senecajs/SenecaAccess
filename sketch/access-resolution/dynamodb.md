@@ -191,9 +191,11 @@ query matches, within the context, where some clause allows it.
      then the id, whatever order the store gives to a tie. No item of a tie
      is given before every Query has been read to the end of that tie. Where
      the budget is spent first, the page ends before the tie. A page that
-     begins at a tie has a whole budget for it. Where that page cannot give
-     one item of the tie, counting every read that the tie needs, the order
-     is refused. Where no index gives the order, the ranges are read whole
+     begins at a tie, or inside one, has a whole budget for it. Where that
+     budget cannot read the tie to its end and deal with one item of it,
+     counting every read that the tie needs, the order is refused. To deal
+     with an item is to give it, to refuse it by the check or to drop it as
+     a duplicate. Where no index gives the order, the ranges are read whole
      and sorted in memory where the budget allows, and the order is refused
      where it does not.
    - **With no order,** the Queries are read one after another. An item is
@@ -500,13 +502,22 @@ below assume 0.15 KB for each actor in a reach.
   has it.
 - **What the kept copy costs.** A membership written high up changes the
   reach of every user below it. A role of 10,000 users that joins a group is
-  10,000 reaches: each a read, a write of about 3 KB and a write of its
-  head. That is about 40,000 write units, under three cents, and some
-  seconds of work. The users are found by walking down the memberships, on
-  an index keyed by the actor joined. Each reach is written on the condition
-  that its version is still the one that was read, and each head on the
-  condition that it moves to a higher number, as loading.md section 5
-  requires. A write whose condition fails is still charged.
+  10,000 reaches. For each user the writer reads the head and walks the
+  user's memberships in about 20 Queries. It then writes the reach, of about
+  3 KB, and its head, in one transaction with the test of the lease. That is
+  about 21 read units and 10 write units for a user: 210,000 and 100,000 in
+  all, under ten cents. The time it takes depends on how many of those calls
+  run side by side. Each reach is written on the condition that its version
+  is still the one that was read, and each head on the condition that it
+  moves to a higher number, as loading.md section 5 requires. A write whose
+  condition fails is still charged.
+- **A membership, as two items.** One lies under the member and one under
+  the actor joined. One transaction writes or removes both, with the test of
+  the lease: 6 write units. A writer walks up from a user by the first, and
+  down from an actor to its users by the second. Both walks have to be
+  strongly consistent, as loading.md section 5 requires, and a read of an
+  index is not. So an index keyed by the actor joined does not serve the
+  walk down.
 - **Policies.** One item for each version of a stored policy, and one for
   its head. A head names the version to read. So a process that keeps
   neither reads the heads in one batch, and then the versions in another. A
@@ -515,10 +526,15 @@ below assume 0.15 KB for each actor in a reach.
 - **The record of a change of membership.** One write before the change, a
   renewal while it runs and one delete after it, as loading.md section 5
   proposes, and a Query at a stated interval for the records left behind.
-  Changes are few beside requests.
+  Every write of the change is a transaction that also tests this record,
+  and a process that finds a record left behind takes it by a write with a
+  condition. Changes are few beside requests.
 - **The greatest age of a kept copy.** A process reads again each reach,
-  record and head that it uses, once in the stated time: 1 read unit each,
-  each minute by default.
+  record and head that it uses, once in the stated time, a minute by
+  default. That is 1 read unit for each 4 KB, so 1 for a reach of 19 actors
+  and 100 for one of 400 KB. Each process that keeps the copy pays it. So
+  the sum grows with the number of processes and with the users active in
+  each.
 - **The read at the gateway.** The head of the reach and the policy number:
   one batch read of two small items, and no data. Read strongly consistent,
   as loading.md section 5 needs, that is 2 read units for each request, or
@@ -579,6 +595,10 @@ not apply IAM, so this was not run.
   would leave no gap between the data and the number. It was not tried.
 - The order that an index gives to items with equal key values. Step 8
   relies on none.
+- What a transaction charges for a record that it tests and does not write.
+  The figures of section 11 count it as an item written.
+- A change of membership under a lease, with two writers and a writer that
+  stops. It was reasoned through and not run.
 
 ## 13. What this changes in the plan
 
