@@ -10,7 +10,6 @@ same requests under the scope rule](#the-same-requests-under-the-scope-rule)
 says what that changes here: the set-up, and none of the answers.
 [dynamodb.md](dynamodb.md) section 9 plans each request on DynamoDB.
 
-
 ## Set-up
 
 The kinds of actor are `user`, which is built in, and `org`, `project` and
@@ -313,7 +312,10 @@ router for each actor answers this request without the store.
 ## The same requests under the scope rule
 
 [contexts.md](contexts.md) proposes that a policy holds only inside the
-scope of the actor that owns it. The set-up then reads as follows.
+scope of the actor that owns it. The set-up then reads as follows. The kind
+`team` is plain here: no entity carries `team_id`, so `t0` and `g1` are
+placed by their records alone. The organisations `o0` and `o1` have records,
+and the records of `p0`, `p1` and `p2` hold `org_id: 'o0'`.
 
 | Actor | Its record holds | Its scope | Stored patterns |
 |---|---|---|---|
@@ -323,9 +325,10 @@ scope of the actor that owns it. The set-up then reads as follows.
 
 - **No pattern names an id.** The ids come from the record of each owner,
   when its policy is built.
-- **Two memberships go.** `g1` lies in `o1` by its record, and need not be a
-  member of it. `o0` need not be a member of its projects. Each context
-  above is consistent, because `p0`, `p1` and `p2` have `org_id: 'o0'`.
+- **Two memberships go.** The scope of `g1` is org `o1`, from its record, so
+  `g1` need not be a member of `o1`. `o0` need not be a member of its
+  projects. Each context above is consistent, by the records of the
+  organisations and the projects.
 - **Every condition and every answer is the same.** The clauses of requests
   2, 6 and 7 are the ones written above, since building adds the ids that
   the patterns there name.
@@ -335,10 +338,11 @@ scope of the actor that owns it. The set-up then reads as follows.
   refused because T2 is in force for an issue of `p0` alone. The stored
   issue passes and the updated one does not.
 - **Request 11.** T4 is `{ role: 'report', cmd: 'project' }`. The message
-  lies in the scope of `t0` only where the context names `o0` and `p0`.
+  lies in the scope of `t0` only where the completed context gives `o0` and
+  `p0`. A context that names `p0` alone is completed with `o0`, and the
+  report is allowed there too.
 
 ## What the examples show
-
 
 - The operation context alone makes a list cheap where one grant covers the
   whole context, as T1 covers `p0` in request 1.
@@ -350,9 +354,10 @@ scope of the actor that owns it. The set-up then reads as follows.
   entity can, through a declared condition.
 - A declared condition gives soundness and not exactness, so those lists
   read on for a limit and check every entity for a count.
-- Pins on ownership fields and on `$org` and `$project` keep the policy of
-  one context out of another. Being within the context only refuses, as in
-  requests 5 and 9.
+- In the first draft, pins on ownership fields and on `$org` and `$project`
+  keep the policy of one context out of another. Under the scope rule the
+  building of a policy adds them. Being within the context only refuses, as
+  in requests 5 and 9.
 - No request skips the final check on an entity it reads. A count from the
   store is the one answer that reads no entity, so it rests wholly on
   exactness.

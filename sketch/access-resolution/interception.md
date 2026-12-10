@@ -11,21 +11,31 @@ the core. This is the second.
 
 ## 1. The answer
 
-- **Today there is no such way that is not a wrapping.** The inward list is
-  the only step that every message passes. The core runs it without waiting,
-  and a task that returns a promise makes every message fail. No other step
-  of the core is run for each message before its action.
-- **Four ways do wait today.** Each one wraps something under another name,
-  and section 4 says what each costs.
+- **Today nothing in the core can hold a message for every sender without
+  wrapping something.** The inward list is the one place where a plugin may
+  add a step that every message passes before its action, and that can
+  refuse it. The core runs that list without waiting, and a message whose
+  task returns a promise fails. The other points that a message passes
+  before its action are functions of the core, and a plugin reaches them
+  only by replacing one.
+- **Five ways do wait today.** Four wrap the action, or the API, under
+  another name. The fifth loads the policy at the gateway and wraps nothing,
+  and it covers only the requests that come through that gateway. Section 4
+  says what each costs.
 - **A small change to the core gives a proper way.** An inward task may
   return a promise, and the action runs when it settles. A message whose
   check does not wait runs as it does now, in the same tick and with no
   promise made. The change was made on a copy of the core. The core's own
-  504 tests still pass, and 11 new tests pass.
+  504 tests still pass, and 11 new tests pass. Section 5 says what the
+  change leaves open.
 - **The wait is rare.** With policies kept in memory, as
   [loading.md](loading.md) sets out, a check waits only for the first
   message of a user in a process, or the first after a change. Every other
   check runs from memory.
+- **The check must fail closed, and today it can fail open.** A task that
+  throws or rejects with anything that is not an `Error` lets the message
+  through, with or without the change. Section 6 has this and the other
+  points that a task has to guard against.
 
 Proposed: the core takes the change, and the plugin adds one inward task,
 placed after the meta data is settled and before the subscribers.
@@ -42,19 +52,28 @@ placed after the meta data is settled and before the subscribers.
   claim that a script confirmed, and "read" one that rests on the source
   alone.
 - The gateway and the three access plugins were read and not run.
+- An independent reviewer read this page against the core, ran scripts of
+  its own, and ran the changed copy's tests again. What it found is in the
+  page.
 
 ## 3. Every way to see a message before its action
+
+"Can it wait" asks whether the message can be held there until a promise
+settles.
 
 | Way | Can it wait | Can it refuse | What it misses | A wrapping | Works today |
 |---|---|---|---|---|---|
 | An inward task | no | yes | a replay answered from history; an action's function called by hand | no | yes, without waiting (ran) |
 | A divert from an inward task | yes | yes | a `direct$` message, which cannot wait | yes, for each message | yes, on internals (ran) |
+| An inward task that swaps the function on the action's definition | yes | yes | nothing that an inward task sees | yes, of the shared definition, for good | yes, on internals (ran) |
 | A task in the `add` list that replaces the action's function | yes | yes | actions added before it, unless they are walked | yes | yes (ran) |
 | An action modifier | yes | yes | actions added before the plugin has loaded | yes | yes (ran) |
-| `act` replaced on the root instance | yes | yes | `post`, `direct`, a function called by hand | yes, of the API | yes (ran) |
-| The action router replaced | yes | yes | the steps of a prior chain | yes | read only |
+| `act` replaced on the root instance | yes | yes | `post`, `direct`, a prior step sent without a callback, a function called by hand | yes, of the API | yes (ran, but for the prior step, which was read) |
+| `find` replaced on the root instance | only by returning a definition whose function waits | yes | the steps of a prior chain; `direct` returns nothing | yes | yes (ran) |
+| The action router, given at construction | as `find` | yes | as `find` | yes | a plugin cannot set it (read) |
 | The gate executor | only by holding every message | no | its work item holds no message | no | no (ran) |
-| A subscription, the `act-in` event | no | yes, by throwing | as the inward task | no | without waiting (ran) |
+| A subscription, the `act-in` event, or `on_act_in` on an instance | no | yes, by throwing | as the inward task | no | without waiting (ran, but for `on_act_in`, which was read) |
+| The validation function of an action | no: the core reads its answer at once | yes | actions with none | yes, for each action | read only |
 | The outward list | no | yes, for the reply | it runs after the action | no | without waiting (ran) |
 | A transport's listener | yes, in its own code | yes | everything not arriving by that transport | a prior, if done by override | read only |
 | The gateway's hooks | yes | yes | everything not sent through that gateway | no | read only |
@@ -62,12 +81,13 @@ placed after the meta data is settled and before the subscribers.
 | An inward task that returns a promise, with the change of section 5 | yes | yes | as the inward task | no | no: it needs the change (ran) |
 
 The inward list is run by `execute_action` (`seneca/lib/act.ts:362`). The
-action is found before the list runs and is held in a local variable
-(`:350-352`), so a task cannot swap the function that will run. A task can
-change the message, the meta data and the reply, and can stop the message
-with an error or with a result.
+action's definition is found before the list runs (`:350-352`), and its
+function is read from the definition when the action is called (`:404`). A
+task is handed that same definition. So a task can change the message, the
+meta data and the reply, can stop the message with an error or a result, and
+can also replace the function on the definition.
 
-## 4. The four ways that wait today
+## 4. The five ways that wait today
 
 ### A divert
 
@@ -90,6 +110,21 @@ of priors give the right result, and gated messages keep their order.
 - Placed last, it runs after the subscribers have seen the message. Placed
   earlier, a diverted message never reaches them.
 
+### The function swapped on the definition
+
+An inward task can replace the function on the definition it is handed, the
+first time it meets each action, with one that checks, waits where it must,
+and then calls the original. A run showed it refuse and allow on an action
+that was added before the task existed.
+
+- It covers every action, whenever it was added, which the next way does
+  not.
+- The definition is shared, so the swap is for good and for every caller. It
+  is the wrapping that the maintainer ruled out, done on first use.
+- Each step of a chain of priors has its own definition, and is checked
+  again.
+- A `direct$` call returns nothing while the replacement waits (read).
+
 ### The action's function replaced as it is added
 
 The root has a list of tasks that run for each `add`, and a plugin can also
@@ -105,16 +140,32 @@ with one that checks, waits where it must, and then calls the original.
 - A `direct$` call returns nothing, because the replacement cannot return
   the action's result.
 
-### `act` replaced on the root
+### `act` or `find` replaced on the root
 
 Every instance inherits from the root, so a function assigned to the root's
-`act` sees the calls of every instance, the calls an action makes, the steps
-of a prior chain and entity operations.
+`act` sees the calls of every instance, the calls an action makes, and
+entity operations.
 
 - It does not see `post` or `direct`, which are bound to the original
   function.
+- It sees a step of a prior chain only where the step is sent with a
+  callback. `this.prior(msg)` with no callback goes through `post`
+  (`lib/prior.ts:64-65`), and so does not pass it.
 - A check that waits for different times changes the order in which messages
   enter the queue.
+
+The core also calls `find` on the instance for each message, to get the
+definition of its action. A `find` assigned to the root can return a copy of
+the definition whose function checks, waits where it must, and then calls
+the original. A run showed it refuse and allow.
+
+- It sees a message however it was sent, `post` and `direct` included.
+- It makes a wrapped copy for each message.
+- It does not see a step of a prior chain, which the core finds by another
+  path (`lib/act.ts:350-352`).
+- A `direct` call returns nothing where the copy waits.
+- An `add` made later finds the action it overrides through the same `find`
+  (`lib/add.ts:314`), and so can take a copy as its prior (read).
 
 ### The policy loaded at the gateway
 
@@ -139,7 +190,9 @@ receives requests. It does not remove the need to wait elsewhere.
 carries on with the list once the promise settles, and at the end of the
 list it calls a function it was given for that purpose
 (`ordu/dist/ordu.js:187`, `:279-281`). The core does not give it one, and
-reads the result at once, which is why a promise breaks every message.
+reads the result at once. That is why a message whose task returns a promise
+fails today. The rest of the list still runs later for that message, so a
+subscriber is shown a message that has already failed.
 
 The change:
 
@@ -147,10 +200,11 @@ The change:
   without a promise, nothing else changes: the action runs in the same tick,
   as now.
 - Where a task returned a promise, `execute_action` returns, and the action
-  runs from the function when the list ends. An error there goes to the
-  caller as any error does.
+  runs from the function when the list ends. A task that rejects with an
+  `Error` refuses the message, and the caller gets that error.
 - A message that has already been answered, because it timed out while
-  waiting, is not run.
+  waiting, is not run. The core marks a message as ended when it replies,
+  and the change reads that mark.
 - A `direct$` message whose check would wait is refused with a new error. It
   cannot wait, by its nature.
 - `seneca.inward` takes a second argument that places the task before or
@@ -165,12 +219,14 @@ a tick for every message, and breaks `direct$`.
 
 What was run:
 
-- The unchanged copy passed 504 of 504 of the core's tests.
+- The unchanged core passed 504 of 504 of its tests. That run was made in
+  the copy, before the change was applied to it.
 - The changed copy passed 515 of 515: the same 504, and 11 new ones. They
-  cover a check that waits and allows, one that refuses, one that throws, a
-  message with no wait in the same tick, `direct$` with the policy in memory
-  and without, a chain of priors, a timeout while waiting, gated order, a
-  message arriving by a transport, and the placing of a task.
+  cover a check that waits and allows, one that refuses, one whose load
+  fails with an `Error`, a message with no wait in the same tick, `direct$`
+  with the policy in memory and without, a chain of priors, a timeout while
+  waiting, gated order, a message arriving by a transport, and the placing
+  of a task. The reviewer ran the changed copy again, with the same result.
 - A rough timing showed no difference beyond noise. It was not a careful
   measurement.
 
@@ -178,40 +234,97 @@ The change is about 60 lines of source. The whole of it, with its tests, is
 in [inward-wait.diff](inward-wait.diff), as a patch against that commit of
 the core.
 
-What it leaves as it is: the outward list still cannot wait, and the guard
-against running after a timeout is a single field of the meta data.
+What it leaves as it is, each point run on the changed copy unless marked:
+
+- **The outward list still cannot wait.** Section 7 says what that means for
+  the reply of a load.
+- **A task that fails with something other than an `Error` lets the message
+  through.** This is `ordu`'s rule, and section 6 has it.
+- **A refused `direct$` message is still shown to subscribers** when the
+  promise settles. With no callback the caller is told nothing, as for any
+  error of a `direct` call today.
+- **A message that waits can run after a later one that does not.** Gated
+  messages keep their order.
+- **An error thrown by an outward task after a wait** leaves the caller with
+  no reply and the process with an unhandled rejection. Without a wait the
+  same error is an uncaught exception, as it is in the unchanged core.
+  Either ends the process by default.
+- **A message that repeats the id of one still waiting** is not answered
+  from the history, and would run a second time (read).
+- **The placing is plain.** A task takes its name from its function where
+  the function has one, so a name given beside it is then ignored. A place
+  that names no task in the list puts the task last and reports nothing.
+  Both are `ordu`'s rules, and were read. `seneca.outward` gains no such
+  argument.
+
+The 11 new tests leave these cases out:
+
+- a failure with a value that is not an `Error`;
+- a `direct$` call with no callback, and the subscribers of a refused one;
+- several tasks that wait in one list, and a task that replies and also
+  waits;
+- a prior step that itself waits, since in the test the second step finds
+  the policy in memory;
+- an error from the action, or from an outward task, after a wait;
+- the order of messages that are not gated;
+- a repeated id, a close, and a refused `fatal$` message, each during or
+  after a wait;
+- a message with `default$`;
+- a waiting task that sends a message of its own;
+- a check on the sending side of a transport.
 
 ## 6. What the reading found besides
 
 These hold whichever way the check is made. Each is a point for the core, or
 for how the task is written.
 
+- **A check that fails must refuse, and today it can allow.** `ordu` treats
+  a thrown or rejected value as an error only where it is an `Error`. A run
+  showed a task that throws the string `'denied'`, or rejects with a string,
+  an object or nothing, and the action ran each time. So the plugin's task
+  catches everything, and always ends in a stop with an `Error`. The core or
+  `ordu` could close this for every task.
 - **A replay is answered without a check.** The core keeps the result of
   each message for a time, and answers a message that repeats an earlier
   message's id from that store. That task runs third in the inward list,
   before the meta data is settled. A run sent, as a refused user, the id of
   an allowed user's message, and got the allowed result. A client outside
   cannot set the id, because the gateway removes it. Code in the process
-  can, and a transport copies the sender's id. The check has to run before
-  that task, or the kept result has to be given only to the same
-  identification.
+  can, and a transport copies the sender's id. A task can be placed before
+  that one, but the identification is settled only by the ninth task (read).
+  So a check placed where this page proposes runs after the replay, and the
+  core has to change here too: the replay task moves after the check, or it
+  gives a kept result only to the same identification. Neither is in the
+  patch. Until then the option `history.active` turns the kept results off
+  (read).
 - **A message can claim to be a step of a prior chain.** A sender can set
   `prior$`, and the core then goes straight to the inner action. A run
   showed this pass a `wrap` that refuses, so the plugins that check by
   wrapping have this hole today. An inward task is not passed by, since each
   step runs the list. A task that skips prior steps to save time would be.
-  Proposed in plan.md: a prior step is not checked again. That holds only
-  where the task can tell a real step from a claimed one.
+  So a prior step is checked like any message, unless the task can tell a
+  real step from a claimed one.
+- **A refused message that carries `fatal$` ends the process.** A run showed
+  the process exit. Every plugin's own instance sets `fatal$` on the
+  messages it sends (`lib/plugin.ts:398-409`). So a message that a plugin
+  sends from a timer or a job, through the instance it was given at set-up,
+  ends the process when the check refuses it. Those are the messages that
+  plan.md section 5 calls the system's own.
+- **A check that loads through the root instance can hang.** A gated message
+  holds the root's queue until it completes. A run showed a waiting check
+  that sent its own message through the root time out on a gated message,
+  and succeed through the message's own instance. Plugin set-up, `listen`
+  and `client` send gated messages. So the check loads through the instance
+  of the message it is checking, or with no Seneca message at all.
 - **A refusal on the way out still carries the result.** When an outward
-  task refuses, the core passes on what the action answered beside the
-  error. A run showed the caller get both. An outward task that refuses must
-  also clear the result.
+  task refuses, the core passes on what the action answered beside the error
+  (`lib/act.ts:275`). A run showed the caller get both. An outward task that
+  refuses must also clear the result.
 - **An outward task that returns a promise ends the process.** A run
-  confirmed it.
+  confirmed it for `act`.
 - **A refusal that is merged, and not stopped,** lets the later tasks run
   first. A subscriber then sees a message that is refused a moment later.
   The task must stop.
-- **A refused `fatal$` message ends the instance** (read, not run).
 - **An action's function called by hand** passes no list. Nothing can check
   it.
 
@@ -219,12 +332,17 @@ for how the task is written.
 
 - plan.md section 5 proposed that the core gain an inward step that may
   wait. That stands, and it is now known to be small.
-- Until the core has it, the plugin can run without waiting in the inward
-  task, with the policy loaded at the gateway, and with a divert where the
-  memory is cold. That works today and rests on internals. It is a stopgap.
-- The reply of a load or a list is checked in the outward list, from memory.
-  By then the inward task has loaded every policy that can be in force
-  within the context.
+- Proposed, until the core has it: the plugin runs without waiting in the
+  inward task, with the policy loaded at the gateway, and with a divert
+  where the memory is cold. That works today and rests on internals. It is a
+  stopgap.
+- Proposed: the reply of a load or a list is checked in the outward list.
+  That list cannot wait, with or without the change. So the check there has
+  only what is in memory: the policies that the inward task loaded, the
+  entities in the reply, and any record that the inward task read for the
+  whole request. A record that hangs off each entity of a list, or a derived
+  value that needs a read, cannot be fetched there. `ordu` would let the
+  outward list wait in the same way. That change was not made or tried.
 - An entity that a remove or an update has to check is read in the inward
   task, which waits for it, or the write carries the condition itself, as
   [dynamodb.md](dynamodb.md) sets out.
@@ -232,23 +350,34 @@ for how the task is written.
 ## 8. Not verified
 
 - The gateway and the three access plugins were read and not run.
-- Replacing the router, overriding a transport's listener, and replacing the
-  entity class were read and not tried.
+- Overriding a transport's listener, replacing the entity class, and an
+  action's validation function were read and not tried.
 - The transport test used the core's own test stand-in, and not a transport
   plugin.
 - Everything ran on Node 22.
 - The change was not timed with care.
+- A close during a wait, and a repeated id during a wait, were not made to
+  happen.
 
 ## 9. Questions this raises
 
 These add to the questions of [README.md](README.md). All stay open.
 
-- **Does the core take the change?** Proposed: yes. It is small, it costs a
-  message that does not wait nothing, and it is the only way found that
-  wraps nothing.
-- **What does the plugin do before the core has it?** Proposed: check from
-  memory, load at the gateway, and divert where the memory is cold.
-- **Is a replayed message checked?** Proposed: yes. The kept result is given
-  only where the check passes for the sender of the replay.
-- **Is a `direct$` message refused when its policy is not in memory?**
-  Proposed: yes, with an error that says so.
+1. **Does the core take the change?** Proposed: yes. It is small, and it
+   costs nothing for a message that does not wait. It is the only way found
+   that covers every message and wraps nothing.
+2. **What does the plugin do before the core has it?** Proposed: check from
+   memory, load at the gateway, and divert where the memory is cold.
+3. **Is a replayed message checked?** Proposed: yes. The core's replay task
+   moves after the check, or gives a kept result only to the same
+   identification.
+4. **Is a `direct$` message refused when its policy is not in memory?**
+   Proposed: yes, with an error that says so.
+5. **Does a refusal end the process where the message carries `fatal$`?**
+   Proposed: no. A refusal by the plugin is an answer and not a failure of
+   the system, so the core does not treat it as fatal.
+6. **May the outward list wait as well?** Proposed: yes, by the same change,
+   so that the reply of a list can be checked against records that have to
+   be read.
+7. **Does a task that fails with any value refuse the message?** Proposed:
+   yes, in the core or in `ordu`. The plugin's own task does so in any case.

@@ -7,7 +7,8 @@ from keys and indexes, and no scan of a table. It writes no Lean.
 
 ## 1. The answer
 
-DynamoDB can serve the plan, on three conditions.
+DynamoDB can serve the plan, on three conditions. Each is proposed, and
+section 5 has the rule in full.
 
 - **Every list is planned as Queries on declared keys.** A Query reads the
   items of one partition key value. Nothing but the key narrows what it
@@ -19,18 +20,22 @@ DynamoDB can serve the plan, on three conditions.
 - **Each request reads within a budget, and returns a cursor.** A list may
   then give a short page, and a short page is not the end.
 
-Five findings shape the rest.
+Five findings shape the rest. They were read in Amazon's pages and run on
+DynamoDB Local. Nothing was run on the service itself, and section 12 says
+what that leaves open.
 
 - **"Or" is one Query for each clause.** A key condition takes no "or". The
   plugin merges the results and drops duplicates.
-- **The scope rule supplies the keys.** Under [contexts.md](contexts.md)
-  every clause of a list's condition begins with the ids of a scope. Those
-  are the partition attributes. Since November 2025 an index can take up to
-  four attributes for its partition key and four for its sort key, which
-  fits ownership fields.
+- **The scope rule supplies most of the keys.** Under
+  [contexts.md](contexts.md) each clause that a scoped actor adds to a
+  list's condition begins with the ids of its scope. Those are the partition
+  attributes. Since November 2025 an index can take up to four attributes
+  for its partition key and four for its sort key, which fits ownership
+  fields. A clause from an actor that is held everywhere gets no key from
+  its scope.
 - **DynamoDB's tests agree with the specification's.** They are typed, and
-  "not" passes a missing field. So exclusions are sent exactly. One test
-  differs: a stored null counts as present.
+  "not" passes a missing field. So exclusions are sent as they are written.
+  One test differs: a stored null, a list and a set count as present.
 - **A boolean and a list cannot be a key.** A pattern such as `@public:
   true` can filter and cannot key, unless the entity also carries a string
   or a number that stands for it. plan.md's helper tokens, held as a list,
@@ -46,14 +51,14 @@ memory and ignores a limit. Section 10 lists what the plan needs of it.
 - Amazon's pages for DynamoDB, read on 2026-12-10. Each fact below links its
   page.
 - DynamoDB Local 3.3.2, run in memory with the AWS SDK for JavaScript,
-  version 3, and ten scripts. No AWS account was used. Local is not the
+  version 3, and nine scripts. No AWS account was used. Local is not the
   service, and section 12 says where it is known to differ.
 - seneca-dynamo-store at commit `c681d24`, read, and run unchanged against
   Local with a stand-in for Seneca that logged each call.
 
 ## 3. What a request can do
 
-"Ran" means a script confirmed the fact on Local. Otherwise the
+"Ran" says what a script confirmed on Local. Where it says no, the
 documentation is the only source.
 
 | Fact | Source | Ran |
@@ -63,21 +68,26 @@ documentation is the only source.
 | A filter is made after the read. A Query "consumes the same amount of read capacity, regardless of whether a filter expression is present". | [filter expressions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html) | yes: 24 units both ways |
 | One page reads 1 MB at most, counted before the filter. A page can be empty and still carry a key to continue from. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | Local differs on the 1 MB |
 | `Limit` counts the items read, and not the items returned. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | yes: 10 read, 1 returned |
+| A Query that finds nothing is charged the least that a read of its kind costs. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | no: Local charges nothing |
 | A filter can test equal, not equal, ranges, "one of" up to 100 values, "and", "or", "not", present, missing, a type, "begins with" and "contains". An expression holds 300 operators and 4 KB at most. | [operators](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.OperatorsAndFunctions.html), [limits](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html) | yes |
-| The filter of a Query on an index may not name that index's own key attributes. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | yes |
-| A key attribute is a string, a number or a binary. A boolean, a null, a list and a set are refused. | [indexes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) | yes |
-| A table has 20 global secondary indexes by default. A read of one is eventually consistent, and no other kind is offered. | [quotas](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html), [consistency](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) | yes |
+| A filter may not name a key attribute: "You cannot define a filter expression based on a partition key or a sort key." | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | on Local a Query on an index refused its own key attributes in a filter, and accepted the table's key |
+| A key attribute is a string, a number or a binary. A boolean, a null, a list and a set are refused. | [indexes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) | a boolean and a null |
+| Once an attribute is a key of an index, a write that gives it another type is refused. | not stated on a page that was read | yes |
+| A table has 20 global secondary indexes by default. | [quotas](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ServiceQuotas.html) | no |
+| A read of an index is eventually consistent, and no other kind is offered. | [consistency](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html) | yes: a consistent read is refused |
 | An index holds an item only where every key attribute of the index is present. | [indexes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) | yes |
 | An index projects its keys, some attributes or all of them. A Query on it cannot fetch what it does not project. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | yes |
 | An index key can hold several attributes: four for the partition key and four for the sort key. Every partition attribute is given by equality. Sort attributes are given left to right, with a range last. | [multi-attribute keys](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.DesignPattern.MultiAttributeKeys.html), [announced 2025-11-19](https://aws.amazon.com/about-aws/whats-new/2025/11/amazon-dynamodb-multi-attribute-composite-keys-global-secondary-indexes) | yes, on Local |
 | There is no offset. A page continues from the key of the last item read. | [paging](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html) | yes |
 | A count costs what reading the items costs. | [Query](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_Query.html) | yes: 24 units |
 | A strongly consistent read costs one unit for each 4 KB, and an eventually consistent read half. A Query adds the sizes and then rounds. A batch read by key rounds each item, and takes 100 items. | [capacity](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html), [batch read](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_BatchGetItem.html) | yes |
-| A write can carry a condition on the stored item, in the grammar of a filter. On refusal it can return the stored item. An update with no condition, of an id that is not stored, creates the item. | the runs alone | yes |
+| An item holds 400 KB at most. | [limits](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html) | no |
+| A write can carry a condition on the stored item, in the grammar of a filter. On refusal it can return the stored item. An update with no condition, of an id that is not stored, creates the item. | [UpdateItem](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_UpdateItem.html) | yes |
 | A write whose condition fails is still charged. | [capacity](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/read-write-operations.html) | no |
+| A write to the table also writes each index that holds the item: once where only a projected attribute changes, and twice where a key attribute of the index changes. | [indexes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html) | no |
 | A Scan "reads every item in a table or a secondary index", and a filter does not reduce its charge. An IAM policy can deny the action `dynamodb:Scan`. | [Scan](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Scan.html), [IAM actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazondynamodb.html) | no |
-| A PartiQL select scans where it gives no equality or "one of" on the partition key. An IAM policy can deny that case. | [PartiQL and IAM](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-iam.html) | no |
-| On demand in us-east-1, a million read units cost $0.125 and a million write units $0.625. | [pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/), from its worked examples | no |
+| A PartiQL select "can result in a full table scan if an equality or IN condition with a partition key is not provided". An IAM policy can deny that case. | [PartiQL select](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.select.html), [PartiQL and IAM](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-iam.html) | no |
+| On demand, a million read units cost $0.125 and a million write units $0.625. | [pricing](https://aws.amazon.com/dynamodb/pricing/on-demand/), from its worked examples | no |
 | One partition key value takes about 3,000 read units and 1,000 write units a second. | [capacity of a partition](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html) | no |
 
 ## 4. What "no scan" has to mean
@@ -96,8 +106,8 @@ It has to speak of what a Query reads.
 
 - A Query is **keyed** by the table or an index when the request gives every
   partition attribute by equality.
-- A keyed Query is **exact** when its key condition holds the whole of its
-  condition. Every item it reads is returned.
+- A keyed Query is **unfiltered** when its key condition holds the whole of
+  its condition. Every item it reads is returned.
 - Otherwise it is **filtered**. It reads the whole of its key range and
   returns part.
 
@@ -109,60 +119,110 @@ cost.
 ## 5. The planning rule
 
 Proposed. Everything it needs is known before the store is read: the keys
-and indexes declared for each kind of entity, the application's query, the
-completed context, and the policy's condition as plan.md section 6 works it
-out. That condition is an "or" of clauses. Each clause is an "and" of pairs
-on stored fields, with its exclusions.
+and indexes declared for each kind of entity, with the attributes declared
+required and the helper attributes; the application's query; the completed
+context; and the policy's condition as plan.md section 6 works it out. That
+condition is an "or" of clauses. Each clause is an "and" of pairs on stored
+fields, with its exclusions.
 
 1. **Fixed pairs.** A clause is joined with the context's pairs and with the
    equality pairs of the application's query. A pair with a string or a
-   number as its value is a fixed pair.
-2. **A key for each clause.** A clause is planned on the table, or on an
-   index, whose every partition attribute has a fixed pair. Among those, the
-   one whose sort attributes take the most fixed pairs is chosen, and
-   declaration order breaks a tie. The application may name the index in its
-   place.
-3. **The filter.** What the key condition does not hold goes into the filter
-   of that Query: the other pairs, "one of", and the exclusions. A pair on a
-   derived value, or on a record that hangs off the entity, is left to the
-   final check, as now.
-4. **No key, no read.** Where a clause has no table or index that it can be
-   planned on, the request is refused. The error names the kind of entity
-   and the fields that would need an index. Nothing is read.
-5. **Clauses that share a key share a Query.** Their conditions are joined
-   by "or" in its filter.
-6. **Several Queries are merged.** Duplicates are dropped by id. An ordered
-   list needs every Query of the plan to end in the same sort attribute, and
-   the plugin then merges sorted streams. Without that, an order is refused.
-7. **A budget and a cursor.** A request has a budget of read units, from the
+   number as its value is a fixed pair. A pair that asks for one of a few
+   values is split into a clause for each value, up to a number set in the
+   configuration.
+2. **Helper attributes.** Where the kind of entity declares a helper
+   attribute for a set of pairs, and a clause holds those pairs, the clause
+   gains a fixed pair on the helper. A clause with `@public: true` gains one
+   on `public_k` in this way. Section 6 says what a helper is.
+3. **A read by id.** A clause or a query that fixes the table's own key, as
+   one id or as a list of ids, is read by key in a batch.
+4. **The indexes that can serve a clause.** An index can serve a clause when
+   the clause fixes every partition attribute, and every other key attribute
+   of the index is either fixed by the clause or declared required for the
+   kind of entity. The second half is for soundness. An index holds an item
+   only where all its key attributes are present, so an index on an optional
+   attribute misses the entities that lack it. The plugin enforces a
+   required attribute on every save.
+5. **The choice.** Among the indexes that can serve a clause, the one whose
+   key holds the most pairs of the application's query is chosen, then the
+   one whose key holds the most fixed pairs, then the one declared first.
+   The application may name the index instead, and step 4 still applies to
+   it. The rule cannot know how many items a key range holds, so its choice
+   can be a dear one. Step 9 bounds what that costs.
+6. **The key condition and the filter.** The key condition takes every
+   partition attribute, then the sort attributes from the left for as long
+   as each is fixed, then one range from the application's query on the
+   next. The filter takes the clause's other pairs, "one of", and the
+   exclusions. A pair or an exclusion on a key attribute of the chosen
+   index, where the key condition cannot hold it, may not go in a filter. It
+   is left to the final check, as is a pair on a derived value or on a
+   record that hangs off the entity.
+7. **No key, no read.** Where a clause has no index that can serve it, the
+   request is refused. The error names the kind of entity and the fields
+   that would need an index. Nothing is read.
+8. **Shared and merged Queries.** Clauses with the same index and the same
+   key condition share a Query, and their filters are joined by "or". The
+   Queries of a plan are merged, and duplicates are dropped by id. An
+   ordered list needs each Query to return its items in the order asked for:
+   the attribute of the order is the sort attribute that follows those fixed
+   by equality. The plugin then merges sorted streams. Without that, the
+   ranges are read whole and sorted in memory where the budget allows, and
+   the order is refused where it does not.
+9. **A budget and a cursor.** A request has a budget of read units, counted
+   as the store reports them, and a largest number of Queries. Both are
    configuration. A list reads until it has the number asked for, or its key
    ranges end, or the budget is spent. It then returns what it has, with a
-   cursor that holds one key for each Query. The end of a list is a reply
-   with no cursor. A number of rows to skip is refused, since DynamoDB has
-   no offset.
-8. **A count.** A count is given by the store only where one exact Query
-   answers it. Otherwise the keys are read and counted within the budget, or
-   the count is refused.
-9. **The final check stays.** Every item returned is checked, as plan.md
-   requires. The index projects the fields that the check reads, or the
-   items are read from the table by key in a batch.
+   cursor. The end of a list is a reply with no cursor. A number of rows to
+   skip is refused, since DynamoDB has no offset.
+10. **The cursor is sealed.** It holds a place in each Query, and that place
+    can be the key of an item that the check refused. So it is encrypted
+    under a key of the service. A caller can pass it back and cannot read
+    it.
+11. **A count.** A count is given by the store only where one Query holds
+    the whole of the condition, in its key condition and its filter, so that
+    nothing is left to the final check. It costs what reading the items
+    costs, and it is as fresh as its index. Otherwise the items are read and
+    counted within the budget, or the count is refused.
+12. **The final check stays.** Every item returned is checked, as plan.md
+    requires. The index projects the fields that the check reads, ownership
+    fields among them, or the items are read from the table by key in a
+    batch.
 
-The scope rule of contexts.md is what makes step 2 work. Each clause comes
-from one actor, and begins with the ids of the scope that the actor is held
-in. An index on `org_id`, and one on `org_id` with `project_id`, then key
-every clause of an organisation's role and of a project's role.
+**Where the keys come from.** The scope rule of contexts.md is what makes
+step 4 work for most clauses. A clause from a scoped actor begins with the
+ids of the scope that the actor is held in. An index on `org_id`, and one on
+`org_id` with `project_id`, then key every clause of an organisation's role
+and of a project's role. Three sorts of clause get no key from their scope.
 
-A clause from an actor that is held everywhere, such as a group of support
-staff, begins with no id. It is keyed only by the context or by the
-application's query. So a list of every issue in every organisation is
-refused, and support staff name an organisation first. That is the outcome
-wanted here.
+- A clause of a user's own policy begins with `user_id`. A kind of entity
+  that users own needs an index whose partition key is `user_id` alone.
+- A chosen kind is pinned on the context, and not on a stored field, so it
+  gives no key.
+- A clause from an actor that is held everywhere, such as a group of support
+  staff, begins with no id. It is keyed only by the context or by the
+  application's query. So a list of every issue in every organisation is
+  refused, and support staff name an organisation first. That is the outcome
+  wanted here.
 
-The plain check has the same limit on this store. It reads every entity that
-the application's query matches, and where that query gives no key, the read
-is a scan. So on DynamoDB a store may refuse, and parity is stated so:
-wherever the planned read answers, it gives the list that the plain check
-gives.
+A bound adds no key either. It is one more "and" over the whole condition.
+The final check applies it, and its pairs on stored fields can also go into
+each filter.
+
+**Many clauses.** A user with roles in 500 projects brings 500 clauses to a
+list in the context of the organisation alone. Where the application's query
+fixes a key, the clauses share it. "Assigned to me" is one Query on an index
+of `assignee_id` with `org_id`, and the 500 project ids are tested after the
+read, since a filter takes 100 values at most. Where the query fixes none,
+the plan is 500 Queries on `org_id` with `project_id`, each charged at least
+the least that a read costs. The largest number of Queries in step 9 refuses
+such a plan, and the error says to name a project.
+
+**Parity.** The plain check has the same limit on this store. It reads every
+entity that the application's query matches, and where that query gives no
+key, the read is a scan. So on DynamoDB a store may refuse, and parity is
+stated so: wherever the planned read answers, it gives the list that the
+plain check gives. A page that the budget cuts short is the first part of
+that list.
 
 ## 6. Where the tests agree with the specification
 
@@ -177,32 +237,32 @@ the condition of a write. The two always agreed.
 | not equal to 1, and "not" of equals 1 | all the rest: the missing field, the null, the string "1", the lists, the sets |
 | one of 1, 2 | the numbers 1, 1.0 and 2 alone |
 | equals true | the boolean true alone, and never the string "true" |
-| is present | all but the missing field: **the null as well** |
+| is present | all but the missing field: **the null, the lists and the sets as well** |
 
 - **Equality and "one of" are as strict as the specification.** A value of
   one type never equals a value of another, and a missing field fails the
   test.
 - **"Not" is as the specification has it.** It passes a missing field, a
   null, a list and a value of another type. So an exclusion goes into a
-  filter exactly. DynamoDB is neither the store that compares loosely nor
-  the one where a null fails every test, which are the two cases plan.md
-  section 7 guards against.
+  filter as it is written. DynamoDB is neither the store that compares
+  loosely nor the one where a null fails every test, which are the two cases
+  plan.md section 7 guards against.
 - **"Is present" differs.** The specification counts a string, a number and
-  a boolean as a value. DynamoDB counts a stored null, a list and a map as
-  present. So "is present" is sent as a test of the attribute's type: a
-  string, a number or a boolean.
+  a boolean as a value. DynamoDB also counts a stored null, a list and a set
+  as present. A map was not run. Proposed: "is present" is sent as a test of
+  the attribute's type: a string, a number or a boolean.
 - **A boolean cannot key.** `@confidential: true` and `@public: true` filter
-  exactly and key nothing. To key such a pattern, the entity carries a
-  **helper attribute**: a string or a number that the plugin writes when the
-  entity is saved, present only where the pattern's pairs hold. An index on
-  it then holds those entities alone.
-- **A list cannot key.** "`watcher_ids` contains the actor's id" filters
-  exactly and keys nothing. To key it, the application keeps one item for
-  each watcher, in a collection of the actor's own.
-- **Helper tokens as a list do not work here.** plan.md section 6 proposed
-  one list of tokens on each entity. DynamoDB cannot index a list. Each set
-  of fields needs its own helper attribute and its own index, out of the 20
-  that a table has.
+  and key nothing. To key such a pattern, the entity carries a **helper
+  attribute**: a string or a number that the plugin writes when the entity
+  is saved, present only where the pattern's pairs hold. An index on it then
+  holds those entities alone.
+- **A list cannot key.** "`watcher_ids` contains the actor's id" filters and
+  keys nothing. To key it, the application keeps one item for each watcher,
+  in a collection of the actor's own.
+- **Helper tokens as a list do not work here.** plan.md section 6 has one
+  list of tokens on each entity, for a store that can index a list. DynamoDB
+  cannot. Each set of fields needs its own helper attribute and its own
+  index, out of the 20 that a table has.
 
 ## 7. An index trails the table
 
@@ -212,7 +272,8 @@ gives no upper bound.
 
 So a list read from an index can miss an entity saved a moment ago, and can
 show an entity as it was. The final check then runs on what the index
-showed. An issue made confidential a moment ago can still be listed, once.
+showed. An issue made confidential a moment ago can still be listed until
+the index catches up.
 
 - **Accept it.** The store's contract says that a list is as fresh as its
   index. Parity is stated against the state that the index shows.
@@ -234,6 +295,9 @@ affected.
 | A write that carries the access condition | one write | 1 write unit, charged on refusal too | pairs on the entity's own fields alone |
 | A transaction that also tests another record | one transaction | 2 units for each item | adds a pair such as `@project.archived` |
 
+The write units are for the table alone. Each index that holds the item adds
+one, or two where its key changes.
+
 - Proposed: an update and a remove read first, check, and write on a
   version. This closes the gap between the check and the write that plan.md
   section 10 names, and a store that can do it is asked to.
@@ -249,9 +313,18 @@ affected.
 ## 9. The eleven requests
 
 These are the requests of [queries.md](queries.md), planned by the rule. The
-figures assume issues of 1 KB, eventually consistent reads, a project of
-2,000 issues, and the four indexes below, each projecting every attribute.
-`public_k` is a helper attribute, written only where `public` is true.
+figures were worked out from Amazon's rules and not measured on the service.
+They assume the following.
+
+- Issues of 1 KB, and eventually consistent reads.
+- Project `p0` has 2,000 issues, 1,500 of them closed. Project `p1` has
+  2,000, 500 of them open. About one issue in eight is confidential.
+- `u0` is assigned 40 issues in `o0` and 10 in `o1`, and reported about 40
+  in `o0`. `o1` has 200 public issues, none of them among the 10.
+- `state` and `created` are declared required for an issue, so every index
+  below holds every issue that has its partition attributes.
+- `public_k` is a helper attribute, written only where `public` is true.
+- The four indexes below each project every attribute.
 
 | Index | Partition attributes | Sort attributes |
 |---|---|---|
@@ -260,7 +333,7 @@ figures assume issues of 1 KB, eventually consistent reads, a project of
 | `by_assignee` | `assignee_id` | `org_id`, `created` |
 | `public_in_org` | `org_id`, `public_k` | `created` |
 
-| Request | Plan | Read units |
+| Request | Plan | Units |
 |---|---|---|
 | 1. Assigned, this project | `by_assignee` on `u0` and `o0`; filter on `project_id` | 40 read: 5 |
 | 2. Mine, all projects | `by_reporter` on `o0` and `u0`; filter "not confidential, or in `p0`" | about 40 read: 5 |
@@ -269,32 +342,47 @@ figures assume issues of 1 KB, eventually consistent reads, a project of
 | 5. Load by id | a read by key | 0.5 |
 | 6. Assigned, every organisation | two Queries on `by_assignee`, for `o0` with a filter and for `o1`, merged by `created` | 40 and 10 read: 6.5 |
 | 7. Guest in `o1` | `public_in_org` on `o1`, and `by_assignee` on `u0` and `o1`, merged | about 4 a page; 26.5 for all 210 |
-| 8. Derived value decides | `by_project` on `o0` and `p1`, every issue checked in memory | 2,000 read: 250, within the budget |
-| 9. Update and move | a batch read of the issue and its project, then a write on a version | 1, and 1 write unit, and 2 more for each index whose key changes |
-| 10. Remove closed | `by_project` on `o0`, `p0` and `closed`, then a conditional remove of each | 1,500 read: 187.5, and the write units |
+| 8. Derived value decides | `by_project` on `o0` and `p1`, every issue checked in memory | 2,000 read: 250 |
+| 9. Update and move | a batch read of the issue and its project, then a write on a version | 1 read unit, and 5 or 6 write units |
+| 10. Remove closed | `by_project` on `o0`, `p0` and `closed`, then a conditional remove of each | 1,500 read: 187.5, and about 4 write units for each remove |
 | 11. Project report | none | 0 |
 
-- **Request 4** shows what a count costs. An application that shows counts
-  keeps a counter.
-- **Request 6** cannot be one Query with `org_id` in a filter. `org_id` is a
-  key of that index, and a filter may not name it.
+- **Requests 1 and 2** show step 5. `by_project` can serve them too, and
+  would read all 2,000 issues of the project. The index whose key holds the
+  query's own pair is chosen, and reads 40.
+- **Request 4** shows what a count costs. Proposed: an application that
+  shows counts keeps a counter.
+- **Request 6** is two Queries. `org_id` is a sort attribute of
+  `by_assignee`, so a Query takes one value of it, and a filter may not name
+  it.
+- **Request 7** needs step 2. Without the helper, the clause for public
+  issues fixes `org_id` alone, no index serves it, and the request is
+  refused.
 - **Request 8** is the dear one, as it was in queries.md. A grant on a
-  derived value with no declared condition reads the whole project. Kept as
-  one item for each watcher, the same list is one small Query.
-- **Request 10** would read a fifth as much from an index that projects keys
-  alone.
+  derived value with no declared condition reads the whole project, and a
+  budget has to allow 250 units for it. Kept as one item for each watcher,
+  the same list is one small Query.
+- **Request 9** writes the table once, `by_assignee` twice because its key
+  changes, and each other index that holds the issue once.
+- **Request 10** reads each issue whole because the index projects every
+  attribute. An index that projects keys alone would be read for less, where
+  the remove carries its condition in the write.
 
-As the store stands, requests 2, 3, 4, 6, 7, 8 and 10 would each be a Scan
-of the whole table.
+seneca-dynamo-store cannot declare these indexes today, since it takes one
+attribute for each key. With the nearest indexes it can declare, a run
+showed a list by `org_id`, `project_id` and `state` sent as a Query, and a
+list by `org_id` alone, or by `org_id` as one of two values, sent as a Scan.
+So requests 6 and 7 would be Scans of the whole table.
 
 ## 10. seneca-dynamo-store today
 
 Read at commit `c681d24`, and run.
 
-- **A list is a Scan by default.** It is a Query only where the first
-  declared index whose partition key is in the query also has its sort key
-  in the query, or has none, or has it named in `sort$`. A list by `org_id`,
-  with an index on `org_id` and `project_id` declared, was sent as a Scan.
+- **A list is a Scan by default.** It is a Query where the query names the
+  table's own key, or where some declared index has its partition attribute
+  in the query and its sort attribute in the query, absent, or named in
+  `sort$`. The first such index is used. A list by `org_id`, with an index
+  on `org_id` and `project_id` declared, was sent as a Scan.
 - **A limit and a skip are ignored.** Every page is followed, and every item
   is held in memory. The caller gets no cursor.
 - **The table is keyed by `id`,** and an index is declared with one
@@ -308,17 +396,21 @@ Read at commit `c681d24`, and run.
   error, and then goes on to remove the first item of the table. Three items
   became two.
 - **A date is stored as an empty map,** unless its field is declared as a
-  date.
+  date. Once `created` is a key of an index, a save with such a date is
+  refused, because a key attribute takes one type. A null in an indexed
+  attribute is refused in the same way.
 
 What the plan needs of a store for DynamoDB:
 
-1. keys and indexes declared with several attributes, and checked against
-   the table when the service starts;
+1. keys and indexes declared with several attributes, with the attributes
+   that each requires, all checked against the table when the service
+   starts;
 2. a list that is given planned Queries: an index, a key condition, a filter
    with "or", "not", "one of", present and missing, an order, a limit and a
    cursor;
 3. no Scan, unless a setting allows one for a named kind of entity;
-4. a budget for each request, and a cursor in the reply;
+4. a budget for each request, counted in the read units that the store
+   reports, and a sealed cursor in the reply;
 5. a write on a condition, and the id tested on every update;
 6. a consistent read where it is asked for, and a batch read by key.
 
@@ -330,53 +422,68 @@ store.
 
 ## 11. The plugin's own records
 
-[loading.md](loading.md) says what is stored. On DynamoDB the records fit
-one small table.
+[loading.md](loading.md) says what is stored, and in what order it is
+written and read. On DynamoDB the records fit one small table. The sizes
+below assume 0.15 KB for each actor in a reach.
 
-- **The reach of a user, flat.** One item for each actor reached, under the
-  user's id as the partition key. For a user who reaches 19 actors, one
-  Query reads about 3 KB: 0.5 read units and one round trip. Walking the
-  memberships level by level costs about 10 units and three round trips.
-- **What the flat copy costs.** A membership written high up changes the
+- **The reach of a user, as one item.** For a user who reaches 19 actors it
+  is about 3 KB: one read by key, 1 read unit where the read is strongly
+  consistent, and one round trip. One item is written whole, so no reader
+  sees a reach half written. Walking the memberships level by level costs
+  about ten times as much, in three round trips.
+- **The limit of a reach.** An item holds 400 KB, which is a reach of about
+  2,500 actors. A user who reaches more is refused, as loading.md section 7
+  has it.
+- **What the kept copy costs.** A membership written high up changes the
   reach of every user below it. A role of 10,000 users that joins a group is
-  10,000 writes: about 10,000 write units, under a cent, and some seconds of
-  work. Proposed: the items are written first and the version of each reach
-  last, so a reach is never read half written.
-- **Policies.** One item for each version of a stored policy, read by key in
-  a batch. A process keeps each version, so it reads each once.
-- **The read at the gateway.** The version of the reach, the number that
-  changes when a policy is published, and the records of the actors that the
-  context names: one batch read of about four small items. That is 2 read
-  units for each request, or about $0.25 for a million requests.
-- **One number for all policies is a hot key.** Every request reads the same
-  item, and one key takes about 3,000 read units a second. Above that rate
-  the number is kept for each organisation, or each gateway process reads it
-  once a second at most.
+  10,000 reaches: each a read, a write of about 3 KB and a write of its
+  head. That is about 40,000 write units, under three cents, and some
+  seconds of work. The users are found by walking down the memberships, on
+  an index keyed by the actor joined.
+- **Policies.** One item for each version of a stored policy, and one for
+  its head, read by key in a batch. A process keeps each version, so it
+  reads each once.
+- **The read at the gateway.** The head of the reach, the policy number, and
+  the records of the actors that the context names: one batch read of about
+  four small items. Read strongly consistent, as loading.md section 5 needs,
+  that is 4 read units for each request, or about $0.50 for a million
+  requests. Eventually consistent reads would halve it, and a request made a
+  moment after a change could then be answered on the old state.
+- **The policy number is a hot key.** Every request reads it. One key takes
+  about 3,000 read units a second, which is about 3,000 such requests a
+  second. Above that rate the number is kept in several copies. A gateway
+  process reads one copy, and a writer raises them all. The change is in
+  force for every reader once the last copy is written.
 - **Change notices.** A stream of the table's changes arrives in order for
   each item, in what Amazon calls near-real time, with no figure given. It
   can carry change notices, with a bounded delay as the guard.
 
 ## 12. Checks, and what was not verified
 
-**At start-up.** The plugin describes each table and compares it with what
-is declared: the type of each key attribute, the keys and the projection of
-each index, and that each index is active. It then tries each stored policy
-against the declared indexes, and reports a pattern that no index can key.
+**At start-up.** Proposed: the plugin describes each table and compares it
+with what is declared: the type of each key attribute, the keys and the
+projection of each index, and that each index is active. It then tries each
+stored policy against the declared indexes, and reports a pattern that no
+index can key.
 
-**Outside the code.** The role that the service runs as is denied
+**Outside the code.** Proposed: the role that the service runs as is denied
 `dynamodb:Scan` on the tables and their indexes, and denied a PartiQL select
 that would scan. A scan is then a failed call, and not a bill. Local does
 not apply IAM, so this was not run.
 
 **Not verified.**
 
-- Every figure for read units on the service itself. Local does not cut a
-  page at 1 MB read before a filter, and charges nothing for a Query that
-  finds nothing.
+- Every figure for read and write units on the service itself. Local does
+  not cut a page at 1 MB read before a filter, and charges nothing for a
+  Query that finds nothing.
 - Multi-attribute keys on the service, as against Local and the
   documentation.
+- Which key attributes a filter may name on the service. Amazon's page
+  forbids every key attribute, and Local accepted the table's key in a Query
+  on an index.
 - How far an index or a stream trails the table. No figure is published.
-- The charge for a refused condition, which is from the documentation alone.
+- The charge for a refused condition, and the writes to each index, which
+  are from the documentation alone.
 - The prices, which were read from worked examples on the pricing pages.
 - The order of strings that hold characters outside the Basic Multilingual
   Plane. It matters only for a range in the application's own query.
@@ -385,18 +492,21 @@ not apply IAM, so this was not run.
 
 - **plan.md section 6, limits.** "Reads on until it has enough" has no
   bound. On this store a list reads within a budget and may return a short
-  page with a cursor.
+  page with a cursor. A page is then the first part of the list that the
+  limit means, and can be shorter than the limit.
 - **plan.md section 6, helper fields.** A list of tokens cannot be indexed
   here. A helper is one string or number for each set of fields, with its
   own index.
 - **plan.md section 7, the store's contract.** A store may refuse a request
-  it cannot answer from a key. A store's index may trail its table.
+  it cannot answer from a key. A store's index may trail its table. An index
+  serves a clause only where it holds every entity that the clause can
+  match.
 - **plan.md section 8, the Lean.** The model of a store gains declared keys,
-  a plan as a list of keyed reads, and "refused" as an outcome. The theorem:
-  where a plan answers, its merged and checked list is the plain check's
-  list. A second theorem says when a plan exists, in terms of the declared
-  keys and the fixed pairs, so that a policy can be tested against a store's
-  indexes before it is used.
+  required attributes, a plan as a list of keyed reads, and "refused" as an
+  outcome. The theorem: where a plan answers, its merged and checked list is
+  the plain check's list, or the first part of it. A second theorem says
+  when a plan exists, in terms of the declared keys and the fixed pairs, so
+  that a policy can be tested against a store's indexes before it is used.
 
 ## 14. Questions this raises
 
@@ -405,7 +515,8 @@ These add to the questions of [README.md](README.md). All stay open.
 1. **Is a list that cannot be keyed refused?** Proposed: yes, before the
    store is read, with an error that names the index it lacks.
 2. **Is a filtered read allowed, and within what budget?** Proposed: yes,
-   within a budget of read units for each request, set in the configuration.
+   within a budget of read units and a largest number of Queries for each
+   request, both set in the configuration.
 3. **May a page be short?** Proposed: yes. The end of a list is a reply with
    no cursor, and a number of rows to skip is refused on this store.
 4. **May a list be as out of date as an index?** Proposed: yes by default,
@@ -416,4 +527,9 @@ These add to the questions of [README.md](README.md). All stay open.
    each kind, as now. Each kind then has 20 indexes of its own.
 7. **Does the plugin write helper attributes?** Proposed: yes, where the
    configuration declares one for a kind of entity. Each costs an index, and
-   a write unit on a save that changes it.
+   the writes to it on each save that changes it.
+8. **May the plugin require an attribute on every entity of a kind?**
+   Proposed: yes, where an index sorts by it. Otherwise that index cannot
+   serve a list soundly.
+9. **Is the cursor sealed?** Proposed: yes. It can hold the key of an entity
+   that the caller may not see.

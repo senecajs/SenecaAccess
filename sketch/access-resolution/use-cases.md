@@ -12,12 +12,13 @@ that these cases test. It writes no Lean.
   names every kind of its scope, with the scope's ids.
 - **The scope rule.** A policy holds only inside the scope of the actor that
   owns it. An entity says where it is by its ownership fields, and a message
-  that names no entity is placed by the context and the acting user.
+  that names no entity is placed by the context. Where the context names no
+  user, the acting user is its user.
 
 [contexts.md](contexts.md) has the full statements, with the sorts of kind,
 the scope an actor is held in, the completed context, the consistency check
 and bounds. "Option M" below is its proposal that a key of a message, where
-it is named as an ownership field, has to agree with the context.
+it is named as an ownership field, has to repeat the completed context.
 
 ## The common set-up
 
@@ -30,8 +31,10 @@ Every case starts from this set-up and adds to it. The names follow
   `project_id` and `user_id`, the reporter, as in [queries.md](queries.md).
   A `project` record carries `org_id`, and its own kind by its id. A `user`
   record carries its own kind by its id. An organisation's `settings` carry
-  `org_id`. A `draft` carries `org_id` and `user_id`. A `product` of a
-  global catalogue carries nothing.
+  `org_id`. A `product` of a global catalogue carries nothing. contexts.md
+  proposes that an entity which an organisation owns holds a user's id in a
+  plain field. The cases keep `user_id` on an issue as queries.md has it,
+  and only case 14 gives a user's own policy a grant.
 - **Records.** Organisations `o0` and `o1`. Projects `p0`, `p1` and `p2`
   with `org_id: o0`. Project `p5` with `org_id: o1`.
 - **Roles, all of the plain kind `role`.** `m0`, the members of `o0`, record
@@ -198,17 +201,18 @@ Modelled on a private repository on GitHub and a private channel on Slack.
 - **R1.** (a) Misses the confidential issues of `p0`, as in case 6. (b)
   Empty.
 - **Scope rule.** (a) Right: nothing of `p2`, every issue of `p0`. (b) The
-  context is consistent, so it is accepted. MEMBER's exclusion takes out
-  every issue, and the list is empty.
+  context is consistent. MEMBER's exclusion takes out every issue, and the
+  list is empty.
 - **Expected.** (a) Nothing of `p2`. (b) GitHub answers "not found".
 - **List.** (a) `org_id = o0 AND (NOT confidential = true OR project_id =
   p0)`. The pair on the record `project` gives no condition, so it is not
   exact. A copy of `private` on each issue makes it exact. One lookup.
-- **Notes.** In (b) the context is consistent and accepted, so the
-  application must answer "not found" itself. A context that names a project
-  with no record gives the same empty list, so the answer does not tell that
-  `p2` exists. The exclusion sits in MEMBER and spares `dev2`; a bound would
-  deny `p2`'s developers too.
+- **Notes.** In (b) the context is consistent, so the application must
+  answer "not found" itself. A context that names a project with no record
+  gives the same empty list. A member can still tell that `p2` exists where
+  MEMBER grants a message for every project: that message is allowed in the
+  one context and refused in the other. The exclusion sits in MEMBER and
+  spares `dev2`; a bound would deny `p2`'s developers too.
 
 ### 9. An organisation that is a member, and nested groups
 
@@ -266,7 +270,7 @@ Modelled on delegated administration for partners and resellers.
 - **Scope rule.** The message lies in "org o0" only when the context names
   `o0`. (a) allowed, (b) and (c) refused. Right. (d) Without option M it is
   allowed, and an action that reads `org_id` from the message invites into
-  `o1`. With option M it is refused, since `org_id` disagrees with the
+  `o1`. With option M it is refused, since `org_id` does not repeat the
   context.
 - **Expected.** (a) alone. The action works on the context's organisation.
 - **List.** Not a list.
@@ -279,23 +283,25 @@ Modelled on delegated administration for partners and resellers.
 
 Modelled on moving an issue in Jira and transferring a repository on GitHub.
 
-- **Set-up.** Common. `u0` also holds `adm0` and `adm1`.
+- **Set-up.** Common. `u8` holds `adm0` and `adm1`.
 - **Request.** (a) `u0`, context `{ org: o0, project: p0 }`, create an
   issue. (b) `u0`, context `{ org: o0 }`, create an issue with `project_id:
   p0` given by the client. (c) `u0`, context `{ org: o0 }`, update issue
-  `i3` from `p0` to `p1`. (d) `u0`, context `{}`, update project `p0` from
+  `i3` from `p0` to `p1`. (d) `u8`, context `{}`, update project `p0` from
   `org_id: o0` to `o1`.
-- **R0.** (a) and (b) allowed by the pinned DEV. (c) Refused unless `u0` is
-  a developer of `p1`. (d) Allowed by the pinned ADMIN copies.
-- **R1.** (a) allowed. (b) and (c) refused, since `dev0` is not in force.
-  (d) Refused, since no scoped policy holds in `{}`.
-- **Scope rule.** (a) The plan fills `org_id` and `project_id` from the
-  context. DEV allows it. (b) The new issue lies in "org o0, project p0", so
-  DEV allows it. (c) The stored issue is in `p0`, so DEV holds. The updated
-  issue is in `p1`, which needs a role there. Refused without one, as Jira
-  asks for rights at both ends. (d) The stored record lies in `adm0`'s scope
-  and the updated one in `adm1`'s. Allowed, as GitHub asks for rights at
-  both ends.
+- **R0.** (a) and (b) allowed by the pinned DEV. (c) Refused: the pinned DEV
+  does not match an issue of `p1`, and MEMBER grants no save. (d) Allowed by
+  the pinned ADMIN copies.
+- **R1.** (a) allowed. (b) and (c) refused, since `dev0` is not in force
+  where the context names no project. (d) Refused, since no scoped policy
+  holds in `{}`.
+- **Scope rule.** (a) contexts.md proposes that the plugin fills `org_id`
+  and `project_id` from the context. DEV allows it. (b) The new issue lies
+  in "org o0, project p0", so DEV allows it. (c) The stored issue is in
+  `p0`, so DEV holds. The updated issue is in `p1`, where `u0` holds only
+  `m0`, and MEMBER grants no save. Refused, as Jira asks for rights at both
+  ends. (d) The stored record lies in `adm0`'s scope and the updated one in
+  `adm1`'s. Allowed, as GitHub asks for rights at both ends.
 - **Expected.** As the scope rule gives.
 - **List.** Not a list.
 - **Notes.** A create leaves `user_id` empty unless a rule fills it from the
@@ -333,42 +339,56 @@ Modelled on a shop where merchants are organisations.
 
 Modelled on a personal account on GitHub, a profile and drafts.
 
-- **Set-up.** `u0` owns OWN, `sys:entity, cmd:*, name:draft` and
-  `sys:entity, cmd:*, name:user`. Draft `dr1` is `{ org_id: o0, user_id: u0
-  }`, and `dr2` is `{ org_id: o0, user_id: u1 }`. `u0` has left `o1`, and
-  `i9`, `{ org_id: o1, user_id: u0 }`, is an issue it reported there.
+- **Set-up.** `u0` owns OWN: `sys:entity, cmd:*, name:user`, `sys:entity,
+  cmd:*, name:token` and `role:account, cmd:logout`. A `token` carries
+  `user_id` alone. Drafts are set up in two versions. In version A a `draft`
+  carries `org_id` and `user_id`, and OWN also grants `sys:entity, cmd:*,
+  name:draft`. In version B, as contexts.md proposes, a `draft` carries
+  `org_id` and holds its author in the plain field `author_id`. MEMBER then
+  grants `sys:entity, cmd:*, name:draft` with `@author_id` left open for the
+  acting user's id. Draft `dr1` is in `o0` and is `u0`'s. Draft `dr2` is in
+  `o0` and is `u1`'s. Organisations `o2` and `o9` have records. `u0` wrote
+  draft `dr9` in `o2` and has since left it. `u0` never had a part in `o9`.
 - **Request.** (a) `u0`, context `{ org: o0 }`, a list of drafts. (b) `u0`,
   context `{ org: o0 }`, load the record of `u0`. (c) `u0`, context `{ org:
-  o0 }`, `cmd:logout`, granted by OWN. (d) `u0`, context `{ org: o1 }`, load
-  `i9`, with OWN granting `name:*`.
-- **R0.** OWN must pin `@user_id: 'u0'`, or (a) lists `dr2`. OWN is the
-  user's own, so a literal pin works.
-- **R1.** OWN holds only when the context names `user: u0`. (a) and (b)
-  refused in `{ org: o0 }`. In `{ org: o0, user: u0 }` every issue list
-  narrows to issues `u0` reported. Wrong both ways.
-- **Scope rule.** (a) `dr1` lies in "user u0", `dr2` does not. Right with no
-  pin. (b) The record carries `user` by its id. Right. (c) The acting user
-  counts as named for a message that names no entity, so the message lies in
-  "user u0". Allowed. Right. (d) `i9` lies in "user u0", and `{ org: o1 }`
-  is consistent. With OWN as first written, refused: it grants no issue.
-  With OWN granting `name:*`, allowed: a leak.
-- **Expected.** (a), (b) and (c) as the scope rule gives. (d) refused, as
-  GitHub removes access when a member leaves.
-- **List.** (a) `org_id = o0 AND user_id = u0`. One lookup.
-- **Notes.** On an issue `user_id` means the reporter, yet it chooses
-  policies. So a user's own policy names the kinds of entity that users own,
-  as OWN first did. An application that cannot keep to that carries `user`
-  only on what users own, and holds the reporter in a plain field.
+  o0 }`, `role:account, cmd:logout`. (d) `u0`, context `{ org: o2 }`, load
+  `dr9`. (e) `u0`, context `{}`, create a draft with `org_id: o9`.
+- **R0.** Version A: OWN must pin `@user_id: 'u0'`, or (a) lists `dr2`. (d)
+  is refused, since `u0` no longer reaches `o2`. (e) is allowed: a leak.
+  Version B: MEMBER needs a copy for each user, with that user's id.
+- **R1.** OWN holds only when the context names `user: u0`. (b) and (c) are
+  refused in `{ org: o0 }`. In `{ org: o0, user: u0 }` every list narrows to
+  what `u0` owns. Wrong both ways.
+- **Scope rule.** (b) The record carries `user` by its id, so OWN holds.
+  Right. (c) The context names no user, so the acting user is the user of
+  the context, and the message lies in "user u0". Allowed. Right. Version A:
+  (a) `dr1` lies in "user u0" and `dr2` does not. Right. (d) `dr9` lies in
+  "user u0", so OWN allows it: a leak. (e) The new draft lies in "user u0",
+  so OWN allows it, and `u0` has put a draft into `o9`: a leak. Version B:
+  (a) `m0` holds for both drafts, and the open value keeps its grant to
+  `dr1`. Right. (d) and (e) Nothing that `u0` holds is in force in `o2` or
+  in `o9`. Refused. Right.
+- **Expected.** As version B gives. GitHub removes access when a member
+  leaves.
+- **List.** (a) Version B: `org_id = o0 AND author_id = u0`. One lookup, on
+  an index of `org_id` with `author_id`.
+- **Notes.** A user lies in no organisation. So the kind `user` on an entity
+  lets that user's own policy in, whatever organisation the entity is in.
+  Version B keeps `user` off what an organisation owns. The same holds for
+  an issue. With `user_id` as an ownership field for the reporter, a user's
+  own policy that grants issues reads what the user reported in an
+  organisation the user has left.
 
 ### 15. A role that must be chosen
 
 Modelled on GitHub's sudo mode and on assuming a role in AWS.
 
-- **Set-up.** `adm0` is of the chosen kind `sudo`, record `{ org_id: o0 }`,
-  so its scope is "org o0, sudo adm0". `u0` is a member of it.
-- **Request.** `u0` saves `o0`'s settings, in (a) `{ org: o0, sudo: adm0 }`
+- **Set-up.** Role `root0` is of the chosen kind `sudo`, record `{ org_id:
+  o0 }`, and owns ADMIN. Its scope is "org o0, sudo root0". `u0` is a member
+  of it.
+- **Request.** `u0` saves `o0`'s settings, in (a) `{ org: o0, sudo: root0 }`
   and (b) `{ org: o0 }`.
-- **R0.** Every ADMIN pattern pins `$sudo: 'adm0'`, a copy for each actor.
+- **R0.** Every ADMIN pattern pins `$sudo: 'root0'`, a copy for each actor.
 - **R1.** (a) allowed. (b) refused. Right.
 - **Scope rule.** The settings carry `org` as `o0`, and only (a) names the
   chosen kind. (a) allowed, (b) refused. `m0` and `dev0` are plain roles, so
@@ -377,8 +397,8 @@ Modelled on GitHub's sudo mode and on assuming a role in AWS.
 - **List.** In (a), a list of settings sends `org_id = o0`. One lookup.
 - **Notes.** A chosen role adds to the others, whereas assuming a role in
   AWS replaces them. The time limit of sudo mode belongs to the gateway. A
-  context `{ sudo: adm0 }` that names no organisation is completed from
-  `adm0`'s record, to `{ org: o0, sudo: adm0 }`.
+  context `{ sudo: root0 }` that names no organisation is completed from
+  `root0`'s record, to `{ org: o0, sudo: root0 }`.
 
 ### 16. A suspended organisation, a plan without a feature, a freeze
 
@@ -388,11 +408,12 @@ Modelled on the service control policies of AWS.
   load. `o0`'s plan has no export: its bound grants everything and excludes
   `role:export`. `p0` is frozen: its bound grants everything and excludes
   `cmd:save` and `cmd:remove`. A support user `s1` holds a group that grants
-  everything everywhere.
+  everything everywhere. `u4` holds `adm0`, and ADMIN here also grants
+  `role:export, cmd:run`.
 - **Request.** (a) `adm1`'s holder, context `{ org: o1 }`, save settings.
   (b) `u0`, context `{ org: o0 }`, save issue `i3` of `p0`. (c) `s1`,
   context `{ org: o1 }`, save an issue. (d) `u4`, context `{ org: o0 }`,
-  `role:export`.
+  `role:export, cmd:run`.
 - **R0.** Cannot deny for everyone. Each template, each user's policy and
   each site group needs its own exclusion on the organisation's record, and
   one omission leaks.
@@ -400,27 +421,29 @@ Modelled on the service control policies of AWS.
 - **Scope rule.** Without bounds, the same as R0. With bounds: (a) refused,
   since the settings lie in "org o1"; (b) refused, since `i3` lies in `p0`'s
   scope whatever the context names; (c) refused, since a bound binds whoever
-  acts; (d) refused, since the context names `o0`.
+  acts; (d) ADMIN allows it, and `o0`'s bound refuses it, since the context
+  names `o0`.
 - **Expected.** Denied for everyone, unless the maintainer names an
   exemption. AWS exempts its management account.
 - **List.** A bound adds its own condition, joined by "and". For a list of
   issues in `o1` the suspension bound allows every load, so it adds nothing.
 - **Notes.** These are bounds of a place. A bound is a policy, so "only
   billing" can be written. A user is of a carried kind, so the bound of a
-  place that a user owns binds everyone who works on an entity carrying that
-  user's id. What limits the user's own acts is the bound of a credential
-  (case 17). In `{}` no organisation's bound applies to a message that names
-  no entity, so a site group that grants `role:export` escapes `o0`'s plan
-  there.
+  place that a user owns binds the user's own messages, and everyone who
+  works on an entity carrying that user's id. What limits everything one
+  user does is the bound of a credential (case 17). In `{}` no
+  organisation's bound applies to a message that names no entity, so a site
+  group that grants `role:export` escapes `o0`'s plan there.
 
 ### 17. An API token with less access than its user
 
 Modelled on GitHub's fine-grained tokens, which have one resource owner.
 
 - **Set-up.** Token `tk1` acts for `u0`. It is limited to `o0` and to
-  reading. It carries the bound of a credential: the scope "org o0", and a
-  policy READONLY that grants `sys:entity, cmd:load`.
-- **Request.** `tk1` lists issues, then saves an issue of `o0`.
+  reading. It carries the bound of a credential, with one part: the scope
+  "org o0", and a policy READONLY that grants `sys:entity, cmd:load`.
+- **Request.** `tk1`, context `{}`, lists issues, then saves an issue of
+  `o0`.
 - **R0.** No intersection. A token as its own actor is a union, and keeps
   its access after `u0` loses it.
 - **R1.** The same as R0.
@@ -431,8 +454,10 @@ Modelled on GitHub's fine-grained tokens, which have one resource owner.
 - **List.** `org_id = o0`, with `u0`'s clauses as in case 6. One lookup.
 - **Notes.** READONLY grants no message that names no entity, so the token
   sends none. A token that may send one has it granted in its bound, and the
-  context then has to name `o0`. A service account is its own actor, and the
-  union suits it.
+  context then has to name `o0`. The token reads nothing that lies outside
+  "org o0", and so not the catalogue of case 13. A second part with no scope
+  would grant that. A service account is its own actor, and the union suits
+  it.
 
 ### 18. Support staff in any organisation, and impersonation
 
@@ -441,10 +466,10 @@ Modelled on the support tools of help desks.
 - **Set-up.** Group `gsup`, no fields, owns SUPREAD, `sys:entity, cmd:load,
   name:*`. `s1` is a member. In a consent variant, `o1` creates role `sup1`,
   record `{ org_id: o1 }`, with SUPREAD and member `gsup`, and `gsup` owns
-  nothing.
+  nothing. `u0`'s own policy grants `role:account, cmd:set_password`.
 - **Request.** (a) `s1`, context `{ org: o1 }`, a list of issues. (b) `s1`,
   context `{}`, a list of issues. (c) `s1` acts as `u0` in `{ org: o0 }` and
-  sets the password.
+  sends `role:account, cmd:set_password`.
 - **R0.** (a) Refused, since `s1` does not reach `o1`. Support must join
   every organisation, or be exempt.
 - **R1.** (a) `gsup` holds everywhere. Right. (b) Every issue of every
@@ -452,8 +477,9 @@ Modelled on the support tools of help desks.
 - **Scope rule.** (a) `gsup` is reached straight from `s1`, so it holds
   everywhere. The context is consistent. Right. In the consent variant
   `sup1` holds only in `o1`. (b) As R1. (c) The acting user is `u0`, so
-  `u0`'s policies hold. The credential of the impersonation carries a bound
-  that grants everything and excludes `cmd:set_password`. Refused.
+  `u0`'s own policy holds and allows it. The credential of the impersonation
+  carries a bound that grants everything and excludes `cmd:set_password`.
+  Refused.
 - **Expected.** Support reads, and cannot act as the user in full.
 - **List.** (a) `org_id = o1`. One lookup. (b) No condition: a scan of every
   tenant.
@@ -468,8 +494,9 @@ collaborators.
 - **Set-up.** Document `d7`, `{ org_id: o0, project_id: p0 }`. `u9` is in
   `o1` alone. In version A, role `sh7`, record `{ org_id: o0, project_id: p0
   }`, owns `sys:entity, cmd:load, name:doc, @id: 'd7'`. In version B, `doc`
-  is a carried kind, `sh7`'s record is `{ doc_id: d7 }`, and it owns the
-  shared VIEWER template, with no pin.
+  is a carried kind, `sh7`'s record names the document by `doc_id: d7`, and
+  it owns DOCVIEW, `sys:entity, cmd:load, name:doc` and `sys:entity,
+  cmd:load, name:comment`, with no pin.
 - **Request.** (a) `u9`, context `{}`, what is shared with `u9`. (b) `u9`,
   context `{ org: o0, project: p0 }`, load `d7`.
 - **R0.** (a) Right. (b) Valid only if `u9` reaches `o0`, so `sh7` joins
@@ -480,34 +507,41 @@ collaborators.
   `d7` carries `doc` by its id, and comments carry `doc_id`. Right in both,
   with no pin.
 - **Expected.** As the scope rule gives.
-- **List.** (a) Version A: `org_id = o0 AND project_id = p0 AND id = d7`.
-  One lookup, or a read by id.
-- **Notes.** A move of `d7` breaks version A and not version B. `u9` needs
-  no membership of `o0`.
+- **List.** (a) In both versions, `org_id = o0 AND project_id = p0 AND id =
+  d7`: a read by id.
+- **Notes.** A move of `d7` rewrites every record that carries `doc_id: d7`,
+  which finds `sh7` in version B. In version A only a value in a pattern
+  ties `sh7` to `d7`, so the move leaves it behind. `u9` needs no membership
+  of `o0`.
 
 ### 20. A context the user has no part in, and an inconsistent context
 
-- **Set-up.** Common. Group `gpub`, no fields, reached by every user, owns
-  `sys:entity, cmd:load, name:issue, @public: true`. MEMBER also grants
-  `role:report, cmd:project`.
-- **Request.** (a) `u0`, context `{ org: o9 }`, a list of issues. (b) `u1`,
-  context `{ org: o0, project: p5 }`, where `p5` is in `o1`, `role:report,
-  cmd:project`.
-- **R0.** (a) Refused. (b) Valid if `u1` reaches `p5`. MEMBER's pin on
-  `$org` holds, and the report on `p5` leaks.
-- **R1.** (a) `gpub` alone. (b) Allowed, and the report leaks.
-- **Scope rule.** (a) The context is consistent, and only `gpub` holds.
-  `o9`'s public issues. (b) The context is refused, because `p5`'s record
-  disagrees with `o0`. Right.
+- **Set-up.** Common. Group `gpub`, no fields, reached straight from every
+  user, owns `sys:entity, cmd:load, name:issue, @public: true`. MEMBER also
+  grants `role:report, cmd:project`.
+- **Request.** (a) `u0`, context `{ org: o9 }`, an organisation that `u0`
+  has no part in, a list of issues. (b) `u0`, context `{ org: o0, project:
+  p5 }`, where `p5` is in `o1`, `role:report, cmd:project`.
+- **R0.** (a) Refused, since `u0` does not reach `o9`. (b) Valid, since `u0`
+  reaches both `o0` and `p5`. MEMBER's pin on `$org` holds, and the report
+  on `p5` leaks.
+- **R1.** (a) `gpub` alone. (b) `m0` is in force, since the context names
+  `o0`. Allowed, and the report leaks.
+- **Scope rule.** (a) Nothing that `u0` holds is scoped to `o9`, so only
+  `gpub` holds: `o9`'s public issues. The answer is of the same kind where
+  `o9` has no record. (b) The context is not consistent, because `p5`'s
+  record disagrees with `o0`. So no policy scoped to an organisation or a
+  project is in force, and `m0` is not. Refused. Right.
 - **Expected.** (a) What `gpub` means. (b) Refused.
 - **List.** (a) `org_id = o9 AND public = true`. One lookup.
 - **Notes.** No reach check is needed. The consistency check closes (b),
-  which leaks under both other rules.
+  which leaks under both other rules. A context that is not consistent is
+  answered as one that `u0` has no part in, so `gpub` still holds in it.
 
 ### 21. A group reached only through a role in another organisation
 
-- **Set-up.** The administrator of `o1` adds `gst1` to group `gAI`, no
-  fields, which owns `role:ai, cmd:summarise`. `o0` has not bought it.
+- **Set-up.** A site administrator adds `gst1` to group `gAI`, no fields,
+  which owns `role:ai, cmd:summarise`. `o0` has not bought it.
 - **Request.** `u0`, `role:ai, cmd:summarise`, in (a) `{ org: o0 }`, (b)
   `{}` and (c) `{ org: o1 }`.
 - **R0.** (a) and (b) allowed, unless `gAI` pins `$org`. A leak.
@@ -518,8 +552,10 @@ collaborators.
 - **Notes.** If `gAI` is also reached straight from `u0`, it holds
   everywhere again. A role of `o0` has its own scope, so `gst1` added to it
   would hold in `o0`. contexts.md proposes that a membership carries the
-  ownership fields of the actor joined. The write is then checked in `o0`,
-  where the administrator of `o1` holds nothing.
+  ownership fields of the actor joined. That write is then checked in `o0`,
+  where the administrator of `o1` holds nothing. A membership of `gAI`
+  carries nothing, so only someone who holds a policy everywhere can write
+  it.
 
 ### 22. 500 project roles, and 5,000 projects every member reads
 
@@ -538,8 +574,9 @@ collaborators.
 - **Expected.** As the scope rule gives.
 - **List.** (a) In `p17`, `org_id = o0 AND project_id = p17`, one lookup.
   Over `o0`, `org_id = o0 AND assignee_id = u7 AND project_id` is one of 500
-  ids: 500 lookups, or one lookup on `org_id` that reads every issue of `o0`
-  and filters. (b) One lookup.
+  ids. That is 500 lookups on an index of `org_id` with `project_id`, or one
+  lookup on an index of `assignee_id` with `org_id`, with the 500 ids tested
+  after the read. dynamodb.md section 5 has the rule. (b) One lookup.
 - **Notes.** An organisation-wide role scales, and roles in many projects do
   not.
 
@@ -547,14 +584,14 @@ collaborators.
 
 R3 lets the context only filter. An actor is in force when its scope does
 not contradict the context, and its policy is then asked about every entity
-within the context. It leaks in cases 6, 7, 8, 10, 11, 12, 13, 14, 15, 21
-and 22.
+within the context. It leaks in many of the cases, among them 6, 7, 10, 13,
+21 and 22.
 
 Case 6 shows it. `u0` lists issues in `{ org: o0 }`. `dev0`'s scope, "org
 o0, project p0", does not contradict the context, so DEV holds. It is then
 asked about every issue of `o0`, and grants each one. `u0` reads the
-confidential issues of `p1`, and every issue of the private `p2`. In `{}`
-the same DEV grants every issue in the store.
+confidential issues of `p1`, and every issue of `p2`. In `{}` the same DEV
+grants every issue in the store.
 
 ## Summary
 
@@ -570,10 +607,10 @@ the same DEV grants every issue in the store.
 | 8 Private project | right | misses roles | right | no | "not found" |
 | 9 Organisation as member | guests leak | right | right | no | who reaches `o0` |
 | 10 Agency | right, copied | empty dashboard | right | no | two owners of a kind |
-| 11 No entity | right, pinned | message keys leak | right with option M | no | keys not named as fields |
-| 12 Create, move | right, pinned | refuses moves | right | no | `user_id`; migrations |
+| 11 No entity | message keys leak | message keys leak | right with option M | no | keys not named as fields |
+| 12 Create, move | right, pinned | refuses (b) and (d) | right | no | `user_id`; migrations |
 | 13 No field of a kind | right | leaks | right | no | |
-| 14 Own things | pinned | wrong | right, with a narrow grant | no | which kinds carry `user` |
+| 14 Own things | pinned, a copy for each user | wrong | right, where an organisation's entities carry no `user` | no | which kinds carry `user` |
 | 15 Chosen role | pinned | right | right | no | |
 | 16 Suspension, plan, freeze | cannot | cannot | right with bounds | yes | exemptions |
 | 17 Token | cannot | cannot | right with a bound | yes | |
@@ -587,14 +624,18 @@ the same DEV grants every issue in the store.
 
 **Where R1 fails.** R1 is right only when the context names every kind of
 every scope that matters. It fails each view that crosses projects or
-organisations, in cases 6, 7, 8, 10 and 22. It leaks where an entity does
-not carry a kind of a scope (case 13), and through empty-scope groups (case
-21).
+organisations, in cases 6, 7, 8, 10, 19 and 22, and it refuses the create
+and the move of case 12. It refuses a user's own things unless the context
+names the user (case 14). It leaks where an entity does not carry a kind of
+a scope (case 13), through empty-scope groups (case 21), through a message's
+own keys (case 11) and through an inconsistent context (case 20).
 
 **Where R0 fails.** R0 needs a pinned copy of every template for every actor
 (case 2). Its reach check needs memberships that leak or cost (cases 4, 9,
-19 and 22), and it refuses support (case 18). It leaks an inconsistent
-context (case 20).
+19 and 22), and it refuses support (case 18). It leaks through a message's
+own keys (case 11), through an inconsistent context (case 20) and through a
+group that forgets a pin (case 21). It has no bound, so it cannot deny for
+everyone or limit a token (cases 16 and 17).
 
 **What the scope rule costs.**
 
@@ -603,18 +644,23 @@ context (case 20).
 - A list's condition has a clause for each scoped actor that can hold: 500
   in case 22.
 - Scopes are copied into actor records, so a move is a migration (case 12).
-- Every ownership field chooses policies. So a user's own policy names the
-  kinds of entity it grants, or a reporter's `user_id` is not an ownership
-  field (case 14).
+- Every ownership field chooses policies. So an entity that an organisation
+  owns holds a user's id in a plain field, or the user's own policy reaches
+  into the organisation (case 14).
 - In an empty context a message that names no entity gets no policy scoped
   to an organisation, and no bound of one (cases 11 and 16).
 - Option M holds only for keys named as ownership fields (case 11).
 - The bound of a place that a user owns binds others who work on that user's
   entities (case 16).
 
-**What stays open.** Exemptions from bounds. Which memberships a tenant may
-write (cases 9 and 21): contexts.md proposes that the write is checked in
-the scope of the actor joined. Who fills `user_id` on a create (case 12).
+**What stays open.** Exemptions from bounds (case 16). What a refused load
+answers (case 8). Who reaches an organisation that is itself a member (case
+9). An entity with two owners of one kind (case 10). Keys of a message that
+are not named as ownership fields (case 11). Who fills `user_id` on a
+create, and how a move is carried out (case 12). Which kinds of entity carry
+`user` (case 14). Which memberships a tenant may write (cases 9 and 21):
+contexts.md proposes that the write is checked in the scope of the actor
+joined. Long lists of clauses (case 22).
 
 ## Sources
 
