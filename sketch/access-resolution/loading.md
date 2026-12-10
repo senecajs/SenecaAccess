@@ -41,7 +41,8 @@ worked out from them.
   give the actor its scope. The configuration says which ownership fields
   the record of each kind must carry, and a record that lacks one counts as
   no record. Where bounds are adopted, a record may name a second stored
-  policy as its bound.
+  policy as its bound. contexts.md section 5 says who may write the fields
+  that name the two.
 - **A membership.** A member actor and the actor it is a member of.
 - **The reach of a user.** Every actor the user reaches by membership, in
   any number of steps. Each is listed with the actors that led to it. This
@@ -70,7 +71,7 @@ Proposed.
 |---|---|---|---|---|
 | 1. Identify | the meta data of the message | the acting user's id, the operation context, the stamps | no | nothing |
 | 2. Resolve | the user's id | the user's reach, and the records of its actors | yes, one read, and one more for records not kept | the reach under the user's id and its version, the records under the policy number |
-| 3. Complete | the context | the completed context, or the fact that it is not consistent | yes, one read, unless the gateway did it | the policy number |
+| 3. Complete | the context | the completed context, or the fact that it is not consistent | yes, one read, unless the records are kept | the policy number |
 | 4. Select | the reach with its records, the completed context, and for an entity its ownership fields | the actors in force, each with the scope it is held in | no | the same, with the policy number |
 | 5. Fetch | the ids of the policies in force | their heads, and the stored versions | yes, unless kept | the policy number, and the policy's id and version |
 | 6. Build | a stored version | a policy as the specification has it, or an error | no | with step 7 |
@@ -81,12 +82,14 @@ Three steps wait: resolving the reach, completing the context, and fetching
 a head or a version that is not kept. A process that keeps nothing makes up
 to four reads in turn for its first message: the reach, the records of its
 actors, the heads of their policies, and the versions. Each needs what the
-one before found. A stored policy and an actor's record are shared by many
-users and change rarely, so a process fetches each once, and makes one read
-for a user who is new to it. A reach belongs to one user and changes when a
-membership does. So for a process that has been running a while, the waits
-in steps 1 to 7 are these: the first message of a user, the first after that
-user's reach changed, and the first after anything was published.
+one before found. The records of the actors that the context names are asked
+for with the reach, since the message names them. A stored policy and an
+actor's record are shared by many users and change rarely, so a process
+fetches each once, and makes one read for a user who is new to it. A reach
+belongs to one user and changes when a membership does. So for a process
+that has been running a while, the waits in steps 1 to 7 are these: the
+first message of a user, the first after that user's reach changed, and the
+first after anything was published.
 
 The facts of step 8 wait as well, for an entity that has to be read. That
 wait is separate, and plan.md section 6 and dynamodb.md deal with it.
@@ -139,7 +142,9 @@ memberships. A test can check it: walk the memberships, and compare.
 The records of the actors that the context names are read. Where each has a
 record and they agree, they give the completed context. Otherwise the
 context is not consistent, and point 6 of the rule in contexts.md applies:
-the completed context gives the user alone.
+the completed context gives the user alone. Each service that checks a
+message does this itself, from records that it keeps under the policy
+number. The gateway does not, and section 6 says why.
 
 To define: "consistent" and the completed context. To prove: statement 6 of
 contexts.md section 6, on what a user with no part in a context can learn
@@ -180,21 +185,21 @@ A stored policy becomes a policy of the specification in three moves.
    one key twice is refused there as well. contexts.md proposes one more
    refusal: a pattern that names a system value of a kind.
 3. Each granted pattern is given the ids of a scope that the actor is held
-   in, once for each such scope. A granted pattern that already names a
-   field which this move pins is refused, since the pin would give that key
-   twice. contexts.md section 5 describes the two forms. One is for a
-   message that names no entity, pinned on the system values of the
-   completed context. The other is for a request on an entity. It is built
-   for the kind of entity, and pinned on the fields by which that kind of
-   entity carries each kind of the scope. To prove, for each form: the
-   pinned policy allows a request exactly when the request lies in the scope
-   and the policy as stored allows it.
+   in, once for each such scope. A granted pattern may already name a field
+   that this move pins. Where the values agree, nothing is added. Where they
+   differ, the pattern is left out of that form, since it can match nothing
+   that lies in the scope. So no pattern gives a key twice. contexts.md
+   section 5 describes the two forms. One is for a message that names no
+   entity, pinned on the system values of the completed context. The other
+   is for a request on an entity. It is built for the kind of entity, and
+   pinned on the fields by which that kind of entity carries each kind of
+   the scope. To prove, for each form: the pinned policy allows a request
+   exactly when the request lies in the scope and the policy as stored
+   allows it.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it
-is loaded, because the store can be written by other code. The refusal of
-the third move depends on the owner. So it is also made when an actor's
-record is written to name a policy.
+is loaded, because the store can be written by other code.
 
 The third move is how the rule is stated, and it need not be how it is run.
 By its theorem, an implementation tests that the request lies in the scope,
@@ -242,17 +247,21 @@ entity.
 contexts.md section 7 proposes bounds as an option. A bound is a stored
 policy. It is fetched, built, prepared and kept as any other.
 
-- **The bound of a place** is named by the record of its actor. For a
-  message that names no entity, the actors are those that the completed
-  context gives, and step 3 has read their records. For an entity they are
-  the actors that its ownership fields name. So a list reads the record of
+- **The bound of a place** is named by the record of its actor, which is an
+  organisation or a project. For a message that names no entity, they are
+  the organisation and the project that the completed context gives, and
+  step 3 has read their records. For an entity they are the organisation and
+  the project that its ownership fields name. So a list reads the record of
   each organisation and project that its entities name, once, and keeps them
-  under the policy number.
+  under the policy number. A user owns no bound of a place, as contexts.md
+  section 7 explains.
 - **The bound of a credential** is named by the credential's record, which
   has a version as a reach has. The identification names the credential by
   its id. The gateway reads that record to identify the user, and stamps its
   version beside the other two numbers. A service keeps the parts of the
-  bound under the credential's id and that version.
+  bound under the credential's id and that version. The record may name more
+  than one bound, and each must allow: the credential's own, and one that
+  every credential of its user carries.
 
 A request is then allowed when a policy in force allows it and every bound
 that applies allows it (`Policy.both`).
@@ -320,8 +329,21 @@ The first way is safe only with an order of writing and of reading.
 
 - **A writer puts the data first and the number last.** A new version of a
   policy is written, then the head is moved, then the policy number is
-  raised. A reach is written whole, with its new version inside, and then
-  its head.
+  raised. An actor's record is written, then the policy number is raised. A
+  reach is written whole, with its new version inside, and then its head.
+- **A writer records the change before it starts.** A writer that stops
+  between the data and the number leaves the old number standing. A service
+  that keeps the old data then goes on using it, a service that keeps
+  nothing reads the new, and nothing ends that until some other change
+  raises the number. So the writer first stores a record of the change it is
+  about to make, and removes that record after its last write. A record that
+  is older than a stated age counts as left behind. The plugin looks for
+  such records at a stated interval, and a process that finds one finishes
+  the change: it moves the head, raises the number, or works out and writes
+  the reaches that remain. Raising a number a second time costs some reads
+  and changes no answer. Until the change is finished, some services answer
+  by the old state and some by the new. The age and the interval bound how
+  long that lasts.
 - **A reader takes the number first and the data after.** The gateway reads
   the numbers. A service reads the data later, when it finds that a stamp is
   ahead of what it keeps. What it then keeps, it keeps under the stamp of
@@ -352,8 +374,8 @@ Four smaller points.
   finds no head, the stamp says so, and a service then takes the reach of
   the user alone, whatever it keeps.
 - A change of membership can touch the reach of many users. It is complete
-  when the last of them is written. The writer records what it is about to
-  do before it starts, so that another process finishes the work where the
+  when the last of them is written. The writer's record of the change covers
+  the whole of it, so that another process finishes the work where the
   writer stops part way.
 - A stamp is good for a stated time, a few seconds by default. A service
   that meets an older one reads the numbers itself. So a chain of messages
@@ -387,18 +409,25 @@ Proposed. For each request, the gateway:
 1. finds the acting user, as `seneca-gateway-auth` does now, and puts the
    user's id in the identification;
 2. sets the operation context from what the client names, as ids;
-3. reads, in one batch and strongly consistent, the head of the user's
-   reach, the policy number, and the records of the actors that the context
-   names;
-4. completes the context from those records, or marks it as not consistent;
-5. stamps the identification with the two numbers and the time;
-6. removes what a client may not set, as it removes `id$` now.
+3. reads, in one batch and strongly consistent, the two numbers: the head of
+   the user's reach, and the policy number;
+4. stamps the identification with the two numbers and the time;
+5. removes what a client may not set, as it removes `id$` now.
+
+The gateway reads numbers, and no data. The context is completed by each
+service that checks a message, from the records of the actors that the
+context names. The service keeps those under the policy number, as it keeps
+any actor's record. Reading those records at the gateway, in the same batch
+as the numbers, would break the order of section 5. A batch read promises no
+order among its items. So it can return a record as it stood before a
+change, beside the number as it stands after. A context completed from that
+record would then travel under a current stamp.
 
 The gateway's own hooks can wait, so none of this needs anything new.
 
 A message that begins elsewhere has no gateway: one from a timer, a
 scheduled job or the set-up of a plugin. Where such a message carries an
-identification, the code that starts it does steps 3 to 5, or the inward
+identification, the code that starts it does steps 3 and 4, or the inward
 task of the first service does, which is one more reason for that task to be
 able to wait. Where it carries none, it is the system's own, as plan.md
 section 5 proposes. The system's policy is configuration, so nothing is
@@ -409,8 +438,9 @@ The waits, then:
 - **At the edge, for every request:** the small read of step 3.
 - **In any service, on the first message of a user or after a change:** the
   read of the reach, and of any actor's record, head or version not yet
-  kept. This is the wait that the check itself has to make, and
-  interception.md is about how.
+  kept. The records of the actors that the context names are among them.
+  This is the wait that the check itself has to make, and interception.md is
+  about how.
 - **In any service, for an entity operation:** the read of the entity, where
   the answer needs its fields and the operation does not already return it.
 
@@ -420,7 +450,8 @@ to stay as fast as it is now.
 
 ## 7. When a step fails
 
-Proposed: every failure refuses, and none allows.
+Proposed: every failure refuses, and none allows, but for the last in the
+list, which is a writer's.
 
 - **A store that cannot be read.** The request is refused with an error that
   says the policy could not be found. Nothing kept is used in place of a
@@ -444,9 +475,15 @@ Proposed: every failure refuses, and none allows.
   everywhere.
 - **A reach whose head is missing.** The stamp says that there is none, and
   the user has the reach of the user alone.
+
 - **A reach that is too large to read or keep.** The request is refused, and
   the limit is configuration. dynamodb.md section 11 gives the limit that
   DynamoDB sets.
+- **A writer that stops part way.** This failure does not refuse. Until
+  another process finishes the change from the record that the writer left,
+  as section 5 has it, a service that keeps the old state answers by it. So
+  a grant that was taken away can go on allowing, for as long as the stated
+  age and interval permit.
 
 ## 8. What this adds to the Lean
 
@@ -469,8 +506,8 @@ items are its step 1.
 4. **Kept copies.** For a reach, a head and an actor's record, "equal to a
    fresh read", with the theorem that follows, as step 8 of plan.md has it.
    The order of writing and reading, with writes that do not overwrite
-   blindly, is stated as the condition under which the first way gives that
-   equality.
+   blindly and a change that is always finished, is stated as the condition
+   under which the first way gives that equality.
 
 ## 9. Questions this raises
 
@@ -479,7 +516,8 @@ These add to the questions of [README.md](README.md). All stay open.
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Proposed:
    yes. It costs one small read for each request, and it lets a service know
-   whether what it keeps is current.
+   whether what it keeps is current. The gateway reads the numbers and no
+   data, and each service completes the context itself.
 3. **Does a change take effect at the next request, and not at the next
    check?** Proposed: yes. A request is answered as of the moment it
    arrived, and a stamp is good for a few seconds.
@@ -490,7 +528,8 @@ These add to the questions of [README.md](README.md). All stay open.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
    actions that write a membership, so that the application cannot forget.
    The actions that write an actor's record raise the policy number in the
-   same way.
+   same way. Each records its change before it starts, so that a change
+   which stops part way is finished by another process.
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it. The other choice is a number
    for each organisation, which a request with an empty context cannot use.

@@ -339,9 +339,10 @@ implemented. The methods are grouped by what they save.
   only where it is as new as the two numbers read for the request. The reach
   copies memberships alone. Each write is conditional, and the number is
   raised by an atomic add, so that two writers at once cannot leave old data
-  under a new number. A version on a membership record alone does not show
-  that the record is gone. loading.md section 5 says what is kept, under
-  what, and how it is known to be current.
+  under a new number. A writer records each change before it starts, so that
+  a change which stops part way is finished. A version on a membership
+  record alone does not show that the record is gone. loading.md section 5
+  says what is kept, under what, and how it is known to be current.
 - **Kept answers.** The answer for a message is kept under the version of
   the policy that applies and the values of the keys it names. For an entity
   it is also kept under which records were passed, because a field of a
@@ -657,9 +658,20 @@ on.
   write, or a reach written over another writer's change, leaves old data
   under a new number. loading.md section 5 makes each write conditional and
   raises the number by an atomic add.
+- **A writer that stops part way.** A change whose data is written and whose
+  number is not raised is in force for some services and not for others.
+  loading.md section 5 has the writer record each change before it starts,
+  so that another process finishes it.
+- **A place that sets its own limits.** The record of an organisation, a
+  project or a user places itself by its own id. So a role held in the place
+  could rewrite the fields of that record which name its policy and its
+  bound. contexts.md section 5 has those fields, and the creation of the
+  record, checked from above.
 - **A list in pages.** A cursor that marks how far the store has read passes
-  over entities that were read and not given, and two reads that are merged
-  can give an entity twice. dynamodb.md section 5 has the rule for both.
+  over entities that were read and not given. A page that is cut inside a
+  run of entities which tie on the order passes over the rest of the run.
+  Two reads that are merged can give an entity twice. dynamodb.md section 5
+  has the rule for each.
 - **A read that is not by key** is a scan, on a store that charges for every
   item. Proposed: the planning rule of dynamodb.md refuses it, and a denial
   in the store's own access control makes a scan a failed call.

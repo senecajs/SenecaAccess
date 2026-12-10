@@ -439,15 +439,19 @@ Modelled on the service control policies of AWS.
 - **List.** A bound adds its own condition, joined by "and". For a list of
   issues in `o1` the suspension bound allows every load, so it adds nothing.
 - **Notes.** These are bounds of a place. A bound is a policy, so "only
-  billing" can be written. A user is of a carried kind, so the bound of a
-  place that a user owns binds the user's own messages, and everyone who
-  works on an entity carrying that user's id. What limits everything one
-  user does is the bound of a credential (case 17). In `{}` no
-  organisation's bound applies to a message that names no entity, so a site
-  group that grants `role:export` escapes `o0`'s plan there. The action is
-  then given no organisation, and option M refuses a key that names one, so
-  it has nothing of `o0` to export. A context that is not consistent, such
-  as `{ org: o0, project: p5 }`, is answered in the same way.
+  billing" can be written. A user owns no bound of a place. With one, a
+  message about another user, which names that user in its context, would
+  escape the acting user's bound and meet the named user's. What limits
+  everything one user does is a bound that each of the user's credentials
+  carries (case 17). The administrator of `o0` cannot clear the bound that
+  takes export away. A write that changes the field of `o0`'s record which
+  names the bound is checked from above, where no role of `o0` is in force
+  (contexts.md section 5). In `{}` no organisation's bound applies to a
+  message that names no entity, so a site group that grants `role:export`
+  escapes `o0`'s plan there. The action is then given no organisation, and
+  option M refuses a key that names one, so it has nothing of `o0` to
+  export. A context that is not consistent is answered in the same way, and
+  `{ org: o0, project: p5 }` is one.
 
 ### 17. An API token with less access than its user
 
@@ -674,8 +678,10 @@ no bound, so it cannot deny for everyone or limit a token (cases 16 and 17).
   no entity gets no policy scoped to an organisation, and no bound of one
   (cases 11, 16 and 20).
 - Option M holds only for keys named as ownership fields (case 11).
-- The bound of a place that a user owns binds others who work on that user's
-  entities (case 16).
+- A limit on one user is not a bound of a place. Each of the user's
+  credentials carries it, and a change to it rewrites them (case 16).
+- The record of an organisation, a project or a user is created from above,
+  and its policy and its bound are named from above (case 16).
 
 **What stays open.** Exemptions from bounds (case 16). What a refused load
 answers (case 8). Who reaches an organisation that is itself a member (case

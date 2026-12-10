@@ -188,7 +188,10 @@ query matches, within the context, where some clause allows it.
      attribute. Items that tie on it are taken together: every Query is read
      to the end of the tie, duplicates are dropped by id, and the items are
      given in order of id. So the list has one order, by the attribute and
-     then the id, whatever order the store gives to a tie. Where no index
+     then the id, whatever order the store gives to a tie. No item of a tie
+     is given before every Query has been read to the end of that tie. Where
+     the budget is spent first, the page ends before the tie. Where one tie
+     alone takes more than a budget, the order is refused. Where no index
      gives the order, the ranges are read whole and sorted in memory where
      the budget allows, and the order is refused where it does not.
    - **With no order,** the Queries are read one after another. An item is
@@ -208,13 +211,20 @@ query matches, within the context, where some clause allows it.
     refused by the check or dropped as a duplicate. It is never the last
     item that the store read. A call can read past what the page had room
     for, and those items are read again. With an order the place is a value
-    of the order and an id, and every Query goes on from it. With no order
-    it is the Query being read and a key in it. The place can be the key of
-    an item that the check refused, so the cursor is encrypted under a key
-    of the service. It is sealed with the user's id and a digest of the
-    query and of the plan. A cursor that does not fit the request it comes
-    back with is refused, and the caller starts the list again. So a change
-    of policy between two pages cannot point a place into another plan.
+    of the order and an id. It can lie inside a tie, since the tie was read
+    whole before any of it was given. To go on from there, every Query is
+    read again from that value, and the items at or before the place are
+    dropped in memory. So a page that begins inside a tie reads the whole
+    tie again. The store promises no order inside a tie, so a Query cannot
+    be told to go on from an id. Where the place is the end of a tie, the
+    cursor says so, and every Query goes on from the next value. With no
+    order the place is the Query being read and a key in it. The place can
+    be the key of an item that the check refused, so the cursor is encrypted
+    under a key of the service. It is sealed with the user's id and a digest
+    of the query and of the plan. A cursor that does not fit the request it
+    comes back with is refused, and the caller starts the list again. So a
+    change of policy between two pages cannot point a place into another
+    plan.
 11. **A count.** A count is given by the store only where one Query holds
     the whole of the condition, in its key condition and its filter, so that
     nothing is left to memory or to the final check. It costs what reading
@@ -500,21 +510,30 @@ below assume 0.15 KB for each actor in a reach.
   neither reads the heads in one batch, and then the versions in another. A
   version is written on the condition that no item is stored under its id
   and number. A process keeps each version, so it reads each once.
-- **The read at the gateway.** The head of the reach, the policy number, and
-  the records of the actors that the context names: one batch read of about
-  four small items. Read strongly consistent, as loading.md section 5 needs,
-  that is 4 read units for each request, or about $0.50 for a million
-  requests. Eventually consistent reads would halve it, and a request made a
-  moment after a change could then be answered on the old state.
+- **The writer's record of a change.** One write before a change and one
+  delete after it, as loading.md section 5 proposes, and a Query at a stated
+  interval for the records left behind. Changes are few beside requests.
+- **The read at the gateway.** The head of the reach and the policy number:
+  one batch read of two small items, and no data. Read strongly consistent,
+  as loading.md section 5 needs, that is 2 read units for each request, or
+  about $0.25 for a million requests. Eventually consistent reads would
+  halve it, and a request made a moment after a change could then be
+  answered on the old state. The records of the actors that the context
+  names are read by the service that checks, and kept under the policy
+  number. A batch read promises no order among its items, so the gateway
+  cannot read them beside the numbers, as loading.md section 6 explains.
 - **The policy number is a hot key.** Every request reads it. It is raised
   by UpdateItem's `ADD`, which adds to a stored number in one step. One key
   takes about 3,000 read units a second, which is about 3,000 such requests
   a second. Proposed, as question 7 of loading.md has it: above that rate
-  the number is kept in several copies. A gateway process reads one copy,
-  and a writer raises them all. Two copies can stand at the same number for
+  the number is kept in several copies. A request reads one copy, and a
+  writer raises them all. Two copies can stand at the same number for
   different changes. So a stamp says which copy it was read from, and a
   service compares it only with what it keeps for that copy. The change is
-  in force for every reader once the last copy is written.
+  in force for every reader once the last copy is written. Until then, two
+  requests of one user that read different copies would meet the change and
+  then not meet it. So the copy is chosen from the user's id, and the
+  requests of one user read one copy.
 - **Change notices.** A stream of the table's changes arrives in order for
   each item, in what Amazon calls near-real time, with no figure given. It
   can carry change notices, with a bounded delay as the guard.
@@ -548,6 +567,11 @@ not apply IAM, so this was not run.
 - The prices, which were read from worked examples on the pricing pages.
 - The order of strings that hold characters outside the Basic Multilingual
   Plane. It matters only for a range in the application's own query.
+- Whether one transaction that writes a change and raises its number
+  together keeps the order of loading.md section 5 for every reader. It
+  would take the place of the writer's record of a change. It was not tried.
+- The order that an index gives to items with equal key values. Step 8
+  relies on none.
 
 ## 13. What this changes in the plan
 
