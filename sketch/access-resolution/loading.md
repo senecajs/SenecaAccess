@@ -17,7 +17,7 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on two of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on three of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The gateway stamps each request with two numbers, the version of the
@@ -26,6 +26,8 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   kept copy is used only where it is as new as the stamp, the later messages
   of one request use the numbers read at its start, and a kept copy is read
   again after a minute whatever the numbers say (question 3).
+- A stored pattern may leave a value open for the acting user's id, and for
+  that id alone. Building fills it (question 4).
 
 Six other rulings bear on this page. The rule of contexts.md is the rule for
 contexts. Bounds are wanted, all three sorts. A policy is refused when it is
@@ -310,15 +312,16 @@ pattern holds values, and cannot compare a field with another fact
   This is what [queries.md](queries.md) does. Nothing changes in how a
   policy is stored.
 
-Proposed: allow an open value for the acting user's id alone. The scope of
-the owning actor already does this work for the ids of an organisation or a
-project. The Lean would define a stored pattern whose values are either a
-value or the mark, and a function that fills it. An id is still a value, and
-never part of a key.
+Ruled on 2026-12-11: an open value is allowed, for the acting user's id
+alone. The scope of the owning actor already does this work for the ids of
+an organisation or a project. The Lean defines a stored pattern whose values
+are either a value or the mark, and a function that fills it. An id is still
+a value, and never part of a key.
 
-contexts.md leans on the open value. It proposes that an entity which an
-organisation owns holds a user's id in a plain field, and that a role of the
-organisation grants "the acting user's own" by an open value on that field.
+contexts.md leans on the open value. By the ruling on its question 2, an
+entity which an organisation owns holds a user's id in a plain field, and a
+role of the organisation grants "the acting user's own" by an open value on
+that field.
 
 A prepared policy can still be shared. The pattern goes in the router
 without its open pair, and its data holds the open pairs beside the number
@@ -557,8 +560,8 @@ items are its step 1.
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open
-   value and filling it, if question 4 is ruled so; the prepared form with
-   one router for all clauses.
+   value and filling it, as question 4 is ruled; the prepared form with one
+   router for all clauses.
 2. **Actors and reach.** An actor, the three sorts of kind, a scope, a
    membership, "reaches", the scope an actor is held in, the function that
    lists a reach, and its theorems. The kept copy and what it is for it to
@@ -576,8 +579,8 @@ items are its step 1.
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). Two are ruled, on
-2026-12-11: 2 and 3. The other six are open.
+These add to the questions of [README.md](README.md). Three are ruled, on
+2026-12-11: 2, 3 and 4. The other five are open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
@@ -590,8 +593,11 @@ These add to the questions of [README.md](README.md). Two are ruled, on
    A kept copy is read again after a minute whatever the numbers say, which
    bounds the harm of a writer that stops part way. Still proposed: a stamp
    is good for a few seconds.
-4. **May a stored policy leave the acting user's id open?** Proposed: yes,
-   for that id alone.
+4. **May a stored policy leave the acting user's id open?** Ruled: yes, for
+   that id alone. Building fills it, so the policy that is asked holds plain
+   values, and one stored policy serves every user. The other choices were
+   a derived value that the application works out, and a policy for each
+   user.
 5. **What becomes of a stored policy that cannot be defined when it is
    loaded?** Proposed: its actor holds no policy, and the error is reported.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the

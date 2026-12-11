@@ -7,9 +7,10 @@ something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
 The maintainer ruled on 2026-12-11 on fourteen of this plan's questions, and
-[section 1](#1-what-was-set-out) gives the rulings as statements 15 to 27.
-What a statement rules is adopted, and this page says "ruled" with the
-statement's number where it is brought in line. Where a passage still says
+on four that the working papers add. [Section 1](#1-what-was-set-out) gives
+the rulings as statements 15 to 31. What a statement rules is adopted, and
+this page says "ruled" with the statement's number where it is brought in
+line. Where a passage still says
 "proposed" of something that a statement rules, the statement stands. Two
 rulings went against what this page proposed: the core is not changed
 (statement 16), and a message that names no entity is asked by the rule
@@ -124,6 +125,26 @@ question of [README.md](README.md#questions-for-the-maintainer).
     The policy is asked about the message, the system values and the actor's
     record by the rule itself, and a fact that is missing is not counted as
     met in an exclusion.
+
+Four more rulings followed on the same day. They answer the questions that
+the first step of the Lean waited on.
+
+28. **A group with no scope** is held where the actor that led to it is
+    held. The user hands on the empty scope, and not its own, so a group
+    that the user joins directly is held everywhere. An actor reached by two
+    paths can be held in two scopes.
+29. **Chosen kinds.** There is a kind that no entity carries and a context
+    may name, as for a role that must be switched on before it holds. A
+    chosen role holds only while the context names it, and adds to the
+    others in force.
+30. **An open value.** A stored pattern may leave a value open for the
+    acting user's id, and for that id alone. Building fills it, so the
+    policy that is asked holds plain values.
+31. **The kind `user` stays off what an organisation owns.** An entity that
+    an organisation owns holds its author or assignee in a plain field, and
+    a role of the organisation grants "the acting user's own" by an open
+    value on that field. A user's own policy reaches only what that user
+    alone owns.
 
 ## 2. What the specification has today
 

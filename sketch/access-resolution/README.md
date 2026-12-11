@@ -1,6 +1,6 @@
 # Resolving access quickly, and keeping to the specification
 
-Working papers. The maintainer ruled on 27 of their 64 questions on
+Working papers. The maintainer ruled on 31 of their 64 questions on
 2026-12-11, and each question says whether it is ruled. What is ruled is
 adopted. The rest is proposed, and nothing of it is adopted. The
 specification under [spec/](../../spec/README.md) is unchanged by these
@@ -20,7 +20,7 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
-On 2026-12-11 the maintainer ruled on 27 of the questions. Three rulings
+On 2026-12-11 the maintainer ruled on 31 of the questions. Three rulings
 went against what these papers proposed: Seneca's core is not changed, all
 three sorts of bound are wanted, and a message that names no entity is
 checked by the rule itself. Each page opens with the rulings that bear on
@@ -258,8 +258,8 @@ adds](#questions-added-by-the-reply) follow the list.
 ## Questions added by the reply
 
 Each page ends with its own questions. Each question there says whether it
-is ruled, and gives the ruling or what the page proposes. Thirteen of the 38
-are ruled. In short, by each page's own numbers:
+is ruled, and gives the ruling or what the page proposes. Seventeen of the
+38 are ruled. In short, by each page's own numbers:
 
 - **[interception.md](interception.md#9-questions-this-raises), seven.**
   Ruled: 1, 2 and 4. (1) Does the core take the change that lets an inward
@@ -269,25 +269,26 @@ are ruled. In short, by each page's own numbers:
   `fatal$`? (6) May the outward list wait as well? (7) Does a task that
   fails with any value refuse the message?
 - **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Ruled:
-  1, 4, 7, 9, 10 and 13. (1) Which rule? (2) Is the user's own policy scoped
-  to the user? (3) Is a group with no scope held where the actor that led to
-  it is held? (4) Is the context checked for consistency alone, and what
-  becomes of one that fails? (5) Does a key of a message that is named as an
-  ownership field have to repeat the completed context? (6) Are there chosen
-  kinds? (7) Are there bounds? (8) Who fills an ownership field on a create?
-  (9) Does a context that names a project also name its organisation? (10)
-  Is the acting user the user of the context, where the context names none?
-  (11) Who may write a membership? (12) Does an entity carry every kind of
-  where it lies? (13) May a stored pattern name a system value of a kind?
-  (14) Who may write a stored policy, and which may an actor own?
-- **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 and
-  3. (1) Is a version of a stored policy fixed once written? (2) Does the
-  gateway stamp each request with the two numbers? (3) Does a change take
-  effect at the next request, and not at the next check? (4) May a stored
-  policy leave the acting user's id open? (5) What becomes of a stored
-  policy that cannot be defined when it is loaded? (6) Who writes the kept
-  copy of a reach? (7) Is the policy number one number? (8) Does the reach
-  copy what an actor's record holds?
+  1, 2, 3, 4, 6, 7, 9, 10 and 13. (1) Which rule? (2) Is the user's own
+  policy scoped to the user? (3) Is a group with no scope held where the
+  actor that led to it is held? (4) Is the context checked for consistency
+  alone, and what becomes of one that fails? (5) Does a key of a message
+  that is named as an ownership field have to repeat the completed context?
+  (6) Are there chosen kinds? (7) Are there bounds? (8) Who fills an
+  ownership field on a create? (9) Does a context that names a project also
+  name its organisation? (10) Is the acting user the user of the context,
+  where the context names none? (11) Who may write a membership? (12) Does
+  an entity carry every kind of where it lies? (13) May a stored pattern
+  name a system value of a kind? (14) Who may write a stored policy, and
+  which may an actor own?
+- **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2, 3
+  and 4. (1) Is a version of a stored policy fixed once written? (2) Does
+  the gateway stamp each request with the two numbers? (3) Does a change
+  take effect at the next request, and not at the next check? (4) May a
+  stored policy leave the acting user's id open? (5) What becomes of a
+  stored policy that cannot be defined when it is loaded? (6) Who writes the
+  kept copy of a reach? (7) Is the policy number one number? (8) Does the
+  reach copy what an actor's record holds?
 - **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Ruled: 1
   and 3. (1) Is a list that cannot be keyed refused? (2) Is a filtered read
   allowed, and within what budget? (3) May a page be short? (4) May a list

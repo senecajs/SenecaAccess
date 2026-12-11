@@ -334,6 +334,12 @@ and the records of `p0`, `p1` and `p2` hold `org_id: 'o0'`.
   the patterns there name.
 - **Request 7.** The policies of `o0` and `t0` are not in force in `o1`, and
   are not loaded.
+- **The reporter moves to a plain field.** By the ruling of 2026-12-11 on
+  the kind `user`, an entity that an organisation owns does not carry
+  `user_id`. An issue and a comment then hold their reporter in a plain
+  field. Request 2 asks for that field, and its index is on `org_id` and
+  that field. Its answer and its cost are the same, since the reporter's
+  ownership granted nothing. The set-up above is as it was first written.
 - **Request 9.** In a context that names only `o0`, the move to `p3` is
   refused because T2 is in force for an issue of `p0` alone. The stored
   issue passes and the updated one does not.

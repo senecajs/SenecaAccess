@@ -38,13 +38,14 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   of them is adopted. The rest is proposed. Of the Lean that they call for,
   the check of a message that names no entity is written. The nine steps of
   the plan are not started.
-- **The maintainer ruled on 27 of the plan's 64 questions on 2026-12-11**,
-  the five that shape the rest among them. Three rulings went against what
+- **The maintainer ruled on 31 of the plan's 64 questions on 2026-12-11**,
+  the five that shape the rest among them, and the four that the first step
+  of the Lean waited on. Three rulings went against what
   the papers proposed: Seneca's core is not changed, all three sorts of
   bound are wanted, and a message that names no entity is checked by the
   rule itself. [Section 3](#3-what-the-maintainer-has-ruled) has the
   rulings.
-- **37 questions wait on the maintainer**, with the rest of one that is
+- **33 questions wait on the maintainer**, with the rest of one that is
   ruled in part. [Section 6](#6-the-questions) lists every question, ruled
   or open.
 - **The plugin is not written.**
@@ -261,6 +262,26 @@ bear on it.
   `Policy.checkMessage`). [Section
   7](#7-what-is-not-verified-and-what-is-least-settled) says how the ruling
   is read.
+- **A group with no scope is held where its path is held.** An actor with
+  the empty scope is held where the actor that led to it is held, so a group
+  reached through a role of the organisation `o1` holds in `o1` alone. The
+  user hands on the empty scope, and not its own, so a group that the user
+  joins directly holds everywhere. An actor reached by two paths can be held
+  in two scopes ([contexts.md](access-resolution/contexts.md) section 2).
+- **There are chosen kinds, and a chosen role adds.** A chosen kind is one
+  that no entity carries and a context may name, as for a role that must be
+  switched on before it holds. Such a role holds only while the context
+  names it, and its policy then adds to the others in force. A context that
+  names it alone is completed from its record.
+- **A stored pattern may leave the acting user's id open**, and no other
+  value. Building fills it, so the policy that is asked holds plain values,
+  and one stored policy serves every user
+  ([loading.md](access-resolution/loading.md) section 4).
+- **An entity that an organisation owns does not carry the kind `user`.** It
+  holds its author or assignee in a plain field, such as `author_id`, and a
+  role of the organisation grants "the acting user's own" by an open value
+  on that field. A user's own policy reaches only what that user alone owns,
+  and what a user may do everywhere comes from a group with no scope.
 - **How the work is done.** Each change is a pull request. Each Lean step is
   read by an independent reviewer, and the session that opened it merges it
   once the review's findings are dealt with and the build passes. Nothing is
@@ -399,21 +420,21 @@ question that is ruled says so, with the ruling in short, and [section
 that is open says what is proposed for it. The page linked has the argument
 and the other choices.
 
-**27 are ruled**, all on 2026-12-11:
+**31 are ruled**, all on 2026-12-11:
 
 - of the plan's own, 1 to 7, 10, 11, 20, 21 and 26, with 8 and 12 in part;
 - on waiting, 1, 2 and 4;
-- on contexts, 1, 4, 7, 9, 10 and 13;
-- on loading, 2 and 3;
+- on contexts, 1 to 4, 6, 7, 9, 10 and 13;
+- on loading, 2, 3 and 4;
 - on DynamoDB, 1 and 3.
 
-**37 are open**, with the rest of the plan's question 12:
+**33 are open**, with the rest of the plan's question 12:
 
 - of the plan's own, 9, 13 to 19 and 22 to 25;
 - on waiting, 3, 5, 6 and 7, which are also the open part of the plan's
   question 8;
-- on contexts, 2, 3, 5, 6, 8, 11, 12 and 14;
-- on loading, 1 and 4 to 8;
+- on contexts, 5, 8, 11, 12 and 14;
+- on loading, 1 and 5 to 8;
 - on DynamoDB, 2 and 4 to 9.
 
 The five questions that shape the rest are all ruled: the rule for contexts
@@ -569,21 +590,22 @@ From [contexts.md section
 9](access-resolution/contexts.md#9-questions-this-raises).
 
 1. **Which rule?** Ruled: the scope rule.
-2. **Is the user's own policy scoped to the user?** Proposed: yes, as every
+2. **Is the user's own policy scoped to the user?** Ruled: yes, as every
    actor's is. An entity that an organisation owns does not carry the kind
-   `user`. What a user may do everywhere comes from a group with no scope.
-   The rulings on questions 1 and 10 already take the user's own policy to
-   hold in the user's own scope.
+   `user`, and holds its author or assignee in a plain field. What a user
+   may do everywhere comes from a group with no scope.
 3. **Is a group with no scope held where the actor that led to it is held?**
-   Proposed: yes.
+   Ruled: yes. The user hands on the empty scope, so a group that the user
+   joins directly is held everywhere.
 4. **Is the context checked for consistency alone, and what becomes of one
    that fails?** Ruled: yes. One that fails is answered as the context that
    names its user alone, and is not refused.
 5. **Does a key of a message that is named as an ownership field have to
    repeat the completed context?** Proposed: yes, and a key for a kind that
    the context does not give is refused.
-6. **Are there chosen kinds?** Proposed: yes. A chosen role adds to the
-   others in force, and does not replace them.
+6. **Are there chosen kinds?** Ruled: yes. A chosen role holds only while
+   the context names it, and adds to the others in force. It does not
+   replace them.
 7. **Are there bounds?** Ruled: yes, all three: the bound of a place, the
    bound of a user, which follows the acting user, and the bound of a
    credential. The bound of a credential holds only while no request that it
@@ -628,8 +650,8 @@ From [loading.md section
    check?** Ruled: yes. The later messages of one request use the numbers
    read at its start, and a kept copy is read again after a minute whatever
    the numbers say. Still proposed: a stamp is good for a few seconds.
-4. **May a stored policy leave the acting user's id open?** Proposed: yes,
-   for that id alone.
+4. **May a stored policy leave the acting user's id open?** Ruled: yes, for
+   that id alone. Building fills it.
 5. **What becomes of a stored policy that cannot be defined when it is
    loaded?** Proposed: its actor holds no policy, and the error is reported.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
@@ -762,7 +784,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Contexts 2, 3 and 6. Loading 4 |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 are ruled |
 | 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
