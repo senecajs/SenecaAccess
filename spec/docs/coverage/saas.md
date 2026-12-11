@@ -341,9 +341,10 @@ who edits a folder cannot write a document that names the folder and another
 project, and a document of another project that names the folder is not
 reached through the share. No id is part of a key.
 
-Every key each policy names is one a policy may name. The file proves it
-of the policy of each actor of the world, and of each key's policy it
-uses (`WellFormed`).
+Every key each policy names is one a policy may name, and each pattern
+gives each key once. The file proves of the policy of each actor of the
+world, and of each key's policy it uses, that it can be defined
+(`Policy.Definable`).
 
 ### What a fact left out does
 

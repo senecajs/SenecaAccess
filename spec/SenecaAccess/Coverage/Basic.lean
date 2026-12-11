@@ -1,6 +1,7 @@
 import SenecaAccess.Entity
 import SenecaAccess.Message
 import SenecaAccess.Expressiveness
+import SenecaAccess.Join
 
 /-!
 # Coverage: what the analyses share
@@ -22,7 +23,9 @@ they are.
   (`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). With a
   grant that asks, with the star, that a system value has a value, it holds
   a whole policy to messages for which the core filled that value
-  (`Policy.allowsMessage_both_filled_iff`).
+  (`Policy.allowsMessage_both_filled_iff`). Two patterns are put together as
+  one that gives each key once (`joinPattern`), so what `Policy.both` builds
+  can be defined where the two policies can (`Policy.Definable.both`).
 * **An update is two separate checks.** The stored entity and the written
   entity are each checked on their own, so the rule cannot relate one to the
   other. Whatever change it allows, it allows the change back
@@ -52,39 +55,51 @@ namespace SenecaAccess
 
 open Patrun
 
-/-- Two patterns put end to end match a query exactly when each of them
-matches it. -/
-theorem matches_append {first second : Pattern} {query : Query} :
-    Matches (first ++ second) query ↔ Matches first query ∧ Matches second query := by
-  constructor
-  · intro h
-    exact ⟨fun pair hmem => h pair (List.mem_append.mpr (.inl hmem)),
-      fun pair hmem => h pair (List.mem_append.mpr (.inr hmem))⟩
-  · intro ⟨hfirst, hsecond⟩ pair hmem
-    exact (List.mem_append.mp hmem).elim (hfirst pair) (hsecond pair)
-
 namespace Permission
 
 /--
 The permission that permits what two permissions both permit: every pattern
-of the first put end to end with every pattern of the second.
+of the first put with every pattern of the second, as one pattern that
+gives each key once (`joinPattern`). Two patterns that ask one key for two
+values give no pattern, as no query matches both.
 -/
 def both (first second : Permission) : Permission :=
-  first.flatMap fun left => second.map fun right => left ++ right
+  first.flatMap fun left => second.filterMap fun right => joinPattern left right
 
 /-- `both` permits a query exactly when each of the two permissions does. -/
 theorem permits_both_iff {first second : Permission} {query : Query} :
     (both first second).Permits query ↔ first.Permits query ∧ second.Permits query := by
   constructor
-  · intro ⟨pattern, hmem, hmatch⟩
+  · rintro ⟨pattern, hmem, hmatch⟩
     obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmem
-    have hboth := matches_append.mp hmatch
-    exact ⟨⟨left, hleft, hboth.1⟩, ⟨right, hright, hboth.2⟩⟩
-  · intro ⟨⟨left, hleft, hmatchLeft⟩, ⟨right, hright, hmatchRight⟩⟩
-    exact ⟨left ++ right,
-      List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
-      matches_append.mpr ⟨hmatchLeft, hmatchRight⟩⟩
+    obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hmem
+    obtain ⟨hmatchLeft, hmatchRight⟩ := matches_joinPattern_iff.mp ⟨pattern, hsome, hmatch⟩
+    exact ⟨⟨left, hleft, hmatchLeft⟩, ⟨right, hright, hmatchRight⟩⟩
+  · rintro ⟨⟨left, hleft, hmatchLeft⟩, ⟨right, hright, hmatchRight⟩⟩
+    obtain ⟨joined, hsome, hmatch⟩ := matches_joinPattern_iff.mpr ⟨hmatchLeft, hmatchRight⟩
+    exact ⟨joined, List.mem_flatMap.mpr ⟨left, hleft,
+      List.mem_filterMap.mpr ⟨right, hright, hsome⟩⟩, hmatch⟩
+
+/-- **`both` gives each key once where the first permission does**, whatever
+the second repeats. -/
+theorem nodup_keys_both {first second : Permission}
+    (hfirst : ∀ pattern ∈ first, (Pattern.keys pattern).Nodup) :
+    ∀ pattern ∈ both first second, (Pattern.keys pattern).Nodup := by
+  intro pattern hmem
+  obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
+  obtain ⟨right, _, hsome⟩ := List.mem_filterMap.mp hmem
+  exact nodup_keys_joinPattern (hfirst left hleft) hsome
+
+/-- `both` names keys of the two permissions, and no other. -/
+theorem keys_both_subset {first second : Permission} {key : Key}
+    (hkey : key ∈ (both first second).flatMap Pattern.keys) :
+    key ∈ first.flatMap Pattern.keys ∨ key ∈ second.flatMap Pattern.keys := by
+  obtain ⟨pattern, hmem, hkey⟩ := List.mem_flatMap.mp hkey
+  obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
+  obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hmem
+  rcases keys_joinPattern_subset hsome key hkey with hin | hin
+  · exact .inl (List.mem_flatMap.mpr ⟨left, hleft, hin⟩)
+  · exact .inr (List.mem_flatMap.mpr ⟨right, hright, hin⟩)
 
 end Permission
 
@@ -177,6 +192,81 @@ theorem allowsMessage_both_filled_iff {policy : Policy} {message actor : Query}
   exact and_congr Iff.rfl
     ⟨fun ⟨found, hfound, _⟩ => ⟨found, hfound⟩,
       fun ⟨found, hfound⟩ => ⟨found, hfound, .inl rfl⟩⟩
+
+/-- A pattern of `both` is a pattern that `Permission.both` gives for the
+grants of a clause of each policy, or a pattern that one of those two
+clauses excludes. -/
+theorem mem_patterns_both {first second : Policy} {pattern : Pattern}
+    (hmem : pattern ∈ (both first second).patterns) :
+    ∃ left ∈ first.clauses, ∃ right ∈ second.clauses,
+      pattern ∈ Permission.both left.1 right.1 ∨ pattern ∈ left.2 ∨ pattern ∈ right.2 := by
+  unfold both at hmem
+  generalize hparts : (first.clauses.flatMap fun left => second.clauses.map fun right =>
+    (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2)) = parts at hmem
+  have hpart : ∀ part ∈ parts, ∃ left ∈ first.clauses, ∃ right ∈ second.clauses,
+      part = (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2) := by
+    intro part hin
+    rw [← hparts] at hin
+    obtain ⟨left, hleft, hin⟩ := List.mem_flatMap.mp hin
+    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hin
+    exact ⟨left, hleft, right, hright, rfl⟩
+  clear hparts
+  induction parts with
+  | nil => simp [merge, patterns] at hmem
+  | cons head tail ih =>
+    have hsplit : pattern ∈ head.patterns ++ (merge tail).patterns := hmem
+    rcases List.mem_append.mp hsplit with hhead | htail
+    · obtain ⟨left, hleft, right, hright, rfl⟩ := hpart head List.mem_cons_self
+      refine ⟨left, hleft, right, hright, ?_⟩
+      simp only [patterns, List.mem_append] at hhead
+      rcases hhead with hgrant | hexcluded | hexcluded
+      · exact .inl hgrant
+      · exact .inr (.inl hexcluded)
+      · exact .inr (.inr hexcluded)
+    · exact ih htail fun part hin => hpart part (List.mem_cons_of_mem _ hin)
+
+/-- **What both allow gives each key once where the two policies do.** -/
+theorem KeyedOnce.both {first second : Policy} (hfirst : first.KeyedOnce)
+    (hsecond : second.KeyedOnce) : (Policy.both first second).KeyedOnce := by
+  intro pattern hmem
+  obtain ⟨left, hleft, right, hright, hcases⟩ := mem_patterns_both hmem
+  rcases hcases with hgrant | hexcluded | hexcluded
+  · exact Permission.nodup_keys_both
+      (fun inner hinner => hfirst inner (mem_patterns_of_mem_clauses hleft (.inl hinner)))
+      pattern hgrant
+  · exact hfirst pattern (mem_patterns_of_mem_clauses hleft (.inr hexcluded))
+  · exact hsecond pattern (mem_patterns_of_mem_clauses hright (.inr hexcluded))
+
+/-- **What both allow is well formed where the two policies are.** It names
+no key that the two do not name. -/
+theorem WellFormed.both {first second : Policy} (hfirst : first.WellFormed)
+    (hsecond : second.WellFormed) : (Policy.both first second).WellFormed := by
+  intro key hkey
+  obtain ⟨pattern, hmem, hin⟩ := List.mem_flatMap.mp hkey
+  obtain ⟨left, hleft, right, hright, hcases⟩ := mem_patterns_both hmem
+  rcases hcases with hgrant | hexcluded | hexcluded
+  · rcases Permission.keys_both_subset (List.mem_flatMap.mpr ⟨pattern, hgrant, hin⟩) with
+      hside | hside
+    · obtain ⟨inner, hinner, hinnerKey⟩ := List.mem_flatMap.mp hside
+      exact hfirst key (List.mem_flatMap.mpr
+        ⟨inner, mem_patterns_of_mem_clauses hleft (.inl hinner), hinnerKey⟩)
+    · obtain ⟨inner, hinner, hinnerKey⟩ := List.mem_flatMap.mp hside
+      exact hsecond key (List.mem_flatMap.mpr
+        ⟨inner, mem_patterns_of_mem_clauses hright (.inl hinner), hinnerKey⟩)
+  · exact hfirst key (List.mem_flatMap.mpr
+      ⟨pattern, mem_patterns_of_mem_clauses hleft (.inr hexcluded), hin⟩)
+  · exact hsecond key (List.mem_flatMap.mpr
+      ⟨pattern, mem_patterns_of_mem_clauses hright (.inr hexcluded), hin⟩)
+
+/--
+**What both allow can be defined where the two policies can.** `both` of
+two policies that can be defined is well formed, and each of its patterns
+gives each key once. So it is given back when it is defined
+(`Policy.define_of_definable`).
+-/
+theorem Definable.both {first second : Policy} (hfirst : first.Definable)
+    (hsecond : second.Definable) : (Policy.both first second).Definable :=
+  ⟨WellFormed.both hfirst.1 hsecond.1, KeyedOnce.both hfirst.2 hsecond.2⟩
 
 variable {policy : Policy} {message actor : Query}
 

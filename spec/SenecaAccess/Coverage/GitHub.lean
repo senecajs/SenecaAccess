@@ -1966,66 +1966,68 @@ instance (person : Person) (entity : List (Key × Value)) :
     Decidable (mayRead person entity) :=
   inferInstanceAs (Decidable (Policy.AllowsOperation _ _ _ _))
 
-/-! ## Every policy is well formed
+/-! ## Every policy can be defined
 
 Every key that the policy of each actor of the world names is one a policy
 may name: after its mark, lower-case letters, digits, `_` and `.`, and an
-`@` key is `@field` or `@record.field`. The kernel checks each policy:
-each proof is `decide +kernel`. -/
+`@` key is `@field` or `@record.field`. And each pattern of it gives each
+key once. So each policy can be defined (`Policy.Definable`), and an
+implementation is given it back when it defines it (`Policy.define`). The
+kernel checks each policy: each proof is `decide +kernel`. -/
 
-example : (policyOf (.person olivia)).WellFormed := by decide +kernel
-example : (policyOf (.person nico)).WellFormed := by decide +kernel
-example : (policyOf (.person mia)).WellFormed := by decide +kernel
-example : (policyOf (.person eli)).WellFormed := by decide +kernel
-example : (policyOf (.person tara)).WellFormed := by decide +kernel
-example : (policyOf (.person kim)).WellFormed := by decide +kernel
-example : (policyOf (.person ray)).WellFormed := by decide +kernel
-example : (policyOf (.person tia)).WellFormed := by decide +kernel
-example : (policyOf (.person mona)).WellFormed := by decide +kernel
-example : (policyOf (.person oscar)).WellFormed := by decide +kernel
-example : (policyOf (.person owen)).WellFormed := by decide +kernel
-example : (policyOf (.person osa)).WellFormed := by decide +kernel
-example : (policyOf (.person ben)).WellFormed := by decide +kernel
-example : (policyOf (.person sam)).WellFormed := by decide +kernel
-example : (policyOf (.person mo)).WellFormed := by decide +kernel
-example : (policyOf (.person ada)).WellFormed := by decide +kernel
-example : (policyOf (.person nick)).WellFormed := by decide +kernel
-example : (policyOf (.person nate)).WellFormed := by decide +kernel
-example : (policyOf (.person zed)).WellFormed := by decide +kernel
-example : (policyOf (.person una)).WellFormed := by decide +kernel
-example : (policyOf (.person ivy)).WellFormed := by decide +kernel
-example : (policyOf (.person tom)).WellFormed := by decide +kernel
-example : (policyOf (.person tod)).WellFormed := by decide +kernel
-example : (policyOf (.person bo)).WellFormed := by decide +kernel
-example : (policyOf (.person bea)).WellFormed := by decide +kernel
-example : (policyOf (.person wes)).WellFormed := by decide +kernel
-example : (policyOf (.person wesForceOnly)).WellFormed := by decide +kernel
-example : (policyOf (.person moe)).WellFormed := by decide +kernel
-example : (policyOf (.person cid)).WellFormed := by decide +kernel
-example : (policyOf (.person dan)).WellFormed := by decide +kernel
-example : (policyOf (.person paul)).WellFormed := by decide +kernel
-example : (policyOf (.person cara)).WellFormed := by decide +kernel
-example : (policyOf (.person zoe)).WellFormed := by decide +kernel
-example : (policyOf (.fineToken miaReadToken)).WellFormed := by decide +kernel
-example : (policyOf (.fineToken miaPendingToken)).WellFormed := by decide +kernel
-example : (policyOf (.fineToken miaDeniedToken)).WellFormed := by decide +kernel
-example : (policyOf (.fineToken oscarToken)).WellFormed := by decide +kernel
-example : (policyOf (.classicToken miaClassic)).WellFormed := by decide +kernel
-example : (policyOf (.classicToken miaUnauthorised)).WellFormed := by decide +kernel
-example : (policyOf (.classicToken zedClassic)).WellFormed := by decide +kernel
-example : (policyOf (.classicToken zoeClassic)).WellFormed := by decide +kernel
-example : (policyOf (.classicToken oliviaClassic)).WellFormed := by decide +kernel
-example : (policyOf (.installation ciApp)).WellFormed := by decide +kernel
-example : (policyOf (.installation shipApp)).WellFormed := by decide +kernel
-example : (policyOf (.installation strayApp)).WellFormed := by decide +kernel
-example : (policyOf (.appUser ciApp oscar)).WellFormed := by decide +kernel
-example : (policyOf (.deployKey (.readOnly "acme/api"))).WellFormed := by decide +kernel
-example : (policyOf (.deployKey (.readOnly "zeta/vault"))).WellFormed := by decide +kernel
-example : (policyOf (.deployKey (.readWrite "acme/api"))).WellFormed := by decide +kernel
-example : (policyOf (.workflow apiWorkflow)).WellFormed := by decide +kernel
-example : (policyOf (.workflow apiForkWorkflow)).WellFormed := by decide +kernel
-example : (policyOf (.workflow hrForkWorkflow)).WellFormed := by decide +kernel
-example : (policyOf (.workflow siteForkWorkflow)).WellFormed := by decide +kernel
+example : (policyOf (.person olivia)).Definable := by decide +kernel
+example : (policyOf (.person nico)).Definable := by decide +kernel
+example : (policyOf (.person mia)).Definable := by decide +kernel
+example : (policyOf (.person eli)).Definable := by decide +kernel
+example : (policyOf (.person tara)).Definable := by decide +kernel
+example : (policyOf (.person kim)).Definable := by decide +kernel
+example : (policyOf (.person ray)).Definable := by decide +kernel
+example : (policyOf (.person tia)).Definable := by decide +kernel
+example : (policyOf (.person mona)).Definable := by decide +kernel
+example : (policyOf (.person oscar)).Definable := by decide +kernel
+example : (policyOf (.person owen)).Definable := by decide +kernel
+example : (policyOf (.person osa)).Definable := by decide +kernel
+example : (policyOf (.person ben)).Definable := by decide +kernel
+example : (policyOf (.person sam)).Definable := by decide +kernel
+example : (policyOf (.person mo)).Definable := by decide +kernel
+example : (policyOf (.person ada)).Definable := by decide +kernel
+example : (policyOf (.person nick)).Definable := by decide +kernel
+example : (policyOf (.person nate)).Definable := by decide +kernel
+example : (policyOf (.person zed)).Definable := by decide +kernel
+example : (policyOf (.person una)).Definable := by decide +kernel
+example : (policyOf (.person ivy)).Definable := by decide +kernel
+example : (policyOf (.person tom)).Definable := by decide +kernel
+example : (policyOf (.person tod)).Definable := by decide +kernel
+example : (policyOf (.person bo)).Definable := by decide +kernel
+example : (policyOf (.person bea)).Definable := by decide +kernel
+example : (policyOf (.person wes)).Definable := by decide +kernel
+example : (policyOf (.person wesForceOnly)).Definable := by decide +kernel
+example : (policyOf (.person moe)).Definable := by decide +kernel
+example : (policyOf (.person cid)).Definable := by decide +kernel
+example : (policyOf (.person dan)).Definable := by decide +kernel
+example : (policyOf (.person paul)).Definable := by decide +kernel
+example : (policyOf (.person cara)).Definable := by decide +kernel
+example : (policyOf (.person zoe)).Definable := by decide +kernel
+example : (policyOf (.fineToken miaReadToken)).Definable := by decide +kernel
+example : (policyOf (.fineToken miaPendingToken)).Definable := by decide +kernel
+example : (policyOf (.fineToken miaDeniedToken)).Definable := by decide +kernel
+example : (policyOf (.fineToken oscarToken)).Definable := by decide +kernel
+example : (policyOf (.classicToken miaClassic)).Definable := by decide +kernel
+example : (policyOf (.classicToken miaUnauthorised)).Definable := by decide +kernel
+example : (policyOf (.classicToken zedClassic)).Definable := by decide +kernel
+example : (policyOf (.classicToken zoeClassic)).Definable := by decide +kernel
+example : (policyOf (.classicToken oliviaClassic)).Definable := by decide +kernel
+example : (policyOf (.installation ciApp)).Definable := by decide +kernel
+example : (policyOf (.installation shipApp)).Definable := by decide +kernel
+example : (policyOf (.installation strayApp)).Definable := by decide +kernel
+example : (policyOf (.appUser ciApp oscar)).Definable := by decide +kernel
+example : (policyOf (.deployKey (.readOnly "acme/api"))).Definable := by decide +kernel
+example : (policyOf (.deployKey (.readOnly "zeta/vault"))).Definable := by decide +kernel
+example : (policyOf (.deployKey (.readWrite "acme/api"))).Definable := by decide +kernel
+example : (policyOf (.workflow apiWorkflow)).Definable := by decide +kernel
+example : (policyOf (.workflow apiForkWorkflow)).Definable := by decide +kernel
+example : (policyOf (.workflow hrForkWorkflow)).Definable := by decide +kernel
+example : (policyOf (.workflow siteForkWorkflow)).Definable := by decide +kernel
 
 /-! ## Every record an exclusion tests is passed
 

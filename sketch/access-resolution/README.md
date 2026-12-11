@@ -44,7 +44,8 @@ them all.
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
 waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are.
+which those are. The first step is begun: `Policy.define` refuses a policy
+with a pattern that gives one key twice.
 
 ## The plan in short
 
@@ -222,7 +223,8 @@ adds](#questions-added-by-the-reply) follow the list.
 20. **May a pattern give one key twice?** Ruled: no. A policy with such a
     pattern is refused when it is defined. A router keeps one value for a
     key, and the specification reads such a pattern as one that matches
-    nothing, so the two would differ.
+    nothing, so the two would differ. The specification has it
+    (`Policy.KeyedOnce`, `Policy.Definable`, `Policy.define`).
 21. **May nothing be denied for everyone?** An exclusion takes away only
     from the policy it is written in, so the merge cannot say that an
     organisation is suspended. The first draft proposed to accept that.

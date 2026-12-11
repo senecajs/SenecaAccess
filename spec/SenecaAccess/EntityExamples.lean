@@ -1,6 +1,7 @@
 import SenecaAccess.Entity
 import SenecaAccess.Message
 import SenecaAccess.Expressiveness
+import SenecaAccess.Join
 
 /-!
 # Worked examples: entities, and a message that names none
@@ -114,8 +115,8 @@ example : ¬ (Policy.grant [[("@org.", true)]]).WellFormed := by decide
 -- A policy may name a system value.
 example : (Policy.grant [[("$sign_in", "sso")]]).WellFormed := by decide
 
--- So a policy is checked when it is defined. A well formed policy is given back as it
--- was written.
+-- So a policy is checked when it is defined. One that can be defined is given back as
+-- it was written: it is well formed, and each of its patterns gives each key once.
 example : policy.define = .ok policy := by decide
 example : (Policy.grant [[("$sign_in", "sso")]]).define =
     .ok (Policy.grant [[("$sign_in", "sso")]]) := by decide
@@ -127,6 +128,43 @@ example : (Policy.grant [[("@org", "acme")], [("userId", "u1")]]).define =
     .error (.key "userId") := by decide
 example : ((Policy.grant [[("@owner", "alice")]]).excluding
     [[("@org.owner.name", "x")]]).define = .error (.key "@org.owner.name") := by decide
+
+-- A pattern gives each key once. A policy with a pattern that gives one key twice is
+-- refused, with an error that names the key: whether the two values differ, are the
+-- same, or one is the star, and in a grant or in an exclusion.
+example : policy.Definable := by decide
+example : (Policy.grant [[("@org", "acme"), ("@org", "zeta")]]).define =
+    .error (.twice "@org") := by decide
+example : (Policy.grant [[("cmd", "load"), ("name", "note"), ("cmd", "load")]]).define =
+    .error (.twice "cmd") := by decide
+example : ((Policy.grant [[("@owner", "alice")]]).excluding
+    [[("@state", "*"), ("@state", "closed")]]).define = .error (.twice "@state") := by decide
+
+-- The entity check would ask such an exclusion in a way of its own. No query matches a
+-- pattern that asks one key for two values, so by the rule the exclusion below takes
+-- nothing away. But a pair whose key was left out counts as met. Where `%checked` was
+-- not worked out, both pairs count as met, and the exclusion applies. Where it was
+-- worked out, whatever its value, the exclusion does not apply. The policy is refused
+-- when it is defined. A policy that must refuse where a value was left out asks in a
+-- grant, with the star, that the value is there, as `secureStar` does below.
+example : (policy.excluding [[("%checked", true), ("%checked", false)]]).define =
+    .error (.twice "%checked") := by decide
+example : (policy.excluding [[("%checked", true), ("%checked", false)]]).Allows
+    (gather reading alice own) := by decide
+example : ¬ (policy.excluding [[("%checked", true), ("%checked", false)]]).AllowsEntity
+    reading alice own := by decide
+example : (policy.excluding [[("%checked", true), ("%checked", false)]]).AllowsEntity
+    reading alice (queryOf [("@org", "acme"), ("%checked", false)]) := by decide
+
+-- Two patterns are put together as one that gives each key once. A value takes the
+-- place of the star, a pair that both give is kept once, and the first pattern keeps its
+-- order. Two values for one key give nothing, as no query matches both.
+example : joinPattern [("cmd", "load"), ("@org", "*")] [("@org", "acme"), ("cmd", "load")] =
+    some ([("cmd", "load"), ("@org", "acme")] : Pattern) := by decide
+example : joinPattern [("cmd", "load")] [("@org", "acme"), ("$sign_in", "*")] =
+    some ([("cmd", "load"), ("@org", "acme"), ("$sign_in", "*")] : Pattern) := by decide
+example : joinPattern [("cmd", "load"), ("@org", "acme")] [("@org", "zeta")] = none := by
+  decide
 
 -- The grammar of a key allows more than a policy may name. A stored key is `@field` or
 -- `@record.field` and nothing else: not two namespaces, and not a name that ends at

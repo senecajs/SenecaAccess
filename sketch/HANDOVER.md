@@ -22,9 +22,10 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   message, or an operation on one entity or on a list, is allowed by a
   policy, with keys that say which source they read, derived values, system
   values, what counts as left out and a check of every name passed. A
-  message that names no entity has a check of its own, as ruled on
-  2026-12-11. Every theorem is proved, with no `sorry`, and the build on
-  GitHub Actions checks every proof.
+  message that names no entity has a check of its own, and a policy with a
+  pattern that gives one key twice is refused when it is defined, both as
+  ruled on 2026-12-11. Every theorem is proved, with no `sorry`, and the
+  build on GitHub Actions checks every proof.
 - **Five coverage analyses** tried the access rule on an online shop, a B2B
   SaaS, Slack, GitHub and Cloudflare. Of 299 rules, a policy decides 235, or
   79%, from the message, stored facts and system values alone, and all 299
@@ -36,8 +37,9 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
-  the check of a message that names no entity is written. The nine steps of
-  the plan are not started.
+  the check of a message that names no entity is written, and so is the
+  first part of the plan's first step: what `Policy.define` refuses. The
+  rest of the nine steps is not started.
 - **The maintainer ruled on 33 of the plan's 64 questions on 2026-12-11**,
   the five that shape the rest among them, and the four that the first step
   of the Lean waited on. Three rulings went against what the papers
@@ -251,7 +253,8 @@ bear on it.
   that those records agree. A context that fails is not refused. It is
   answered as the context that names its user alone.
 - **A pattern gives each key once.** A policy with a pattern that gives one
-  key twice is refused when it is defined (`Policy.define`).
+  key twice is refused when it is defined (`Policy.define`). The
+  specification has it ([Keys](../spec/README.md#keys)).
 - **A message that names no entity is checked by the rule on the message.**
   Its facts are the message, the system values and the actor's record, and
   the policy is asked about them by the rule itself (`Policy.Allows`). A
@@ -350,6 +353,9 @@ CI, and in CI after it.
   [#33](https://github.com/senecajs/SenecaAccess/pull/33).
 - **The check of a message that names no entity**, as ruled:
   [#34](https://github.com/senecajs/SenecaAccess/pull/34).
+- **A pattern gives each key once**, as ruled, and two patterns are put
+  together as one that does. It is the first part of the first step of the
+  plan's Lean: [#35](https://github.com/senecajs/SenecaAccess/pull/35).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -547,7 +553,8 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
 19. **Does SenecaAccess replace seneca-owner and seneca-perm?** Proposed:
     yes.
 20. **May a pattern give one key twice?** Ruled: no. A policy with such a
-    pattern is refused when it is defined.
+    pattern is refused when it is defined. The specification has it
+    (`Policy.KeyedOnce`, `Policy.Definable`, `Policy.define`).
 21. **May nothing be denied for everyone?** Ruled: bounds, all three sorts.
     A bound is a second policy that a request must also be allowed by. An
     organisation or a project may have one, and so may a user and a
@@ -782,6 +789,32 @@ From [dynamodb.md section
   The independent review of the Lean raised this, and the maintainer
   confirmed on 2026-12-11 that the facts are the message, the system values
   and the actor's record.
+- **What refusing a key given twice changed, beyond the words of the
+  ruling.** Three things, and the maintainer ruled on none of them by
+  itself. The first is `Policy.both`, by which the coverage analyses hold a
+  policy that two policies must both allow. It put each pair of patterns
+  end to end, which gives twice each key that both name, so what it built
+  could not be defined. It now puts the two together as one pattern that
+  gives each key once (`joinPattern`), and leaves out a pair that asks one
+  key for two values. What the policy allows is unchanged, and proved so
+  (`Policy.allows_both_iff`, `Policy.allowsEntity_both_iff`,
+  `Policy.allowsMessage_both_iff`). The policies are smaller: the largest
+  of the GitHub analysis went from 18714 keys written to 5217. The other
+  way was to leave `Policy.both` as it was, and to hold that what it builds
+  is never defined. The second is the Cloudflare analysis, which built the
+  patterns of an account token with `@account` twice. It now builds them
+  with the same join, and each of its answers is proved as before. The
+  third is what the question said of the specification: that it reads a
+  pattern which gives a key twice as one that matches nothing. That is so
+  of the rule, where the two values differ. It is not all that the entity
+  check did with such a pattern where it is excluded. Where the key was
+  left out, both pairs counted as met, and the exclusion applied. So the
+  exclusion refused exactly the checks that left the value out. Such a
+  policy is now refused when it is defined. No policy that the five
+  analyses check did this: each is proved to give each key once, and the
+  change touched none of their exclusions. A policy that must refuse where
+  a value was left out asks in a grant, with the star, that the value is
+  there. `EntityExamples.lean` shows both.
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
@@ -796,7 +829,9 @@ From [dynamodb.md section
    Each adds its rows to "What is proved" in
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
-   names no entity came before the first step, and is done.
+   names no entity came before the first step, and is done. So is the first
+   part of step 1, what `Policy.define` refuses. Stored policies with open
+   values are next.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -813,7 +848,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two: what `Policy.define` refuses, which is done, and stored policies with open values |
 | 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |

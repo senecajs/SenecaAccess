@@ -4,6 +4,7 @@ import SenecaAccess.Policy
 import SenecaAccess.Found
 import SenecaAccess.Examples
 import SenecaAccess.Key
+import SenecaAccess.Join
 import SenecaAccess.Entity
 import SenecaAccess.Message
 import SenecaAccess.Expressiveness
@@ -56,8 +57,9 @@ The modules, in reading order:
 * `SenecaAccess.Policy`: permissions merged and excluded from, and the access rule.
 * `SenecaAccess.Found`: the found value, as patrun's `find`, and why it never changes the answer.
 * `SenecaAccess.Examples`: the rule applied to concrete queries, the star and a router among them.
-* `SenecaAccess.Key`: the keys of an access pattern, the source each reads, and the marks the
-  core writes.
+* `SenecaAccess.Key`: the keys of an access pattern, the source each reads, the marks the
+  core writes, and the policy that can be defined.
+* `SenecaAccess.Join`: two patterns as one that gives each key once.
 * `SenecaAccess.Entity`: the gathered query, what a check reads of what it is passed, a
   derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Message`: the check of a message that names no entity, which is the rule
