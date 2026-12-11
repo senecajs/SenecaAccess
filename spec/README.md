@@ -792,6 +792,65 @@ them on has more to escape. A prefix is not enough there: where globs work,
 [How a match is chosen](https://rjrodger.github.io/patrun/reference/matching.html)
 says what its matchers read.
 
+## Stored policies
+
+A policy is kept as a flat list of clauses (`StoredPolicy`). A clause is
+two permissions: one to grant, and one to exclude from that grant. Every
+policy is such a list (`Policy.allows_iff_clauses`), and the policy built
+from a list of clauses allows a query exactly when some clause grants the
+query and does not exclude it (`Policy.ofClauses`,
+`Policy.allows_ofClauses`). So storing a policy as its clauses loses
+nothing: the policy built from the clauses of a policy answers as the
+policy does, for the rule, an entity, a message that names no entity, an
+operation and a list (`Policy.allows_ofClauses_clauses`,
+`Policy.allowsEntity_ofClauses_clauses`,
+`Policy.allowsMessage_ofClauses_clauses`,
+`Policy.allowsOperation_ofClauses_clauses`,
+`Policy.visible_ofClauses_clauses`). It can be defined exactly when the
+policy can (`Policy.definable_ofClauses_clauses`).
+
+A stored pattern may leave a value open, for one thing alone: the id of
+the acting user (`StoredValue.actingUser`). One stored policy then serves
+every user. "A note that the acting user owns" is stored once, with the
+value of `@owner` left open, and not once for each user. A pattern may
+leave the value of more than one key open, and each is that same id.
+Nothing else can be left open, and an id is still a value: no key has one
+in it.
+
+A policy that is asked has no open value. Building fills each open value
+with the id of the acting user (`StoredPolicy.policy`), and the policy
+that is asked holds a plain value, as every policy does. A filled pattern
+matches exactly where the pairs that hold a value match and each key that
+was left open has the user's id (`StoredPattern.matches_fill_iff`).
+
+That holds for every id but one. A pattern reads the text `*` as the
+star, which takes any value. Filled for a user whose id is that text, a
+pattern asks only that each open key has a value
+(`StoredPattern.matches_fill_star_iff`): "a note that the acting user
+owns" would be every note that anyone owns. So a stored policy that has an
+open value is not built for that user. A stored policy with no open value
+has one policy for every user
+(`StoredPolicy.policy_eq_of_hasOpen_eq_false`), and is built for that user
+as for any other.
+
+A stored policy is built for an acting user by `StoredPolicy.build`. It
+gives the filled policy exactly when that policy can be defined, and the
+user's id is not the text `*` where the stored policy has an open value
+(`StoredPolicy.build_eq_ok_iff`). Otherwise it gives an error that is
+true (`StoredPolicy.holds_of_build`, `BuildError.Holds`), and some error
+is true exactly when nothing is built
+(`StoredPolicy.exists_holds_iff_not_built`). Where more than one error is
+true, the specification does not fix which is reported.
+
+Filling changes no key (`StoredPolicy.keys_patterns_policy`). So whether
+a stored policy can be defined does not depend on the user, and nor does
+the error (`StoredPolicy.definable_policy_congr`,
+`StoredPolicy.define_policy_error_congr`). An implementation can make
+that check once, when the policy is stored.
+
+`SenecaAccess/StoredExamples.lean` builds one stored policy for two users,
+and shows the stored policies that are not built.
+
 ## The plain check and faster methods
 
 The plain check is this specification read as a procedure. For an entity
@@ -906,6 +965,14 @@ specification states is stated here in full.
 | The message check allows whatever the entity check allows with no entity | `Policy.AllowsEntity.allowsMessage`, `Policy.checkMessage_of_check` |
 | Where nothing that an exclusion tests was left out, the message check is the entity check with no entity, and so for a policy with no exclusion | `Policy.allowsMessage_iff_allowsEntity`, `Policy.allowsMessage_iff_allowsEntity_of_exclusions_eq_nil`, `Policy.checkMessage_eq_check` |
 | The message check gives an answer exactly when each field of the actor's record has a field name, and otherwise the error that the entity check gives with no entity | `Policy.checkMessage_eq_ok_iff`, `Policy.checkMessage_of_wellNamed`, `Policy.holds_of_checkMessage`, `Policy.checkMessage_eq_error_iff` |
+| A policy built from a list of clauses allows a query exactly when some clause grants it and does not exclude it. For an entity it is the same, with each pair of an exclusion whose key was left out counted as met | `Policy.allows_ofClauses`, `Policy.allowsEntity_ofClauses` |
+| Storing a policy as its clauses loses nothing: the policy built from them answers as the policy does, for the rule, an entity, a message that names no entity, an operation and a list, and it can be defined exactly when the policy can | `Policy.allows_ofClauses_clauses`, `Policy.allowsEntity_ofClauses_clauses`, `Policy.allowsMessage_ofClauses_clauses`, `Policy.allowsOperation_ofClauses_clauses`, `Policy.visible_ofClauses_clauses`, `Policy.definable_ofClauses_clauses` |
+| A stored pattern filled for a user matches exactly where its pairs that hold a value match and each key left open has the user's id, for every id but the text `*` | `StoredPattern.matches_fill_iff` |
+| Filled for the id `*`, a stored pattern asks only that each key left open has a value | `StoredPattern.matches_fill_star_iff` |
+| A stored policy is built for a user exactly when its policy for the user can be defined, and the user's id is not the text `*` where it has an open value. It is otherwise refused with an error that is true of it | `StoredPolicy.build_eq_ok_iff`, `StoredPolicy.holds_of_build`, `StoredPolicy.exists_holds_iff_not_built` |
+| Filling changes no key. So whether a stored policy can be defined does not depend on the user, and nor does the error | `StoredPolicy.keys_patterns_policy`, `StoredPolicy.definable_policy_congr`, `StoredPolicy.define_policy_error_congr`, `Policy.definable_congr`, `Policy.define_error_congr` |
+| A stored policy that is built for one user is built for every user whose id is not the text `*`. One with no open value has one policy for every user, and is built alike for all | `StoredPolicy.build_of_build`, `StoredPolicy.policy_eq_of_hasOpen_eq_false`, `StoredPolicy.build_eq_of_hasOpen_eq_false` |
+| Every policy can be stored with no value left open, and what is built from it is the policy built from its clauses | `StoredPolicy.policy_ofPolicy`, `StoredPolicy.hasOpen_ofPolicy` |
 | The found value never changes the answer      | `find_isSome_iff`, `find_gather_isSome_iff`            |
 | patrun's: `find` answers as defined, in whatever order different patterns were added | `Patrun.Router.find_spec`, `Patrun.Before.total`, `Patrun.Router.find_eq_of_table_eq` |
 | patrun's: `matches` answers every matching pattern with its data, and the found value is the data of the first | `Patrun.Router.matches_spec`, `Patrun.Router.find_eq_matches_head` |
@@ -1005,6 +1072,11 @@ anything beyond Lean's three standard axioms: `propext`,
 - Permissions on individual fields are not covered.
 - Which permissions an actor holds, from roles, groups or anything else, is
   worked out before the policy is asked, and is outside this spec.
+- A stored policy is a value here: a list of clauses, in which the id of
+  the acting user is the one value that can be left open. Where it is
+  kept, how its versions follow each other, who may write it, and what
+  becomes of the actor whose stored policy is not built, are outside this
+  spec.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most
@@ -1092,6 +1164,8 @@ are written. So it can be defined where the two policies can
   `Policy.define` gives `Except PolicyError Policy`: `.ok policy`, the
   policy given back, or `.error error`, which names a key that a policy
   may not name, or one that a pattern gives twice.
+  `StoredPolicy.build` gives `Except BuildError Policy`: the policy built
+  for the user, or the reason that none is built.
 - `open Patrun` near the top of each file lets it use patrun's names
   without the prefix: there `Matches` is `Patrun.Matches`.
 - A `Query` is a function. `query key` is the value the query gives the
@@ -1115,9 +1189,9 @@ are written. So it can be defined where the two policies can
 - An `instance : Decidable …` is the procedure that computes whether such a
   statement is true. It is what makes the rule executable.
 - An `example` is a proved fact that is not given a name. Each one in
-  `SenecaAccess/Examples.lean` and `SenecaAccess/EntityExamples.lean` is
-  proved `by decide`, which runs the decision procedure and accepts the
-  answer only if it is the one stated.
+  `SenecaAccess/Examples.lean`, `SenecaAccess/EntityExamples.lean` and
+  `SenecaAccess/StoredExamples.lean` is proved `by decide`, which runs the
+  decision procedure and accepts the answer only if it is the one stated.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -1148,4 +1222,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

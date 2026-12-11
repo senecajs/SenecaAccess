@@ -702,8 +702,11 @@ names no entity was defined as statement 27 rules it
    With it, two patterns are put together as one, which gives each key once
    where the first does (`joinPattern`), and `Policy.both` is built on
    that, so that what it builds can be defined where the two policies can.
-   Stored policies with open values follow. The refusal of a pattern that
-   names a system value of a kind is in step 2.
+   Stored policies with open values are done as well: a policy as a list of
+   clauses (`Policy.ofClauses`), the acting user's id left open
+   (`StoredValue.actingUser`), and the policy that is built for a user
+   (`StoredPolicy.build`). The prepared policy follows. The refusal of a
+   pattern that names a system value of a kind is in step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in

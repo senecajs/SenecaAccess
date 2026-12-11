@@ -37,9 +37,10 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
-  the check of a message that names no entity is written, and so is the
-  first part of the plan's first step: the refusal of a key given twice.
-  The rest of the nine steps is not started.
+  the check of a message that names no entity is written, and so are two
+  parts of the plan's first step: the refusal of a key given twice, and
+  stored policies with the acting user's id left open. The rest of the
+  first step is not started, and nor are the other eight.
 - **The maintainer ruled on 33 of the plan's 64 questions on 2026-12-11**,
   the five that shape the rest among them, and the four that the first step
   of the Lean waited on. Three rulings went against what the papers
@@ -358,6 +359,10 @@ CI, and in CI after it.
   together as one, which gives each key once where the first does. It is
   the first part of the first step of the plan's Lean:
   [#35](https://github.com/senecajs/SenecaAccess/pull/35).
+- **Stored policies**, as ruled: a policy kept as a list of clauses, the
+  acting user's id as the one value that can be left open, and the policy
+  that is built for a user. It is the second part of the first step:
+  [#36](https://github.com/senecajs/SenecaAccess/pull/36).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -861,6 +866,32 @@ From [dynamodb.md section
     A policy that must refuse where a value was left out asks in a grant,
     with the star, that the value is there. `EntityExamples.lean` shows
     both.
+- **What stored policies take beyond the words of the rulings.** The
+  maintainer ruled that a stored pattern may leave the acting user's id
+  open, that building fills it, that a policy with an open value is not
+  built for a user whose id is the text `*`, and that the actor of a
+  stored policy which cannot be defined holds no policy. The Lean has the
+  first three (`StoredValue.actingUser`, `StoredPolicy.policy`,
+  `StoredPolicy.build`), and it builds no stored policy that cannot be
+  defined. What the actor then holds is stated with actors, in the last
+  part of the step. Four points go further.
+  - **The flat list of clauses is the form that loading.md proposes**
+    (section 1), and that proposal is not ruled. The Lean defines the form
+    and proves that it loses nothing
+    (`Policy.allows_ofClauses_clauses` and the theorems after it). That
+    holds whether or not a store keeps policies so. The ids, versions and
+    heads of loading.md are not in the Lean.
+  - **A value can be left open in an excluded pattern**, as in a granted
+    one. The ruling speaks of a stored pattern, and its example is a
+    grant. The theorem on a filled pattern holds for both
+    (`StoredPattern.matches_fill_iff`).
+  - **The acting user's id is any value**: a text, a number or a boolean.
+    An id that is a number fills as a number, and matches no text.
+    `StoredExamples.lean` shows it.
+  - **Which error is reported is not fixed** where more than one is true.
+    `StoredPolicy.build` reports the id `*` first, and then what
+    `Policy.define` reports. Any error that is true is a right one
+    (`BuildError.Holds`, `StoredPolicy.holds_of_build`).
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
@@ -875,9 +906,10 @@ From [dynamodb.md section
    Each adds its rows to "What is proved" in
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
-   names no entity came before the first step, and is done. So is the first
-   part of step 1, the refusal of a key given twice. Stored policies with
-   open values are next.
+   names no entity came before the first step, and is done. So are two
+   parts of step 1: the refusal of a key given twice, and stored policies
+   with open values. The prepared policy is next, and then actors and
+   reach.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -894,7 +926,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two: the refusal of a key given twice, which is done, and stored policies with open values |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
 | 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |

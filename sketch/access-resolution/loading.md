@@ -320,8 +320,9 @@ pattern holds values, and cannot compare a field with another fact
 Ruled on 2026-12-11: an open value is allowed, for the acting user's id
 alone. The scope of the owning actor already does this work for the ids of
 an organisation or a project. The Lean defines a stored pattern whose values
-are either a value or the mark, and a function that fills it. An id is still
-a value, and never part of a key.
+are either a value or the mark, and a function that fills it
+(`StoredValue`, `StoredPattern.fill`). An id is still a value, and never
+part of a key.
 
 Ruled on the same day: a policy that has an open value is not built for a
 user whose id is the text `*`. A pattern reads that text as the star, which
@@ -331,7 +332,8 @@ gives an error for that user, and the actor holds no policy for that user,
 as section 7 has it for a policy that cannot be defined. A policy with no
 open value is built as for any user. For every other id, the filled pattern
 matches exactly where the rest of the pattern matches and each open key
-holds the user's id.
+holds the user's id (`StoredPattern.matches_fill_iff`,
+`StoredPolicy.build`).
 
 contexts.md leans on the open value. By the ruling on its question 2, an
 entity which an organisation owns holds a user's id in a plain field, and a
@@ -573,7 +575,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
 
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
 items are its step 1. Of step 1, the refusal of a pattern that gives one key
-twice is done (`Policy.KeyedOnce`, `Policy.Definable`).
+twice is done (`Policy.KeyedOnce`, `Policy.Definable`). So is the first
+item but for its prepared form (`Policy.ofClauses`, `StoredPolicy.build`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open
