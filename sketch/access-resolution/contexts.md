@@ -8,7 +8,7 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
-**Rulings of 2026-12-11.** The maintainer ruled on six of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on nine of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The rule of section 3 is the rule for contexts (question 1).
@@ -21,6 +21,13 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   context where the context names none (question 10).
 - A stored pattern names no system value of a kind, and a policy whose
   pattern names one is refused when it is defined (question 13).
+- A user's own policy holds in the user's own scope. An entity that an
+  organisation owns does not carry the kind `user`, and holds its author or
+  assignee in a plain field (question 2).
+- An actor with the empty scope is held where the actor that led to it is
+  held, and the user hands on the empty scope (question 3).
+- There are chosen kinds, and a chosen role adds to the others in force
+  (question 6).
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -272,9 +279,10 @@ What the 22 cases of use-cases.md show:
 
 ## 5. What follows for the rest of the plan
 
-Each point was proposed with the rule. Two are ruled: a policy is built with
-pins for its owner's scope, and the context is checked for consistency and
-not against membership. The other points are proposed.
+Each point was proposed with the rule. Three are ruled: a policy is built
+with pins for its owner's scope, the context is checked for consistency and
+not against membership, and an entity that an organisation owns does not
+carry the kind `user`. The other points are proposed.
 
 - **Building.** When a stored policy is built for an actor in a user's
   reach, each granted pattern gains the ids of a scope that the actor is
@@ -364,12 +372,14 @@ not against membership. The other points are proposed.
   user's messages in every context that names no other user. And a role that
   may only rename a project names an administrator's policy as the project's
   own.
-- **The kind `user` is a dimension of its own.** A user lies in no
-  organisation. So a user's own policy is in force for every entity that
-  carries that user's id, in any organisation. Take a draft that carries
-  both `org_id` and `user_id`, and a user's own policy that grants drafts.
-  The user can create a draft with the `org_id` of an organisation the user
-  has no part in, and can still read a draft after leaving its organisation.
+- **The kind `user` is a dimension of its own.** Ruled on 2026-12-11
+  (question 2), but for the report that ends this point, which stays
+  proposed. A user lies in no organisation. So a user's own policy is in
+  force for every entity that carries that user's id, in any organisation.
+  Take a draft that carries both `org_id` and `user_id`, and a user's own
+  policy that grants drafts. The user can create a draft with the `org_id`
+  of an organisation the user has no part in, and can still read a draft
+  after leaving its organisation.
   Case 14 of use-cases.md shows both. So an entity that an organisation owns
   does not carry the kind `user`. It holds the user's id in a plain field,
   and a role of the organisation grants "the acting user's own" by an open
@@ -547,21 +557,26 @@ is the bound of a user.
 ## 9. Questions this raises
 
 These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
-[README.md](README.md). Six are ruled, on 2026-12-11: 1, 4, 7, 9, 10 and 13.
-The other eight are open.
+[README.md](README.md). Nine are ruled, on 2026-12-11: 1, 2, 3, 4, 6, 7, 9,
+10 and 13. The other five are open.
 
 1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
    with the application sending a request for each project and organisation,
    and R0 with a copy of each policy for each actor.
-2. **Is the user's own policy scoped to the user?** Proposed: yes, as every
-   actor's is. It then holds for what the user alone owns, and an entity
-   that an organisation owns does not carry the kind `user`. What a user may
-   do everywhere comes from a group with no scope. The rulings on questions
-   1 and 10 already take the user's own policy to hold in the user's own
-   scope.
+2. **Is the user's own policy scoped to the user?** Ruled: yes, as every
+   actor's is. It holds for what the user alone owns. An entity that an
+   organisation owns does not carry the kind `user`. It holds its author or
+   assignee in a plain field, such as `author_id`, and a role of the
+   organisation grants "the acting user's own" by an open value on that
+   field. What a user may do everywhere comes from a group with no scope.
+   The other choice let an entity carry `org_id` and `user_id` together. A
+   user's own policy then reaches a draft in an organisation that the user
+   has left.
 3. **Is a group with no scope held where the actor that led to it is held?**
-   Proposed: yes. Otherwise an administrator of one organisation, by adding
-   a role to such a group, grants its policy in every organisation.
+   Ruled: yes. The user hands on the empty scope, so a group that the user
+   joins directly is held everywhere, and an actor reached by two paths can
+   be held in two scopes. Otherwise an administrator of one organisation, by
+   adding a role to such a group, grants its policy in every organisation.
 4. **Is the context checked for consistency alone, and what becomes of one
    that fails?** Ruled: yes. A context that fails is answered as the context
    that names its user alone, and its action is given no organisation and no
@@ -570,8 +585,9 @@ The other eight are open.
 5. **Does a key of a message that is named as an ownership field have to
    repeat the completed context?** Proposed: yes, and a key for a kind that
    the context does not give is refused.
-6. **Are there chosen kinds?** Proposed: yes. A chosen role adds to the
-   others in force, and does not replace them.
+6. **Are there chosen kinds?** Ruled: yes. A chosen role holds only while
+   the context names it. It adds to the others in force, and does not
+   replace them.
 7. **Are there bounds?** Ruled: yes, as policies that must also allow, and
    all three sorts: the bound of a place, owned by an organisation or a
    project, the bound of a user, which follows the acting user, and the

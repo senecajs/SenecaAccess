@@ -28,8 +28,10 @@ check needs under a name, and the core notes which records were passed.
 A value can be left out: a derived value, a system value, or a whole
 record. A grant that tests one gives nothing. An exclusion that tests one
 still applies: the pair counts as met (`leftOut`). So leaving a value or a
-record out can never help a request (`Policy.AllowsEntity.supply`,
-`Policy.AllowsEntity.supply_system`).
+record out can never help a request on an entity
+(`Policy.AllowsEntity.supply`, `Policy.AllowsEntity.supply_system`). A
+message that names no entity is checked otherwise, and there a system value
+that was not filled can help (see the module `SenecaAccess.Message`).
 
 A field that is missing from a record that was passed is not left out. It
 is a fact the record does not have: an exclusion that tests it does not

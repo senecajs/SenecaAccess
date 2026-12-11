@@ -5,8 +5,12 @@ on it. It belongs with [contexts.md](contexts.md), which states the rules
 that these cases test. It writes no Lean.
 
 The maintainer ruled on 2026-12-11 that the scope rule is the rule for
-contexts, and that bounds are wanted, all three sorts. The cases are as they
-were written before the rulings.
+contexts, and that bounds are wanted, all three sorts. Three later rulings
+of that day settle what cases 14, 15 and 21 turn on. An entity that an
+organisation owns does not carry the kind `user`, which is version B of case
+14. A chosen role adds to the others in force, as in case 15. And a group
+with no scope is held where the actor that led to it is held, as in case 21.
+The cases are as they were written before the rulings.
 
 ## The three rules, in a line each
 

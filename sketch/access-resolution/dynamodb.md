@@ -16,9 +16,13 @@ questions, and [section 14](#14-questions-this-raises) marks them.
   cursor, and a number of rows to skip is refused (question 3).
 
 The scope rule of [contexts.md](contexts.md), which supplies most of the
-keys, is ruled as well. What these rule is adopted. Where a passage below
-still says "proposed" of one of them, the ruling stands. The rest of the
-page is proposed.
+keys, is ruled as well. So is the point that an entity which an organisation
+owns does not carry the kind `user`. The worked requests of section 9 are as
+they were written, with the reporter of an issue under `user_id`. By the
+ruling the reporter is a plain field, and the index `by_reporter` is on
+`org_id` and that field, at the same cost. What these rule is adopted. Where
+a passage below still says "proposed" of one of them, the ruling stands. The
+rest of the page is proposed.
 
 ## 1. The answer
 

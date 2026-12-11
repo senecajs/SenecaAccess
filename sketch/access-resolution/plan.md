@@ -6,11 +6,13 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11 on fourteen of this plan's questions, and
-[section 1](#1-what-was-set-out) gives the rulings as statements 15 to 27.
-What a statement rules is adopted, and this page says "ruled" with the
-statement's number where it is brought in line. Where a passage still says
-"proposed" of something that a statement rules, the statement stands. Two
+The maintainer ruled on 2026-12-11 on fifteen of this plan's questions, on
+five that the working papers add, and on one point that the first step of
+the Lean raised. [Section 1](#1-what-was-set-out) gives the rulings as
+statements 15 to 34. What a statement rules is adopted, and this page says
+"ruled" with the statement's number where it is brought in line. Where a
+passage still says "proposed" of something that a statement rules, the
+statement stands. Two
 rulings went against what this page proposed: the core is not changed
 (statement 16), and a message that names no entity is asked by the rule
 itself (statement 27).
@@ -125,6 +127,45 @@ question of [README.md](README.md#questions-for-the-maintainer).
     record by the rule itself, and a fact that is missing is not counted as
     met in an exclusion.
 
+Four more rulings followed on the same day. They answer the questions that
+the first step of the Lean waited on.
+
+28. **A group with no scope** is held where the actor that led to it is
+    held. The user hands on the empty scope, and not its own, so a group
+    that the user joins directly is held everywhere. An actor reached by two
+    paths can be held in two scopes.
+29. **Chosen kinds.** There is a kind that no entity carries and a context
+    may name, as for a role that must be switched on before it holds. A
+    chosen role holds only while the context names it, and adds to the
+    others in force.
+30. **An open value.** A stored pattern may leave a value open for the
+    acting user's id, and for that id alone. Building fills it, so the
+    policy that is asked holds plain values.
+31. **The kind `user` stays off what an organisation owns.** An entity that
+    an organisation owns holds its author or assignee in a plain field, and
+    a role of the organisation grants "the acting user's own" by an open
+    value on that field. A user's own policy reaches only what that user
+    alone owns.
+
+Three more followed as the first step of the Lean was planned, and one
+ruling was confirmed.
+
+32. **The text `*` as a user's id.** A policy that has an open value is not
+    built for a user whose id is the text `*`. A pattern reads that text as
+    the star, so the filled pattern would grant what every user owns.
+    Building gives an error, and the actor holds no policy for that user. A
+    policy with no open value is built as for any user.
+33. **A stored policy that cannot be defined when it is loaded** leaves its
+    actor with no policy. The request goes on with the other policies in
+    force, and the error is reported to the operator. A bound that cannot be
+    defined refuses instead.
+34. **The Lean is done in the nine steps of section 8, in that order.** A
+    large step may be split into several pull requests, each with its own
+    independent review. Step 1 is done as three.
+
+The maintainer also confirmed how statement 27 is read: the actor's record
+is among the facts of a message that names no entity.
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -137,6 +178,9 @@ question of [README.md](README.md#questions-for-the-maintainer).
   (`EntityOperation`, `Policy.AllowsOperation`).
 - A list is the entities the store returned, each checked as a load
   (`Policy.visible`, `Policy.mem_visible_iff_load`).
+- A message that names no entity is asked by the rule itself, about the
+  message, the system values and the actor's record (`Policy.AllowsMessage`,
+  `Policy.checkMessage`). It was added on 2026-12-11, as statement 27 rules.
 
 Four things are absent, and this plan adds them.
 
@@ -286,7 +330,8 @@ against it.
   Gather the facts. Ask the policy. [loading.md](loading.md) sets out these
   steps. Ruled (statement 27): a message that names no entity is asked by
   the rule itself (`Policy.Allows`), about the facts gathered from the
-  message, the system values and the actor's record. A pair of an exclusion
+  message, the system values and the actor's record. The specification now
+  defines that check (`Policy.AllowsMessage`). A pair of an exclusion
   whose fact is missing is then not met, where the check of an entity counts
   it as met. So an exclusion that tests a system value which the core did
   not fill does not apply, and the message passes. This plan had proposed
@@ -630,11 +675,13 @@ that the clause can match.
 
 ## 8. The Lean, in order
 
-Each step is one pull request, read by an independent reviewer, and each
+Each step is a pull request, or several where the step is large (statement
+34). Each pull request is read by an independent reviewer, and each step
 adds its rows to "What is proved". A step is started once the questions that
 it waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows)
 says which those are. Before the first step, the check of a message that
-names no entity is defined as statement 27 rules it.
+names no entity was defined as statement 27 rules it
+(`Policy.AllowsMessage`, `Policy.checkMessage`).
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
@@ -643,7 +690,9 @@ names no entity is defined as statement 27 rules it.
    prepared policy of an actor, with its two conditions: each pattern gives
    each key once, which `Policy.define` then requires (statement 26), and
    for a request on an entity an exclusion is asked with its left-out pairs
-   counted as met. loading.md section 8 lists the parts.
+   counted as met. loading.md section 8 lists the parts. The step is done
+   as three pull requests: stored policies, with open values and what
+   `Policy.define` refuses; the prepared policy; and actors and reach.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in
