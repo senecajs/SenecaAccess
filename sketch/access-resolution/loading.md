@@ -17,6 +17,28 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
+**Rulings of 2026-12-11.** The maintainer ruled on two of this page's
+questions, and [section 9](#9-questions-this-raises) marks them.
+
+- The gateway stamps each request with two numbers, the version of the
+  user's reach and one policy number (question 2).
+- A change takes effect at the next request, and not at the next check. A
+  kept copy is used only where it is as new as the stamp, the later messages
+  of one request use the numbers read at its start, and a kept copy is read
+  again after a minute whatever the numbers say (question 3).
+
+Six other rulings bear on this page. The rule of contexts.md is the rule for
+contexts. Bounds are wanted, all three sorts. A policy is refused when it is
+defined where a pattern gives one key twice, or names a system value of a
+kind. The gateway sets the operation context, and each service completes it.
+A message that names no entity is asked by the rule itself, so an exclusion
+is asked as it is written there. And Seneca's core is not changed to let an
+inward task wait: the wait sits in the divert of
+[interception.md](interception.md) section 4.
+
+What these rule is adopted. Where a passage below still says "proposed" of
+one of them, the ruling stands. The rest of the page is proposed.
+
 ## 1. What is stored
 
 Proposed. The application owns the first four kinds of record. The fifth is
@@ -40,9 +62,8 @@ worked out from them.
   of the stored policy it owns. The ownership fields, with the kind and id,
   give the actor its scope. The configuration says which ownership fields
   the record of each kind must carry, and a record that lacks one counts as
-  no record. Where bounds are adopted, a record may name a second stored
-  policy as its bound. contexts.md section 5 says who may write the fields
-  that name the two.
+  no record. A record may name a second stored policy as its bound.
+  contexts.md section 5 says who may write the fields that name the two.
 - **A membership.** A member actor and the actor it is a member of.
 - **The reach of a user.** Every actor the user reaches by membership, in
   any number of steps. Each is listed with the actors that led to it. This
@@ -181,9 +202,9 @@ A stored policy becomes a policy of the specification in three moves.
    from `Policy.allows_merge` and `Policy.allows_excluding`.
 2. The result is passed through `Policy.define`. A policy that names a key
    that a policy may not name is refused with an error
-   (`Policy.define_eq_ok_iff`). plan.md proposes that a pattern that gives
-   one key twice is refused there as well. contexts.md proposes one more
-   refusal: a pattern that names a system value of a kind.
+   (`Policy.define_eq_ok_iff`). Two more refusals are ruled (2026-12-11): a
+   pattern that gives one key twice, and a pattern that names a system value
+   of a kind.
 3. Each granted pattern is given the ids of a scope that the actor is held
    in, once for each such scope. A granted pattern may already name a field
    that this move pins. Where the values agree, nothing is added. Where they
@@ -232,9 +253,12 @@ shares the result. Two forms rest on the specification.
   exclusion. This asks one router where the first form asks one for each
   clause. Its theorem is new, and short.
 
-In both forms an exclusion is asked as the specification asks it: a pair
-whose fact was left out counts as met (`Policy.asked`). plan.md section 6
-says how a prepared exclusion keeps to that.
+In both forms, for a request on an entity, an exclusion is asked as the
+specification asks it: a pair whose fact was left out counts as met
+(`Policy.asked`). plan.md section 6 says how a prepared exclusion keeps to
+that. For a message that names no entity an exclusion is asked as it is
+written, by the ruling of 2026-12-11, and a router of the exclusion as
+written is right.
 
 ### Ask
 
@@ -242,10 +266,11 @@ Unchanged from plan.md section 4, with one difference. The policies asked
 are those in force for the request, and for a list they are found for each
 entity.
 
-### Bounds, where they are adopted
+### Bounds
 
-contexts.md section 7 proposes bounds as an option. A bound is a stored
-policy. It is fetched, built, prepared and kept as any other.
+Bounds are ruled in (2026-12-11), all three sorts of contexts.md section 7.
+A bound is a stored policy. It is fetched, built, prepared and kept as any
+other.
 
 - **The bound of a place** is named by the record of its actor, which is an
   organisation or a project. For a message that names no entity, they are
@@ -310,8 +335,8 @@ pattern's answer.
 | the records of actors, and the heads of policies | the policy number | when the number grows, or at their greatest age |
 | the actors in force | the reach's version, the policy number, the completed context and the entity's ownership fields | with the reach or the number, or when a copy it was worked out from is read again |
 
-Proposed: there are three ways to know that what is kept is current, and the
-first is the default.
+There are three ways to know that what is kept is current. Ruled
+(2026-12-11): the first is the one used.
 
 - **A small read for each request.** When a request arrives, the gateway
   reads two numbers: the version of the user's reach, from its head, and the
@@ -324,10 +349,11 @@ first is the default.
   message, and each process drops what it keeps. A notice can be lost or
   late, so this needs the next way as its guard.
 - **A bounded delay.** A kept copy is used for a stated time without asking.
-  This is the cheapest and the weakest. Question 11 of README.md proposes
-  that it is not the default.
+  This is the cheapest and the weakest. It was put to the maintainer as the
+  other choice, and was not taken.
 
-The first way is safe only with an order of writing and of reading.
+The first way is safe only with an order of writing and of reading. The
+order is proposed.
 
 - **A writer puts the data first and the number last.** A new version of a
   policy is written, then the head is moved, then the policy number is
@@ -414,7 +440,7 @@ Three smaller points.
 - The specification's pages say today that a change of membership "takes
   effect at the next check". With stamps it takes effect at the next
   request, which is weaker: the later messages of one request use the
-  numbers read at its start. Section 9 asks whether that is accepted.
+  numbers read at its start. That is accepted, by the ruling of 2026-12-11.
 
 To prove, once and for all three ways: where what is kept equals what a
 fresh read would give, every answer is the same. The first way makes that
@@ -435,7 +461,8 @@ sender who can write the meta data can already name another user.
 
 ## 6. What the gateway does, and where the waiting sits
 
-Proposed. For each request, the gateway:
+Steps 2 to 4 are ruled (2026-12-11), and the rest is proposed. For each
+request, the gateway:
 
 1. finds the acting user, as `seneca-gateway-auth` does now, and puts the
    user's id in the identification;
@@ -458,11 +485,11 @@ The gateway's own hooks can wait, so none of this needs anything new.
 
 A message that begins elsewhere has no gateway: one from a timer, a
 scheduled job or the set-up of a plugin. Where such a message carries an
-identification, the code that starts it does steps 3 and 4, or the inward
-task of the first service does, which is one more reason for that task to be
-able to wait. Where it carries none, it is the system's own, as plan.md
-section 5 proposes. The system's policy is configuration, so nothing is
-loaded for it and it needs no stamp.
+identification, the code that starts it does steps 3 and 4, or the first
+service does, while it diverts the message. Where it carries none, it is the
+system's own, as the ruling of 2026-12-11 on plan.md section 5 has it. The
+system's policy is configuration, so nothing is loaded for it and it needs
+no stamp.
 
 The waits, then:
 
@@ -470,8 +497,9 @@ The waits, then:
 - **In any service, on the first message of a user or after a change:** the
   read of the reach, and of any actor's record, head or version not yet
   kept. The records of the actors that the context names are among them.
-  This is the wait that the check itself has to make, and interception.md is
-  about how.
+  This is the wait that the check itself has to make. By the ruling of
+  2026-12-11 it is made in the divert of interception.md section 4, since
+  the core's inward task cannot wait.
 - **In any service, for an entity operation:** the read of the entity, where
   the answer needs its fields and the operation does not already return it.
 
@@ -529,8 +557,8 @@ items are its step 1.
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open
-   value and filling it, if that is ruled in; the prepared form with one
-   router for all clauses.
+   value and filling it, if question 4 is ruled so; the prepared form with
+   one router for all clauses.
 2. **Actors and reach.** An actor, the three sorts of kind, a scope, a
    membership, "reaches", the scope an actor is held in, the function that
    lists a reach, and its theorems. The kept copy and what it is for it to
@@ -538,8 +566,7 @@ items are its step 1.
 3. **The context and the policies in force.** The context, "consistent", the
    completed context, "within", "lies in", "in force", the pinned policy in
    its two forms, and the check in a context for each operation and for a
-   list. The theorems of contexts.md section 6. Bounds, if they are ruled
-   in.
+   list. The theorems of contexts.md section 6. Bounds, all three sorts.
 4. **Kept copies.** For a reach, a head and an actor's record, "equal to a
    fresh read", with the theorem that follows, as step 8 of plan.md has it.
    The order of writing and reading, with writes that do not overwrite
@@ -549,18 +576,20 @@ items are its step 1.
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). All stay open.
+These add to the questions of [README.md](README.md). Two are ruled, on
+2026-12-11: 2 and 3. The other six are open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
-2. **Does the gateway stamp each request with the two numbers?** Proposed:
-   yes. It costs one small read for each request, and it lets a service know
+2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
+   It costs one small read for each request, and it lets a service know
    whether what it keeps is current. The gateway reads the numbers and no
    data, and each service completes the context itself.
 3. **Does a change take effect at the next request, and not at the next
-   check?** Proposed: yes. A request is answered as of the moment it
-   arrived, and a stamp is good for a few seconds. A kept copy is read again
-   after a minute whatever the numbers say, which bounds the harm of a
-   writer that stops part way.
+   check?** Ruled: yes. A request is answered as of the moment it arrived,
+   and the later messages of one request use the numbers read at its start.
+   A kept copy is read again after a minute whatever the numbers say, which
+   bounds the harm of a writer that stops part way. Still proposed: a stamp
+   is good for a few seconds.
 4. **May a stored policy leave the acting user's id open?** Proposed: yes,
    for that id alone.
 5. **What becomes of a stored policy that cannot be defined when it is

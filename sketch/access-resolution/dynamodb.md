@@ -5,10 +5,25 @@ on it. It adds detail to [plan.md](plan.md) sections 6 and 7, on a point the
 maintainer raised: the plan has to run on DynamoDB, with every list answered
 from keys and indexes, and no scan of a table. It writes no Lean.
 
+**Rulings of 2026-12-11.** The maintainer ruled on two of this page's
+questions, and [section 14](#14-questions-this-raises) marks them.
+
+- A list that cannot be planned as Queries on declared keys is refused
+  before anything is read. The caller is told that it cannot be answered,
+  and the operator which index is missing (question 1).
+- Each request reads within a budget and returns a cursor, so a page may be
+  short or empty without being the end. The end of a list is a reply with no
+  cursor, and a number of rows to skip is refused (question 3).
+
+The scope rule of [contexts.md](contexts.md), which supplies most of the
+keys, is ruled as well. What these rule is adopted. Where a passage below
+still says "proposed" of one of them, the ruling stands. The rest of the
+page is proposed.
+
 ## 1. The answer
 
-DynamoDB can serve the plan, on three conditions. Each is proposed, and
-section 5 has the rule in full.
+DynamoDB can serve the plan, on three conditions. All three are ruled
+(2026-12-11). Section 5 has the rule in full, and its detail is proposed.
 
 - **Every list is planned as Queries on declared keys.** A Query reads the
   items of one partition key value. Nothing but the key narrows what it
@@ -633,16 +648,21 @@ not apply IAM, so this was not run.
 
 ## 14. Questions this raises
 
-These add to the questions of [README.md](README.md). All stay open.
+These add to the questions of [README.md](README.md). Two are ruled, on
+2026-12-11: 1 and 3. The other seven are open.
 
-1. **Is a list that cannot be keyed refused?** Proposed: yes, before the
-   store is read. The caller is told that the list cannot be answered, and
-   the operator which index it lacks.
+1. **Is a list that cannot be keyed refused?** Ruled: yes, before the store
+   is read. The caller is told that the list cannot be answered, and the
+   operator which index it lacks.
 2. **Is a filtered read allowed, and within what budget?** Proposed: yes,
    within a budget of read units and a largest number of Queries for each
-   request, both set in the configuration.
-3. **May a page be short?** Proposed: yes. The end of a list is a reply with
-   no cursor, and a number of rows to skip is refused on this store.
+   request, both set in the configuration. The ruling on question 3 has each
+   request read within a budget. Whether a read may be filtered, and how the
+   budget is set, are open.
+3. **May a page be short?** Ruled: yes. Each request reads within a budget
+   and returns a cursor, so a page may be short or empty without being the
+   end. The end of a list is a reply with no cursor, and a number of rows to
+   skip is refused on this store.
 4. **May a list be as out of date as an index?** Proposed: yes by default,
    with a second read from the table as a setting.
 5. **Is seneca-dynamo-store changed, or is a new store written?** Proposed:

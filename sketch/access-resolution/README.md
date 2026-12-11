@@ -1,9 +1,11 @@
 # Resolving access quickly, and keeping to the specification
 
-Working papers. Nothing here is adopted. The specification under
-[spec/](../../spec/README.md) is unchanged by them, except for the principle
-that they serve: [The plain check and faster
-methods](../../spec/README.md#the-plain-check-and-faster-methods).
+Working papers. The maintainer ruled on 27 of their 64 questions on
+2026-12-11, and each question says whether it is ruled. What is ruled is
+adopted. The rest is proposed, and nothing of it is adopted. The
+specification under [spec/](../../spec/README.md) is unchanged by these
+papers, except for the principle that they serve: [The plain check and
+faster methods](../../spec/README.md#the-plain-check-and-faster-methods).
 
 The maintainer's request of 2026-12-10 set out how access is to be resolved:
 a message is seen by the core's own mechanisms, its identification finds the
@@ -18,6 +20,13 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
+On 2026-12-11 the maintainer ruled on 27 of the questions. Three rulings
+went against what these papers proposed: Seneca's core is not changed, all
+three sorts of bound are wanted, and a message that names no entity is
+checked by the rule itself. Each page opens with the rulings that bear on
+it, and [the handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has
+them all.
+
 | Page | What it holds |
 |---|---|
 | [plan.md](plan.md) | The plan: the model to add, the plain check as a procedure, each faster method with what it must prove, the store's contract, the Lean in nine steps, and how parity is kept |
@@ -30,24 +39,32 @@ The last five pages of the table take those up.
 | [loading.md](loading.md) | How a policy is loaded and built: what is stored, the eight steps, how a kept copy is known to be current, what the gateway does, and what each adds to the Lean |
 | [dynamodb.md](dynamodb.md) | What DynamoDB can do, a rule for planning every list on keys, the eleven requests planned with their cost, and what the store for DynamoDB lacks |
 
-No Lean is written before the maintainer has ruled on the plan.
+The Lean is written in the nine steps of [plan.md section
+8](plan.md#8-the-lean-in-order). A step starts once the questions that it
+waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
+which those are.
 
 ## The plan in short
 
 - **The model.** An actor is a kind and an id, and owns a policy. The policy
   that applies to a request is the merge of the policies of the acting user
-  and of every actor the user reaches by membership. Proposed, from the
-  reply: each of those policies holds only inside the scope of the actor
-  that owns it, which the actor's own ownership fields give. The operation
-  context names one current actor of a kind at most. It is completed from
-  the records of the actors it names. Where those disagree, the completed
-  context gives the user alone, and a message in it lies in no organisation.
-  An entity is within the context when its ownership fields hold the ids of
-  the completed context. A request on an entity is allowed when the entity
-  is within the context and a policy in force allows it. So ownership can
-  refuse, and can say where a policy holds, and can never grant.
+  and of every actor the user reaches by membership. Ruled: each of those
+  policies holds only inside the scope of the actor that owns it. The scope
+  is the actor's own kind and id, where that kind is carried or chosen, and
+  the ownership fields of the actor's own record (contexts.md section 2).
+  The operation context names one current actor of a kind at most. It is
+  completed from the records of the actors it names. Where those disagree,
+  the completed context gives the user alone, and a message in it lies in no
+  organisation. An entity is within the context when its ownership fields
+  hold the ids of the completed context. A request on an entity is allowed
+  when the entity is within the context and a policy in force allows it. So
+  ownership can refuse, and can say where a policy holds, and can never
+  grant. A request must also be allowed by every bound that applies to it:
+  the bound of a place, of a user or of a credential.
 - **The plain check** is the reference: find the policy, gather the facts,
-  ask. For a list it checks every entity the query matches.
+  ask. For a list it checks every entity the query matches. A message that
+  names no entity is asked by the rule itself, on the message, the system
+  values and the actor's record.
 - **Faster methods**, each with a theorem that it changes no answer: a
   prepared policy for each actor; kept policies, memberships, entities and
   answers; an answer before an entity is read; reading only the fields a
@@ -69,7 +86,9 @@ No Lean is written before the maintainer has ruled on the plan.
   only on the first message of a user or after a change. Six ways to wait
   work today. Four wrap something, one replaces a function inside the core,
   and the sixth covers only the requests of a gateway. A change of about 60
-  lines lets an inward task wait, and was tried on a copy of the core.
+  lines would let an inward task wait, and was tried on a copy of the core.
+  Ruled: the core does not take it. The plugin checks from memory, loads
+  policies at the gateway, and diverts a message where the memory is cold.
 - **A store that reads by key.** Every list is planned as reads on declared
   keys, and clauses of the condition that share a key share a read. A
   request that cannot be planned so is refused before the store is read.
@@ -77,92 +96,99 @@ No Lean is written before the maintainer has ruled on the plan.
 
 ## Questions for the maintainer
 
-Each has what the plan proposes. The first seven, with 10, 20 and 26, shape
-the first Lean steps. The rest can wait for the step they belong to. All
-stay open. Where the reply of 2026-12-10 bears on a question, the question
-says so, and [the questions that the reply
+Each says whether it is ruled. A question that is ruled gives the ruling, of
+2026-12-11, and one that is open gives what the plan proposes. Fourteen are
+ruled: 1 to 7, 10, 11, 20, 21 and 26, with 8 and 12 in part. The other
+twelve are open, and each can wait for the Lean step it belongs to. [The
+handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has each ruling in
+full. [The questions that the reply of 2026-12-10
 adds](#questions-added-by-the-reply) follow the list.
 
 1. **Which policies apply in an operation context?** The reply set the
-   direction: an operation context adds policies. What is open is the rule.
-   Proposed: a policy holds only inside the scope of the actor that owns it.
-   An entity says where it lies by its ownership fields, and a message that
-   names no entity is placed by the completed context. Otherwise: the
+   direction: an operation context adds policies. Ruled: the scope rule. A
+   policy holds only inside the scope of the actor that owns it. An entity
+   says where it lies by its ownership fields, and a message that names no
+   entity is placed by the completed context. The other choice was that the
    context alone decides, and the application sends one request for each
    project. See [contexts.md](contexts.md).
-2. **May a pattern test the operation context?** Proposed: the core writes
+2. **May a pattern test the operation context?** Ruled: no. The core writes
    the completed context as system values named for each kind, such as
-   `$org`. The pairs that test them are added when a policy is built for its
-   owner's scope. A stored pattern does not name one.
-3. **Is being within the context a rule of its own?** Proposed: yes. An
-   entity outside the current context is refused, whatever the policy says.
-   Otherwise the context places only a message that names no entity. A list
-   could then not be narrowed by it, since an entity outside the context
-   could still be allowed.
-4. **When is an entity within the context?** Proposed: for each kind the
+   `$org`. The pairs that test them are added only when a policy is built
+   for its owner's scope. A stored pattern names none, and a policy whose
+   pattern does is refused when it is defined.
+3. **Is being within the context a rule of its own?** Ruled: yes. An entity
+   outside the current context is refused, whatever the policy says.
+   Otherwise the context would place only a message that names no entity. A
+   list could then not be narrowed by it, since an entity outside the
+   context could still be allowed.
+4. **When is an entity within the context?** Ruled: for each kind the
    completed context gives, and the kind of entity is configured to carry,
    the field equals that id. A missing value is not a match. A kind the
    completed context does not give puts no condition.
-5. **Is the acting user part of the operation context?** Proposed: no. The
-   user is identified apart, and a context names `user` only where the work
-   is on the user's own entities. For a message that names no entity, where
-   the context names no user, the acting user is the user of the context, so
+5. **Is the acting user part of the operation context?** Ruled: no. The user
+   is identified apart, and a context names `user` only where the work is on
+   the user's own entities. For a message that names no entity, where the
+   context names no user, the acting user is the user of the context, so
    that the user's own policy is in force for it.
 6. **How is a guest, or an administrator, of one organisation modelled?**
-   Proposed: as a member of an actor that stands for that role in that
+   Ruled: as a member of an actor that stands for that role in that
    organisation, and that owns the role's policy. That actor lies in the
    organisation by the `org_id` of its own record, and not by membership.
    Membership is followed through any number of steps. There is no flag that
    passes every check: an administrator is an actor with a wide policy.
-7. **What becomes of a message with no identification?** Proposed: one that
+7. **What becomes of a message with no identification?** Ruled: one that
    began in this process is the system's own, and is checked against a
    policy the configuration gives the system. One that arrived from outside
-   is refused. Otherwise: refuse all of them, or pass all of them as the
-   plugins do now.
+   is refused. The other choices were to refuse all of them, or to pass all
+   of them as the plugins do now.
 8. **May the core change?** Its inward tasks cannot wait, so a check that
-   loads a policy or an entity cannot run there. Proposed: the core gains an
-   inward step that may wait, and a way to place a task before the
-   subscribers. A second reading found no other way that covers every
-   message, wraps nothing and replaces nothing of the core. The change was
-   tried, and the core's own tests still pass.
-   [interception.md](interception.md) asks for four smaller changes beside
-   it: to the replay of a kept result, to a refused `fatal$` message, to the
-   outward list, and to a task that fails with a value that is not an
-   `Error`.
+   loads a policy or an entity cannot run there. The plan proposed that the
+   core gain an inward step that may wait, and a way to place a task before
+   the subscribers. Ruled, against that: the core does not take the change.
+   The plugin works alone. It checks from memory, loads policies at the
+   gateway, and diverts a message where the memory is cold. Open:
+   [interception.md](interception.md) asks for four smaller changes to the
+   core: to the replay of a kept result, to a refused `fatal$` message, to
+   the outward list, and to a task that fails with a value that is not an
+   `Error`. They are its questions 3, 5, 6 and 7, and are to be put again
+   for a plugin that works alone.
 9. **Where is the identification kept, and is it trusted from a transport?**
    Proposed: ids only, kept by the core where an action cannot replace them.
    A receiving service trusts a transport as it does now, and that is stated
    as an assumption.
-10. **Who sets the operation context, and is it checked?** Proposed: the
+10. **Who sets the operation context, and is it checked?** Ruled: the
     gateway sets it, for each request, from what the client names. Each
     service that checks a message completes it from the records of the
     actors it names. It is checked for consistency alone: those records have
     to agree with it and with each other. One that fails is not refused. It
     is answered as the context that names its user alone: a message in it
     lies in no organisation and no project, and its action is given none. It
-    is not checked against membership. The first draft proposed a check
-    against membership.
-11. **May a kept policy or membership be out of date?** Proposed: not by
-    default. Each user's reach carries a version, and one policy number
-    grows whenever a stored policy or an actor's record changes. The gateway
-    reads both numbers for each request and stamps it, and a kept copy is
-    used only where it is as new as the stamp. So a change takes effect at
-    the next request. That holds where every write is conditional, a
-    writer's reads are strongly consistent and the number is raised by an
-    atomic add. A writer that stops part way is bounded: a kept copy is read
-    again after a stated time, and a change of membership is finished by
-    another process. A change of membership that touches many users is
-    complete only when the last reach is written. A bounded delay is a
-    separate, weaker method. See [loading.md](loading.md) section 5.
+    is not checked against membership, as the first draft proposed.
+11. **May a kept policy or membership be out of date?** Ruled: a change
+    takes effect at the next request. Each user's reach carries a version,
+    and one policy number grows whenever a stored policy or an actor's
+    record changes. The gateway reads both numbers for each request and
+    stamps it, and a kept copy is used only where it is as new as the stamp.
+    The later messages of one request use the numbers read at its start. A
+    kept copy is read again after a minute, whatever the numbers say. Still
+    proposed: that holds where every write is conditional, the number is
+    raised by an atomic add, and every read is strongly consistent, a
+    writer's, the gateway's and each service's. A change of membership whose
+    writer stops part way is finished by another process. A change of
+    membership that touches many users is complete only when the last reach
+    is written. See [loading.md](loading.md) section 5.
 12. **What does a limit mean?** Proposed: the first entities, in the order
     asked for, that the actor may load. A count counts only those, and is
-    taken from the store only where the condition is exact. A page continues
-    from a cursor, and not from a number of rows to skip. The cursor marks
-    the place before which every entity has been dealt with. That is how far
-    the store has read only where nothing it returned is left over. A load
-    by a query, and a remove of one match, take the first entity the actor
-    may load or remove. On a store that charges for every item read, a page
-    is the next part of that list and may be shorter than the limit. See
+    taken from the store only where the condition is exact. A load by a
+    query, and a remove of one match, take the first entity the actor may
+    load or remove. Ruled, for a store that reads by key: each request reads
+    within a budget and returns a cursor. A page is the next part of that
+    list. It may be shorter than the limit, or empty, without being the end.
+    The end of a list is a reply with no cursor, and a number of rows to
+    skip is refused. Still proposed: on every store a page continues from a
+    cursor, and not from a number of rows to skip. The cursor marks the
+    place before which every entity has been dealt with. That is how far the
+    store has read only where nothing it returned is left over. See
     [dynamodb.md](dynamodb.md) section 5.
 13. **Ownership fields on create and update.** Proposed: a create fills an
     empty ownership field from the completed context, and refuses a value
@@ -191,17 +217,19 @@ adds](#questions-added-by-the-reply) follow the list.
     is the whole permission, which the request forbids. seneca-perm keeps
     its permissions on the user's record, and has a flag that passes every
     check.
-20. **May a pattern give one key twice?** Proposed: no, and a policy with
-    such a pattern is refused when it is defined. A router keeps one value
-    for a key, and the specification reads such a pattern as one that
-    matches nothing, so the two would differ.
+20. **May a pattern give one key twice?** Ruled: no. A policy with such a
+    pattern is refused when it is defined. A router keeps one value for a
+    key, and the specification reads such a pattern as one that matches
+    nothing, so the two would differ.
 21. **May nothing be denied for everyone?** An exclusion takes away only
     from the policy it is written in, so the merge cannot say that an
     organisation is suspended. The first draft proposed to accept that.
-    Proposed now: a bound, a second policy that a request must also be
-    allowed by. An organisation or a project may have one, and so may a user
-    and a credential. The bound of a credential holds only under a condition
-    that is not yet settled. See contexts.md section 7.
+    Ruled: bounds, all three sorts. A bound is a second policy that a
+    request must also be allowed by. An organisation or a project may have
+    one, and so may a user and a credential. The bound of a credential is
+    stated with the condition under which it holds: no request that it
+    allows can cause one that is free of it. How that condition is kept is
+    not yet settled. See contexts.md section 7.
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest. Otherwise: it
     refuses the whole remove.
@@ -214,47 +242,58 @@ adds](#questions-added-by-the-reply) follow the list.
     yes, where it would pass that same record with every entity. A pair on
     it is then settled before the store is read.
 25. **Are nine Lean steps, each its own pull request, the right size and
-    order?** Proposed: yes. See [plan.md](plan.md#8-the-lean-in-order).
-26. **How is a message that names no entity checked?** Proposed: as an
-    entity is, with no entity. A pair of an exclusion whose fact was left
-    out then counts as met there too.
+    order?** Proposed: yes. See [plan.md](plan.md#8-the-lean-in-order). The
+    maintainer has each Lean step be a pull request with an independent
+    review. The number of the steps and their order were not put.
+26. **How is a message that names no entity checked?** Ruled: by the rule on
+    the message. The message, the system values and the actor's record are
+    the facts, and the policy is asked about them by the rule itself
+    (`Policy.Allows`). A fact that is missing is not counted as met in an
+    exclusion. So an exclusion that tests a system value which the core did
+    not fill is not met, and the message passes. The plan had proposed the
+    entity check with no entity, in which a pair of an exclusion whose fact
+    was left out counts as met. The ruling went against that.
 
 ## Questions added by the reply
 
-Each page ends with its own questions, and each question there has what the
-page proposes. In short:
+Each page ends with its own questions. Each question there says whether it
+is ruled, and gives the ruling or what the page proposes. Thirteen of the 38
+are ruled. In short, by each page's own numbers:
 
 - **[interception.md](interception.md#9-questions-this-raises), seven.**
-  Does the core take the change that lets an inward task wait? What does the
-  plugin do before then? Is a replayed message checked? Is a `direct$`
-  message refused when its policy is not in memory? Does a refusal end the
-  process where the message carries `fatal$`? May the outward list wait as
-  well? Does a task that fails with any value refuse the message?
-- **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Which
-  rule? Is the user's own policy scoped to the user? Is a group with no
-  scope held where the actor that led to it is held? Is the context checked
-  for consistency alone, and what becomes of one that fails? Does a key of a
-  message that is named as an ownership field have to repeat the completed
-  context? Are there chosen kinds? Are there bounds? Who fills an ownership
-  field on a create? Does a context that names a project also name its
-  organisation? Is the acting user the user of the context, where the
-  context names none? Who may write a membership? Does an entity carry every
-  kind of where it lies? May a stored pattern name a system value of a kind?
-  Who may write a stored policy, and which may an actor own?
-- **[loading.md](loading.md#9-questions-this-raises), eight.** Is a version
-  of a stored policy fixed once written? Does the gateway stamp each request
-  with the two numbers? Does a change take effect at the next request, and
-  not at the next check? May a stored policy leave the acting user's id
-  open? What becomes of a stored policy that cannot be defined when it is
-  loaded? Who writes the kept copy of a reach? Is the policy number one
-  number? Does the reach copy what an actor's record holds?
-- **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Is a list
-  that cannot be keyed refused? Is a filtered read allowed, and within what
-  budget? May a page be short? May a list be as out of date as an index? Is
-  seneca-dynamo-store changed, or is a new store written? One table for each
-  kind of entity, or one for all? Does the plugin write helper attributes?
-  May the plugin require an attribute on every entity of a kind? Is the
-  cursor sealed?
+  Ruled: 1, 2 and 4. (1) Does the core take the change that lets an inward
+  task wait? (2) What does the plugin do before then? (3) Is a replayed
+  message checked? (4) Is a `direct$` message refused when its policy is not
+  in memory? (5) Does a refusal end the process where the message carries
+  `fatal$`? (6) May the outward list wait as well? (7) Does a task that
+  fails with any value refuse the message?
+- **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Ruled:
+  1, 4, 7, 9, 10 and 13. (1) Which rule? (2) Is the user's own policy scoped
+  to the user? (3) Is a group with no scope held where the actor that led to
+  it is held? (4) Is the context checked for consistency alone, and what
+  becomes of one that fails? (5) Does a key of a message that is named as an
+  ownership field have to repeat the completed context? (6) Are there chosen
+  kinds? (7) Are there bounds? (8) Who fills an ownership field on a create?
+  (9) Does a context that names a project also name its organisation? (10)
+  Is the acting user the user of the context, where the context names none?
+  (11) Who may write a membership? (12) Does an entity carry every kind of
+  where it lies? (13) May a stored pattern name a system value of a kind?
+  (14) Who may write a stored policy, and which may an actor own?
+- **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 and
+  3. (1) Is a version of a stored policy fixed once written? (2) Does the
+  gateway stamp each request with the two numbers? (3) Does a change take
+  effect at the next request, and not at the next check? (4) May a stored
+  policy leave the acting user's id open? (5) What becomes of a stored
+  policy that cannot be defined when it is loaded? (6) Who writes the kept
+  copy of a reach? (7) Is the policy number one number? (8) Does the reach
+  copy what an actor's record holds?
+- **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Ruled: 1
+  and 3. (1) Is a list that cannot be keyed refused? (2) Is a filtered read
+  allowed, and within what budget? (3) May a page be short? (4) May a list
+  be as out of date as an index? (5) Is seneca-dynamo-store changed, or is a
+  new store written? (6) One table for each kind of entity, or one for all?
+  (7) Does the plugin write helper attributes? (8) May the plugin require an
+  attribute on every entity of a kind? (9) Is the cursor sealed?
 
 ## Sessions
 
@@ -262,3 +301,5 @@ page proposes. In short:
   readings](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
 - [The reply: waiting, contexts, loading and
   DynamoDB](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
+- [The rulings of
+  2026-12-11](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

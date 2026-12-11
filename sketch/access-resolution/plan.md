@@ -6,6 +6,15 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
+The maintainer ruled on 2026-12-11 on fourteen of this plan's questions, and
+[section 1](#1-what-was-set-out) gives the rulings as statements 15 to 27.
+What a statement rules is adopted, and this page says "ruled" with the
+statement's number where it is brought in line. Where a passage still says
+"proposed" of something that a statement rules, the statement stands. Two
+rulings went against what this page proposed: the core is not changed
+(statement 16), and a message that names no entity is asked by the rule
+itself (statement 27).
+
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
 [interception.md](interception.md) on a check that waits,
@@ -59,6 +68,63 @@ The maintainer's reply of the same day added four statements.
 14. **DynamoDB.** The plan has to run on DynamoDB, with lists answered from
     indexes at low cost, and with no scan of a table.
 
+The maintainer's rulings of 2026-12-11 added thirteen. Each answers a
+question of [README.md](README.md#questions-for-the-maintainer).
+
+15. **The scope rule.** A policy holds only inside the scope of the actor
+    that owns it: that actor's own kind and id, and the ownership fields of
+    its record. An entity is placed by its own ownership fields, and a
+    message that names no entity by the completed context.
+16. **The core is not changed to wait.** The plugin works alone. It checks
+    from memory, loads policies at the gateway, and diverts a message where
+    the memory is cold. A `direct$` message is refused when its policy is
+    not in memory.
+17. **Lists by key.** On a store that reads by key, a list that cannot be
+    planned as Queries on declared keys is refused before anything is read.
+    Each request reads within a budget and returns a cursor. A page may be
+    short or empty without being the end. The end of a list is a reply with
+    no cursor, and a number of rows to skip is refused.
+18. **A change takes effect at the next request.** The gateway stamps each
+    request with the version of the user's reach and one policy number, and
+    a kept copy is used only where it is as new as the stamp. The later
+    messages of one request use the numbers read at its start. A kept copy
+    is read again after a minute, whatever the numbers say.
+19. **Bounds.** A request must also be allowed by every bound that applies
+    to it: the bound of a place, of a user and of a credential. The bound of
+    a credential is stated with the condition under which it holds.
+20. **No stored pattern tests the context.** A stored pattern names no
+    system value of a kind, such as `$org`. The pairs that test one are
+    added only when a policy is built for its owner's scope, and a policy
+    whose pattern names one is refused when it is defined.
+21. **Within.** Being within the context is a rule of its own. An entity is
+    within the context when, for each kind that the completed context gives
+    and the kind of entity is configured to carry, its ownership field
+    equals that id. A field with no value is not a match, and a kind that
+    the context does not give puts no condition.
+22. **The acting user** is identified apart from the context. A context
+    names the kind `user` only where the work is on that user's own
+    entities. For a message that names no entity, where the context names no
+    user, the acting user is the user of the context.
+23. **Roles.** A role is an actor like any other. It lies in its
+    organisation by the `org_id` of its own record, and not by membership.
+    Membership is followed through any number of steps. No flag passes every
+    check.
+24. **No identification.** A message with none is the system's own where it
+    began in this process, and is checked against a policy that the
+    configuration gives the system. One that arrived from outside is
+    refused.
+25. **The context is checked for consistency alone.** The gateway sets it
+    from what the client names. Each service completes it from the records
+    of the actors it names, and checks only that those records agree. One
+    that fails is answered as the context that names its user alone, and is
+    not refused.
+26. **A pattern gives each key once.** A policy with a pattern that gives
+    one key twice is refused when it is defined.
+27. **A message that names no entity** is asked by the rule on the message.
+    The policy is asked about the message, the system values and the actor's
+    record by the rule itself, and a fact that is missing is not counted as
+    met in an exclusion.
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -105,18 +171,18 @@ Four things are absent, and this plan adds them.
 - **Membership** is a relation between actors that the application's records
   give: this actor is a member of that one.
 - The **actor context** of a request is the acting user and every actor it
-  reaches by membership. Proposed: in any number of steps, so a user in a
-  team of an organisation reaches the organisation. The later pages call it
-  the **reach** of the user.
+  reaches by membership. Ruled (statement 23): in any number of steps, so a
+  user in a team of an organisation reaches the organisation. The later
+  pages call it the **reach** of the user.
 - The **policy that applies** is the merge of the policies those actors own.
   This is statement 7, and it is `Policy.merge` over the actor context. By
-  statement 12, each of those policies holds only where its owner does, and
-  [contexts.md](contexts.md) proposes the rule.
-- Proposed: a role is an actor like any other. "A guest of organisation o1"
-  is membership of an actor that stands for the guests of o1, and that owns
-  the guests' policy. That actor lies in o1 by the `org_id` of its own
-  record, and not by being a member of o1. So what the guests hold, they
-  hold in o1 alone.
+  statements 12 and 15, each of those policies holds only inside the scope
+  of its owner, and [contexts.md](contexts.md) has the rule.
+- Ruled (statement 23): a role is an actor like any other. "A guest of
+  organisation o1" is membership of an actor that stands for the guests of
+  o1, and that owns the guests' policy. That actor lies in o1 by the
+  `org_id` of its own record, and not by being a member of o1. So what the
+  guests hold, they hold in o1 alone.
 
 To be proved, all from theorems the specification has:
 
@@ -131,9 +197,9 @@ To be proved, all from theorems the specification has:
 The second point has a cost that must be said plainly. An exclusion sits
 inside the policy of one actor. It cannot take away what the policy of
 another actor grants. So nothing can be denied for everyone, as an
-organisation that is suspended would want. That needs a rule of its own.
-contexts.md section 7 proposes one, the bound, and it stays a question for
-the maintainer.
+organisation that is suspended would want. That needs a rule of its own,
+and statement 19 rules one in: the bound, which contexts.md section 7 sets
+out.
 
 ### The operation context and ownership
 
@@ -141,32 +207,33 @@ the maintainer.
   it from the identification of the request, as it fills a system value. A
   sender cannot state it.
 - Each kind has an **ownership field**, by default the kind's name and
-  `_id`. Proposed: the configuration says, for each kind of entity, which
-  ownership fields it carries.
-- Proposed: the context is **completed** from the records of the actors it
-  names. A context that names a project alone also gives the organisation
-  that the project lies in. contexts.md section 2 has the definition.
+  `_id`. The configuration says, for each kind of entity, which ownership
+  fields it carries (statement 21).
+- Ruled (statement 25): the context is **completed** from the records of the
+  actors it names. A context that names a project alone also gives the
+  organisation that the project lies in. contexts.md section 2 has the
+  definition.
 - An entity is **within** an operation context when, for each kind that the
   completed context gives and the kind of entity carries, the field holds
-  that id. Proposed: a field with no value there is not a match.
+  that id. Ruled (statement 21): a field with no value there is not a match.
 - A kind that the completed context does not give puts no condition on the
   entity. That is what lets "all my issues over all projects" be asked: the
   context names the organisation and no project.
 
-Proposed: the acting user is identified apart from the operation context. A
-context names the kind `user` only where the work is on the user's own
-entities. Otherwise an administrator could work with nothing but what the
-administrator owns. For a message that names no entity, where the context
-names no user, the acting user is the user of the context. The user's own
-policy is then in force for it.
+Ruled (statement 22): the acting user is identified apart from the operation
+context. A context names the kind `user` only where the work is on the
+user's own entities. Otherwise an administrator could work with nothing but
+what the administrator owns. For a message that names no entity, where the
+context names no user, the acting user is the user of the context. The
+user's own policy is then in force for it.
 
-Proposed: being within the context is a condition of its own, beside the
-policy. A request on an entity is allowed when the entity is within the
-context **and** the policy allows it. So the ownership fields can refuse and
-can never grant, which is statement 9. The theorem to prove is that every
-request allowed in a context is allowed by the policy alone. A policy may
-itself test an ownership field, as it may test any stored field. Then it is
-the policy that allows.
+Ruled (statement 21): being within the context is a condition of its own,
+beside the policy. A request on an entity is allowed when the entity is
+within the context **and** the policy allows it. So the ownership fields can
+refuse and can never grant, which is statement 9. The theorem to prove is
+that every request allowed in a context is allowed by the policy alone. A
+policy may itself test an ownership field, as it may test any stored field.
+Then it is the policy that allows.
 
 Proposed: for a create, the entity as it will be stored is the one checked.
 The plugin first fills an empty ownership field from the completed context.
@@ -178,26 +245,27 @@ update cannot move an entity out of a kind the context names.
 
 The first draft of this plan merged every policy of the actor context in
 every operation context, and left each policy to say where it holds, by a
-pattern that names an id. Statement 12 replaces that. contexts.md proposes
-how: a policy holds only inside the scope of the actor that owns it. An
-entity says where it lies by its ownership fields, and a message that names
-no entity is placed by the completed context. The ids are added when a
-policy is built, so the stored policy of a scoped actor needs none to say
-where it holds. For a request on an entity they are pairs on the entity's
-ownership fields, or on `id` where the entity is itself the record of an
-actor of the kind. For a message that names no entity they are pairs on
-system values named for each kind, such as `$org`, which the core writes
-from the completed context. The id is a value there, and never part of a
-key. The rule relies on three conditions, which contexts.md section 3
-states: an entity carries the whole of where it lies, a message's own ids
-repeat the context, and a stored pattern does not test where the request is.
+pattern that names an id. Statements 12 and 15 replace that: a policy holds
+only inside the scope of the actor that owns it. An entity says where it
+lies by its ownership fields, and a message that names no entity is placed
+by the completed context. The ids are added when a policy is built, so the
+stored policy of a scoped actor needs none to say where it holds. For a
+request on an entity they are pairs on the entity's ownership fields, or on
+`id` where the entity is itself the record of an actor of the kind. For a
+message that names no entity they are pairs on system values named for each
+kind, such as `$org`, which the core writes from the completed context. The
+id is a value there, and never part of a key. The rule relies on three
+conditions, which contexts.md section 3 states: an entity carries the whole
+of where it lies, a message's own ids repeat the context, and a stored
+pattern does not test where the request is. The third is ruled (statement
+20). The first two are proposed.
 
-Proposed, in place of a check of the context against membership: a context
-is checked for consistency alone. It is consistent where every actor it
-names has a record, and those records agree with it and with each other, so
-a project it names lies in the organisation it names. A context that the
-user has no part in brings in no policy scoped to it, and needs no other
-check. A context that is not consistent is not refused. Its completed
+Ruled (statement 25), in place of a check of the context against membership:
+a context is checked for consistency alone. It is consistent where every
+actor it names has a record, and those records agree with it and with each
+other, so a project it names lies in the organisation it names. A context
+that the user has no part in brings in no policy scoped to it, and needs no
+other check. A context that is not consistent is not refused. Its completed
 context gives the user alone. So a message in it lies in no organisation and
 no project, its action is given none to work in, and "within" reads the
 context as it was sent. A refusal would differ from the answer that a
@@ -216,10 +284,15 @@ against it.
   names. Find the actor context, and the scope each actor is held in. Load
   the policy of each actor that is in force for the request, and merge them.
   Gather the facts. Ask the policy. [loading.md](loading.md) sets out these
-  steps. Proposed: a message that names no entity is asked as an entity is,
-  with no entity (`Policy.check`). So a pair of an exclusion whose fact was
-  left out counts as met there too. Where bounds are adopted, as contexts.md
-  section 7 proposes, every bound that applies is asked as well.
+  steps. Ruled (statement 27): a message that names no entity is asked by
+  the rule itself (`Policy.Allows`), about the facts gathered from the
+  message, the system values and the actor's record. A pair of an exclusion
+  whose fact is missing is then not met, where the check of an entity counts
+  it as met. So an exclusion that tests a system value which the core did
+  not fill does not apply, and the message passes. This plan had proposed
+  the check of an entity with no entity (`Policy.check`), and the ruling
+  went against it. Every bound that applies is asked as well (statement 19),
+  in the same way.
 - **One entity.** Do the same, and load the entity, the records the policy's
   exclusions test and the derived values. Refuse if the entity is not within
   the context. Otherwise ask the policy. The policies in force are found
@@ -245,42 +318,46 @@ they give now.
 - **When.** The inward task runs once the core has settled the meta data,
   and before a subscriber or a log is shown the message. The method the core
   offers for adding a task puts it last, after the subscribers. The list
-  itself can place a task by name, and the change that
-  [interception.md](interception.md) proposes lets the method do so too.
+  itself can place a task by name. The change that
+  [interception.md](interception.md) proposed would have let the method do
+  so too, and it is not taken (statement 16).
 - **Waiting.** The core runs these tasks without waiting, and a message
   whose task returns a promise fails. So a check that loads a policy or an
-  entity cannot run there now. Proposed: the core gains an inward step that
-  may wait. interception.md reports a second reading of the core for any
-  other way. It found six ways that wait today. Four wrap the action or the
-  API under another name. One replaces a function inside the core's module.
-  The sixth loads at the gateway, and covers only the requests that come
-  through it. The change was tried on a copy of the core, in about 60 lines,
-  and the core's own tests still pass. Without the change, the plugin checks
-  against what is in memory, loads at the gateway, and diverts a message
-  where the memory is cold. The divert wraps each message that it diverts,
-  as interception.md section 4 says.
+  entity cannot run there. This plan proposed that the core gain an inward
+  step that may wait. interception.md reports a second reading of the core
+  for any other way. It found six ways that wait today. Four wrap the action
+  or the API under another name. One replaces a function inside the core's
+  module. The sixth loads at the gateway, and covers only the requests that
+  come through it. The change was tried on a copy of the core, in about 60
+  lines, and the core's own tests still pass. Ruled (statement 16): the core
+  does not take the change. The plugin checks against what is in memory,
+  loads at the gateway, and diverts a message where the memory is cold. The
+  divert wraps each message that it diverts, and rests on behaviour that the
+  core does not promise to keep, as interception.md section 4 says. A
+  `direct$` message cannot wait, and is refused when its policy is not in
+  memory.
 - **Refusing.** The task stops the message with an error, and the action
   does not run. Every failure of the check refuses. The task catches
   whatever its own code throws. The core lets a message through where a task
-  throws a value that is not an `Error`, and with the change it does the
-  same for a promise that is rejected with one (interception.md section 6).
+  throws a value that is not an `Error` (interception.md section 6).
 - **Entity messages.** A load, a list, a remove and a save are messages to
   the store. A load is checked when the store has answered, and a list has
   each refused entity taken out of its answer. That check is made in the
-  outward list, which cannot wait, so it has only what is in memory.
-  Proposed: the outward list gains the same change as the inward list, so
-  that a record or a derived value that needs a read can be had there
-  (interception.md section 7). Until then, a load whose check needs such a
-  read is read by its id in the inward task, and a list whose check needs
-  one for each entity is refused. A remove and an update load the stored
-  entity first. The plugin reads every field the policy names and every
-  ownership field, whatever fields the application asked for, and trims the
-  answer after the check. Proposed: a remove of every match becomes a read
-  of the matches, a check of each as a remove, and a remove of each that
-  passes. The other choice is to refuse the whole remove where any match is
-  refused. Proposed: a load by a query, and a remove of one match, take the
-  first entity the actor may load or remove, as a list with a limit of one
-  does.
+  outward list, which cannot wait, so it has only what is in memory. This
+  plan proposed that the outward list gain the same change as the inward
+  list, so that a record or a derived value that needs a read can be had
+  there (interception.md section 7). That is a change to the core, and
+  whether it is made is open (interception.md question 6). Without it, a
+  load whose check needs such a read is read by its id while its message is
+  diverted, and a list whose check needs one for each entity is refused. A
+  remove and an update load the stored entity first, in the same way. The
+  plugin reads every field the policy names and every ownership field,
+  whatever fields the application asked for, and trims the answer after the
+  check. Proposed: a remove of every match becomes a read of the matches, a
+  check of each as a remove, and a remove of each that passes. The other
+  choice is to refuse the whole remove where any match is refused. Proposed:
+  a load by a query, and a remove of one match, take the first entity the
+  actor may load or remove, as a list with a limit of one does.
 - **Ways round.** A message that asks for the store's own driver, as
   `native$` does, is checked as a message, and nothing that is done with the
   driver can be. A query in the store's own language, where a store takes
@@ -294,13 +371,14 @@ they give now.
   core translates into another is checked as the message it becomes, so that
   an allowed name cannot reach a refused one.
 - **No identification.** The set-up messages of a plugin carry none, and
-  neither does a message sent from the root instance. Proposed: such a
-  message is the system's own where it began in this process, and is checked
-  against a policy the configuration gives the system. One that arrived from
-  outside is refused. A message that a plugin sends through its own instance
-  carries `fatal$`, and the core ends the process where such a message is
-  refused. Proposed: a refusal by the plugin is not fatal (interception.md
-  section 6).
+  neither does a message sent from the root instance. Ruled (statement 24):
+  such a message is the system's own where it began in this process, and is
+  checked against a policy the configuration gives the system. One that
+  arrived from outside is refused. A message that a plugin sends through its
+  own instance carries `fatal$`, and the core ends the process where such a
+  message is refused. Proposed: a refusal by the plugin is not fatal
+  (interception.md section 6). That would be a change to the core, and the
+  question is open (interception.md question 5).
 - **Identification that can be trusted.** Today the identification is the
   whole user and login records, held where any action can replace them for
   the rest of the call chain, and a transport passes them on unchecked. The
@@ -327,21 +405,25 @@ implemented. The methods are grouped by what they save.
   specification asks it, where a pair whose fact was left out counts as met
   (`Policy.asked`). A router of the exclusion as written does not do that.
   So an exclusion is prepared once for each set of its keys that can be left
-  out, with those pairs removed, or it is tested without a router. An
-  exclusion stays inside the policy it was written in. loading.md section 3
-  adds a second form, one router for all the clauses of a policy.
+  out, with those pairs removed, or it is tested without a router. That is
+  for a request on an entity. For a message that names no entity an
+  exclusion is asked as it is written (statement 27), and a router of the
+  exclusion as written is right. An exclusion stays inside the policy it was
+  written in. loading.md section 3 adds a second form, one router for all
+  the clauses of a policy.
 - **Kept policies and kept memberships.** A prepared policy and an actor
   context are kept between requests. The theorem is conditional: where what
   is kept equals what a fresh read would give, the answers are the same.
-  Keeping them fresh is an obligation on the implementation. Proposed: each
-  user's reach is one record with a version, and one policy number grows
-  whenever a stored policy or an actor's record changes. A kept copy is used
-  only where it is as new as the two numbers read for the request. The reach
-  copies memberships alone. Each write is conditional, and the number is
-  raised by an atomic add, so that two writers at once cannot leave old data
-  under a new number. A writer that stops part way is bounded. A kept copy
-  is read again after a stated time, and a change of membership is recorded
-  before it starts, so that another process finishes it. A version on a
+  Keeping them fresh is an obligation on the implementation. Ruled
+  (statement 18): each user's reach carries a version, and one policy number
+  grows whenever a stored policy or an actor's record changes. A kept copy
+  is used only where it is as new as the two numbers read for the request.
+  Proposed: the reach is one record, and copies memberships alone. Each
+  write is conditional, and the number is raised by an atomic add, so that
+  two writers at once cannot leave old data under a new number. A writer
+  that stops part way is bounded. A kept copy is read again after a minute,
+  which is ruled, and a change of membership is recorded before it starts,
+  so that another process finishes it, which is proposed. A version on a
   membership record alone does not show that the record is gone. loading.md
   section 5 says what is kept, under what, and how it is known to be
   current.
@@ -476,7 +558,10 @@ that is sound but not exact costs time and changes no answer.
   page filled first, that is the last entity dealt with, since a read can go
   past what the page had room for. Where the budget was spent first, it is
   how far the store has read, so that a long run which the filter drops is
-  passed. It can mark an entity that was refused, so it is sealed.
+  passed. It can mark an entity that was refused, so it is sealed. Statement
+  17 rules the budget, the short page, the reply with no cursor and the
+  refusal of a number of rows to skip, for a store that reads by key. The
+  meaning of a limit and the rest of this point are proposed.
 
 ### Errors
 
@@ -533,38 +618,42 @@ weaker condition is still sound, and the specification proves that once.
 
 A weaker condition reads more. On a store that reads by key and charges for
 every item read, that is a cost, and at the far end it is a scan of a table.
-Proposed, from statement 14: a store may also **refuse** a request that it
-cannot answer from a key, before anything is read. Parity then says that
-wherever the store answers, it gives the plain check's list. dynamodb.md
-works this out for DynamoDB. It finds that DynamoDB makes each test as the
-specification does, "not" included, with one difference: a stored null, a
-list and a set count as present. It also finds that an index there can trail
-the table by a moment, which the contract has to state, and that an index
-serves a clause only where it holds every entity that the clause can match.
+Ruled (statement 17), from statement 14: a store that reads by key
+**refuses** a request that it cannot answer from a key, before anything is
+read. Parity then says that wherever the store answers, it gives the plain
+check's list. dynamodb.md works this out for DynamoDB. It finds that
+DynamoDB makes each test as the specification does, "not" included, with one
+difference: a stored null, a list and a set count as present. It also finds
+that an index there can trail the table by a moment, which the contract has
+to state, and that an index serves a clause only where it holds every entity
+that the clause can match.
 
 ## 8. The Lean, in order
 
 Each step is one pull request, read by an independent reviewer, and each
-adds its rows to "What is proved". None is started before this plan is ruled
-on.
+adds its rows to "What is proved". A step is started once the questions that
+it waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows)
+says which those are. Before the first step, the check of a message that
+names no entity is defined as statement 27 rules it.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
    policy, membership, the actor context with the scope each actor is held
    in, and the policy that applies. The three theorems of section 3. The
    prepared policy of an actor, with its two conditions: each pattern gives
-   each key once, which `Policy.define` then requires, and an exclusion is
-   asked with its left-out pairs counted as met. loading.md section 8 lists
-   the parts.
+   each key once, which `Policy.define` then requires (statement 26), and
+   for a request on an entity an exclusion is asked with its left-out pairs
+   counted as met. loading.md section 8 lists the parts.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in
    its two forms, the check in a context for each operation and for a list,
    and the theorem that ownership never grants. The theorems of contexts.md
-   section 6. Bounds, if they are ruled in. The statement of what it is to
-   conform changes with this step: an answer in a context is "within" and
-   `Policy.AllowsOperation` under the policies in force, and not the second
-   alone.
+   section 6. Bounds, all three sorts (statement 19). The refusal, when a
+   policy is defined, of a pattern that names a system value of a kind
+   (statement 20). The statement of what it is to conform changes with this
+   step: an answer in a context is "within" and `Policy.AllowsOperation`
+   under the policies in force, and not the second alone.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from
@@ -622,9 +711,10 @@ on.
   to. An attribute that an index needs on every entity is in the same case.
   dynamodb.md section 5 lets it serve a plan only once every stored item has
   been checked to carry it.
-- **Something kept that is out of date** gives an old answer. Whether any
-  delay is acceptable is a question for the maintainer. With the stamps of
-  loading.md section 5, a change takes effect at the next request.
+- **Something kept that is out of date** gives an old answer. Ruled
+  (statement 18): with the stamps of loading.md section 5, a change takes
+  effect at the next request, and the later messages of one request use the
+  numbers read at its start.
 - **A limit applied before the check** returns short pages, and a count
   taken in the store tells the actor how many entities it may not see.
 - **A change between the check and the write.** An entity can change after
@@ -636,7 +726,7 @@ on.
   right only where the condition is exact.
 - **A message with no identification** has no policy. The existing plugins
   let it through, which is the wrong default for this one. Treating it as
-  the system's own, as section 5 proposes, trusts every action in the
+  the system's own, as statement 24 rules, trusts every action in the
   process not to send its work from the root instance.
 - **Identification that an action can replace** makes every check worthless.
   Until the core protects it, the plugin is only as strong as the least
@@ -649,9 +739,19 @@ on.
   like way. interception.md section 6 has both, as they were run, and
   proposes a change to the core for the first.
 - **A check that fails open.** The core lets a message through where a task
-  throws a value that is not an `Error`. With the change of interception.md
-  section 5 it does the same where a task's promise is rejected with one.
-  Proposed: the plugin's task catches everything and refuses.
+  throws a value that is not an `Error`. Proposed: the plugin's task catches
+  everything and refuses.
+- **A divert that the core outgrows.** By statement 16 the plugin diverts a
+  message whose check has to wait, and runs its action by hand. That rests
+  on behaviour of the core that the core does not promise to keep, so a
+  release of the core can break it while the core's own tests pass. The
+  plugin needs tests of its own for each thing that the divert relies on,
+  run against each release of the core that it supports.
+- **A message that is checked by the rule itself.** By statement 27 a pair
+  of an exclusion whose fact is missing is not met for a message that names
+  no entity. So an exclusion, or a bound written as "everything but", that
+  tests a system value keeps a message out only where the core fills that
+  value for every request.
 - **A refusal that ends the process.** A message that a plugin sends through
   its own instance carries `fatal$`, and the core ends the process where one
   is refused. The system's own messages are of this kind.
@@ -695,8 +795,9 @@ on.
   that are merged can give an entity twice. dynamodb.md section 5 has the
   rule for each.
 - **A read that is not by key** is a scan, on a store that charges for every
-  item. Proposed: the planning rule of dynamodb.md refuses it, and a denial
-  in the store's own access control makes a scan a failed call.
+  item. Ruled (statement 17): the planning rule of dynamodb.md refuses it.
+  Proposed: a denial in the store's own access control makes a scan a failed
+  call.
 - **An index that trails its table** shows an entity as it was a moment ago,
   and the final check then runs on that.
 - **A policy that holds outside its scope.** Under contexts.md the stored

@@ -8,6 +8,29 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
+**Rulings of 2026-12-11.** The maintainer ruled on six of this page's
+questions, and [section 9](#9-questions-this-raises) marks them.
+
+- The rule of section 3 is the rule for contexts (question 1).
+- A context is checked for consistency alone. One that fails is answered as
+  the context that names its user alone, and is not refused (question 4).
+- There are bounds, all three sorts of section 7 (question 7).
+- A context is completed from the records of the actors it names (question
+  9).
+- For a message that names no entity, the acting user is the user of the
+  context where the context names none (question 10).
+- A stored pattern names no system value of a kind, and a policy whose
+  pattern names one is refused when it is defined (question 13).
+
+Four rulings on the plan's own questions bear on this page as well. Being
+within the context is a rule of its own, and a field with no value is not a
+match. A role is an actor, and membership is followed through any number of
+steps. And a message that names no entity is asked by the rule itself, and
+not as an entity is: section 3 says what that changes here.
+
+What these rule is adopted. Where a passage below still says "proposed" of
+one of them, the ruling stands. The rest of the page is proposed.
+
 ## 1. The proposal in short
 
 **A policy holds only inside the scope of the actor that owns it.**
@@ -42,9 +65,9 @@ for anything within it. What follows:
 The maintainer's statement stays true of the policies as they are built: the
 union of the policies of the actor context is the policy that applies. Each
 policy is pinned to the scope of its owner when it is built, where plan.md
-left that to whoever wrote the patterns. A bound of section 7, where bounds
-are adopted, is asked beside that union. Ownership fields still never grant.
-They say where a policy holds, and the policy alone allows.
+left that to whoever wrote the patterns. A bound of section 7 is asked
+beside that union. Ownership fields still never grant. They say where a
+policy holds, and the policy alone allows.
 
 Sections 2 and 3 are the proposal. Section 5 says what it needs of the rest
 of the plan, and section 8 what it costs.
@@ -134,7 +157,7 @@ completed context give one kind different ids.
 
 ## 3. The rule
 
-Proposed.
+Ruled on 2026-12-11.
 
 1. The policy of an actor the user reaches is **in force** for a request
    when the request lies in a scope the actor is held in.
@@ -160,6 +183,13 @@ catalogue that no organisation owns. Those need a policy with a wider scope.
 Point 4 means that moving an issue from one project to another needs the
 update to be granted at both ends.
 
+"Allows" is read in two ways, by the ruling of 2026-12-11 on a message that
+names no entity. In point 3 it is the rule itself, asked about the message,
+the system values and the actor's record (`Policy.Allows`). A pair of an
+exclusion whose fact is missing is then not met. In points 2, 4 and 5 it is
+the check of an entity, in which a pair of an exclusion whose fact was left
+out counts as met (`Policy.AllowsEntity`).
+
 Point 6 answers a context that does not hold together as it answers the
 context that names its user alone. The request is not refused for it. The
 user's own policy and the policies held everywhere stay in force, and no
@@ -172,7 +202,8 @@ before the rule. Section 5 says why such a context is not refused outright.
 
 ### What the rule relies on
 
-Three conditions keep the rule sound. Each is proposed.
+Three conditions keep the rule sound. The third is ruled (question 13). The
+first two are proposed, and are questions 12 and 5.
 
 - **An entity carries the whole of where it lies.** An entity that carries
   `project_id: 'p0'` also carries `org_id: 'o0'`, because `p0` lies in `o0`.
@@ -241,7 +272,9 @@ What the 22 cases of use-cases.md show:
 
 ## 5. What follows for the rest of the plan
 
-Each point is proposed with the rule.
+Each point was proposed with the rule. Two are ruled: a policy is built with
+pins for its owner's scope, and the context is checked for consistency and
+not against membership. The other points are proposed.
 
 - **Building.** When a stored policy is built for an actor in a user's
   reach, each granted pattern gains the ids of a scope that the actor is
@@ -354,7 +387,8 @@ Each point is proposed with the rule.
 ## 6. To be proved
 
 All from what the specification has, once scopes are defined. They are
-stated for the rule without bounds.
+stated for the rule without bounds. Bounds are ruled in, and the Lean step
+that adds them says what becomes of each statement.
 
 1. Every request that is allowed is allowed by the policy of an actor the
    user reaches. So ownership never grants, and a context cannot bring in a
@@ -392,15 +426,19 @@ stated for the rule without bounds.
    and no user's own policy lets the user choose it. Where bounds are
    adopted, the same holds of a field that names a bound.
 
-## 7. Bounds, an option
+## 7. Bounds
 
 Under any of the rules, an exclusion sits inside one policy and cannot take
 away what another policy grants. So a suspended organisation, a plan without
 a feature, and a freeze before a release cannot be written. Question 21 of
 README.md asked what to do.
 
-Proposed: a **bound**, a second policy that a request must also be allowed
-by. A bound grants nothing. There are three sorts.
+Ruled on 2026-12-11: a **bound**, a second policy that a request must also
+be allowed by. A bound grants nothing. There are three sorts, and all three
+are ruled in. The bound of a credential is to be stated with the condition
+under which it holds: no request that it allows can cause a request that is
+free of it. How that condition is kept is proposed below, and is not
+settled.
 
 - **The bound of a place.** An organisation or a project may own one: an
   actor of a carried kind, the kind `user` apart. It applies to every
@@ -509,45 +547,47 @@ is the bound of a user.
 ## 9. Questions this raises
 
 These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
-[README.md](README.md), which now say what this page proposes. All stay
-open.
+[README.md](README.md). Six are ruled, on 2026-12-11: 1, 4, 7, 9, 10 and 13.
+The other eight are open.
 
-1. **Which rule?** Proposed: the rule of section 3. Otherwise R1, with the
-   application sending a request for each project and organisation, or R0
-   with a copy of each policy for each actor.
+1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
+   with the application sending a request for each project and organisation,
+   and R0 with a copy of each policy for each actor.
 2. **Is the user's own policy scoped to the user?** Proposed: yes, as every
    actor's is. It then holds for what the user alone owns, and an entity
    that an organisation owns does not carry the kind `user`. What a user may
-   do everywhere comes from a group with no scope.
+   do everywhere comes from a group with no scope. The rulings on questions
+   1 and 10 already take the user's own policy to hold in the user's own
+   scope.
 3. **Is a group with no scope held where the actor that led to it is held?**
    Proposed: yes. Otherwise an administrator of one organisation, by adding
    a role to such a group, grants its policy in every organisation.
 4. **Is the context checked for consistency alone, and what becomes of one
-   that fails?** Proposed: yes. A context that fails is answered as the
-   context that names its user alone, and its action is given no
-   organisation and no project. It is not refused. Otherwise it is refused,
-   which is simpler, and which tells any sender whether the ids hold
-   together.
+   that fails?** Ruled: yes. A context that fails is answered as the context
+   that names its user alone, and its action is given no organisation and no
+   project. It is not refused. A refusal is simpler, and tells any sender
+   whether the ids hold together.
 5. **Does a key of a message that is named as an ownership field have to
    repeat the completed context?** Proposed: yes, and a key for a kind that
    the context does not give is refused.
 6. **Are there chosen kinds?** Proposed: yes. A chosen role adds to the
    others in force, and does not replace them.
-7. **Are there bounds?** Proposed: yes, as policies that must also allow:
-   the bound of a place, owned by an organisation or a project, the bound of
-   a user, which follows the acting user, and the bound of a credential. The
-   bound of a credential holds only while a request that it allows cannot
-   cause one that is free of it, and section 7 lists the ways known. To
-   settle: how that is kept, and whether support staff and the system's own
-   messages are bound.
+7. **Are there bounds?** Ruled: yes, as policies that must also allow, and
+   all three sorts: the bound of a place, owned by an organisation or a
+   project, the bound of a user, which follows the acting user, and the
+   bound of a credential. The bound of a credential holds only while a
+   request that it allows cannot cause one that is free of it, and it is
+   stated with that condition. Section 7 lists the ways known. To settle:
+   how that is kept, and whether support staff and the system's own messages
+   are bound.
 8. **Who fills an ownership field on a create?** Proposed: the plugin fills
    an empty one from the completed context. `user_id` is filled from the
    acting user only where the kind of entity is configured to say so.
 9. **Does a context that names a project also name its organisation?**
-   Proposed: yes. The context is completed from the records of the actors it
+   Ruled: yes. The context is completed from the records of the actors it
    names.
 10. **Is the acting user the user of the context, where the context names
-    none?** Proposed: yes, for a message that names no entity. Otherwise a
+    none?** Ruled: yes, for a message that names no entity. Otherwise a
     user's own policy grants no message unless every context names the user,
     which narrows every list to the user's own entities. A context that
     names another user puts the acting user's own policy out of force for
@@ -560,9 +600,11 @@ open.
     where they disagree. The configuration says which ownership fields the
     record of each kind of actor must carry, and a record that lacks one
     counts as no record.
-13. **May a stored pattern name a system value of a kind?** Proposed: no. A
-    pattern may name a field that building also pins. A granted pattern is
-    then left out of a form in which its value differs from the pin.
+13. **May a stored pattern name a system value of a kind?** Ruled: no, and
+    a policy whose pattern names one is refused when it is defined. Still
+    proposed: a pattern may name a field that building also pins, and a
+    granted pattern is then left out of a form in which its value differs
+    from the pin.
 14. **Who may write a stored policy, and which may an actor own?** Proposed:
     a stored policy carries the ownership fields of the organisation that
     wrote it, or none, and its write is checked there. An actor owns a

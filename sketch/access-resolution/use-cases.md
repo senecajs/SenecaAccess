@@ -4,6 +4,10 @@ This is a working paper. Nothing in it is adopted until the maintainer rules
 on it. It belongs with [contexts.md](contexts.md), which states the rules
 that these cases test. It writes no Lean.
 
+The maintainer ruled on 2026-12-11 that the scope rule is the rule for
+contexts, and that bounds are wanted, all three sorts. The cases are as they
+were written before the rulings.
+
 ## The three rules, in a line each
 
 - **R0.** As [plan.md](plan.md) is merged: every policy the user holds is in
