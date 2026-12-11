@@ -72,7 +72,7 @@ checked, compares two values, counts or reads a clock.
 the closed boundary and of what the application works out, then the world,
 then one section for each rule of `docs/coverage/saas.md`, in number order.
 Every `example` is proved by `decide`, so the build fails if an answer is
-wrong. The proofs that each policy is well formed, and of what the
+wrong. The proofs that each policy can be defined, and of what the
 exclusions of every policy test, use `decide +kernel`, so that the kernel
 does the checking.
 -/
@@ -866,33 +866,36 @@ def readKey : ApiKey := ⟨"acme", [.read]⟩
 /-- A key of `acme`, to read and write. -/
 def writeKey : ApiKey := ⟨"acme", [.read, .write]⟩
 
-/-! ### Each policy is well formed
+/-! ### Each policy can be defined
 
 Every key that the policy of each actor of the world names is one a policy
 may name: a key of the message, a field of the entity, a field of the
-record `actor`, `org` or `project`, a derived value, or a system value. The larger
-policies list more keys than the elaborator's `decide` walks within its
-depth of recursion, so the kernel checks each policy (`decide +kernel`).
+record `actor`, `org` or `project`, a derived value, or a system value. And
+each pattern of it gives each key once. So each policy can be defined
+(`Policy.Definable`), and an implementation is given it back when it
+defines it (`Policy.define`). The larger policies list more keys than the
+elaborator's `decide` walks within its depth of recursion, so the kernel
+checks each policy (`decide +kernel`).
 -/
 
-example : (policyOf alice).WellFormed := by decide +kernel
-example : (policyOf bob).WellFormed := by decide +kernel
-example : (policyOf carol).WellFormed := by decide +kernel
-example : (policyOf carolOnWiki).WellFormed := by decide +kernel
-example : (policyOf carolSuspended).WellFormed := by decide +kernel
-example : (policyOf dave).WellFormed := by decide +kernel
-example : (policyOf hana).WellFormed := by decide +kernel
-example : (policyOf ivy).WellFormed := by decide +kernel
-example : (policyOf erin).WellFormed := by decide +kernel
-example : (policyOf ziv).WellFormed := by decide +kernel
-example : (policyOf frank).WellFormed := by decide +kernel
-example : (policyOf gina).WellFormed := by decide +kernel
-example : (keyPolicy readKey bob).WellFormed := by decide +kernel
-example : (keyPolicy writeKey carol).WellFormed := by decide +kernel
-example : (keyPolicy writeKey bob).WellFormed := by decide +kernel
-example : (keyPolicy writeKey gina).WellFormed := by decide +kernel
-example : (keyPolicy writeKey alice).WellFormed := by decide +kernel
-example : (keyPolicy readKey alice).WellFormed := by decide +kernel
+example : (policyOf alice).Definable := by decide +kernel
+example : (policyOf bob).Definable := by decide +kernel
+example : (policyOf carol).Definable := by decide +kernel
+example : (policyOf carolOnWiki).Definable := by decide +kernel
+example : (policyOf carolSuspended).Definable := by decide +kernel
+example : (policyOf dave).Definable := by decide +kernel
+example : (policyOf hana).Definable := by decide +kernel
+example : (policyOf ivy).Definable := by decide +kernel
+example : (policyOf erin).Definable := by decide +kernel
+example : (policyOf ziv).Definable := by decide +kernel
+example : (policyOf frank).Definable := by decide +kernel
+example : (policyOf gina).Definable := by decide +kernel
+example : (keyPolicy readKey bob).Definable := by decide +kernel
+example : (keyPolicy writeKey carol).Definable := by decide +kernel
+example : (keyPolicy writeKey bob).Definable := by decide +kernel
+example : (keyPolicy writeKey gina).Definable := by decide +kernel
+example : (keyPolicy writeKey alice).Definable := by decide +kernel
+example : (keyPolicy readKey alice).Definable := by decide +kernel
 
 /-! ### The records the exclusions test
 
@@ -912,9 +915,9 @@ def policies : List Policy :=
     keyPolicy writeKey gina, keyPolicy writeKey alice, keyPolicy readKey alice,
     policyOf ⟨"bob", "bob@acme.com", [.guest "globex" [⟨.project "launch", .editor⟩]]⟩]
 
--- The last policy of the list is well formed too. The section above proves the others.
+-- The last policy of the list can be defined too. The section above proves the others.
 example : (policyOf ⟨"bob", "bob@acme.com",
-    [.guest "globex" [⟨.project "launch", .editor⟩]]⟩).WellFormed := by decide +kernel
+    [.guest "globex" [⟨.project "launch", .editor⟩]]⟩).Definable := by decide +kernel
 
 /-- **Every record an exclusion tests is one of `testedRecords`.** For each
 policy of `policies`, each record of `Policy.excludedRecords` is in the
@@ -1958,8 +1961,8 @@ analysis asks in a grant for the safe value.
 def carolNoPassword : Policy :=
   (policyOf carol).excluding [[("$sign_in", "password")]]
 
--- It is well formed: `$sign_in` is a key a policy may name.
-example : carolNoPassword.WellFormed := by decide +kernel
+-- It can be defined: `$sign_in` is a key a policy may name.
+example : carolNoPassword.Definable := by decide +kernel
 
 example : carolNoPassword.AllowsOperation (message "load" "document") carolIn
     (.load roadmapDoc) := by decide

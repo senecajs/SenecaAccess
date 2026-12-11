@@ -604,11 +604,31 @@ theorem mem_keys_asked {key : Key} (h : key ∈ (policy.asked query).keys) :
 
 /--
 **Asking keeps a policy well formed.** Asking takes pairs out of the
-exclusions and names no key that the policy does not. So the policy as
-asked of a query needs no second check.
+exclusions and names no key that the policy does not.
 -/
 theorem WellFormed.asked (hwell : policy.WellFormed) : (policy.asked query).WellFormed :=
   fun key hkey => hwell key (mem_keys_asked hkey)
+
+/--
+**Asking keeps each key given once.** Asking takes pairs out of the
+exclusions and adds none, so a pattern that gave each key once still does.
+-/
+theorem KeyedOnce.asked (honce : policy.KeyedOnce) : (policy.asked query).KeyedOnce := by
+  induction policy with
+  | grant permission => exact honce
+  | union first second ihFirst ihSecond =>
+    have hparts := keyedOnce_union.mp honce
+    exact keyedOnce_union.mpr ⟨ihFirst hparts.1, ihSecond hparts.2⟩
+  | excluding base excluded ih =>
+    have hparts := keyedOnce_excluding.mp honce
+    refine keyedOnce_excluding.mpr ⟨ih hparts.1, fun pattern hmem => ?_⟩
+    obtain ⟨written, hwritten, rfl⟩ := List.mem_map.mp hmem
+    exact (hparts.2 written hwritten).sublist (List.filter_sublist.map _)
+
+/-- **A policy that can be defined can still be defined as it is asked.** So
+the policy as asked of a query needs no second check. -/
+theorem Definable.asked (hdefinable : policy.Definable) : (policy.asked query).Definable :=
+  ⟨hdefinable.1.asked, hdefinable.2.asked⟩
 
 /--
 **Leaving a value out never helps.** Take a query that the policy allows
@@ -1118,9 +1138,10 @@ them.
 a list returns many, and an implementation makes the check for each. So
 an operation that is passed a wrong name gives no answer either.
 
-`check` is defined for every policy, well formed or not. An implementation
-refuses a policy that is not well formed when the policy is defined
-(`Policy.define`), and so makes no check with it.
+`check` is defined for every policy, whether it can be defined or not. An
+implementation refuses a policy that is not well formed, or that gives a
+key twice in one pattern, when the policy is defined (`Policy.define`),
+and so makes no check with it.
 -/
 
 /--

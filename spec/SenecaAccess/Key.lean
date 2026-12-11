@@ -1,4 +1,5 @@
 import SenecaAccess.Policy
+import SenecaAccess.Found
 
 /-!
 # Keys
@@ -1500,9 +1501,8 @@ theorem wellFormed_union :
     · exact hfirst key hkey
     · exact hsecond key hkey
 
-/-- **The merge of well formed policies is well formed.** So a merge of
-policies that were each given back when they were defined needs no second
-check. -/
+/-- **The merge of well formed policies is well formed.** It names no key
+that its policies do not name. -/
 theorem WellFormed.merge {policies : List Policy}
     (hall : ∀ policy ∈ policies, policy.WellFormed) : (Policy.merge policies).WellFormed := by
   induction policies with
@@ -1516,22 +1516,164 @@ theorem WellFormed.merge {policies : List Policy}
 
 end Policy
 
-/-! ## A policy that is not well formed
+/-! ## Each key once
 
-A policy is written by people, and a key in it can be wrong: `userId`, with
-a capital letter, `@org.owner.name`, with two namespaces, or `@org.`, the
-key that says a record was passed. An implementation refuses such a policy
-when the policy is defined, with an error that names one key that a policy
-may not name (`Policy.define`). It can, as whether a policy is well formed
-can be computed. So an implementation makes no check with a policy that is
-not well formed. The entity check is defined for every policy all the
-same, and says what such a policy would answer.
+A pattern is a list of pairs, and a list can give one key twice. The rule
+reads every pair of such a pattern. A router does not: patrun keeps one
+value for a key, the one given last (`Patrun.canon`). So a policy is to
+give each key once in each of its patterns (`Policy.KeyedOnce`), and one
+that does not is refused when it is defined (`Policy.define`). The patterns
+of a policy that is defined are then well keyed
+(`Policy.Definable.wellKeyed_patterns`): the stored form of each matches
+the queries that the pattern matches (`matches_canon_iff`), and a router
+that holds them finds something exactly when they permit
+(`Permission.find_toRouter_isSome_iff`).
 -/
 
-/-- What is wrong with a policy that is not well formed. -/
+/-- A key that a policy may name is not the empty key, which patrun
+refuses. -/
+theorem ne_empty_of_isPolicyKey {key : Key} (h : isPolicyKey key = true) : key ≠ "" := by
+  rintro rfl
+  exact absurd h (by decide)
+
+namespace Policy
+
+variable {policy first second base : Policy} {excluded : Permission}
+
+/--
+**A policy gives each key once** when no pattern of it, granted or
+excluded, gives one key twice. It can be checked for any policy.
+-/
+def KeyedOnce (policy : Policy) : Prop :=
+  ∀ pattern ∈ policy.patterns, (Pattern.keys pattern).Nodup
+
+/-- Whether a policy gives each key once can be computed. -/
+instance decidableKeyedOnce (policy : Policy) : Decidable policy.KeyedOnce :=
+  inferInstanceAs (Decidable (∀ pattern ∈ policy.patterns, (Pattern.keys pattern).Nodup))
+
+/-- **A union gives each key once exactly when both its parts do.** -/
+theorem keyedOnce_union :
+    (first.union second).KeyedOnce ↔ first.KeyedOnce ∧ second.KeyedOnce := by
+  simp only [KeyedOnce, patterns, List.mem_append]
+  constructor
+  · intro hall
+    exact ⟨fun pattern hmem => hall pattern (.inl hmem),
+      fun pattern hmem => hall pattern (.inr hmem)⟩
+  · rintro ⟨hfirst, hsecond⟩ pattern (hmem | hmem)
+    · exact hfirst pattern hmem
+    · exact hsecond pattern hmem
+
+/-- **An exclusion gives each key once exactly when its base does, and each
+pattern that it excludes does.** -/
+theorem keyedOnce_excluding :
+    (base.excluding excluded).KeyedOnce ↔
+      base.KeyedOnce ∧ ∀ pattern ∈ excluded, (Pattern.keys pattern).Nodup := by
+  simp only [KeyedOnce, patterns, List.mem_append]
+  constructor
+  · intro hall
+    exact ⟨fun pattern hmem => hall pattern (.inl hmem),
+      fun pattern hmem => hall pattern (.inr hmem)⟩
+  · rintro ⟨hbase, hexcluded⟩ pattern (hmem | hmem)
+    · exact hbase pattern hmem
+    · exact hexcluded pattern hmem
+
+/-- **The merge of policies that give each key once gives each key once.** -/
+theorem KeyedOnce.merge {policies : List Policy}
+    (hall : ∀ policy ∈ policies, policy.KeyedOnce) : (Policy.merge policies).KeyedOnce := by
+  induction policies with
+  | nil =>
+    intro pattern hmem
+    simp [Policy.merge, patterns] at hmem
+  | cons head tail ih =>
+    show (head.union (Policy.merge tail)).KeyedOnce
+    exact keyedOnce_union.mpr ⟨hall head List.mem_cons_self,
+      ih fun policy hmem => hall policy (List.mem_cons_of_mem _ hmem)⟩
+
+/-- A pattern of a clause of a policy, granted or excluded, is a pattern of
+the policy. -/
+theorem mem_patterns_of_mem_clauses {clause : Permission × Permission} {pattern : Pattern}
+    (hclause : clause ∈ policy.clauses) (hmem : pattern ∈ clause.1 ∨ pattern ∈ clause.2) :
+    pattern ∈ policy.patterns := by
+  induction policy generalizing clause with
+  | grant permission =>
+    rw [List.mem_singleton.mp hclause] at hmem
+    rcases hmem with hmem | hmem
+    · exact hmem
+    · cases hmem
+  | union first second ihFirst ihSecond =>
+    rcases List.mem_append.mp hclause with hclause | hclause
+    · exact List.mem_append.mpr (.inl (ihFirst hclause hmem))
+    · exact List.mem_append.mpr (.inr (ihSecond hclause hmem))
+  | excluding base excluded ih =>
+    obtain ⟨inner, hinner, rfl⟩ := List.mem_map.mp hclause
+    rcases hmem with hmem | hmem
+    · exact List.mem_append.mpr (.inl (ih hinner (.inl hmem)))
+    · rcases List.mem_append.mp hmem with hmem | hmem
+      · exact List.mem_append.mpr (.inl (ih hinner (.inr hmem)))
+      · exact List.mem_append.mpr (.inr hmem)
+
+end Policy
+
+/-! ## Defining a policy
+
+A policy is written by people, and it can be wrong in two ways. A key in it
+can be one that a policy may not name: `userId`, with a capital letter,
+`@org.owner.name`, with two namespaces, or `@org.`, the key that says a
+record was passed. And a pattern in it can give one key twice. A policy can
+be defined (`Policy.Definable`) when it is wrong in neither way. An
+implementation refuses every other policy when the policy is defined, with
+an error that names a key: one that a policy may not name, or one that a
+pattern gives twice (`Policy.define`). It can, as whether a policy can be
+defined can be computed. So an implementation makes no check with a policy
+that cannot be defined. The entity check is defined for every policy all
+the same, and says what such a policy would answer.
+-/
+
+namespace Policy
+
+variable {policy : Policy}
+
+/--
+**A policy can be defined** when it is well formed and gives each key once.
+It can be checked for any policy, and `Policy.define` gives back exactly
+the policies that can be defined.
+-/
+def Definable (policy : Policy) : Prop :=
+  policy.WellFormed ∧ policy.KeyedOnce
+
+/-- Whether a policy can be defined can be computed. -/
+instance decidableDefinable (policy : Policy) : Decidable policy.Definable :=
+  inferInstanceAs (Decidable (policy.WellFormed ∧ policy.KeyedOnce))
+
+/-- **The merge of policies that can be defined can be defined.** So a merge
+of policies that were each given back when they were defined needs no
+second check. -/
+theorem Definable.merge {policies : List Policy}
+    (hall : ∀ policy ∈ policies, policy.Definable) : (Policy.merge policies).Definable :=
+  ⟨WellFormed.merge fun policy hmem => (hall policy hmem).1,
+    KeyedOnce.merge fun policy hmem => (hall policy hmem).2⟩
+
+/--
+**The patterns of a policy that can be defined are well keyed**
+(`Permission.WellKeyed`): none has the empty key, which patrun refuses, and
+none gives a key twice. So the router that holds them finds something
+exactly when they permit (`Permission.find_toRouter_isSome_iff`).
+-/
+theorem Definable.wellKeyed_patterns (hdefinable : policy.Definable) :
+    Permission.WellKeyed policy.patterns := by
+  intro pattern hmem
+  refine ⟨keyed_iff.mpr fun pair hpair => ?_, hdefinable.2 pattern hmem⟩
+  exact ne_empty_of_isPolicyKey
+    (hdefinable.1 pair.1 (List.mem_flatMap.mpr ⟨pattern, hmem, List.mem_map_of_mem hpair⟩))
+
+end Policy
+
+/-- What is wrong with a policy that cannot be defined. -/
 inductive PolicyError where
   /-- The policy names this key, and a policy may not name it. -/
   | key (key : Key)
+  /-- A pattern of the policy gives this key twice. -/
+  | twice (key : Key)
   deriving DecidableEq, Repr
 
 -- Whether two outcomes of a definition are the same can be computed: two
@@ -1541,62 +1683,97 @@ deriving instance DecidableEq for Policy
 namespace PolicyError
 
 /--
-**An error is true of a policy** when the policy names the key the error
-names, and a policy may not name it.
+**An error is true of a policy.** `key` is true when the policy names the
+key that the error names, and a policy may not name it. `twice` is true
+when some pattern of the policy gives the key that the error names more
+than once.
 -/
 def Holds (policy : Policy) : PolicyError → Prop
   | .key named => named ∈ policy.keys ∧ isPolicyKey named = false
+  | .twice named => ∃ pattern ∈ policy.patterns, 1 < (Pattern.keys pattern).count named
 
 end PolicyError
+
+/-- The first key that a pattern of a list gives twice, where one does. -/
+def firstTwice (patterns : List Pattern) : Option Key :=
+  patterns.findSome? fun pattern => firstRepeated (Pattern.keys pattern)
+
+/-- No pattern of a list gives a key twice exactly when there is no first
+such key. -/
+theorem firstTwice_eq_none_iff {patterns : List Pattern} :
+    firstTwice patterns = none ↔ ∀ pattern ∈ patterns, (Pattern.keys pattern).Nodup := by
+  simp [firstTwice, List.findSome?_eq_none_iff, firstRepeated_eq_none_iff]
+
+/-- The first key that a pattern gives twice is given more than once by
+some pattern of the list. -/
+theorem count_of_firstTwice {patterns : List Pattern} {key : Key}
+    (h : firstTwice patterns = some key) :
+    ∃ pattern ∈ patterns, 1 < (Pattern.keys pattern).count key := by
+  obtain ⟨pattern, hmem, hfirst⟩ := List.exists_of_findSome?_eq_some h
+  exact ⟨pattern, hmem, count_of_firstRepeated hfirst⟩
 
 namespace Policy
 
 variable {policy : Policy}
 
 /--
-**A policy as it is defined.** The policy itself when it is well formed.
-Otherwise an error that names a key the policy names and that a policy may
-not name.
+**A policy as it is defined.** The policy itself when it can be defined:
+when it is well formed and gives each key once. Otherwise an error: one
+that names a key the policy names and that a policy may not name, or one
+that names a key that a pattern of the policy gives twice.
 
-Which key an implementation reports, when several are wrong, is not fixed.
-Any error that is true of the policy (`PolicyError.Holds`) is a right one.
+Which error an implementation reports, when several are true, is not
+fixed. Any error that is true of the policy (`PolicyError.Holds`) is a
+right one.
 -/
 def define (policy : Policy) : Except PolicyError Policy :=
   match policy.keys.find? (fun key => !isPolicyKey key) with
   | some key => .error (.key key)
-  | none => .ok policy
+  | none =>
+    match firstTwice policy.patterns with
+    | some key => .error (.twice key)
+    | none => .ok policy
 
 /--
-**A policy is given back exactly when it is well formed**, and what is
+**A policy is given back exactly when it can be defined**, and what is
 given back is the policy as it was written.
 -/
 theorem define_eq_ok_iff {other : Policy} :
-    policy.define = .ok other ↔ policy.WellFormed ∧ other = policy := by
+    policy.define = .ok other ↔ policy.Definable ∧ other = policy := by
   unfold define
   cases hfind : policy.keys.find? (fun key => !isPolicyKey key) with
   | some key =>
     simp only [reduceCtorEq, false_iff, not_and]
-    intro hwell
+    intro hboth
     have hbad : isPolicyKey key = false := by simpa using List.find?_some hfind
-    rw [hwell key (List.mem_of_find?_eq_some hfind)] at hbad
+    rw [hboth.1 key (List.mem_of_find?_eq_some hfind)] at hbad
     cases hbad
   | none =>
     have hwell : policy.WellFormed := fun key hkey => by
       simpa using List.find?_eq_none.mp hfind key hkey
-    constructor
-    · intro hok
-      cases hok
-      exact ⟨hwell, rfl⟩
-    · rintro ⟨_, rfl⟩
-      rfl
+    cases htwice : firstTwice policy.patterns with
+    | some key =>
+      simp only [reduceCtorEq, false_iff, not_and]
+      intro hboth
+      rw [firstTwice_eq_none_iff.mpr hboth.2] at htwice
+      cases htwice
+    | none =>
+      have honce : policy.KeyedOnce := firstTwice_eq_none_iff.mp htwice
+      constructor
+      · intro hok
+        cases hok
+        exact ⟨⟨hwell, honce⟩, rfl⟩
+      · rintro ⟨_, rfl⟩
+        rfl
 
-/-- **A well formed policy is given back as it was written.** -/
-theorem define_of_wellFormed (hwell : policy.WellFormed) : policy.define = .ok policy :=
-  define_eq_ok_iff.mpr ⟨hwell, rfl⟩
+/-- **A policy that can be defined is given back as it was written.** -/
+theorem define_of_definable (hdefinable : policy.Definable) : policy.define = .ok policy :=
+  define_eq_ok_iff.mpr ⟨hdefinable, rfl⟩
 
 /--
 **An error of the definition is true of the policy.** The key it names is
-one the policy names, and one a policy may not name.
+one the policy names and a policy may not name, or one that a pattern of
+the policy gives twice.
 -/
 theorem holds_of_define {error : PolicyError} (h : policy.define = .error error) :
     error.Holds policy := by
@@ -1608,21 +1785,33 @@ theorem holds_of_define {error : PolicyError} (h : policy.define = .error error)
     exact ⟨List.mem_of_find?_eq_some hfind, by simpa using List.find?_some hfind⟩
   | none =>
     rw [hfind] at h
-    cases h
+    cases htwice : firstTwice policy.patterns with
+    | some key =>
+      rw [htwice] at h
+      cases h
+      exact count_of_firstTwice htwice
+    | none =>
+      rw [htwice] at h
+      cases h
 
 /--
-**There is an error to raise exactly when a policy is not well formed.**
-Some error is true of a policy exactly when it is not well formed.
+**There is an error to raise exactly when a policy cannot be defined.**
+Some error is true of a policy exactly when the policy is not well formed,
+or does not give each key once.
 -/
-theorem exists_holds_iff_not_wellFormed :
-    (∃ error : PolicyError, error.Holds policy) ↔ ¬ policy.WellFormed := by
+theorem exists_holds_iff_not_definable :
+    (∃ error : PolicyError, error.Holds policy) ↔ ¬ policy.Definable := by
   constructor
-  · rintro ⟨error, hholds⟩ hwell
+  · rintro ⟨error, hholds⟩ ⟨hwell, honce⟩
     cases error with
     | key key =>
       have hbad := hholds.2
       rw [hwell key hholds.1] at hbad
       cases hbad
+    | twice key =>
+      obtain ⟨pattern, hmem, hcount⟩ := hholds
+      have hle := List.nodup_iff_count.mp (honce pattern hmem) key
+      omega
   · intro hnot
     cases hdefine : policy.define with
     | ok _ => exact absurd (define_eq_ok_iff.mp hdefine).1 hnot

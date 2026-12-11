@@ -55,10 +55,15 @@ that say what the actor holds: roles, memberships, shares, grants, tokens.
   writes both values in, from the record that gives it.
 - A key is fixed by the kind of record, and holds no data. The id of an
   organisation, a channel or a person is a value, and is never part of a
-  key. Every key follows the grammar, so each policy is well formed
-  (`Policy.WellFormed`), and an analysis proves that of the policies its
-  examples use. An implementation refuses a policy that is not well
-  formed when the policy is defined (`Policy.define`).
+  key. In the policies that an analysis builds for its world, every key
+  follows the grammar, so each is well formed (`Policy.WellFormed`), and
+  each pattern gives each key once (`Policy.KeyedOnce`). So each can be
+  defined (`Policy.Definable`). An analysis proves that of the policies
+  its examples use, one by one, and not of everything that its builders
+  could be given: a builder that puts a pair in front of a pattern gives
+  a key twice where the pattern names that key already. An implementation
+  refuses a policy that cannot be defined when the policy is defined
+  (`Policy.define`).
 - A value written in from a record is never the text `*`, which a pattern
   reads as the star. The application sees to that, by a mechanism of its
   own choice: see
@@ -292,7 +297,13 @@ has what more than one analysis uses. It adds nothing to the rule.
   `Policy.both` builds the policy from the three constructors there are
   (`Policy.allows_both_iff`). In the entity check it allows an entity
   exactly when both do, with a fact that was left out counted as met in
-  each (`Policy.allowsEntity_both_iff`).
+  each (`Policy.allowsEntity_both_iff`). It puts each pattern that the
+  one grants with each pattern that the other grants, as one pattern
+  (`joinPattern`), which gives each key once where the first of the two
+  does. Two patterns that ask one key for two values give no pattern, as
+  no query matches both, and a pair of clauses that grants nothing is
+  left out. So what it builds can be defined where the two policies can
+  (`Policy.Definable.both`).
 - **An update is two separate checks.** The stored entity and the written
   entity are each checked on their own. So whatever change the rule allows,
   it allows the change back (`Policy.allowsOperation_update_comm`). And a
