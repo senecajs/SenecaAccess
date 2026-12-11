@@ -9,6 +9,17 @@ while it waits, other than a prior? It writes no Lean.
 It follows [seneca-today.md](seneca-today.md), which is the first reading of
 the core. This is the second.
 
+**Ruling of 2026-12-11.** The maintainer ruled that Seneca's core does not
+take the change of section 5. The plugin works alone: it checks from memory
+in an inward task, loads policies at the gateway, and diverts a message
+where the memory is cold, as section 4 describes. A `direct$` message is
+refused when its policy is not in memory. That rules questions 1, 2 and 4 of
+[section 9](#9-questions-this-raises), and it went against what this page
+proposed. Sections 1, 5 and 7 say where the ruling changes them, and section
+5 is kept as the record of what was tried. Questions 3, 5, 6 and 7 each
+propose a further change to the core. They are open, and are to be put again
+for a plugin that works alone.
+
 ## 1. The answer
 
 - **Today nothing in the core can hold a message for every sender without
@@ -24,12 +35,13 @@ the core. This is the second.
   was read and not run, and it covers only the requests that come through
   that gateway. A transport's listener and a replaced entity class can wait
   as well, each for its own messages alone. Section 4 says what each costs.
-- **A small change to the core gives a proper way.** An inward task may
-  return a promise, and the action runs when it settles. A message whose
-  check does not wait runs as it does now, in the same tick and with no
-  promise made. The change was made on a copy of the core. The core's own
-  504 tests still pass, and 11 new tests pass. Section 5 says what the
-  change leaves open.
+- **A small change to the core would give a proper way.** It is not taken,
+  by the ruling of 2026-12-11. An inward task would be able to return a
+  promise, and the action would run when it settles. A message whose check
+  does not wait runs as it does now, in the same tick and with no promise
+  made. The change was made on a copy of the core. The core's own 504 tests
+  still pass, and 11 new tests pass. Section 5 says what the change leaves
+  open.
 - **The wait is rare.** With policies kept in memory, as
   [loading.md](loading.md) sets out, a check waits only for the first
   message of a user in a process, or the first after a change. Every other
@@ -40,8 +52,10 @@ the core. This is the second.
   through as well. Section 6 has this and the other points that a task has
   to guard against.
 
-Proposed: the core takes the change, and the plugin adds one inward task,
-placed after the meta data is settled and before the subscribers.
+This page proposed that the core take the change, and that the plugin add
+one inward task, placed after the meta data is settled and before the
+subscribers. Ruled on 2026-12-11: the core does not take it. The plugin uses
+the divert of section 4, with the policy loaded at the gateway.
 
 ## 2. What was read and run
 
@@ -217,6 +231,10 @@ receives requests. It does not remove the need to wait elsewhere.
 
 ## 5. The change to the core
 
+Not taken. The maintainer ruled on 2026-12-11 that the core does not take
+this change, and it is not put to Seneca. The section is kept as the record
+of what was tried, and of what the change left open.
+
 `ordu` already does most of the work. When a task returns a promise, `ordu`
 carries on with the list once the promise settles, and at the end of the
 list it calls a function it was given for that purpose
@@ -371,12 +389,12 @@ for how the task is written.
 ## 7. What this does to the plan
 
 - plan.md section 5 proposed that the core gain an inward step that may
-  wait. That stands, and it is now known to be small.
-- Proposed, until the core has it: the plugin runs without waiting in the
-  inward task, with the policy loaded at the gateway, and with a divert
-  where the memory is cold. That works today and rests on internals. The
-  divert wraps each message that it diverts, as section 4 says. It is a
-  stopgap.
+  wait. Ruled on 2026-12-11: it does not.
+- Ruled: the plugin runs without waiting in the inward task, with the policy
+  loaded at the gateway, and with a divert where the memory is cold. That
+  works today and rests on internals. The divert wraps each message that it
+  diverts, as section 4 says. This page proposed it as a stopgap until the
+  core changed, and the ruling makes it the design.
 - Proposed: the reply of a load or a list is checked in the outward list.
   That list cannot wait, with or without the change. So the check there has
   only what is in memory: the policies that the inward task loaded, the
@@ -384,15 +402,15 @@ for how the task is written.
   whole request. A record that hangs off each entity of a list, or a derived
   value that needs a read, cannot be fetched there. `ordu` would let the
   outward list wait in the same way. That change was not made or tried.
-- Proposed: a load whose check needs such a read is read by its id in the
-  inward task, which waits. That is a second read of the entity. A list
-  whose check needs a read for each entity is refused, until the outward
-  list can wait (question 6), or until the store makes the final check
-  inside its own action, through the interface that
-  [dynamodb.md](dynamodb.md) section 10 asks for.
-- Proposed: an entity that a remove or an update has to check is read in the
-  inward task, which waits for it, or the write carries the condition
-  itself, as dynamodb.md section 8 sets out.
+- Proposed: a load whose check needs such a read is read by its id while
+  its message is diverted, since the inward task cannot wait. That is a
+  second read of the entity. A list whose check needs a read for each entity
+  is refused, until the outward list can wait (question 6), or until the
+  store makes the final check inside its own action, through the interface
+  that [dynamodb.md](dynamodb.md) section 10 asks for.
+- Proposed: an entity that a remove or an update has to check is read while
+  its message is diverted, or the write carries the condition itself, as
+  dynamodb.md section 8 sets out.
 
 ## 8. Not verified
 
@@ -410,27 +428,35 @@ for how the task is written.
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). All stay open.
+These add to the questions of [README.md](README.md). Three are ruled, on
+2026-12-11: 1, 2 and 4. The other four are open. Each of those four proposes
+a change to the core, and is to be put again for a plugin that works alone.
 
-1. **Does the core take the change?** Proposed: yes. It is small, and it
-   costs nothing for a message that does not wait. It is the only way found
-   that covers every message, wraps nothing and replaces nothing of the
-   core.
-2. **What does the plugin do before the core has it?** Proposed: check from
-   memory, load at the gateway, and divert where the memory is cold.
-3. **Is a replayed message checked?** Proposed: yes. The core's replay task
-   moves after the check, or gives a kept result only to the same
-   identification.
+1. **Does the core take the change?** Ruled: no. The plugin works alone.
+   This page had proposed yes: the change is small, it costs nothing for a
+   message that does not wait, and it is the only way found that covers
+   every message, wraps nothing and replaces nothing of the core.
+2. **What does the plugin do before the core has it?** Ruled, as what the
+   plugin does for good: it checks from memory, loads at the gateway, and
+   diverts where the memory is cold.
+3. **Is a replayed message checked?** Open. Proposed: yes. The core's replay
+   task moves after the check, or gives a kept result only to the same
+   identification. Without a change to the core, the option `history.active`
+   turns the kept results off.
 4. **Is a `direct$` message refused when its policy is not in memory?**
-   Proposed: yes, with an error that says so.
+   Ruled, with question 1: yes. A `direct$` message cannot wait, so the
+   divert cannot hold it. Proposed: the error says so.
 5. **Does a refusal end the process where the message carries `fatal$`?**
-   Proposed: no. A refusal by the plugin is an answer and not a failure of
-   the system, so the core does not treat it as fatal.
-6. **May the outward list wait as well?** Proposed: yes, by the same change,
-   so that the reply of a list can be checked against records that have to
-   be read.
-7. **Does a task that fails with any value refuse the message?** Proposed:
-   yes, in the core or in `ordu`, as a condition of the change. With the
-   change as it stands, a promise rejected with a value that is not an
-   `Error` lets its message through. The plugin's own task refuses in any
-   case.
+   Open. Proposed: no. A refusal by the plugin is an answer and not a
+   failure of the system, so the core does not treat it as fatal. In the
+   core as it is, the process ends. What a plugin that works alone can do
+   about it has not been examined.
+6. **May the outward list wait as well?** Open. Proposed: yes, by the change
+   of section 5, so that the reply of a list can be checked against records
+   that have to be read. Without it, the check of a reply has only what is
+   in memory.
+7. **Does a task that fails with any value refuse the message?** Open.
+   Proposed: yes, in the core or in `ordu`. It was proposed as a condition
+   of the change of section 5, which is not taken. In the core as it is, a
+   task that throws a value that is not an `Error` lets its message through.
+   The plugin's own task catches everything and refuses in any case.
