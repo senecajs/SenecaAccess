@@ -17,7 +17,7 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on three of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on four of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The gateway stamps each request with two numbers, the version of the
@@ -27,7 +27,10 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   of one request use the numbers read at its start, and a kept copy is read
   again after a minute whatever the numbers say (question 3).
 - A stored pattern may leave a value open for the acting user's id, and for
-  that id alone. Building fills it (question 4).
+  that id alone. Building fills it (question 4). A policy that has an open
+  value is not built for a user whose id is the text `*`.
+- A stored policy that cannot be defined when it is loaded leaves its actor
+  with no policy, and a bound that cannot be defined refuses (question 5).
 
 Six other rulings bear on this page. The rule of contexts.md is the rule for
 contexts. Bounds are wanted, all three sorts. A policy is refused when it is
@@ -318,6 +321,16 @@ an organisation or a project. The Lean defines a stored pattern whose values
 are either a value or the mark, and a function that fills it. An id is still
 a value, and never part of a key.
 
+Ruled on the same day: a policy that has an open value is not built for a
+user whose id is the text `*`. A pattern reads that text as the star, which
+takes any value. Filled with it, "an issue assigned to the acting user"
+would be a grant on every issue that is assigned to anyone. So building
+gives an error for that user, and the actor holds no policy for that user,
+as section 7 has it for a policy that cannot be defined. A policy with no
+open value is built as for any user. For every other id, the filled pattern
+matches exactly where the rest of the pattern matches and each open key
+holds the user's id.
+
 contexts.md leans on the open value. By the ruling on its question 2, an
 entity which an organisation owns holds a user's id in a plain field, and a
 role of the organisation grants "the acting user's own" by an open value on
@@ -513,7 +526,8 @@ to stay as fast as it is now.
 ## 7. When a step fails
 
 Proposed: a failure refuses, and does not allow. The one exception is the
-last in the list.
+last in the list. Two points are ruled (2026-12-11): what becomes of a
+stored policy that cannot be defined, and of a bound that cannot be.
 
 - **A store that cannot be read.** The request is refused with an error that
   says the policy could not be found. Nothing kept is used in place of a
@@ -579,8 +593,8 @@ items are its step 1.
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). Three are ruled, on
-2026-12-11: 2, 3 and 4. The other five are open.
+These add to the questions of [README.md](README.md). Four are ruled, on
+2026-12-11: 2, 3, 4 and 5. The other four are open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
@@ -597,9 +611,14 @@ These add to the questions of [README.md](README.md). Three are ruled, on
    that id alone. Building fills it, so the policy that is asked holds plain
    values, and one stored policy serves every user. The other choices were
    a derived value that the application works out, and a policy for each
-   user.
+   user. A policy that has an open value is not built for a user whose id
+   is the text `*`, which a pattern would read as the star.
 5. **What becomes of a stored policy that cannot be defined when it is
-   loaded?** Proposed: its actor holds no policy, and the error is reported.
+   loaded?** Ruled: its actor holds no policy, the request goes on with the
+   other policies in force, and the error is reported to the operator. A
+   bound that cannot be defined refuses instead, since a bound takes away.
+   The other choice was to refuse every request of every user who holds the
+   policy.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
    actions that write a membership, so that the application cannot forget.
    The actions that write an actor's record raise the policy number in the

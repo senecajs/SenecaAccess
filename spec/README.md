@@ -23,9 +23,18 @@ outside it decides, see [docs/coverage](docs/coverage/README.md).
 An actor may call a Seneca message only with permission, and the answer is
 always yes or no.
 
-The message is put to the rule as a query. A permission is a set of
-patterns of the kind patrun uses. It permits a query that matches at least
-one of its patterns. A permission only grants.
+The rule is asked about a query: a value, or none, for each key. A
+permission is a set of patterns of the kind patrun uses. It permits a query
+that matches at least one of its patterns. A permission only grants.
+
+The query of a message is gathered. It holds the message, and facts that
+the sender of the message cannot state: the system values, the actor's
+record and, for an entity, the facts about the entity. [Keys](#keys) says
+which source each key is read from. [Entities](#entities) gives the check
+of a message that asks for an operation on an entity, and
+[Messages that name no entity](#messages-that-name-no-entity) the check of
+every other message. A message is its own query only for a policy that
+names no marked key (`Policy.allowsMessage_iff_allows_of_message_keys`).
 
 A policy answers the call. It merges the permissions the actor holds, and
 takes exclusions away. Which permissions an actor holds is worked out
@@ -507,6 +516,13 @@ itself, on the facts that are there. A message that asks for an operation
 on an entity is checked with each entity that the operation is passed, as
 [Entities](#entities) says, and not in this way.
 
+The message decides which check it gets: whether it asks for an operation
+on an entity. What was passed with it, and what the store found, do not
+decide it. A message that asks for an operation on an entity is never
+checked in this way. Checked in this way it would escape every exclusion
+on a fact about the entity, on a named record and on a derived value, as
+the third point below says.
+
 | Concept                   | Lean                   | Meaning                                    |
 | ------------------------- | ---------------------- | ------------------------------------------ |
 | Gathered query            | `gatherMessage`        | The message and the facts about the request put together, with no fact about an entity. |
@@ -519,7 +535,10 @@ about an entity among them, and each key is read from the source that its
 mark names (`gatherMessage_of_message`, `gatherMessage_markSystem`,
 `gatherMessage_markRecordField_actor`). A message cannot state a fact here
 either: two messages that differ only under marked keys get the same
-answer (`Policy.allowsMessage_congr_message`).
+answer (`Policy.allowsMessage_congr_message`). So the query is not the
+message as it was sent. The rule asked about that would read a marked key
+from the sender. The two are the same only for a policy that names no
+marked key (`Policy.allowsMessage_iff_allows_of_message_keys`).
 
 The policy is asked as it is written (`Policy.Allows`). The entity check
 asks it with a fact that was left out counted as met in an exclusion
@@ -528,12 +547,14 @@ which the two differ.
 
 - **A pair of an exclusion is met only by a fact that is there.** So an
   exclusion that tests a system value which the core did not fill does not
-  apply, and the message passes where a grant allows it
-  (`Policy.allowsMessage_excluding_of_unfilled`).
+  apply, and the message passes where the policy that the exclusion is
+  around allows it (`Policy.allowsMessage_excluding_of_unfilled`).
 - **A system value that is not filled can let a message pass.** For an
-  entity, leaving a fact out never helps. For a message it can
-  (`Policy.checkMessage_unfilled_exists`). An exclusion on a system value
-  keeps a message out only where the core fills that value.
+  entity, leaving a fact out never helps. For a message it can. For every
+  name that a system value can have, some well formed policy allows a
+  message while the value is not filled, and refuses it once the value is
+  filled (`Policy.checkMessage_unfilled_exists`). An exclusion on a system
+  value keeps a message out only where the core fills that value.
 - **No fact about an entity is read.** A field of an entity, a field of a
   named record other than the actor's, and a derived value have no value
   for a message (`gatherMessage_markField`,
@@ -552,14 +573,22 @@ which the two differ.
   exclusion (`Policy.allowsMessage_iff_allowsEntity_of_exclusions_eq_nil`).
 
 A rule that has to hold while a system value is missing is written in one
-of two ways.
+of three ways.
 
-- As a grant on the safe value: `$sign_in: sso`, in place of an exclusion
-  of `$sign_in: password`. A grant that tests a value which was not filled
-  gives nothing, so a request without the value is refused.
-- With the exclusion kept, and a grant that asks with the star that the
-  value was filled: `$sign_in: *`. This serves where the safe values
-  cannot be written out.
+- As a pair on the safe value in a grant: `$sign_in: sso`, in place of an
+  exclusion of `$sign_in: password`. A pattern that tests a value which was
+  not filled matches nothing. The pair has to be written in every pattern
+  of every grant that the rule is to hold for: a pattern without it is not
+  held back, as an exclusion around a merge shows in the examples. This is
+  also a narrower rule than the exclusion, since it allows the one value.
+- With the exclusion kept, and a pair that asks with the star that the
+  value was filled, `$sign_in: *`, again in every pattern of every grant
+  that the exclusion is around. This serves where the safe values cannot
+  be written out.
+- For a whole policy at once, as the policy that allows what the policy and
+  a grant of the one pattern `$sign_in: *` both allow (`Policy.both`). It
+  allows a message exactly when the policy allows it and the core filled
+  the value (`Policy.allowsMessage_both_filled_iff`).
 
 `Policy.checkMessage` is the message check as an implementation makes it.
 It takes the message, the system values and the actor's fields. It checks
@@ -823,10 +852,12 @@ working paper, and nothing in it is adopted.
 | For a message that names no entity, a key is read from the source its mark names, and no fact about an entity has a value | `gatherMessage_of_message`, `gatherMessage_of_stored`, `gatherMessage_of_derived`, `gatherMessage_of_system` |
 | The message check reads a system value as the core filled it and a field of the actor as it was passed. A field of an entity and a field of a named record other than the actor's have no value | `gatherMessage_markSystem`, `gatherMessage_markRecordField_actor`, `gatherMessage_markField`, `gatherMessage_markRecordField` |
 | A message cannot state a fact, in the message check too | `gatherMessage_congr_message`, `Policy.allowsMessage_congr_message` |
+| For a policy that names no marked key, the message check is the rule on the message itself | `Policy.allowsMessage_iff_allows_of_message_keys` |
 | The message check is the rule on the gathered query: a single grant, a merge, an exclusion as it is written, a flat list of clauses, and default deny | `Policy.allowsMessage_grant`, `Policy.allowsMessage_union`, `Policy.allowsMessage_merge`, `Policy.allowsMessage_excluding`, `Policy.allowsMessage_iff_clauses`, `Policy.not_allowsMessage_of_grants_eq_nil` |
 | A pattern that tests a key with no value matches no query | `not_matches_of_eq_none`                             |
 | An exclusion that tests a fact which is not there excludes no message: a system value that was not filled, or a derived value | `Policy.allowsMessage_excluding_of_missing`, `Policy.allowsMessage_excluding_of_unfilled`, `Policy.allowsMessage_excluding_of_derived` |
-| A system value that is not filled can let a message pass | `Policy.checkMessage_unfilled_exists`            |
+| A system value that is not filled can let a message pass: some well formed policy allows a message while the value is not filled, and refuses it once it is | `Policy.checkMessage_unfilled_exists` |
+| What two policies both allow, for a message that names no entity. `Policy.both` of a policy and a grant that asks with the star for a system value allows a message exactly when the policy allows it and the core filled the value | `Policy.allowsMessage_both_iff`, `Policy.allowsMessage_both_filled_iff` |
 | The message check allows whatever the entity check allows with no entity | `Policy.AllowsEntity.allowsMessage`, `Policy.checkMessage_of_check` |
 | Where nothing that an exclusion tests was left out, the message check is the entity check with no entity, and so for a policy with no exclusion | `Policy.allowsMessage_iff_allowsEntity`, `Policy.allowsMessage_iff_allowsEntity_of_exclusions_eq_nil`, `Policy.checkMessage_eq_check` |
 | The message check gives an answer exactly when each field of the actor's record has a field name, and otherwise the error that the entity check gives with no entity | `Policy.checkMessage_eq_ok_iff`, `Policy.checkMessage_of_wellNamed`, `Policy.holds_of_checkMessage`, `Policy.checkMessage_eq_error_iff` |
@@ -933,8 +964,9 @@ anything beyond Lean's three standard axioms: `propext`,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most
   specific. An implementation conforms when its answers agree with
-  `Policy.Allows`, with `Policy.AllowsMessage` for a message that names no
-  entity, and with `Policy.AllowsOperation` for an operation on an entity.
+  `Policy.AllowsMessage` for a message that names no entity, and with
+  `Policy.AllowsOperation` for an operation on an entity. Each is asked
+  about the gathered query, and neither about the message as it was sent.
   One without exclusions has only to agree with them for a single grant,
   which is `Permission.Permits`.
   That holds for every method it answers by, as
@@ -978,7 +1010,9 @@ rules a policy decides. The examples are proofs, under
 
 `SenecaAccess/Coverage/Basic.lean` has what the analyses share. A policy
 that allows what two policies both allow can be built from the three
-constructors there are (`Policy.both`, `Policy.allows_both_iff`). It also
+constructors there are (`Policy.both`, `Policy.allows_both_iff`), and the
+same holds for an entity and for a message that names no entity
+(`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). It also
 states limits that the analyses meet:
 
 | Limit | Where |

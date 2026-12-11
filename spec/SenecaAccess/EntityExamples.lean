@@ -3,7 +3,7 @@ import SenecaAccess.Message
 import SenecaAccess.Expressiveness
 
 /-!
-# Worked examples: entities
+# Worked examples: entities, and a message that names none
 
 Notes are entities with an `id`, an `owner` and an `org`. The message, the
 facts about the actor and the facts about each entity are written as
@@ -643,7 +643,8 @@ example : ¬ derived.AllowsEntity reading alice heldNote := by decide
 example : ¬ derived.AllowsEntity reading alice memberMissing := by decide
 
 -- An exclusion that tests a derived value applies when the value is left out: a
--- missing value counts as met. So leaving a value out never helps a request.
+-- missing value counts as met. So leaving a value out never helps a request on an
+-- entity.
 example : ¬ derived.AllowsEntity reading alice holdMissing := by decide
 
 -- The policy as written, where a missing `%hold` does not meet the exclusion, would
@@ -722,6 +723,10 @@ A message that asks for a report loads nothing from a store. It is checked
 by the rule itself, on the message, the system values and the actor's
 record (`Policy.AllowsMessage`, `Policy.checkMessage`). A pair of an
 exclusion is met only by a fact that is there.
+
+The message decides which check it gets. One that asks for an operation on
+an entity, as `reading` does, is checked with the entity and never in this
+way.
 -/
 
 /-- The message that asks for the monthly report. It names no entity. -/
@@ -759,9 +764,10 @@ example : staffReports.check reporting [("sign_in", "sso")] [("staff", true)] []
 example : staffReports.check reporting [("sign_in", "password")] [("staff", true)] [] [] [] =
     .ok false := by decide
 
-/-- The same rule as a grant on the safe value. A grant that tests a fact
-that is not there gives nothing, so a request with no `$sign_in` is
-refused. -/
+/-- The rule written as a grant on the safe value, in place of the
+exclusion. It allows single sign-on alone, where `staffReports` allows every
+way of signing in but a password. A grant that tests a fact that is not
+there gives nothing, so a request with no `$sign_in` is refused. -/
 def staffReportsBySso : Policy :=
   .grant [[("role", "report"), ("@actor.staff", true), ("$sign_in", "sso")]]
 
@@ -770,6 +776,12 @@ example : staffReportsBySso.checkMessage reporting [("sign_in", "sso")] [("staff
 example : staffReportsBySso.checkMessage reporting [("sign_in", "password")] [("staff", true)] =
     .ok false := by decide
 example : staffReportsBySso.checkMessage reporting [] [("staff", true)] = .ok false := by decide
+
+-- The two are not the same rule. A third way of signing in tells them apart.
+example : staffReports.checkMessage reporting [("sign_in", "passkey")] [("staff", true)] =
+    .ok true := by decide
+example : staffReportsBySso.checkMessage reporting [("sign_in", "passkey")] [("staff", true)] =
+    .ok false := by decide
 
 /-- The exclusion kept, with a grant that asks with the star that the value
 was filled. This serves where the safe values cannot be written out. -/
@@ -782,6 +794,26 @@ example : staffReportsFilled.checkMessage reporting [("sign_in", "sso")] [("staf
 example : staffReportsFilled.checkMessage reporting [("sign_in", "password")] [("staff", true)] =
     .ok false := by decide
 example : staffReportsFilled.checkMessage reporting [] [("staff", true)] = .ok false := by decide
+example : staffReportsFilled.checkMessage reporting [("sign_in", "passkey")] [("staff", true)] =
+    .ok true := by decide
+
+/-- Auditors may ask for a report as well. -/
+def auditors : Policy := .grant [[("role", "report"), ("@actor.auditor", true)]]
+
+/-- The staff by single sign-on, and the auditors, with one exclusion around
+both. -/
+def reportsMerged : Policy :=
+  (staffReportsBySso.union auditors).excluding [[("$sign_in", "password")]]
+
+-- A grant on the safe value holds for the pattern it is written in, and for no other.
+-- An auditor's request with no `$sign_in` passes the exclusion around the merge, so the
+-- pair has to be written in every pattern of every grant that the exclusion is around.
+example : reportsMerged.checkMessage reporting [("sign_in", "password")] [("auditor", true)] =
+    .ok false := by decide
+example : reportsMerged.checkMessage reporting [] [("auditor", true)] = .ok true := by decide
+
+-- The entity check counts the pair as met, and refuses the same request.
+example : reportsMerged.check reporting [] [("auditor", true)] [] [] [] = .ok false := by decide
 
 -- A message cannot state a fact. A `$sign_in` that the sender writes in the message is
 -- not read, so the request is refused as one with no value filled.
@@ -789,27 +821,60 @@ example : staffReportsBySso.checkMessage
     (queryOf [("role", "report"), ("cmd", "monthly"), ("$sign_in", "sso")]) []
     [("staff", true)] = .ok false := by decide
 
--- No fact about an entity is read. A grant that tests a field of an entity, a field of
--- a record or a derived value gives nothing for a message.
-example : ¬ (Policy.grant [[("role", "report"), ("@owner", "*")]]).AllowsMessage
-    reporting alice := by decide
-example : ¬ (Policy.grant [[("role", "report"), ("@org.plan", "*")]]).AllowsMessage
-    reporting alice := by decide
-example : ¬ (Policy.grant [[("role", "report"), ("%member", "*")]]).AllowsMessage
-    reporting alice := by decide
+-- No fact about an entity is read. Only the system values and the fields of the actor's
+-- record are passed for a message, so a grant that tests a field of an entity, a field
+-- of a named record or a derived value gives nothing.
+example : (Policy.grant [[("role", "report"), ("@owner", "*")]]).checkMessage reporting []
+    [("user", "alice")] = .ok false := by decide
+example : (Policy.grant [[("role", "report"), ("@org.plan", "*")]]).checkMessage reporting []
+    [("user", "alice")] = .ok false := by decide
+example : (Policy.grant [[("role", "report"), ("%member", "*")]]).checkMessage reporting []
+    [("user", "alice")] = .ok false := by decide
 
 -- And an exclusion that tests one takes nothing away from a message.
 example : ((Policy.grant [[("role", "report")]]).excluding
-    [[("@org.suspended", true)]]).AllowsMessage reporting alice := by decide
+    [[("@org.suspended", true)]]).checkMessage reporting [] [("user", "alice")] = .ok true := by
+  decide
 example : ((Policy.grant [[("role", "report")]]).excluding
-    [[("%hold", true)]]).AllowsMessage reporting alice := by decide
+    [[("%hold", true)]]).checkMessage reporting [] [("user", "alice")] = .ok true := by decide
 
 -- The entity check with no entity refuses both: the record and the derived value were
 -- left out, so each pair counts as met.
-example : ¬ ((Policy.grant [[("role", "report")]]).excluding
-    [[("@org.suspended", true)]]).AllowsEntity reporting alice (queryOf []) := by decide
-example : ¬ ((Policy.grant [[("role", "report")]]).excluding
-    [[("%hold", true)]]).AllowsEntity reporting alice (queryOf []) := by decide
+example : ((Policy.grant [[("role", "report")]]).excluding
+    [[("@org.suspended", true)]]).check reporting [] [("user", "alice")] [] [] [] =
+    .ok false := by decide
+example : ((Policy.grant [[("role", "report")]]).excluding
+    [[("%hold", true)]]).check reporting [] [("user", "alice")] [] [] [] = .ok false := by
+  decide
+
+-- `Policy.AllowsMessage` takes the facts about the request as a query, and reads a key
+-- marked `@` from that query whatever the key is. `Policy.checkMessage` writes the query
+-- from the system values and the fields of the actor's record, so it holds no key of an
+-- entity. A query that is written by hand can hold one, and it is then read.
+example : (Policy.grant [[("role", "report"), ("@owner", "*")]]).AllowsMessage reporting
+    (queryOf [("@owner", "x")]) := by decide
+
+/-- Notes may be loaded, but not one that is on hold. -/
+def readerNotHeld : Policy :=
+  (Policy.grant [[("sys", "entity"), ("cmd", "load"), ("name", "note")]]).excluding
+    [[("%hold", true)]]
+
+-- The message decides which check it gets. `reading` asks for an operation on an entity,
+-- so it is checked with the entity, and a note that is on hold is refused.
+example : ¬ readerNotHeld.AllowsEntity reading alice heldNote := by decide
+
+-- Checked as a message that names no entity, the same load would pass: no derived value
+-- is read, so the exclusion that keeps the note out takes nothing away.
+example : readerNotHeld.checkMessage reading [] [("user", "alice")] = .ok true := by decide
+
+-- A message that the sender writes with a marked key is not the query. The rule on the
+-- message as it was sent would read `@actor.staff` from the sender. The message check
+-- reads it from the actor's record, which has none here.
+example : (Policy.grant [[("role", "report"), ("@actor.staff", true)]]).Allows
+    (queryOf [("role", "report"), ("@actor.staff", true)]) := by decide
+example : (Policy.grant [[("role", "report"), ("@actor.staff", true)]]).checkMessage
+    (queryOf [("role", "report"), ("@actor.staff", true)]) [("sign_in", "sso")] [] =
+    .ok false := by decide
 
 -- A field of the actor's record whose name is not a field name gives an error and no
 -- answer, as it does for an entity.

@@ -1,4 +1,5 @@
 import SenecaAccess.Entity
+import SenecaAccess.Message
 import SenecaAccess.Expressiveness
 
 /-!
@@ -17,6 +18,11 @@ they are.
   it needs none: `Policy.both` builds that policy from the three
   constructors there are (`Policy.allows_both_iff`). This is what a token
   needs, which may do only what its own grants and its owner's both allow.
+  It is the same for an entity and for a message that names no entity
+  (`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). With a
+  grant that asks, with the star, that a system value has a value, it holds
+  a whole policy to messages for which the core filled that value
+  (`Policy.allowsMessage_both_filled_iff`).
 * **An update is two separate checks.** The stored entity and the written
   entity are each checked on their own, so the rule cannot relate one to the
   other. Whatever change it allows, it allows the change back
@@ -145,6 +151,32 @@ theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Qu
     · intro h
       rw [List.map_append] at h
       exact (Permission.permits_append.mp h).elim hclearLeft hclearRight
+
+/--
+The same for a message that names no entity. There the exclusions of both
+are asked as they are written.
+-/
+theorem allowsMessage_both_iff {first second : Policy} {message actor : Query} :
+    (both first second).AllowsMessage message actor ↔
+      first.AllowsMessage message actor ∧ second.AllowsMessage message actor :=
+  allows_both_iff
+
+/--
+**A rule that holds while a system value is missing.** `both` of a policy
+and the grant that asks, with the star, that a system value has a value
+allows a message exactly when the policy allows it and the core filled
+that value. So no message passes an exclusion of the policy on that value
+because the value was not filled.
+-/
+theorem allowsMessage_both_filled_iff {policy : Policy} {message actor : Query}
+    {name : String} :
+    (both policy (grant [[(markSystem name, star)]])).AllowsMessage message actor ↔
+      policy.AllowsMessage message actor ∧ ∃ value, actor (markSystem name) = some value := by
+  rw [allowsMessage_both_iff, allowsMessage_grant, Permission.permits_singleton,
+    matches_pair_iff, gatherMessage_of_system (sourceOf_markSystem name)]
+  exact and_congr Iff.rfl
+    ⟨fun ⟨found, hfound, _⟩ => ⟨found, hfound⟩,
+      fun ⟨found, hfound⟩ => ⟨found, hfound, .inl rfl⟩⟩
 
 variable {policy : Policy} {message actor : Query}
 

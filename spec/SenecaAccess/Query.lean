@@ -26,7 +26,10 @@ and `{ ok: true }` gives `ok` the boolean `true`, which is not the string
 `"true"`. Any other value, such as `null`, `NaN`, an infinity, an object or
 an array, is no value: the key has none in the query. Nested properties are
 not seen. The facts gathered for an entity (see the module
-`SenecaAccess.Entity`) are put to a permission in the same way.
+`SenecaAccess.Entity`) are put to a permission in the same way. What a
+policy is asked about is the query gathered from the message and those
+facts, and not the message alone (see the modules `SenecaAccess.Entity`
+and `SenecaAccess.Message`).
 
 patrun 10.0.0 reads a number or a boolean as the string it converts to, as
 each earlier release of the npm package that `docs/models.md` names does,

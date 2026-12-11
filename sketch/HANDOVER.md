@@ -38,14 +38,15 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   of them is adopted. The rest is proposed. Of the Lean that they call for,
   the check of a message that names no entity is written. The nine steps of
   the plan are not started.
-- **The maintainer ruled on 31 of the plan's 64 questions on 2026-12-11**,
+- **The maintainer ruled on 33 of the plan's 64 questions on 2026-12-11**,
   the five that shape the rest among them, and the four that the first step
-  of the Lean waited on. Three rulings went against what
-  the papers proposed: Seneca's core is not changed, all three sorts of
-  bound are wanted, and a message that names no entity is checked by the
-  rule itself. [Section 3](#3-what-the-maintainer-has-ruled) has the
-  rulings.
-- **33 questions wait on the maintainer**, with the rest of one that is
+  of the Lean waited on. Three rulings went against what the papers
+  proposed: Seneca's core is not changed, all three sorts of bound are
+  wanted, and a message that names no entity is checked by the rule itself.
+  One more ruling answers a point that the first step of the Lean raised: a
+  user whose id is the text `*`. [Section
+  3](#3-what-the-maintainer-has-ruled) has the rulings.
+- **31 questions wait on the maintainer**, with the rest of one that is
   ruled in part. [Section 6](#6-the-questions) lists every question, ruled
   or open.
 - **The plugin is not written.**
@@ -54,7 +55,7 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, the found value, escaping the star, the plain check, what is proved, and its scope |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, the plain check, what is proved, and its scope |
 | `spec/SenecaAccess/` | The Lean. `Examples.lean` and `EntityExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
@@ -259,9 +260,10 @@ bear on it.
   the core did not fill is not met, and the message passes. This went
   against the proposal, which was to check such a message as an entity is,
   with no entity. The Lean states it (`Policy.AllowsMessage`,
-  `Policy.checkMessage`). [Section
-  7](#7-what-is-not-verified-and-what-is-least-settled) says how the ruling
-  is read.
+  `Policy.checkMessage`). The answer did not name the actor's record, and
+  the maintainer confirmed later that day that it is among the facts.
+  [Section 7](#7-what-is-not-verified-and-what-is-least-settled) says how
+  the ruling is read.
 - **A group with no scope is held where its path is held.** An actor with
   the empty scope is held where the actor that led to it is held, so a group
   reached through a role of the organisation `o1` holds in `o1` alone. The
@@ -282,6 +284,21 @@ bear on it.
   role of the organisation grants "the acting user's own" by an open value
   on that field. A user's own policy reaches only what that user alone owns,
   and what a user may do everywhere comes from a group with no scope.
+- **A policy with an open value is not built for a user whose id is the text
+  `*`.** A pattern reads that text as the star, which takes any value, so
+  the filled pattern would grant what every user owns. Building gives an
+  error, and the actor holds no policy for that user. A policy with no open
+  value is built as for any user. The question was not among the 64: the
+  first step of the Lean raised it.
+- **A stored policy that cannot be defined when it is loaded leaves its
+  actor with no policy.** The request goes on with the other policies in
+  force, and the error is reported to the operator. A bound that cannot be
+  defined refuses instead, since a bound takes away
+  ([loading.md](access-resolution/loading.md) section 7).
+- **The Lean is done in the plan's nine steps, in the plan's order.** A
+  large step may be split into several pull requests, each with its own
+  independent review. Step 1 is done as three: stored policies, the prepared
+  policy, and actors and reach.
 - **How the work is done.** Each change is a pull request. Each Lean step is
   read by an independent reviewer, and the session that opened it merges it
   once the review's findings are dealt with and the build passes. Nothing is
@@ -420,22 +437,26 @@ question that is ruled says so, with the ruling in short, and [section
 that is open says what is proposed for it. The page linked has the argument
 and the other choices.
 
-**31 are ruled**, all on 2026-12-11:
+**33 are ruled**, all on 2026-12-11:
 
-- of the plan's own, 1 to 7, 10, 11, 20, 21 and 26, with 8 and 12 in part;
+- of the plan's own, 1 to 7, 10, 11, 20, 21, 25 and 26, with 8 and 12 in
+  part;
 - on waiting, 1, 2 and 4;
 - on contexts, 1 to 4, 6, 7, 9, 10 and 13;
-- on loading, 2, 3 and 4;
+- on loading, 2 to 5;
 - on DynamoDB, 1 and 3.
 
-**33 are open**, with the rest of the plan's question 12:
+**31 are open**, with the rest of the plan's question 12:
 
-- of the plan's own, 9, 13 to 19 and 22 to 25;
+- of the plan's own, 9, 13 to 19 and 22 to 24;
 - on waiting, 3, 5, 6 and 7, which are also the open part of the plan's
   question 8;
 - on contexts, 5, 8, 11, 12 and 14;
-- on loading, 1 and 5 to 8;
+- on loading, 1 and 6 to 8;
 - on DynamoDB, 2 and 4 to 9.
+
+One ruling answers a point that is not among the 64: a policy with an open
+value is not built for a user whose id is the text `*`.
 
 The five questions that shape the rest are all ruled: the rule for contexts
 (plan question 1), the change to the core (plan question 8), lists by key
@@ -541,9 +562,9 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
 24. **May the application pass a record once for a whole list?** Proposed:
     yes, where it would pass that same record with every entity.
 25. **Are nine Lean steps, each its own pull request, the right size and
-    order?** Proposed: yes. The ruling on how the work is done has each Lean
-    step be a pull request with an independent review. The number of the
-    steps and their order were not put to the maintainer.
+    order?** Ruled: yes, the nine steps in the plan's order. A large step
+    may be split into several pull requests, each with its own independent
+    review. Step 1 is done as three.
 26. **How is a message that names no entity checked?** Ruled: by the rule on
     the message. The message, the system values and the actor's record are
     the facts, and the policy is asked about them by the rule itself. A fact
@@ -653,7 +674,9 @@ From [loading.md section
 4. **May a stored policy leave the acting user's id open?** Ruled: yes, for
    that id alone. Building fills it.
 5. **What becomes of a stored policy that cannot be defined when it is
-   loaded?** Proposed: its actor holds no policy, and the error is reported.
+   loaded?** Ruled: its actor holds no policy, the request goes on with the
+   other policies in force, and the error is reported to the operator. A
+   bound that cannot be defined refuses instead.
 6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
    actions that write a membership. A change of membership is recorded
    before it starts, so that another process finishes one that stops part
@@ -752,7 +775,13 @@ From [dynamodb.md section
   entity, which is a field, a field of a named record or a derived value,
   takes nothing away from a message, so a policy that keeps an entity out by
   such an exclusion does not keep a message out by it. And no derived value,
-  and no record but the actor's, is passed for a message.
+  and no record but the actor's, is passed for a message. One point went
+  beyond the words of the answer: that the actor's record is among the
+  facts. The answer said "the message's own facts", and its note shows that
+  the system values are read. It does not say that the actor's record is.
+  The independent review of the Lean raised this, and the maintainer
+  confirmed on 2026-12-11 that the facts are the message, the system values
+  and the actor's record.
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
@@ -761,13 +790,13 @@ From [dynamodb.md section
 
 ## 8. What follows
 
-1. **The Lean, in nine steps**, each its own pull request with an
-   independent review, in the order of [plan.md section
-   8](access-resolution/plan.md#8-the-lean-in-order). Each adds its rows to
-   "What is proved" in [spec/README.md](../spec/README.md#what-is-proved).
-   The table below says which open questions each step waits on. The check
-   of a message that names no entity came before the first step, and is
-   done.
+1. **The Lean, in nine steps**, in the order of [plan.md section
+   8](access-resolution/plan.md#8-the-lean-in-order). Each step is a pull
+   request with an independent review, or several where the step is large.
+   Each adds its rows to "What is proved" in
+   [spec/README.md](../spec/README.md#what-is-proved). The table below says
+   which open questions each step waits on. The check of a message that
+   names no entity came before the first step, and is done.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -784,15 +813,15 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 are ruled |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach |
 | 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
 | 5. The policy's condition | Plan 24 |
 | 6. Declared conditions and helper fields | Plan 17 and 18. DynamoDB 7 and 8 |
 | 7. Limits, order and counts | The rest of plan 12. Plan 22. DynamoDB 9 |
-| 8. Kept policies, memberships, entities and answers | Loading 1 and 5 to 8. DynamoDB 4 |
-| 9. A worked example | Plan 25 |
+| 8. Kept policies, memberships, entities and answers | Loading 1 and 6 to 8. DynamoDB 4 |
+| 9. A worked example | Nothing |
 
 The other open questions are for the plugin and the stores, and no Lean step
 waits on them: plan 9, 14, 15 and 19, waiting 3, 5, 6 and 7, and DynamoDB 5

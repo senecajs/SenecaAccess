@@ -12,12 +12,26 @@ are for an entity (`gather`), with no fact about an entity among them
 is written (`Policy.Allows`). That is the message check
 (`Policy.AllowsMessage`).
 
+The query that the policy is asked about is the gathered one, and not the
+message as it was sent. A key with a mark is read from the facts about the
+request, whatever the sender wrote under it. Only for a policy that names
+no marked key is the message check the rule on the message itself
+(`Policy.allowsMessage_iff_allows_of_message_keys`).
+
+The message decides which check it gets: whether it asks for an operation
+on an entity. What was passed with it, and what the store found, do not. A
+message that asks for an operation on an entity is checked with each
+entity, as the module `SenecaAccess.Entity` says, and never in this way.
+Checked in this way it would escape every exclusion on a fact about the
+entity, on a named record and on a derived value.
+
 The entity check asks the policy differently in one respect. There, a pair
 of an exclusion whose fact was left out counts as met (`Policy.asked`).
 Here it does not. A pair of an exclusion is met only where the fact is
 there and is what the pair asks for. So an exclusion that tests a system
 value which the core did not fill does not apply, and the message passes
-where a grant allows it (`Policy.allowsMessage_excluding_of_unfilled`).
+where the policy that the exclusion is around allows it
+(`Policy.allowsMessage_excluding_of_unfilled`).
 
 So a fact that is left out can help a message, where it can never help a
 request on an entity (`Policy.AllowsEntity.supply`). An exclusion on a
@@ -239,6 +253,22 @@ theorem allowsMessage_congr_message {other : Query}
   unfold AllowsMessage gatherMessage
   rw [gather_eq_of_message_agree hagree]
 
+/--
+**For a policy that names only keys of the message, the message check is
+the rule on the message itself.** Where no key that the policy names has a
+mark, no fact about the request is read. The message is then allowed
+exactly when the policy allows it as a query. For any other policy the two
+can differ, and the message check is the one that is made: a sender can
+write a marked key in a message, and the rule on the message itself would
+read it.
+-/
+theorem allowsMessage_iff_allows_of_message_keys
+    (hkeys : ∀ key ∈ policy.keys, sourceOf key = .message) :
+    policy.AllowsMessage message actor ↔ policy.Allows message :=
+  allows_congr fun pattern hpattern =>
+    matches_congr fun key hkey =>
+      gatherMessage_of_message (hkeys key (List.mem_flatMap.mpr ⟨pattern, hpattern, hkey⟩))
+
 /-! ## The message check and the entity check -/
 
 /--
@@ -443,18 +473,25 @@ theorem checkMessage_eq_check
 
 /--
 **A system value that is not filled can let a message pass.** For every
-system value there is a policy and a message that the message check allows
-while the value is not filled, and refuses once it is. No such case exists
-for an entity: there, leaving a system value out never helps
-(`AllowsEntity.supply_system`).
+system value there is a well formed policy and a message that the message
+check allows while the value is not filled, and refuses once it is. No
+such case exists for an entity: there, leaving a system value out never
+helps (`AllowsEntity.supply_system`).
 -/
-theorem checkMessage_unfilled_exists (name : String) (value : Value) :
+theorem checkMessage_unfilled_exists {name : String} (hname : isName name = true)
+    (value : Value) :
     ∃ (policy : Policy) (message : Query),
-      policy.checkMessage message [] [] = .ok true ∧
-        policy.checkMessage message [(name, value)] [] = .ok false := by
+      policy.WellFormed ∧
+        policy.checkMessage message [] [] = .ok true ∧
+          policy.checkMessage message [(name, value)] [] = .ok false := by
   have hnames : ∀ pair ∈ ([] : List (String × Value)), isFieldName pair.1 = true :=
     fun _ hmem => nomatch hmem
-  refine ⟨(grant [[]]).excluding [[(markSystem name, value)]], queryOf [], ?_, ?_⟩
+  refine ⟨(grant [[]]).excluding [[(markSystem name, value)]], queryOf [], ?_, ?_, ?_⟩
+  · intro key hkey
+    have hkey : key = markSystem name := by
+      simpa [keys, patterns, Pattern.keys] using hkey
+    rw [hkey]
+    exact isPolicyKey_markSystem hname
   · refine checkMessage_eq_ok_iff.mpr ⟨hnames, fun _ => ⟨?_, ?_⟩, fun _ => rfl⟩
     · exact Permission.permits_of_empty_mem (List.mem_singleton.mpr rfl)
     · intro hexcluded

@@ -11,10 +11,12 @@ which the spec requires.
 
 A decision starts from a query: a value, or none, for each key. A value is
 a string, a number or a boolean, and it keeps its type: the number `7` is
-not the string `"7"`. For a message the query is the message. For an entity
-it is gathered from the message, the facts about the actor, and the facts
-about the entity as loaded from the store, each key read from the source
-its mark names. A key and its value in a query is a fact. A
+not the string `"7"`. The query is gathered, each key read from the source
+its mark names. For a message that names no entity it is gathered from the
+message, the system values and the facts about the actor. For an entity it
+is gathered from those and from the facts about the entity as loaded from
+the store. A message is its own query only for a policy that names no
+marked key. A key and its value in a query is a fact. A
 permission is a list of patterns, and each pattern asks for some keys to
 have exact values, or, with the star `*`, to have any value. The query is
 permitted when at least one pattern matches it (`Patrun.Matches`). Nothing
