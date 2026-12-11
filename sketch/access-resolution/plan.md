@@ -6,16 +6,16 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11 on fifteen of this plan's questions, on
-five that the working papers add, and on one point that the first step of
-the Lean raised. [Section 1](#1-what-was-set-out) gives the rulings as
-statements 15 to 34. What a statement rules is adopted, and this page says
-"ruled" with the statement's number where it is brought in line. Where a
-passage still says "proposed" of something that a statement rules, the
-statement stands. Two
-rulings went against what this page proposed: the core is not changed
-(statement 16), and a message that names no entity is asked by the rule
-itself (statement 27).
+The maintainer ruled on 2026-12-11 on sixteen of this plan's questions,
+three of them in part, on eight that the working papers add, and on one
+point that the first step of the Lean raised. [Section
+1](#1-what-was-set-out) gives the rulings as statements 15 to 38. What a
+statement rules is adopted, and this page says "ruled" with the statement's
+number where it is brought in line. Where a passage still says "proposed"
+of something that a statement rules, the statement stands. Two rulings went
+against what this page proposed: the core is not changed (statement 16),
+and a message that names no entity is asked by the rule itself (statement
+27).
 
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
@@ -166,6 +166,26 @@ ruling was confirmed.
 The maintainer also confirmed how statement 27 is read: the actor's record
 is among the facts of a message that names no entity.
 
+Four more followed as the last part of the first step was written.
+
+35. **A record that lacks a required ownership field** counts as no record.
+    The configuration says which ownership fields the record of each kind
+    of actor must carry. An actor whose record lacks one is in no reach:
+    its policy is held nowhere, and nothing is reached through it.
+36. **The kept copy of a reach** holds memberships alone. It lists the
+    memberships of the actors that the user reaches, and nothing of any
+    record. The scope and the policy of each actor are read from the
+    actors' records.
+37. **An entity carries every kind of where it lies.** On each save the
+    plugin fills the ownership fields from the records of the actors that
+    they name. It refuses the save where they disagree, where an actor that
+    they name has no record, or where the kind of entity has no field for a
+    kind that they give.
+38. **A message's own ids repeat the context.** A key of a message that
+    names no entity, where the configuration names it as an ownership
+    field, must equal the id that the completed context gives its kind. A
+    key for a kind that the completed context does not give is refused.
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -279,13 +299,14 @@ that every request allowed in a context is allowed by the policy alone. A
 policy may itself test an ownership field, as it may test any stored field.
 Then it is the policy that allows.
 
-Proposed: for a create, the entity as it will be stored is the one checked.
-The plugin first fills an empty ownership field from the completed context.
-On every save it completes the ownership fields from the records of the
-actors they name, and refuses the save where they disagree, so that an
-entity carries the whole of where it lies (contexts.md section 3). For an
-update, both the stored and the updated entity are within the context, so an
-update cannot move an entity out of a kind the context names.
+Ruled (statement 37): on every save the plugin completes the ownership
+fields from the records of the actors they name, and refuses the save where
+they disagree, so that an entity carries the whole of where it lies
+(contexts.md section 3). Proposed: for a create, the entity as it will be
+stored is the one checked, and the plugin first fills an empty ownership
+field from the completed context. For an update, both the stored and the
+updated entity are within the context, so an update cannot move an entity
+out of a kind the context names.
 
 The first draft of this plan merged every policy of the actor context in
 every operation context, and left each policy to say where it holds, by a
@@ -301,8 +322,8 @@ kind, such as `$org`, which the core writes from the completed context. The
 id is a value there, and never part of a key. The rule relies on three
 conditions, which contexts.md section 3 states: an entity carries the whole
 of where it lies, a message's own ids repeat the context, and a stored
-pattern does not test where the request is. The third is ruled (statement
-20). The first two are proposed.
+pattern does not test where the request is. All three are ruled (statements
+37, 38 and 20).
 
 Ruled (statement 25), in place of a check of the context against membership:
 a context is checked for consistency alone. It is consistent where every
@@ -466,9 +487,10 @@ implemented. The methods are grouped by what they save.
   (statement 18): each user's reach carries a version, and one policy number
   grows whenever a stored policy or an actor's record changes. A kept copy
   is used only where it is as new as the two numbers read for the request.
-  Proposed: the reach is one record, and copies memberships alone. Each
-  write is conditional, and the number is raised by an atomic add, so that
-  two writers at once cannot leave old data under a new number. A writer
+  Ruled (statement 36): the kept copy of a reach holds memberships alone,
+  and nothing of any record. Proposed: the reach is one record. Each write
+  is conditional, and the number is raised by an atomic add, so that two
+  writers at once cannot leave old data under a new number. A writer
   that stops part way is bounded. A kept copy is read again after a minute,
   which is ruled, and a change of membership is recorded before it starts,
   so that another process finishes it, which is proposed. A version on a

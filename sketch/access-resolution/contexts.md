@@ -8,7 +8,7 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
-**Rulings of 2026-12-11.** The maintainer ruled on nine of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on eleven of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The rule of section 3 is the rule for contexts (question 1).
@@ -28,6 +28,13 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   held, and the user hands on the empty scope (question 3).
 - There are chosen kinds, and a chosen role adds to the others in force
   (question 6).
+- An entity carries every kind of where it lies. The plugin completes its
+  ownership fields on each save, and refuses a save where they disagree. A
+  record of an actor that lacks an ownership field which its kind must
+  carry counts as no record (question 12).
+- A key of a message that names no entity, where it is named as an
+  ownership field, repeats the completed context. A key for a kind that the
+  completed context does not give is refused (question 5).
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -103,7 +110,8 @@ record of a role holds no `user_id` for the user who created it. The
 configuration says which ownership fields the record of each kind of actor
 must carry, such as `org_id` for a project and for a role. A record that
 lacks one counts as no record. So a role whose record has lost its `org_id`
-is held nowhere, and not everywhere.
+is held nowhere, and not everywhere. Ruled on 2026-12-11: such an actor is
+in no reach, and nothing is reached through it.
 
 | Actor | Its record holds | Its scope |
 |---|---|---|
@@ -209,8 +217,8 @@ before the rule. Section 5 says why such a context is not refused outright.
 
 ### What the rule relies on
 
-Three conditions keep the rule sound. The third is ruled (question 13). The
-first two are proposed, and are questions 12 and 5.
+Three conditions keep the rule sound. All three are ruled, on 2026-12-11:
+they are questions 12, 5 and 13.
 
 - **An entity carries the whole of where it lies.** An entity that carries
   `project_id: 'p0'` also carries `org_id: 'o0'`, because `p0` lies in `o0`.
@@ -557,8 +565,8 @@ is the bound of a user.
 ## 9. Questions this raises
 
 These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
-[README.md](README.md). Nine are ruled, on 2026-12-11: 1, 2, 3, 4, 6, 7, 9,
-10 and 13. The other five are open.
+[README.md](README.md). Eleven are ruled, on 2026-12-11: 1 to 7, 9, 10, 12
+and 13. The other three are open.
 
 1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
    with the application sending a request for each project and organisation,
@@ -583,8 +591,10 @@ These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
    project. It is not refused. A refusal is simpler, and tells any sender
    whether the ids hold together.
 5. **Does a key of a message that is named as an ownership field have to
-   repeat the completed context?** Proposed: yes, and a key for a kind that
-   the context does not give is refused.
+   repeat the completed context?** Ruled: yes, and a key for a kind that
+   the completed context does not give is refused. The other choices were
+   to let such a key pass where the context gives its kind no id, and to
+   make no check and tell actions to read the context alone.
 6. **Are there chosen kinds?** Ruled: yes. A chosen role holds only while
    the context names it. It adds to the others in force, and does not
    replace them.
@@ -611,11 +621,15 @@ These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
     context, and a role of the organisation has to grant it.
 11. **Who may write a membership?** Proposed: a membership carries the
     ownership fields of the actor joined, so the write is checked there.
-12. **Does an entity carry every kind of where it lies?** Proposed: yes. The
+12. **Does an entity carry every kind of where it lies?** Ruled: yes. The
     plugin completes the ownership fields on a save, and refuses a save
     where they disagree. The configuration says which ownership fields the
     record of each kind of actor must carry, and a record that lacks one
-    counts as no record.
+    counts as no record: its actor is in no reach, and nothing is reached
+    through it. The other choices were to check the fields and fill none,
+    or to look up the nearest owner's record at each check. For a record
+    that lacks a field they were to refuse every request of its members, or
+    to give the actor the scope that the record does give.
 13. **May a stored pattern name a system value of a kind?** Ruled: no, and
     a policy whose pattern names one is refused when it is defined. Still
     proposed: a pattern may name a field that building also pins, and a

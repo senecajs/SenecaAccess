@@ -17,7 +17,7 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on four of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on five of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The gateway stamps each request with two numbers, the version of the
@@ -31,23 +31,28 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   value is not built for a user whose id is the text `*`.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
+- The kept copy of a reach holds memberships alone. The scope and the
+  policy of each actor are read from the actors' records (question 8).
 
-Six other rulings bear on this page. The rule of contexts.md is the rule for
-contexts. Bounds are wanted, all three sorts. A policy is refused when it is
-defined where a pattern gives one key twice, or names a system value of a
-kind. The gateway sets the operation context, and each service completes it.
-A message that names no entity is asked by the rule itself, so an exclusion
-is asked as it is written there. And Seneca's core is not changed to let an
-inward task wait: the wait sits in the divert of
-[interception.md](interception.md) section 4.
+Seven other rulings bear on this page. The rule of contexts.md is the rule
+for contexts. Bounds are wanted, all three sorts. A policy is refused when
+it is defined where a pattern gives one key twice, or names a system value
+of a kind. The gateway sets the operation context, and each service
+completes it. A message that names no entity is asked by the rule itself, so
+an exclusion is asked as it is written there. A record of an actor that
+lacks an ownership field which its kind must carry counts as no record. And
+Seneca's core is not changed to let an inward task wait: the wait sits in
+the divert of [interception.md](interception.md) section 4.
 
 What these rule is adopted. Where a passage below still says "proposed" of
 one of them, the ruling stands. The rest of the page is proposed.
 
 ## 1. What is stored
 
-Proposed. The application owns the first four kinds of record. The fifth is
-worked out from them.
+Proposed, but for two points that are ruled: a record of an actor that
+lacks an ownership field which its kind must carry counts as no record, and
+the reach of a user copies memberships alone. The application owns the
+first four kinds of record. The fifth is worked out from them.
 
 - **A version of a stored policy.** It has the policy's id, a version number
   and a list of clauses. A clause is a pair: the patterns it grants, and the
@@ -551,8 +556,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
   actor is not in the reach, and nothing is reached through it. So a missing
   record can only take policies away.
 - **An actor's record that lacks a field its kind must carry.** It counts as
-  no record. Otherwise a role that lost its `org_id` would be held
-  everywhere.
+  no record, as ruled on 2026-12-11. Otherwise a role that lost its `org_id`
+  would be held everywhere.
 - **A reach whose head is missing.** The stamp says that there is none, and
   the user has the reach of the user alone.
 - **A reach that is older than its stamp after a fresh read.** The request
@@ -599,8 +604,8 @@ item but for its prepared form (`Policy.ofClauses`, `StoredPolicy.build`).
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). Four are ruled, on
-2026-12-11: 2, 3, 4 and 5. The other four are open.
+These add to the questions of [README.md](README.md). Five are ruled, on
+2026-12-11: 2, 3, 4, 5 and 8. The other three are open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
@@ -633,7 +638,7 @@ These add to the questions of [README.md](README.md). Four are ruled, on
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it. The other choice is a number
    for each organisation, which a request with an empty context cannot use.
-8. **Does the reach copy what an actor's record holds?** Proposed: no. It
+8. **Does the reach copy what an actor's record holds?** Ruled: no. It
    copies memberships alone. The scope and the policy of each actor are read
    from the actors' records, which are kept under the policy number. A
    change to a record is then one write, and it takes effect at the next

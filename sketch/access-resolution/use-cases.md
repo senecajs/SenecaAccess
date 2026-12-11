@@ -5,12 +5,17 @@ on it. It belongs with [contexts.md](contexts.md), which states the rules
 that these cases test. It writes no Lean.
 
 The maintainer ruled on 2026-12-11 that the scope rule is the rule for
-contexts, and that bounds are wanted, all three sorts. Three later rulings
-of that day settle what cases 14, 15 and 21 turn on. An entity that an
-organisation owns does not carry the kind `user`, which is version B of case
-14. A chosen role adds to the others in force, as in case 15. And a group
-with no scope is held where the actor that led to it is held, as in case 21.
-The cases are as they were written before the rulings.
+contexts, and that bounds are wanted, all three sorts. Later rulings of
+that day settle what cases 11, 14, 15 and 21 turn on. A key of a message
+that names no entity, where it is named as an ownership field, has to
+repeat the completed context, which is option M of case 11. An entity that
+an organisation owns does not carry the kind `user`, which is version B of
+case 14. A chosen role adds to the others in force, as in case 15. And a
+group with no scope is held where the actor that led to it is held, as in
+case 21. Two more rule what the set-up takes as given: an entity carries
+every kind of where it lies, and a record of an actor that lacks an
+ownership field which its kind must carry counts as no record. The cases
+are as they were written before the rulings.
 
 ## The three rules, in a line each
 
@@ -25,8 +30,9 @@ The cases are as they were written before the rulings.
 
 [contexts.md](contexts.md) has the full statements, with the sorts of kind,
 the scope an actor is held in, the completed context, the consistency check
-and bounds. "Option M" below is its proposal that a key of a message, where
-it is named as an ownership field, has to repeat the completed context.
+and bounds. "Option M" below is its condition, ruled on 2026-12-11, that a
+key of a message, where it is named as an ownership field, has to repeat
+the completed context.
 
 ## The common set-up
 

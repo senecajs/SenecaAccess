@@ -41,15 +41,15 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   parts of the plan's first step: the refusal of a key given twice, and
   stored policies with the acting user's id left open. The rest of the
   first step is not started, and nor are the other eight.
-- **The maintainer ruled on 33 of the plan's 64 questions on 2026-12-11**,
-  the five that shape the rest among them, and the four that the first step
+- **The maintainer ruled on 37 of the plan's 64 questions on 2026-12-11**,
+  the five that shape the rest among them, and those that the first step
   of the Lean waited on. Three rulings went against what the papers
   proposed: Seneca's core is not changed, all three sorts of bound are
   wanted, and a message that names no entity is checked by the rule itself.
   One more ruling answers a point that the first step of the Lean raised: a
   user whose id is the text `*`. [Section
   3](#3-what-the-maintainer-has-ruled) has the rulings.
-- **31 questions wait on the maintainer**, with the rest of one that is
+- **27 questions wait on the maintainer**, with the rest of two that are
   ruled in part. [Section 6](#6-the-questions) lists every question, ruled
   or open.
 - **The plugin is not written.**
@@ -300,6 +300,30 @@ bear on it.
   force, and the error is reported to the operator. A bound that cannot be
   defined refuses instead, since a bound takes away
   ([loading.md](access-resolution/loading.md) section 7).
+- **A record of an actor that lacks a required ownership field counts as no
+  record.** The configuration says which ownership fields the record of
+  each kind of actor must carry, such as `org_id` for a project and for a
+  role. An actor whose record lacks one is in no reach: its policy is held
+  nowhere, and nothing is reached through it. So a role whose record has
+  lost its `org_id` grants nothing, and does not become a role that is held
+  everywhere ([contexts.md](access-resolution/contexts.md) section 2).
+- **The kept copy of a reach holds memberships alone.** It lists the
+  memberships of the actors that the user reaches, and nothing of any
+  record. The scope and the policy of each actor are read from the actors'
+  records. A change to a record is then one write, and holds from the next
+  request ([loading.md](access-resolution/loading.md) section 1).
+- **An entity carries every kind of where it lies, and the plugin completes
+  it on each save.** The plugin fills the ownership fields from the records
+  of the actors that they name. It refuses the save where they disagree,
+  where an actor that they name has no record, or where the kind of entity
+  has no field for a kind that they give
+  ([contexts.md](access-resolution/contexts.md) section 3).
+- **A key of a message that names no entity repeats the completed
+  context**, where the configuration names the key as an ownership field,
+  as it does `org_id`. The key must equal the id that the completed context
+  gives its kind, and a key for a kind that the completed context does not
+  give is refused. A message about another user therefore names that user
+  in the context ([contexts.md](access-resolution/contexts.md) section 3).
 - **The Lean is done in the plan's nine steps, in the plan's order.** A
   large step may be split into several pull requests, each with its own
   independent review. Step 1 is done as three: stored policies, the prepared
@@ -352,7 +376,10 @@ CI, and in CI after it.
   [#31](https://github.com/senecajs/SenecaAccess/pull/31). The four working
   papers: [#32](https://github.com/senecajs/SenecaAccess/pull/32).
 - **The rulings of 2026-12-11**, recorded here and in the working papers:
-  [#33](https://github.com/senecajs/SenecaAccess/pull/33).
+  [#33](https://github.com/senecajs/SenecaAccess/pull/33), and those that
+  followed later that day with
+  [#34](https://github.com/senecajs/SenecaAccess/pull/34) and
+  [#36](https://github.com/senecajs/SenecaAccess/pull/36).
 - **The check of a message that names no entity**, as ruled:
   [#34](https://github.com/senecajs/SenecaAccess/pull/34).
 - **A pattern gives each key once**, as ruled, and two patterns are put
@@ -402,16 +429,17 @@ whole of it. What the rest depends on, with what is ruled of each:
   only inside the scope of the actor that owns it. The scope is the actor's
   own kind and id, where that kind is carried or chosen, and the ownership
   fields of the actor's own record. An entity says where it lies by its own
-  ownership fields, and a message that names no entity is placed by the
-  context. One stored policy then serves the same role in every
-  organisation, since the policy of a scoped actor needs no id of an
-  organisation or a project to say where it holds. Section 4 of contexts.md
-  tests it on the 22 use cases against three other rules, R0, R1 and R3, of
-  which R3 leaks. The scope rule gives the expected answer in all 22. Three
-  of them need bounds, a second policy that a request must also be allowed
-  by, and bounds are ruled in, all three sorts. Two need a condition that
-  contexts.md proposes beside the rule, and both are open: option M in case
-  11, and no kind `user` on what an organisation owns in case 14.
+  ownership fields, which the plugin completes on each save, and a message
+  that names no entity is placed by the context. One stored policy then
+  serves the same role in every organisation, since the policy of a scoped
+  actor needs no id of an organisation or a project to say where it holds.
+  Section 4 of contexts.md tests it on the 22 use cases against three other
+  rules, R0, R1 and R3, of which R3 leaks. The scope rule gives the expected
+  answer in all 22. Three of them need bounds, a second policy that a
+  request must also be allowed by, and bounds are ruled in, all three sorts.
+  Two need a condition that contexts.md puts beside the rule, and both are
+  ruled: option M in case 11, and no kind `user` on what an organisation
+  owns in case 14.
 - **Loading** ([loading.md](access-resolution/loading.md)). A policy is
   stored as fixed versions of a flat list of clauses. Eight steps lead from
   the identification to an answer. The first seven give the prepared
@@ -419,7 +447,8 @@ whole of it. What the rest depends on, with what is ruled of each:
   eighth asks them. Ruled: the gateway stamps each request with two numbers,
   the version of the user's reach and one policy number, and a kept copy is
   used only where it is as new as the stamp. So a change takes effect at the
-  next request. Proposed: that holds only with an order of writing and of
+  next request. The kept copy of a reach holds memberships alone, which is
+  ruled as well. Proposed: that holds only with an order of writing and of
   reading in which no write overwrites blindly, the policy number is raised
   by an atomic add, and every read is strongly consistent: a writer's, the
   gateway's and each service's. It holds for a writer that finishes. Where a
@@ -450,22 +479,22 @@ question that is ruled says so, with the ruling in short, and [section
 that is open says what is proposed for it. The page linked has the argument
 and the other choices.
 
-**33 are ruled**, all on 2026-12-11:
+**37 are ruled**, all on 2026-12-11:
 
-- of the plan's own, 1 to 7, 10, 11, 20, 21, 25 and 26, with 8 and 12 in
-  part;
+- of the plan's own, 1 to 7, 10, 11, 20, 21, 25 and 26, with 8, 12 and 13
+  in part;
 - on waiting, 1, 2 and 4;
-- on contexts, 1 to 4, 6, 7, 9, 10 and 13;
-- on loading, 2 to 5;
+- on contexts, 1 to 7, 9, 10, 12 and 13;
+- on loading, 2 to 5 and 8;
 - on DynamoDB, 1 and 3.
 
-**31 are open**, with the rest of the plan's question 12:
+**27 are open**, with the rest of the plan's questions 12 and 13:
 
-- of the plan's own, 9, 13 to 19 and 22 to 24;
+- of the plan's own, 9, 14 to 19 and 22 to 24;
 - on waiting, 3, 5, 6 and 7, which are also the open part of the plan's
   question 8;
-- on contexts, 5, 8, 11, 12 and 14;
-- on loading, 1 and 6 to 8;
+- on contexts, 8, 11 and 14;
+- on loading, 1, 6 and 7;
 - on DynamoDB, 2 and 4 to 9.
 
 One ruling answers a point that is not among the 64: a policy with an open
@@ -539,11 +568,12 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
     the actor may load. A count counts only those, and is taken from the
     store only where the condition is exact. A load by a query, and a remove
     of one match, take the first entity that the actor may load or remove.
-13. **Ownership fields on create and update.** Proposed: a create fills an
-    empty ownership field from the completed context, and refuses a value
-    that differs from it. Every save completes the ownership fields from the
-    records of the actors they name. An update cannot change a field of a
-    kind that the context names.
+13. **Ownership fields on create and update.** Ruled in part: every save
+    completes the ownership fields from the records of the actors they
+    name, and a save where they disagree is refused, as question 12 of 6.3
+    has it. Open, and proposed: a create fills an empty ownership field
+    from the completed context, and refuses a value that differs from it.
+    An update cannot change a field of a kind that the context names.
 14. **The store's own driver and language.** Proposed: refused, unless a
     permission grants that message by name.
 15. **A refused load by id.** Proposed: it answers as if nothing was found.
@@ -636,8 +666,8 @@ From [contexts.md section
    that fails?** Ruled: yes. One that fails is answered as the context that
    names its user alone, and is not refused.
 5. **Does a key of a message that is named as an ownership field have to
-   repeat the completed context?** Proposed: yes, and a key for a kind that
-   the context does not give is refused.
+   repeat the completed context?** Ruled: yes, and a key for a kind that
+   the completed context does not give is refused.
 6. **Are there chosen kinds?** Ruled: yes. A chosen role holds only while
    the context names it, and adds to the others in force. It does not
    replace them.
@@ -657,9 +687,13 @@ From [contexts.md section
     none?** Ruled: yes, for a message that names no entity.
 11. **Who may write a membership?** Proposed: a membership carries the
     ownership fields of the actor joined, and the write is checked there.
-12. **Does an entity carry every kind of where it lies?** Proposed: yes. The
-    plugin completes the ownership fields on a save, and refuses a save
-    where they disagree.
+12. **Does an entity carry every kind of where it lies?** Ruled: yes. The
+    plugin completes the ownership fields on each save from the records of
+    the actors that they name. It refuses a save where they disagree, where
+    an actor that they name has no record, or where the kind of entity has
+    no field for a kind that they give. A record of an actor that lacks an
+    ownership field which its kind must carry counts as no record: its
+    actor is in no reach, and nothing is reached through it.
 13. **May a stored pattern name a system value of a kind?** Ruled: no. A
     policy whose pattern names one is refused when it is defined.
 14. **Who may write a stored policy, and which may an actor own?** Proposed:
@@ -697,8 +731,9 @@ From [loading.md section
    way.
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it.
-8. **Does the reach copy what an actor's record holds?** Proposed: no. It
-   copies memberships alone.
+8. **Does the reach copy what an actor's record holds?** Ruled: no. It
+   copies memberships alone, and the scope and the policy of each actor
+   are read from the actors' records.
 
 ### 6.5 DynamoDB: nine
 
@@ -796,6 +831,13 @@ From [dynamodb.md section
   The independent review of the Lean raised this, and the maintainer
   confirmed on 2026-12-11 that the facts are the message, the system values
   and the actor's record.
+- **How the ruling on a message's own ids is read.** The answer was that a
+  key which is named as an ownership field must repeat the completed
+  context, and that a key for a kind which the context does not give is
+  refused. It is read so: a message whose key differs from the context is
+  refused as well, and is not answered in some other place. The answer
+  does not say so in those words. The second step of the Lean states it,
+  and the reading is to be confirmed before then.
 - **What refusing a key given twice changed, beyond the words of the
   ruling.** The maintainer ruled on none of these by itself.
   - **The join is in the specification proper.** Two patterns are put
@@ -926,14 +968,14 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
-| 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
+| 2. The operation context and the policies in force, with bounds | The rest of plan 13. Contexts 8, 11 and 14, what is to settle of contexts 7, and what is still proposed of contexts 13: a granted pattern that names a field which building pins |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
 | 5. The policy's condition | Plan 24 |
 | 6. Declared conditions and helper fields | Plan 17 and 18. DynamoDB 7 and 8 |
 | 7. Limits, order and counts | The rest of plan 12. Plan 22. DynamoDB 9 |
-| 8. Kept policies, memberships, entities and answers | Loading 1 and 6 to 8. DynamoDB 4 |
+| 8. Kept policies, memberships, entities and answers | Loading 1, 6 and 7. DynamoDB 4 |
 | 9. A worked example | Nothing |
 
 The other open questions are for the plugin and the stores, and no Lean step
