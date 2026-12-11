@@ -23,9 +23,11 @@ they are.
   (`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). With a
   grant that asks, with the star, that a system value has a value, it holds
   a whole policy to messages for which the core filled that value
-  (`Policy.allowsMessage_both_filled_iff`). Two patterns are put together as
-  one that gives each key once (`joinPattern`), so what `Policy.both` builds
-  can be defined where the two policies can (`Policy.Definable.both`).
+  (`Policy.allowsMessage_both_filled_iff`). Each pattern that the one
+  grants is put with each pattern that the other grants, as one pattern
+  (`joinPattern`), which gives each key once where the first of the two
+  does. So what `Policy.both` builds can be defined where the two policies
+  can (`Policy.Definable.both`).
 * **An update is two separate checks.** The stored entity and the written
   entity are each checked on their own, so the rule cannot relate one to the
   other. Whatever change it allows, it allows the change back
@@ -59,9 +61,11 @@ namespace Permission
 
 /--
 The permission that permits what two permissions both permit: every pattern
-of the first put with every pattern of the second, as one pattern that
-gives each key once (`joinPattern`). Two patterns that ask one key for two
-values give no pattern, as no query matches both.
+of the first put with every pattern of the second, as one pattern
+(`joinPattern`). Where a pattern of the second asks a key for one value and
+the pattern that it is put with asks it for another, no query matches both,
+and the two give no pattern. A pattern of the first that gives a key twice
+keeps it twice (`keys_joinPattern`).
 -/
 def both (first second : Permission) : Permission :=
   first.flatMap fun left => second.filterMap fun right => joinPattern left right
@@ -101,18 +105,54 @@ theorem keys_both_subset {first second : Permission} {key : Key}
   · exact .inl (List.mem_flatMap.mpr ⟨left, hleft, hin⟩)
   · exact .inr (List.mem_flatMap.mpr ⟨right, hright, hin⟩)
 
+/-- A permission that permits a query holds a pattern. -/
+theorem ne_nil_of_permits {permission : Permission} {query : Query}
+    (hpermits : permission.Permits query) : permission ≠ [] :=
+  fun hnil => not_permits_nil (hnil ▸ hpermits)
+
 end Permission
 
 namespace Policy
 
 /--
+One clause of each of two policies as one part of `both`: the grants by
+`Permission.both`, and the exclusions of both together. There is no part
+where `Permission.both` gives no pattern. Such a part would allow nothing,
+whatever it excluded.
+-/
+def bothClause (left right : Permission × Permission) : Option Policy :=
+  match Permission.both left.1 right.1 with
+  | [] => none
+  | granted => some ((grant granted).excluding (left.2 ++ right.2))
+
+/-- A part is given exactly where `Permission.both` gives a pattern, and it
+is then the grant of what `Permission.both` gives, apart from the
+exclusions of both clauses. -/
+theorem bothClause_eq_some_iff {left right : Permission × Permission} {part : Policy} :
+    bothClause left right = some part ↔
+      Permission.both left.1 right.1 ≠ [] ∧
+        part = (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2) := by
+  unfold bothClause
+  split
+  · rename_i hnil
+    simp [hnil]
+  · rename_i hne
+    constructor
+    · intro hsome
+      cases hsome
+      exact ⟨hne, rfl⟩
+    · rintro ⟨_, rfl⟩
+      rfl
+
+/--
 The policy that allows what two policies both allow. Each clause of the
-first is put with each clause of the second: the grants by
-`Permission.both`, and the exclusions of both together.
+first is put with each clause of the second (`bothClause`): the grants by
+`Permission.both`, and the exclusions of both together. A pair of clauses
+that grants nothing is left out, with its exclusions.
 -/
 def both (first second : Policy) : Policy :=
-  merge (first.clauses.flatMap fun left => second.clauses.map fun right =>
-    (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2))
+  merge (first.clauses.flatMap fun left => second.clauses.filterMap fun right =>
+    bothClause left right)
 
 /--
 **A policy can ask for both.** `both` allows a query exactly when each of
@@ -126,16 +166,19 @@ theorem allows_both_iff {first second : Policy} {query : Query} :
   constructor
   · intro ⟨policy, hmem, hallows⟩
     obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmem
+    obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hmem
+    obtain ⟨_, rfl⟩ := bothClause_eq_some_iff.mp hsome
     obtain ⟨hgranted, hclear⟩ := hallows
     have hboth := Permission.permits_both_iff.mp hgranted
     exact ⟨⟨left, hleft, hboth.1, fun h => hclear (Permission.permits_append.mpr (.inl h))⟩,
       ⟨right, hright, hboth.2, fun h => hclear (Permission.permits_append.mpr (.inr h))⟩⟩
   · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩,
       ⟨right, hright, hgrantedRight, hclearRight⟩⟩
-    exact ⟨_, List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
-      Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩,
-      fun h => (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
+    have hgranted : (Permission.both left.1 right.1).Permits query :=
+      Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩
+    exact ⟨_, List.mem_flatMap.mpr ⟨left, hleft, List.mem_filterMap.mpr ⟨right, hright,
+        bothClause_eq_some_iff.mpr ⟨Permission.ne_nil_of_permits hgranted, rfl⟩⟩⟩,
+      hgranted, fun h => (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
 
 /--
 The same for an entity. The exclusions of both are asked of the gathered
@@ -152,7 +195,8 @@ theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Qu
   · intro ⟨policy, hmem, hallows⟩
     obtain ⟨written, hwritten, rfl⟩ := List.mem_map.mp hmem
     obtain ⟨left, hleft, hwritten⟩ := List.mem_flatMap.mp hwritten
-    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hwritten
+    obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hwritten
+    obtain ⟨_, rfl⟩ := bothClause_eq_some_iff.mp hsome
     obtain ⟨hgranted, hclear⟩ := hallows
     have hboth := Permission.permits_both_iff.mp hgranted
     rw [List.map_append] at hclear
@@ -160,9 +204,12 @@ theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Qu
       ⟨right, hright, hboth.2, fun h => hclear (Permission.permits_append.mpr (.inr h))⟩⟩
   · intro ⟨⟨left, hleft, hgrantedLeft, hclearLeft⟩,
       ⟨right, hright, hgrantedRight, hclearRight⟩⟩
+    have hgranted : (Permission.both left.1 right.1).Permits (gather message actor entity) :=
+      Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩
     refine ⟨_, List.mem_map.mpr ⟨_, List.mem_flatMap.mpr
-      ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩, rfl⟩, ?_, ?_⟩
-    · exact Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩
+      ⟨left, hleft, List.mem_filterMap.mpr ⟨right, hright,
+        bothClause_eq_some_iff.mpr ⟨Permission.ne_nil_of_permits hgranted, rfl⟩⟩⟩, rfl⟩, ?_, ?_⟩
+    · exact hgranted
     · intro h
       rw [List.map_append] at h
       exact (Permission.permits_append.mp h).elim hclearLeft hclearRight
@@ -201,15 +248,15 @@ theorem mem_patterns_both {first second : Policy} {pattern : Pattern}
     ∃ left ∈ first.clauses, ∃ right ∈ second.clauses,
       pattern ∈ Permission.both left.1 right.1 ∨ pattern ∈ left.2 ∨ pattern ∈ right.2 := by
   unfold both at hmem
-  generalize hparts : (first.clauses.flatMap fun left => second.clauses.map fun right =>
-    (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2)) = parts at hmem
+  generalize hparts : (first.clauses.flatMap fun left => second.clauses.filterMap fun right =>
+    bothClause left right) = parts at hmem
   have hpart : ∀ part ∈ parts, ∃ left ∈ first.clauses, ∃ right ∈ second.clauses,
       part = (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2) := by
     intro part hin
     rw [← hparts] at hin
     obtain ⟨left, hleft, hin⟩ := List.mem_flatMap.mp hin
-    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hin
-    exact ⟨left, hleft, right, hright, rfl⟩
+    obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hin
+    exact ⟨left, hleft, right, hright, (bothClause_eq_some_iff.mp hsome).2⟩
   clear hparts
   induction parts with
   | nil => simp [merge, patterns] at hmem

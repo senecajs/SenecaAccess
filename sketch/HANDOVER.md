@@ -38,8 +38,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
   the check of a message that names no entity is written, and so is the
-  first part of the plan's first step: what `Policy.define` refuses. The
-  rest of the nine steps is not started.
+  first part of the plan's first step: the refusal of a key given twice.
+  The rest of the nine steps is not started.
 - **The maintainer ruled on 33 of the plan's 64 questions on 2026-12-11**,
   the five that shape the rest among them, and the four that the first step
   of the Lean waited on. Three rulings went against what the papers
@@ -145,7 +145,8 @@ about patrun alone is left out, unless SenecaAccess rests on it.
   every name the calling code passes: the fields of the entity, of each
   record and of the actor's record, the records, and the derived values.
 - A policy that is not well formed is refused with an error when it is
-  defined (`Policy.define`).
+  defined (`Policy.define`). The ruling of 2026-12-11 on a key given twice
+  adds a second refusal.
 - Facts that the system establishes about a request, such as how the actor
   signed in, are system values under `$` keys. The core fills them, and the
   calling code passes none ([System
@@ -354,8 +355,9 @@ CI, and in CI after it.
 - **The check of a message that names no entity**, as ruled:
   [#34](https://github.com/senecajs/SenecaAccess/pull/34).
 - **A pattern gives each key once**, as ruled, and two patterns are put
-  together as one that does. It is the first part of the first step of the
-  plan's Lean: [#35](https://github.com/senecajs/SenecaAccess/pull/35).
+  together as one, which gives each key once where the first does. It is
+  the first part of the first step of the plan's Lean:
+  [#35](https://github.com/senecajs/SenecaAccess/pull/35).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -790,31 +792,75 @@ From [dynamodb.md section
   confirmed on 2026-12-11 that the facts are the message, the system values
   and the actor's record.
 - **What refusing a key given twice changed, beyond the words of the
-  ruling.** Three things, and the maintainer ruled on none of them by
-  itself. The first is `Policy.both`, by which the coverage analyses hold a
-  policy that two policies must both allow. It put each pair of patterns
-  end to end, which gives twice each key that both name, so what it built
-  could not be defined. It now puts the two together as one pattern that
-  gives each key once (`joinPattern`), and leaves out a pair that asks one
-  key for two values. What the policy allows is unchanged, and proved so
-  (`Policy.allows_both_iff`, `Policy.allowsEntity_both_iff`,
-  `Policy.allowsMessage_both_iff`). The policies are smaller: the largest
-  of the GitHub analysis went from 18714 keys written to 5217. The other
-  way was to leave `Policy.both` as it was, and to hold that what it builds
-  is never defined. The second is the Cloudflare analysis, which built the
-  patterns of an account token with `@account` twice. It now builds them
-  with the same join, and each of its answers is proved as before. The
-  third is what the question said of the specification: that it reads a
-  pattern which gives a key twice as one that matches nothing. That is so
-  of the rule, where the two values differ. It is not all that the entity
-  check did with such a pattern where it is excluded. Where the key was
-  left out, both pairs counted as met, and the exclusion applied. So the
-  exclusion refused exactly the checks that left the value out. Such a
-  policy is now refused when it is defined. No policy that the five
-  analyses check did this: each is proved to give each key once, and the
-  change touched none of their exclusions. A policy that must refuse where
-  a value was left out asks in a grant, with the star, that the value is
-  there. `EntityExamples.lean` shows both.
+  ruling.** The maintainer ruled on none of these by itself.
+  - **The join is in the specification proper.** Two patterns are put
+    together as one (`joinPattern`, in `SenecaAccess/Join.lean`). The one
+    pattern matches what both match, and gives each key once where the
+    first pattern does. No pattern is given where a pair of the second
+    asks a key for one value and the pattern that it is put with asks it
+    for another. It is stated beside the keys of a policy, and not among
+    the coverage analyses. Leaving a pattern out where two values differ is
+    also what contexts.md proposes for a granted pattern that names a
+    pinned field, which is still open (contexts 13). The join does not
+    settle that question. It says what two patterns both match, and how a
+    policy is pinned is free to use it or not.
+  - **`Policy.both` is built on the join.** The coverage analyses hold by
+    it a policy that two policies must both allow, and the working papers
+    name it for bounds (loading.md section 3, contexts.md section 7). It
+    put each pair of granted patterns end to end, which gives twice each
+    key that both name, so what it built could not be defined where the
+    two policies named one key. It now puts the two together by the join,
+    and leaves out a pair of clauses that grants nothing, with the
+    exclusions of that pair. What the policy allows is unchanged, and
+    proved so (`Policy.allows_both_iff`, `Policy.allowsEntity_both_iff`,
+    `Policy.allowsMessage_both_iff`). The policies are smaller. In the
+    GitHub analysis the largest was that of mia's pending fine-grained
+    token, at 64813 keys written, and it is now 1049. The largest now is
+    that of olivia's classic token, at 4890, which was 18714.
+    `Permission.both` is also called directly, in the Slack, SaaS and
+    Cloudflare analyses. The other way was to leave `Policy.both` as it
+    was, and to hold that what it builds is never defined.
+  - **What `Policy.both` does with a policy that cannot be defined is not
+    ruled.** It is proved to allow what both allow for any two policies,
+    and to be one that can be defined where the two can. From a policy
+    that cannot be defined it may still build one that can. The join puts
+    each pair of the second pattern in so that its key is given once, and
+    a pattern that is left out takes its keys with it. A pattern of the
+    first policy that gives a key twice keeps it twice. Nothing rests on
+    this: a policy is defined as a whole, as it is built, and `both` is a
+    way to build one.
+  - **The Cloudflare analysis** built the patterns of an account token
+    with `@account` twice. It now builds them with the same join, and each
+    of its answers is proved as before. The other builders of the analyses
+    still put pairs end to end. What is proved is that each policy of each
+    world can be defined, and not that every policy a builder could give
+    can.
+  - **The error names the key alone** (`PolicyError.twice`), as the error
+    for a key that a policy may not name does. It does not say which
+    pattern gives the key twice, and in a policy of hundreds of patterns
+    that is little to go on. An implementation may say more. The entity
+    check has an error of the same name for two records passed under one
+    name (`NameError.twice`).
+  - **Where an implementation sees a key given twice is not said.** A
+    pattern held as an object, or read by a JSON parser, keeps one value
+    for a key. So a pattern that it holds gives no key twice, and the
+    refusal can be made only where a pattern is read as a list of pairs,
+    or on the stored text. That is for the step that writes the plugin.
+  - **What the question said of the specification**: that it reads a
+    pattern which gives a key twice as one that matches nothing. That is
+    so of the rule for two different exact values. A pattern that asks a
+    key for a value and also with the star matches where the key has that
+    value, and a router that holds it can differ from the rule even so: it
+    keeps the pair given last, which may be the star. And it is not all
+    that the entity check did with such a pattern where it is excluded.
+    Where the key was left out, both pairs counted as met, and the
+    exclusion applied. So the exclusion refused exactly the checks that
+    left the value out. Such a policy is now refused when it is defined.
+    No policy that the five analyses check did this: each is proved to
+    give each key once, and the change touched none of their exclusions.
+    A policy that must refuse where a value was left out asks in a grant,
+    with the star, that the value is there. `EntityExamples.lean` shows
+    both.
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
@@ -830,8 +876,8 @@ From [dynamodb.md section
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
    names no entity came before the first step, and is done. So is the first
-   part of step 1, what `Policy.define` refuses. Stored policies with open
-   values are next.
+   part of step 1, the refusal of a key given twice. Stored policies with
+   open values are next.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -848,7 +894,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two: what `Policy.define` refuses, which is done, and stored policies with open values |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3 and 6 and loading 4 and 5 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two: the refusal of a key given twice, which is done, and stored policies with open values |
 | 2. The operation context and the policies in force, with bounds | Plan 13. Contexts 5, 8, 11, 12 and 14, and what is to settle of contexts 7 |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |

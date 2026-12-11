@@ -556,9 +556,10 @@ sign-in an SSO domain requires.
   invitation takes no permission, but the filter and the dates. The
   token's policy is `Policy.both` of these and its owner's policy.
 - **An account token.** The same, without an owner, and with the token's
-  `@account` put with every pattern, as one pattern that gives each key
-  once (`Permission.both`). It verifies itself, through its account, held
-  to its filter and its dates.
+  `@account` put with every pattern, as one pattern (`Permission.both`).
+  A pattern that names another account gives none, as no query matches
+  both. It verifies itself, through its account, held to its filter and
+  its dates.
 - **A temporary credential.** Its operations on its `@bucket`, at its
   `@object_key` values or with `%within_prefixes: true`, with
   `%within_validity: true`, put by `Policy.both` with its parent token's

@@ -156,15 +156,26 @@ example : ¬ (policy.excluding [[("%checked", true), ("%checked", false)]]).Allo
 example : (policy.excluding [[("%checked", true), ("%checked", false)]]).AllowsEntity
     reading alice (queryOf [("@org", "acme"), ("%checked", false)]) := by decide
 
--- Two patterns are put together as one that gives each key once. A value takes the
--- place of the star, a pair that both give is kept once, and the first pattern keeps its
--- order. Two values for one key give nothing, as no query matches both.
+-- Two patterns are put together as one, which gives each key once where the first
+-- pattern does. A value takes the place of the star, and a pair that both give is kept
+-- once. The keys of the first pattern come first, in their order. Two values for one key
+-- give nothing, as no query matches both.
 example : joinPattern [("cmd", "load"), ("@org", "*")] [("@org", "acme"), ("cmd", "load")] =
     some ([("cmd", "load"), ("@org", "acme")] : Pattern) := by decide
 example : joinPattern [("cmd", "load")] [("@org", "acme"), ("$sign_in", "*")] =
     some ([("cmd", "load"), ("@org", "acme"), ("$sign_in", "*")] : Pattern) := by decide
 example : joinPattern [("cmd", "load"), ("@org", "acme")] [("@org", "zeta")] = none := by
   decide
+
+-- A second pattern that gives a key twice is put in so that the key is given once. A
+-- first pattern that gives a key twice keeps it twice. So the first is to give each key
+-- once, as a pattern of a policy that can be defined does.
+example : joinPattern [("cmd", "load")] [("@org", "*"), ("@org", "acme")] =
+    some ([("cmd", "load"), ("@org", "acme")] : Pattern) := by decide
+example : joinPattern [("@org", "*"), ("@org", "*")] [("@org", "acme")] =
+    some ([("@org", "acme"), ("@org", "acme")] : Pattern) := by decide
+example : joinPattern [("@org", "acme"), ("@org", "zeta")] [("cmd", "load")] =
+    some ([("@org", "acme"), ("@org", "zeta"), ("cmd", "load")] : Pattern) := by decide
 
 -- The grammar of a key allows more than a policy may name. A stored key is `@field` or
 -- `@record.field` and nothing else: not two namespaces, and not a name that ends at
@@ -290,9 +301,10 @@ example : ((Policy.grant [[("@owner", "alice")]]).excluding [[("$sign_in", "pass
     (queryOf []) [("Sign_in", "sso")] [("user", "alice")] [("owner", "alice")] [] [] =
     .ok false := by decide
 
--- The check is defined for every policy, well formed or not. A policy that is not can
--- name the key that says a record was passed, and so test whether it was. An
--- implementation refuses such a policy when it is defined, and makes no check with it.
+-- The check is defined for every policy, whether it can be defined or not. A policy
+-- that is not well formed can name the key that says a record was passed, and so test
+-- whether it was. An implementation refuses such a policy when it is defined, and makes
+-- no check with it.
 example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [("org", [])] [] =
     .ok true := by decide
 example : (Policy.grant [[("@org.", true)]]).check (queryOf []) [] [] [] [] [] =
@@ -394,8 +406,8 @@ example : ¬ locking.AllowsOperation saving alice (.update ownLocked own) := by 
 -- Nor may she lock a note by saving it: the note she would leave behind is excluded.
 example : ¬ locking.AllowsOperation saving alice (.update own ownLocked) := by decide
 
-example : careful.WellFormed := by decide
-example : locking.WellFormed := by decide
+example : careful.Definable := by decide
+example : locking.Definable := by decide
 
 /-! ## Exclusions with the star -/
 
@@ -510,7 +522,7 @@ example : ¬ secure.AllowsEntity reading alice guarded := by decide
 example : secure.AllowsEntity reading aliceSecure guarded := by decide
 example : secure.AllowsEntity reading aliceSecure unguarded := by decide
 
-example : secure.WellFormed := by decide
+example : secure.Definable := by decide
 
 -- The exclusions of the policy test one record, `org`. So a check is passed that record
 -- with every note, with no fields where the note has no organisation.
@@ -575,7 +587,7 @@ example : ¬ secureGrant.AllowsEntity reading alice colleague := by decide
 -- With the record passed without the field it refuses, where `secure` allows.
 example : ¬ secureGrant.AllowsEntity reading alice unset := by decide
 
-example : secureGrant.WellFormed := by decide
+example : secureGrant.Definable := by decide
 
 /--
 The same rule with the exclusion kept, and the grant asking with the star
@@ -603,7 +615,7 @@ example : ¬ secureStar.AllowsEntity reading alice colleague := by decide
 -- With the record passed without the field it refuses, where `secure` allows.
 example : ¬ secureStar.AllowsEntity reading alice unset := by decide
 
-example : secureStar.WellFormed := by decide
+example : secureStar.Definable := by decide
 
 /-! ## System values -/
 
@@ -642,7 +654,7 @@ example : ¬ signedIn.AllowsEntity
     (queryOf [("sys", "entity"), ("cmd", "load"), ("name", "note"), ("$sign_in", "sso")]) alice
     (queryOf [("@org", "acme"), ("$sign_in", "sso")]) := by decide
 
-example : signedIn.WellFormed := by decide
+example : signedIn.Definable := by decide
 
 /-! ## Derived values -/
 
@@ -689,7 +701,7 @@ example : ¬ derived.AllowsEntity reading alice holdMissing := by decide
 -- allow it. The entity check asks the policy with that pair left out of the exclusion.
 example : derived.Allows (gather reading alice holdMissing) := by decide
 
-example : derived.WellFormed := by decide
+example : derived.Definable := by decide
 
 -- A derived value is read from the facts about the entity, where the values derived
 -- for the check are passed. One passed with the facts about the actor is not read.
@@ -753,7 +765,7 @@ example : ¬ nested.AllowsEntity reading alice
     (queryOf [("@id", "n9"), ("@team", "t1"), ("%member", true), ("%frozen", false)]) := by
   decide
 
-example : heldPrivate.WellFormed ∧ anyHold.WellFormed ∧ nested.WellFormed := by decide
+example : heldPrivate.Definable ∧ anyHold.Definable ∧ nested.Definable := by decide
 
 /-! ## A message that names no entity
 

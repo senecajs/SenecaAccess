@@ -59,7 +59,7 @@ The modules, in reading order:
 * `SenecaAccess.Examples`: the rule applied to concrete queries, the star and a router among them.
 * `SenecaAccess.Key`: the keys of an access pattern, the source each reads, the marks the
   core writes, and the policy that can be defined.
-* `SenecaAccess.Join`: two patterns as one that gives each key once.
+* `SenecaAccess.Join`: two patterns as one, which gives each key once where the first does.
 * `SenecaAccess.Entity`: the gathered query, what a check reads of what it is passed, a
   derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Message`: the check of a message that names no entity, which is the rule

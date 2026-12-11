@@ -221,9 +221,12 @@ adds](#questions-added-by-the-reply) follow the list.
     its permissions on the user's record, and has a flag that passes every
     check.
 20. **May a pattern give one key twice?** Ruled: no. A policy with such a
-    pattern is refused when it is defined. A router keeps one value for a
-    key, and the specification reads such a pattern as one that matches
-    nothing, so the two would differ. The specification has it
+    pattern is refused when it is defined. The question said that a router
+    keeps one value for a key, and that the specification reads such a
+    pattern as one that matches nothing, so the two would differ. That is
+    so where the pattern gives the key two different exact values, and
+    [the handover](../HANDOVER.md#7-what-is-not-verified-and-what-is-least-settled)
+    says what else such a pattern did. The specification has the refusal
     (`Policy.KeyedOnce`, `Policy.Definable`, `Policy.define`).
 21. **May nothing be denied for everyone?** An exclusion takes away only
     from the policy it is written in, so the merge cannot say that an

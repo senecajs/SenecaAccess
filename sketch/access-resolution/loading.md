@@ -572,8 +572,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
 ## 8. What this adds to the Lean
 
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
-items are its step 1. Of step 1, what `Policy.define` refuses is done: a
-pattern that gives one key twice (`Policy.KeyedOnce`, `Policy.Definable`).
+items are its step 1. Of step 1, the refusal of a pattern that gives one key
+twice is done (`Policy.KeyedOnce`, `Policy.Definable`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open

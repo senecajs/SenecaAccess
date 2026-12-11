@@ -1501,9 +1501,8 @@ theorem wellFormed_union :
     · exact hfirst key hkey
     · exact hsecond key hkey
 
-/-- **The merge of well formed policies is well formed.** So a merge of
-policies that were each given back when they were defined needs no second
-check. -/
+/-- **The merge of well formed policies is well formed.** It names no key
+that its policies do not name. -/
 theorem WellFormed.merge {policies : List Policy}
     (hall : ∀ policy ∈ policies, policy.WellFormed) : (Policy.merge policies).WellFormed := by
   induction policies with
@@ -1623,10 +1622,11 @@ can be one that a policy may not name: `userId`, with a capital letter,
 record was passed. And a pattern in it can give one key twice. A policy can
 be defined (`Policy.Definable`) when it is wrong in neither way. An
 implementation refuses every other policy when the policy is defined, with
-an error that names one key that is wrong (`Policy.define`). It can, as
-whether a policy can be defined can be computed. So an implementation makes
-no check with a policy that cannot be defined. The entity check is defined
-for every policy all the same, and says what such a policy would answer.
+an error that names a key: one that a policy may not name, or one that a
+pattern gives twice (`Policy.define`). It can, as whether a policy can be
+defined can be computed. So an implementation makes no check with a policy
+that cannot be defined. The entity check is defined for every policy all
+the same, and says what such a policy would answer.
 -/
 
 namespace Policy

@@ -8,7 +8,10 @@ A policy that is defined gives each key once in each of its patterns
 both match (`matches_append`), but where the two name one key the result
 gives that key twice, and a policy that holds it is refused.
 
-`joinPattern` puts two patterns together and gives each key once.
+`joinPattern` puts the pairs of the second pattern with the first, one at a
+time, and adds no key that is named already. So the one pattern gives each
+key once where the first pattern does. For a first pattern that gives each
+key once:
 
 * Where one pattern asks a key for a value and the other asks the same key
   with the star, the value is kept: a value is there, and it is that one.
@@ -17,10 +20,16 @@ gives that key twice, and a policy that holds it is refused.
 * Where the two ask one key for two values, no query matches both. Nothing
   is given, and there is no pattern to keep.
 
+A first pattern that gives a key twice keeps it twice (`keys_joinPattern`).
+So one that asks a key for two values by itself can still give a pattern,
+which no query matches.
+
 What is given matches exactly the queries that both patterns match
-(`matches_joinPattern_iff`). It gives each key once where the first pattern
-does, whatever the second repeats (`nodup_keys_joinPattern`), and it names
-no key that the two do not name (`keys_joinPattern_subset`).
+(`matches_joinPattern_iff`), whatever either repeats. It gives each key
+once where the first pattern does, whatever the second repeats
+(`nodup_keys_joinPattern`). Its keys begin with the keys of the first
+pattern, in their order (`keys_joinPattern`), and it names no key that the
+two do not name (`keys_joinPattern_subset`).
 
 `Permission.both` and `Policy.both` are built on it, in
 `SenecaAccess.Coverage.Basic`.
@@ -58,7 +67,7 @@ theorem exists_of_matches_of_mem_keys {key : Key} (hmatch : Matches pattern quer
   exact ⟨found, hfound⟩
 
 /--
-**A pattern and one more pair, with the pair's key given once.**
+**A pattern and one more pair, with no key added that the pattern names.**
 
 * Where the pattern does not name the pair's key, the pair is added at the
   end.
@@ -206,9 +215,11 @@ theorem nodup_keys_joinPair (hnodup : (Pattern.keys pattern).Nodup)
     exact hkey hin
 
 /--
-**Two patterns as one, with each key given once.** The pairs of the second
-are put with the first one at a time (`joinPair`). Nothing is given where
-the two ask one key for two values.
+**Two patterns as one.** The pairs of the second are put with the first one
+at a time (`joinPair`), so the one pattern gives each key once where the
+first does (`nodup_keys_joinPattern`). Nothing is given where a pair of the
+second asks a key for one value, and the pattern that it is put with asks
+that key for another.
 -/
 def joinPattern (left : Pattern) : Pattern → Option Pattern
   | [] => some left
@@ -265,6 +276,22 @@ theorem nodup_keys_joinPattern (hnodup : (Pattern.keys left).Nodup)
   | cons pair rest ih =>
     obtain ⟨first, hfirst, hrest⟩ := Option.bind_eq_some_iff.mp hsome
     exact ih (nodup_keys_joinPair hnodup hfirst) hrest
+
+/-- The keys of two patterns as one begin with the keys of the first, in
+their order. So a first pattern that gives a key twice keeps it twice. -/
+theorem keys_joinPattern (hsome : joinPattern left right = some joined) :
+    ∃ added, Pattern.keys joined = Pattern.keys left ++ added := by
+  induction right generalizing left with
+  | nil =>
+    cases hsome
+    exact ⟨[], (List.append_nil _).symm⟩
+  | cons pair rest ih =>
+    obtain ⟨first, hfirst, hrest⟩ := Option.bind_eq_some_iff.mp hsome
+    obtain ⟨added, hadded⟩ := ih hrest
+    rw [keys_joinPair hfirst] at hadded
+    split at hadded
+    · exact ⟨added, hadded⟩
+    · exact ⟨pair.1 :: added, by rw [hadded, List.append_assoc]; rfl⟩
 
 /-- Two patterns as one name keys of the two, and no other. -/
 theorem keys_joinPattern_subset (hsome : joinPattern left right = some joined) :

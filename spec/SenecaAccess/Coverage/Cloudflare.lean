@@ -910,9 +910,9 @@ def TokenPolicy.allows (policy : TokenPolicy) : Bool :=
 /--
 The permissions of a token on their own: each allowing policy, apart from
 the resources it excludes, and apart from whatever a denying policy denies.
-`extra` is put with every pattern, as one pattern that gives each key once
-(`Permission.both`). A pattern that asks a key of `extra` for another value
-gives none.
+`extra` is put with every pattern, as one pattern (`Permission.both`), which
+gives each key once where the pattern does. A pattern that asks a key of
+`extra` for another value gives none.
 -/
 def tokenPermissions (owner : Value) (policies : List TokenPolicy) (extra : Pattern) :
     Policy :=
@@ -3035,6 +3035,20 @@ example : (policy (.accountToken "at1")).AllowsEntity
 example : ¬ (policy (.accountToken "at1")).AllowsEntity
     (messageOf "verifyToken" "accountTokens") (requestOf "api" "accountToken")
     (accountTokenEntity "at2" "tara") := by decide
+
+/-- An account token of `acme` whose policy names the zones of `beta`. No
+token of the world is like it. -/
+def strayToken : AccountToken :=
+  ⟨"at8", "acme", "sara", [allowOn [.dnsWrite] [.zonesOf "beta"]], false, false⟩
+
+-- Its policy gives four patterns on DNS, and each asks `@account` for `beta`. The token
+-- is held to `@account: acme`, and no query matches both. So none of the four is
+-- granted, and what is left is verifying itself. The policy can be defined.
+example : ((allowOn [.dnsWrite] [.zonesOf "beta"]).grants "at8").length = 4 := by decide
+example : (accountTokenPolicy strayToken).grants =
+    ([[("cmd", "verifyToken"), ("@token", "at8"), ("@account", "acme")]] : Permission) := by
+  decide
+example : (accountTokenPolicy strayToken).Definable := by decide
 
 /-! ## Resources in an account -/
 

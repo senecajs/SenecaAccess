@@ -773,13 +773,14 @@ for every person, and not only for those of the world.
 out.
 
 Some policies are large. A token that acts for a person is held by
-`Policy.both`, which puts each pattern of the owner's policy with each of
-the token's, as one pattern that gives each key once, and leaves out a
-pair that asks one key for two values. The largest is the policy of
-olivia's classic token: 637 granted patterns and 198 excluded, with 5217
-keys written. The distinct keys of a policy stay under fifty (45 in that
-one, and 49 at most), each fixed by the kind of record, so nothing that
-is data is enumerated. The kernel checks each policy (`decide +kernel`).
+`Policy.both`, which puts each pattern that the owner's policy grants with
+each pattern that the token's grants, as one pattern. It gives no pattern
+where the two ask one key for two values, and it leaves out a pair of
+clauses that grants nothing. The largest is the policy of olivia's classic
+token: 637 granted patterns and 53 excluded, with 4890 keys written. The
+distinct keys of a policy stay under fifty (45 in that one, and 49 at
+most), each fixed by the kind of record, so nothing that is data is
+enumerated. The kernel checks each policy (`decide +kernel`).
 
 For every policy of the world, each record that an exclusion tests is
 `org` or `pull_request`, the records every check is passed

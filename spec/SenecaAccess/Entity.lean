@@ -604,8 +604,7 @@ theorem mem_keys_asked {key : Key} (h : key ∈ (policy.asked query).keys) :
 
 /--
 **Asking keeps a policy well formed.** Asking takes pairs out of the
-exclusions and names no key that the policy does not. So the policy as
-asked of a query needs no second check.
+exclusions and names no key that the policy does not.
 -/
 theorem WellFormed.asked (hwell : policy.WellFormed) : (policy.asked query).WellFormed :=
   fun key hkey => hwell key (mem_keys_asked hkey)
@@ -626,7 +625,8 @@ theorem KeyedOnce.asked (honce : policy.KeyedOnce) : (policy.asked query).KeyedO
     obtain ⟨written, hwritten, rfl⟩ := List.mem_map.mp hmem
     exact (hparts.2 written hwritten).sublist (List.filter_sublist.map _)
 
-/-- **A policy that can be defined can still be defined as it is asked.** -/
+/-- **A policy that can be defined can still be defined as it is asked.** So
+the policy as asked of a query needs no second check. -/
 theorem Definable.asked (hdefinable : policy.Definable) : (policy.asked query).Definable :=
   ⟨hdefinable.1.asked, hdefinable.2.asked⟩
 

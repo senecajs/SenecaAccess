@@ -8,8 +8,8 @@ patterns: it grants, merges and excludes.
 - [spec/](spec/README.md) is the specification, in Lean 4. It says what
   SenecaAccess answers, and it is the reference for every implementation.
 - [sketch/](sketch/access-resolution/README.md) holds working papers.
-  Nothing in them is adopted. The first plans how access is resolved
-  quickly.
+  Nothing in them is adopted until the maintainer rules on it. The first
+  plans how access is resolved quickly.
 - [sketch/HANDOVER.md](sketch/HANDOVER.md) says where the work stands, what
   the maintainer has ruled, and every question that is still open.
 
