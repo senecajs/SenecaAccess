@@ -137,6 +137,9 @@ question of [README.md](README.md#questions-for-the-maintainer).
   (`EntityOperation`, `Policy.AllowsOperation`).
 - A list is the entities the store returned, each checked as a load
   (`Policy.visible`, `Policy.mem_visible_iff_load`).
+- A message that names no entity is asked by the rule itself, about the
+  message, the system values and the actor's record (`Policy.AllowsMessage`,
+  `Policy.checkMessage`). It was added on 2026-12-11, as statement 27 rules.
 
 Four things are absent, and this plan adds them.
 
@@ -286,7 +289,8 @@ against it.
   Gather the facts. Ask the policy. [loading.md](loading.md) sets out these
   steps. Ruled (statement 27): a message that names no entity is asked by
   the rule itself (`Policy.Allows`), about the facts gathered from the
-  message, the system values and the actor's record. A pair of an exclusion
+  message, the system values and the actor's record. The specification now
+  defines that check (`Policy.AllowsMessage`). A pair of an exclusion
   whose fact is missing is then not met, where the check of an entity counts
   it as met. So an exclusion that tests a system value which the core did
   not fill does not apply, and the message passes. This plan had proposed
@@ -634,7 +638,8 @@ Each step is one pull request, read by an independent reviewer, and each
 adds its rows to "What is proved". A step is started once the questions that
 it waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows)
 says which those are. Before the first step, the check of a message that
-names no entity is defined as statement 27 rules it.
+names no entity was defined as statement 27 rules it
+(`Policy.AllowsMessage`, `Policy.checkMessage`).
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned

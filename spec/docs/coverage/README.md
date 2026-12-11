@@ -261,7 +261,11 @@ Five conventions keep the classes the same from one analysis to the next.
   grant that tests it then gives nothing, and an exclusion that tests it
   still applies, so a rule's class does not turn on every fact being
   there (`Policy.AllowsEntity.supply`,
-  `Policy.AllowsEntity.supply_system`).
+  `Policy.AllowsEntity.supply_system`). This is so in the entity check,
+  which the analyses use. A message that names no entity is asked by the
+  rule itself, where a fact that is missing is not counted as met
+  ([Messages that name no
+  entity](../../README.md#messages-that-name-no-entity)).
 - **A rule is classed by its own condition.** A grant may ask for more
   than the rule it decides: a save may also ask that the organisation is
   left unchanged, which is another rule. A rule needs a derived value

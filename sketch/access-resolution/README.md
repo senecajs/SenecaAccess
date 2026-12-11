@@ -252,7 +252,8 @@ adds](#questions-added-by-the-reply) follow the list.
     exclusion. So an exclusion that tests a system value which the core did
     not fill is not met, and the message passes. The plan had proposed the
     entity check with no entity, in which a pair of an exclusion whose fact
-    was left out counts as met. The ruling went against that.
+    was left out counts as met. The ruling went against that. The
+    specification now defines the check (`Policy.AllowsMessage`).
 
 ## Questions added by the reply
 

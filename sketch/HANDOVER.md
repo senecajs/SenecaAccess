@@ -21,9 +21,10 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 - **The specification is complete for one check.** It says whether a
   message, or an operation on one entity or on a list, is allowed by a
   policy, with keys that say which source they read, derived values, system
-  values, what counts as left out and a check of every name passed. Every
-  theorem is proved, with no `sorry`, and the build on GitHub Actions checks
-  every proof.
+  values, what counts as left out and a check of every name passed. A
+  message that names no entity has a check of its own, as ruled on
+  2026-12-11. Every theorem is proved, with no `sorry`, and the build on
+  GitHub Actions checks every proof.
 - **Five coverage analyses** tried the access rule on an online shop, a B2B
   SaaS, Slack, GitHub and Cloudflare. Of 299 rules, a policy decides 235, or
   79%, from the message, stored facts and system values alone, and all 299
@@ -34,7 +35,9 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 - **A plan for resolving access quickly** is written in text, with four
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
-  of them is adopted. The rest is proposed. No Lean is written for them yet.
+  of them is adopted. The rest is proposed. Of the Lean that they call for,
+  the check of a message that names no entity is written. The nine steps of
+  the plan are not started.
 - **The maintainer ruled on 27 of the plan's 64 questions on 2026-12-11**,
   the five that shape the rest among them. Three rulings went against what
   the papers proposed: Seneca's core is not changed, all three sorts of
@@ -254,7 +257,8 @@ bear on it.
   in the check of an entity. So an exclusion that tests a system value which
   the core did not fill is not met, and the message passes. This went
   against the proposal, which was to check such a message as an entity is,
-  with no entity. [Section
+  with no entity. The Lean states it (`Policy.AllowsMessage`,
+  `Policy.checkMessage`). [Section
   7](#7-what-is-not-verified-and-what-is-least-settled) says how the ruling
   is read.
 - **How the work is done.** Each change is a pull request. Each Lean step is
@@ -304,6 +308,10 @@ CI, and in CI after it.
 - **The plain check as the reference, and the plan**:
   [#31](https://github.com/senecajs/SenecaAccess/pull/31). The four working
   papers: [#32](https://github.com/senecajs/SenecaAccess/pull/32).
+- **The rulings of 2026-12-11**, recorded here and in the working papers:
+  [#33](https://github.com/senecajs/SenecaAccess/pull/33).
+- **The check of a message that names no entity**, as ruled:
+  [#34](https://github.com/senecajs/SenecaAccess/pull/34).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -713,11 +721,16 @@ From [dynamodb.md section
   It is read so: the facts are the message, the system values and the
   actor's record, gathered as they are for an entity, and the policy is
   asked about them by `Policy.Allows`, without the step that counts a fact
-  which was left out as met (`Policy.asked`). The specification's page still
-  says that such a message is checked as an entity is, with no entity ([The
-  plain check and faster
-  methods](../spec/README.md#the-plain-check-and-faster-methods)). It is
-  brought in line when the Lean defines the check of a message.
+  which was left out as met (`Policy.asked`). The Lean defines it so
+  (`Policy.AllowsMessage`, `Policy.checkMessage`), and the specification's
+  page says the same ([Messages that name no
+  entity](../spec/README.md#messages-that-name-no-entity)). Three things
+  follow from this reading, and each is proved there. A system value that is
+  not filled can let a message pass. An exclusion that tests a fact about an
+  entity, which is a field, a field of a named record or a derived value,
+  takes nothing away from a message, so a policy that keeps an entity out by
+  such an exclusion does not keep a message out by it. And no derived value,
+  and no record but the actor's, is passed for a message.
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
@@ -726,22 +739,21 @@ From [dynamodb.md section
 
 ## 8. What follows
 
-1. **The check of a message that names no entity**, as ruled: its
-   definition in the Lean, with what it shares with the check of an entity,
-   and the specification's page brought in line.
-2. **The Lean, in nine steps**, each its own pull request with an
+1. **The Lean, in nine steps**, each its own pull request with an
    independent review, in the order of [plan.md section
    8](access-resolution/plan.md#8-the-lean-in-order). Each adds its rows to
    "What is proved" in [spec/README.md](../spec/README.md#what-is-proved).
-   The table below says which open questions each step waits on.
-3. **The faster methods**, each implemented only once its theorem is merged,
+   The table below says which open questions each step waits on. The check
+   of a message that names no entity came before the first step, and is
+   done.
+2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
-4. **The plugin.** It is written to the specification, and tested on both
+3. **The plugin.** It is written to the specification, and tested on both
    paths against the rows the specification checks. It works without a
    change to Seneca's core. Questions 3, 5, 6 and 7 of 6.2 are put again
    before it is written.
-5. **Outside this repository.** The change to the core is not put to Seneca.
+4. **Outside this repository.** The change to the core is not put to Seneca.
    The interface for planned reads goes to the stores. Seneca's issues on
    patrun 10 and 11 stay open until Seneca takes those releases.
 

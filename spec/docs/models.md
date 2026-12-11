@@ -295,6 +295,14 @@ when the field is missing. Or the exclusion stays, and the grant asks
 with the star that the field has a value, `@org.suspended: *`.
 `SenecaAccess/EntityExamples.lean` has each, under "Named records".
 
+All of this is the check of an entity. A message that names no entity is
+asked by the rule itself (`Policy.AllowsMessage`), on the message, the
+system values and the actor's record. There a pair of an exclusion is met
+only by a fact that is there, so an exclusion on a system value that the
+core did not fill does not apply
+(`Policy.allowsMessage_excluding_of_unfilled`). See [Messages that name no
+entity](../README.md#messages-that-name-no-entity).
+
 Not covered: permissions on individual fields. What a derived value
 means, and that the calling code works it out rightly, is outside the
 spec.

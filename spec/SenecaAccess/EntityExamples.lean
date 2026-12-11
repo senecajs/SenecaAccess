@@ -1,4 +1,5 @@
 import SenecaAccess.Entity
+import SenecaAccess.Message
 import SenecaAccess.Expressiveness
 
 /-!
@@ -714,6 +715,106 @@ example : ¬ nested.AllowsEntity reading alice
   decide
 
 example : heldPrivate.WellFormed ∧ anyHold.WellFormed ∧ nested.WellFormed := by decide
+
+/-! ## A message that names no entity
+
+A message that asks for a report loads nothing from a store. It is checked
+by the rule itself, on the message, the system values and the actor's
+record (`Policy.AllowsMessage`, `Policy.checkMessage`). A pair of an
+exclusion is met only by a fact that is there.
+-/
+
+/-- The message that asks for the monthly report. It names no entity. -/
+def reporting := queryOf [("role", "report"), ("cmd", "monthly")]
+
+/-- The staff may ask for a report, but not when they signed in with a
+password. -/
+def staffReports : Policy :=
+  (Policy.grant [[("role", "report"), ("@actor.staff", true)]]).excluding
+    [[("$sign_in", "password")]]
+
+-- A member of staff who signed in by single sign-on may ask for the report.
+example : staffReports.checkMessage reporting [("sign_in", "sso")] [("staff", true)] =
+    .ok true := by decide
+
+-- One who signed in with a password may not: the exclusion applies.
+example : staffReports.checkMessage reporting [("sign_in", "password")] [("staff", true)] =
+    .ok false := by decide
+
+-- Someone who is not staff is granted nothing.
+example : staffReports.checkMessage reporting [("sign_in", "sso")] [("staff", false)] =
+    .ok false := by decide
+
+-- Where the core filled no `$sign_in`, the exclusion does not apply, and the message
+-- passes. Nothing is taken as met for a fact that is not there.
+example : staffReports.checkMessage reporting [] [("staff", true)] = .ok true := by decide
+
+-- The entity check counts that pair as met. The same request, asked as an entity check
+-- with no entity, is refused.
+example : staffReports.check reporting [] [("staff", true)] [] [] [] = .ok false := by decide
+
+-- With the value filled, the two checks agree.
+example : staffReports.check reporting [("sign_in", "sso")] [("staff", true)] [] [] [] =
+    .ok true := by decide
+example : staffReports.check reporting [("sign_in", "password")] [("staff", true)] [] [] [] =
+    .ok false := by decide
+
+/-- The same rule as a grant on the safe value. A grant that tests a fact
+that is not there gives nothing, so a request with no `$sign_in` is
+refused. -/
+def staffReportsBySso : Policy :=
+  .grant [[("role", "report"), ("@actor.staff", true), ("$sign_in", "sso")]]
+
+example : staffReportsBySso.checkMessage reporting [("sign_in", "sso")] [("staff", true)] =
+    .ok true := by decide
+example : staffReportsBySso.checkMessage reporting [("sign_in", "password")] [("staff", true)] =
+    .ok false := by decide
+example : staffReportsBySso.checkMessage reporting [] [("staff", true)] = .ok false := by decide
+
+/-- The exclusion kept, with a grant that asks with the star that the value
+was filled. This serves where the safe values cannot be written out. -/
+def staffReportsFilled : Policy :=
+  (Policy.grant [[("role", "report"), ("@actor.staff", true), ("$sign_in", "*")]]).excluding
+    [[("$sign_in", "password")]]
+
+example : staffReportsFilled.checkMessage reporting [("sign_in", "sso")] [("staff", true)] =
+    .ok true := by decide
+example : staffReportsFilled.checkMessage reporting [("sign_in", "password")] [("staff", true)] =
+    .ok false := by decide
+example : staffReportsFilled.checkMessage reporting [] [("staff", true)] = .ok false := by decide
+
+-- A message cannot state a fact. A `$sign_in` that the sender writes in the message is
+-- not read, so the request is refused as one with no value filled.
+example : staffReportsBySso.checkMessage
+    (queryOf [("role", "report"), ("cmd", "monthly"), ("$sign_in", "sso")]) []
+    [("staff", true)] = .ok false := by decide
+
+-- No fact about an entity is read. A grant that tests a field of an entity, a field of
+-- a record or a derived value gives nothing for a message.
+example : ¬ (Policy.grant [[("role", "report"), ("@owner", "*")]]).AllowsMessage
+    reporting alice := by decide
+example : ¬ (Policy.grant [[("role", "report"), ("@org.plan", "*")]]).AllowsMessage
+    reporting alice := by decide
+example : ¬ (Policy.grant [[("role", "report"), ("%member", "*")]]).AllowsMessage
+    reporting alice := by decide
+
+-- And an exclusion that tests one takes nothing away from a message.
+example : ((Policy.grant [[("role", "report")]]).excluding
+    [[("@org.suspended", true)]]).AllowsMessage reporting alice := by decide
+example : ((Policy.grant [[("role", "report")]]).excluding
+    [[("%hold", true)]]).AllowsMessage reporting alice := by decide
+
+-- The entity check with no entity refuses both: the record and the derived value were
+-- left out, so each pair counts as met.
+example : ¬ ((Policy.grant [[("role", "report")]]).excluding
+    [[("@org.suspended", true)]]).AllowsEntity reporting alice (queryOf []) := by decide
+example : ¬ ((Policy.grant [[("role", "report")]]).excluding
+    [[("%hold", true)]]).AllowsEntity reporting alice (queryOf []) := by decide
+
+-- A field of the actor's record whose name is not a field name gives an error and no
+-- answer, as it does for an entity.
+example : staffReports.checkMessage reporting [("sign_in", "sso")] [("Staff", true)] =
+    .error (.actorField "Staff") := by decide
 
 /-! ## The found value: where a permission came from -/
 

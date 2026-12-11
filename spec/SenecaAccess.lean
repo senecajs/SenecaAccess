@@ -5,6 +5,7 @@ import SenecaAccess.Found
 import SenecaAccess.Examples
 import SenecaAccess.Key
 import SenecaAccess.Entity
+import SenecaAccess.Message
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.Coverage.Basic
@@ -37,6 +38,11 @@ loaded from the store, and is put to the policy in the same way. Each
 source has its own keys: a key says by its mark where it is read from, so
 no source can state a fact that belongs to another.
 
+A message that names no entity is checked by the rule itself. Its query is
+gathered from the message and the facts about the request, and is put to
+the policy as the policy is written. A pair of an exclusion is then met
+only by a fact that is there.
+
 A pattern can hold data. A set of patterns that hold data is a patrun
 router, and the found value is what the router's `find` answers. It never
 changes the yes or no answer.
@@ -52,8 +58,11 @@ The modules, in reading order:
   core writes.
 * `SenecaAccess.Entity`: the gathered query, what a check reads of what it is passed, a
   derived value that is missing, entity operations, and what each operation checks.
+* `SenecaAccess.Message`: the check of a message that names no entity, which is the rule
+  itself, and where it parts from the entity check.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
-* `SenecaAccess.EntityExamples`: the engine applied to concrete entities.
+* `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
+  that names no entity.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
