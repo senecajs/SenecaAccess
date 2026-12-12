@@ -168,7 +168,7 @@ ruling was confirmed.
 The maintainer also confirmed how statement 27 is read: the actor's record
 is among the facts of a message that names no entity.
 
-Four more followed as the last part of the first step was written.
+Four more followed as the last part of the first step was drafted.
 
 35. **A record that lacks a required ownership field** counts as no record.
     The configuration says which ownership fields the record of each kind
@@ -253,6 +253,11 @@ three readings.
 - A message that names no entity is asked by the rule itself, about the
   message, the system values and the actor's record (`Policy.AllowsMessage`,
   `Policy.checkMessage`). It was added on 2026-12-11, as statement 27 rules.
+- A policy is defined only where each of its patterns gives each key once
+  (`Policy.define`), as statement 26 rules. A stored policy is a list of
+  clauses that may leave the acting user's id open, and it is built for a
+  user (`StoredPolicy`, `StoredPolicy.build`), as statements 30 and 32
+  rule. Both are parts of the first step of section 8.
 
 Four things are absent, and this plan adds them.
 

@@ -250,22 +250,26 @@ they are questions 12, 5 and 13.
   entity from the records of the actors they name, as it completes a
   context. It refuses the save where they disagree, where an actor they name
   has no record, or where the kind of entity has no field for a kind they
-  give. The record of an actor is an entity too, and the same holds for its
-  ownership fields. It is completed from the records of the actors that
-  those fields name, and never from its own stored record. So the record of
-  the project `p0` can be moved from `o0` to `o1`: the update is completed
-  from the record of `o1`.
+  give. A check then reads the entity alone, and a store can narrow a list
+  by the fields. Proposed with it, and not in the words of the ruling: the
+  record of an actor is an entity too, and the same holds for its ownership
+  fields. It is completed from the records of the actors that those fields
+  name, and never from its own stored record. So the record of the project
+  `p0` can be moved from `o0` to `o1`: the update is completed from the
+  record of `o1`.
 - **A message's own ids repeat the context (option M).** "Within" covers
   entities. A message that names no entity and holds `org_id: 'o1'` as a
   plain key escapes it, and an action that reads that key works in `o1`
   under a policy of `o0`. So a key of such a message that the configuration
   names as an ownership field has to equal the id that the completed context
   gives its kind. A key for a kind that the completed context does not give
-  is refused. An action that reads only the context needs no such key. A
-  message about another user therefore names that user in the context. An
-  administrator of `o0` who removes `u9` from it sends the message in the
-  context `{ org: o0, user: u9 }`. The acting user's own policy is then out
-  of force, and a role of the organisation has to grant the message.
+  is refused, and so is a key that differs. An action that reads the key
+  then works only where the policies in force hold, and an action that reads
+  only the context needs no such key. A message about another user therefore
+  names that user in the context. An administrator of `o0` who removes `u9`
+  from it sends the message in the context `{ org: o0, user: u9 }`. The
+  acting user's own policy is then out of force, and a role of the
+  organisation has to grant the message.
 - **A stored pattern does not test where the request is.** It names no
   system value of a kind, such as `$org`. Otherwise an exclusion on
   `$project` would be escaped by a context that names no project, and a
@@ -670,14 +674,18 @@ of questions 7 and 14 was ruled on 2026-12-12 as well.
     it. The other choices were to check the write where the new member lies
     as well, and to leave the placing of a membership to the application.
 12. **Does an entity carry every kind of where it lies?** Ruled: yes. The
-    plugin completes the ownership fields on a save, and refuses a save
-    where they disagree. The configuration says which ownership fields the
-    record of each kind of actor must carry, and a record that lacks one
-    counts as no record: its actor is in no reach, and nothing is reached
-    through it. The other choices were to check the fields and fill none,
-    or to look up the nearest owner's record at each check. For a record
-    that lacks a field they were to refuse every request of its members, or
-    to give the actor the scope that the record does give.
+    plugin completes the ownership fields on a save, from the records of the
+    actors that they name. It refuses a save where they disagree, where an
+    actor that they name has no record, or where the kind of entity has no
+    field for a kind that they give. A check then reads the entity alone,
+    and a store can narrow a list by the fields. The configuration says
+    which ownership fields the record of each kind of actor must carry, and
+    a record that lacks one counts as no record: its actor is in no reach,
+    and nothing is reached through it. The other choices were to check the
+    fields and fill none, or to look up the nearest owner's record at each
+    check. For a record that lacks a field they were to refuse every request
+    of its members, or to give the actor the scope that the record does
+    give.
 13. **May a stored pattern name a system value of a kind?** Ruled: no, and
     a policy whose pattern names one is refused when it is defined. Ruled
     as well, on 2026-12-12: a pattern may name a field that building also

@@ -50,9 +50,9 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   itself. One more ruling answers a point that the first step of the Lean
   raised: a user whose id is the text `*`. [Section
   3](#3-what-the-maintainer-has-ruled) has the rulings.
-- **24 questions wait on the maintainer**, with the rest of one that is
-  ruled in part. [Section 6](#6-the-questions) lists every question, ruled
-  or open.
+- **24 questions wait on the maintainer**, with the rest of the plan's
+  question 12, which is ruled in part. [Section 6](#6-the-questions) lists
+  every question, ruled or open.
 - **The plugin is not written.**
 
 ## 2. Where everything is
@@ -325,14 +325,17 @@ bear on it.
   it on each save.** The plugin fills the ownership fields from the records
   of the actors that they name. It refuses the save where they disagree,
   where an actor that they name has no record, or where the kind of entity
-  has no field for a kind that they give
+  has no field for a kind that they give. A check then reads the entity
+  alone, and a store can narrow a list by the fields
   ([contexts.md](access-resolution/contexts.md) section 3).
 - **A key of a message that names no entity repeats the completed
   context**, where the configuration names the key as an ownership field,
   as it does `org_id`. The key must equal the id that the completed context
   gives its kind, and a key for a kind that the completed context does not
-  give is refused. A message about another user therefore names that user
-  in the context ([contexts.md](access-resolution/contexts.md) section 3).
+  give is refused. An action that reads the key then works only where the
+  policies in force hold. A message about another user therefore names
+  that user in the context
+  ([contexts.md](access-resolution/contexts.md) section 3).
 - **The Lean is done in the plan's nine steps, in the plan's order.** A
   large step may be split into several pull requests, each with its own
   independent review. Step 1 is done as three: stored policies, the prepared
@@ -1053,6 +1056,13 @@ From [dynamodb.md section
     exclusion (`StoredPolicy.allowsEntity_policy_iff`). The specification
     says both, and `StoredExamples.lean` shows them. Whether an exclusion
     may leave a value open is for the maintainer.
+  - **The refusal for the id `*` covers every open value**, one in an
+    exclusion among them. The ruling's reason is that the filled pattern
+    would grant what every user owns. A filled exclusion would take more
+    away, and grant nothing. So for a stored policy whose only open value
+    is in an exclusion the reason does not apply, and the refusal is kept
+    all the same: it is one rule for every open value, and it fails
+    closed.
   - **Any key that a policy may name can be left open**, and any number of
     the keys of one pattern. The ruling says "a value", and the plan uses
     it on a plain field of the entity (statements 30 and 31). So a key of
@@ -1066,10 +1076,14 @@ From [dynamodb.md section
   - **The id is an argument, and nothing ties it to the check.**
     `StoredPolicy.build` takes the id as it is given. The specification
     does not yet say who the acting user is, nor that the id is that of
-    the actor which the check is given. Both come with actors. Nothing
-    says what is built where there is no acting user. By statement 24 a
-    message with no identification is the system's own or is refused, so
-    the plan builds no stored policy of an actor for one.
+    the actor which the check is given. Both come with actors. So a
+    policy that is built for alice can be asked with bob's facts, and it
+    then answers as if bob were alice. Nothing says what is built where
+    there is no acting user. The empty text is an id like any other: a
+    policy that is built for it allows a note whose owner is the empty
+    text. By statement 24 a message with no identification is the system's
+    own or is refused, so the plan builds no stored policy of an actor for
+    one.
   - **When the check of the keys is made is not fixed.** Whether a stored
     policy can be defined does not depend on the user
     (`StoredPolicy.definable_policy_congr`). So an implementation could

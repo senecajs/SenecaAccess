@@ -30,8 +30,9 @@ example : members.policy "alice" = Policy.ofClauses
 /-- What is known about bob. -/
 def bob := queryOf [("@actor.user", "bob")]
 
--- Alice saves her own note, and not a colleague's. Bob saves his, by the policy that
--- the same stored policy gives for him.
+-- Alice loads a note of `acme`, whoever owns it. She saves her own note, and not a
+-- colleague's. Bob saves his, by the policy that the same stored policy gives for him.
+example : (members.policy "alice").AllowsEntity reading alice colleague := by decide
 example : (members.policy "alice").AllowsEntity saving alice own := by decide
 example : ¬ (members.policy "alice").AllowsEntity saving alice colleague := by decide
 example : (members.policy "bob").AllowsEntity saving bob colleague := by decide
@@ -49,6 +50,15 @@ example : (members.policy 7).AllowsEntity saving seven
 example : ¬ (members.policy 7).AllowsEntity saving seven
     (queryOf [("@id", "n4"), ("@owner", "7")]) := by decide
 
+-- The id is an argument of the building, and nothing here ties it to the actor of the
+-- check. The policy built for alice, asked with bob's facts, answers as it does for her.
+example : (members.policy "alice").AllowsEntity saving bob own := by decide
+
+-- The empty text is an id like any other.
+example : members.build "" = .ok (members.policy "") := by decide
+example : (members.policy "").AllowsEntity saving alice
+    (queryOf [("@id", "n6"), ("@owner", "")]) := by decide
+
 -- For a user whose id is the text `*`, the filled pattern would take every owner. So
 -- the stored policy is not built for that user.
 example : (members.policy "*").AllowsEntity saving alice colleague := by decide
@@ -61,6 +71,7 @@ def readers : StoredPolicy :=
 example : readers.hasOpen = false := by decide
 example : readers.build "*" = .ok (readers.policy "*") := by decide
 example : readers.policy "*" = readers.policy "alice" := by decide
+example : readers.build "*" = readers.build "alice" := by decide
 
 /-- A stored policy with an open value in an exclusion: a member saves any note of
 `acme` but their own. -/

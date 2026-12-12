@@ -1027,7 +1027,9 @@ anything beyond Lean's three standard axioms: `propext`,
   equal to a value of another, unless the pattern value is the star, which
   takes any value of any type. The text `*` cannot be asked for as an exact
   value. Keeping that text out of the values written into permissions is
-  the calling code's part: see [Escaping the star](#escaping-the-star).
+  the calling code's part: see [Escaping the star](#escaping-the-star). For
+  the id that fills an open value of a stored policy, the building does
+  it: see [Stored policies](#stored-policies).
 - Only the top-level properties of a message are visible.
 - Permissions only allow. Exclusions belong to a policy, and a policy has
   no other way to refuse.
