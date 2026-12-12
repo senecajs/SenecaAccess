@@ -363,31 +363,67 @@ derived value and every system value, when the names follow the grammar
 `isPolicyKey_markDerived`, `isPolicyKey_markSystem`). It may not name the
 key that says a record was passed.
 
-A policy that is not well formed can name a key that a well formed one
-cannot: one that names `@org.` tests whether the record `org` was passed.
-An implementation refuses such a policy when the policy is defined, with
-an error that names a key the policy names and that a policy may not name
-(`Policy.define`, `PolicyError`). It can, as whether a policy is well
-formed can be computed.
+A policy gives each key once (`Policy.KeyedOnce`) when no pattern of it,
+granted or excluded, gives one key twice. The rule reads every pair of a
+pattern, and a router keeps one value for a key, the one given last. So
+the two can answer differently for a pattern that gives a key twice. A
+pattern that asks `a` for the value `1`, and then asks `a` with the star,
+matches only a query in which `a` is `1`. A router keeps the star for
+`a`, and finds the pattern whatever value `a` has. The two do not differ
+for every such pattern: a pair written twice changes nothing. The entity
+check would ask an excluded one in a way of its own: no query matches a
+pattern that asks one key for two different exact values, but where the
+key was left out both pairs count as met, and the exclusion applies.
+Whether a policy gives each key once can be computed.
 
-- It gives the policy back exactly when the policy is well formed
-  (`Policy.define_eq_ok_iff`, `Policy.define_of_wellFormed`).
+A policy can be defined (`Policy.Definable`) when it is well formed and
+gives each key once. A policy that is not well formed can name a key that
+a well formed one cannot: one that names `@org.` tests whether the record
+`org` was passed. An implementation refuses a policy that cannot be
+defined when the policy is defined, with an error that names a key: one
+that a policy may not name, or one that a pattern gives twice
+(`Policy.define`, `PolicyError`). It can, as whether a policy can be
+defined can be computed.
+
+- It gives the policy back exactly when the policy can be defined
+  (`Policy.define_eq_ok_iff`, `Policy.define_of_definable`).
 - An error it gives is true of the policy: the key is one the policy
-  names, and one a policy may not name (`Policy.holds_of_define`,
-  `PolicyError.Holds`).
-- Some error is true of a policy exactly when it is not well formed
-  (`Policy.exists_holds_iff_not_wellFormed`).
+  names and a policy may not name, or one that a pattern of the policy
+  gives twice (`Policy.holds_of_define`, `PolicyError.Holds`).
+- Some error is true of a policy exactly when it cannot be defined
+  (`Policy.exists_holds_iff_not_definable`).
 
-Where a policy names more than one such key, the specification does not
-fix which one is reported. The merge of well formed policies is well
-formed (`Policy.WellFormed.merge`), and so is a well formed policy as it
-is asked of a query (`Policy.WellFormed.asked`). So a merge of policies
-that were given back needs no second check. A policy built in another way,
+Where more than one error is true of a policy, the specification does not
+fix which one is reported. The merge of policies that can be defined can
+be defined (`Policy.Definable.merge`), and so can such a policy as it is
+asked of a query (`Policy.Definable.asked`). So a merge of policies that
+were given back needs no second check. A policy built in another way,
 such as by excluding a permission from one, is defined as a whole.
 
-The entity check, and `Policy.check`, are defined for every policy, well
-formed or not, and say what a policy that is not would answer. An
-implementation makes no check with a policy it refused.
+Two patterns are put together as one (`joinPattern`). Put end to end they
+would say what both match, and give twice each key that both name. The
+pairs of the second are instead put with the first one at a time, and no
+key is added that is named already. The one pattern matches exactly the
+queries that both match (`matches_joinPattern_iff`), and it gives each key
+once where the first pattern does, whatever the second repeats
+(`nodup_keys_joinPattern`). For a first pattern that gives each key once:
+
+- where one asks a key for a value and the other asks it with the star,
+  the value is kept;
+- where both ask a key for the same value, or both with the star, the pair
+  is kept once;
+- where the two ask one key for two values, no query matches both, and no
+  pattern is given.
+
+The keys of the one pattern begin with the keys of the first, in their
+order (`keys_joinPattern`), so a first pattern that gives a key twice keeps
+it twice. The one pattern names no key that the two do not name
+(`keys_joinPattern_subset`). `Policy.both` is built on it: see
+[Coverage](#coverage).
+
+The entity check, and `Policy.check`, are defined for every policy,
+whether it can be defined or not, and say what one that cannot would
+answer. An implementation makes no check with a policy it refused.
 
 ### Derived values
 
@@ -551,10 +587,10 @@ which the two differ.
   around allows it (`Policy.allowsMessage_excluding_of_unfilled`).
 - **A system value that is not filled can let a message pass.** For an
   entity, leaving a fact out never helps. For a message it can. For every
-  name that a system value can have, some well formed policy allows a
-  message while the value is not filled, and refuses it once the value is
-  filled (`Policy.checkMessage_unfilled_exists`). An exclusion on a system
-  value keeps a message out only where the core fills that value.
+  name that a system value can have, some policy that can be defined
+  allows a message while the value is not filled, and refuses it once the
+  value is filled (`Policy.checkMessage_unfilled_exists`). An exclusion on
+  a system value keeps a message out only where the core fills that value.
 - **No fact about an entity is read.** A field of an entity, a field of a
   named record other than the actor's, and a derived value have no value
   for a message (`gatherMessage_markField`,
@@ -610,9 +646,9 @@ error.
   under a key that no well formed policy names. To a policy it is a value
   that was not filled.
 
-The message check is defined for every policy, well formed or not, as the
-entity check is. `SenecaAccess/EntityExamples.lean` works the cases
-through, under "A message that names no entity".
+The message check is defined for every policy, whether it can be defined
+or not, as the entity check is. `SenecaAccess/EntityExamples.lean` works
+the cases through, under "A message that names no entity".
 
 ## The found value
 
@@ -664,7 +700,11 @@ any key order (`Permission.toRouter_valid`). A permission is well keyed
 (`Permission.WellKeyed`) when each of its patterns gives each key once and
 has no empty key. The router that holds a well keyed permission finds
 something exactly when the permission permits
-(`Permission.find_toRouter_isSome_iff`).
+(`Permission.find_toRouter_isSome_iff`). The patterns of a policy that can
+be defined are well keyed (`Policy.Definable.wellKeyed_patterns`). That is
+why a policy with a pattern that gives one key twice is refused when it is
+defined: the stored form of every pattern of a policy then matches what
+the pattern matches.
 
 ## Escaping the star
 
@@ -785,7 +825,9 @@ hold for every one of them.
 No faster method is stated here yet. A plan for the first of them, and for
 the actors, contexts and ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
-working paper, and nothing in it is adopted.
+working paper. What the maintainer has ruled of it is adopted, and the
+rest is proposed. This page relies on none of it: a ruling that the
+specification states is stated here in full.
 
 ## What is proved
 
@@ -836,9 +878,12 @@ working paper, and nothing in it is adopted.
 | With the names as the conditions say, a policy may name the key of every fact the calling code passes, apart from the key that says a record was passed | `isPolicyKey_of_wellNamed` |
 | A well formed policy may name the key of every field, field of a named record, derived value and system value whose names follow the grammar | `isPolicyKey_markField`, `isPolicyKey_markRecordField`, `isPolicyKey_markDerived`, `isPolicyKey_markSystem` |
 | The key that says a record was passed is not a key that a policy may name | `isPolicyKey_markRecord` |
-| Whether a policy is well formed can be computed | the `Decidable` instance for `Policy.WellFormed`     |
-| A policy is given back when it is defined exactly when it is well formed, and is otherwise refused with an error that is true of it | `Policy.define_eq_ok_iff`, `Policy.holds_of_define`, `Policy.exists_holds_iff_not_wellFormed` |
-| The merge of well formed policies is well formed, and so is a well formed policy as it is asked | `Policy.WellFormed.merge`, `Policy.WellFormed.asked` |
+| Whether a policy is well formed, whether it gives each key once, and whether it can be defined can each be computed | the `Decidable` instances for `Policy.WellFormed`, `Policy.KeyedOnce` and `Policy.Definable` |
+| A policy is given back when it is defined exactly when it can be defined: it is well formed, and each of its patterns gives each key once. It is otherwise refused with an error that is true of it | `Policy.define_eq_ok_iff`, `Policy.holds_of_define`, `Policy.exists_holds_iff_not_definable` |
+| The merge of policies that can be defined can be defined, and so can such a policy as it is asked | `Policy.Definable.merge`, `Policy.Definable.asked` |
+| The patterns of a policy that can be defined are well keyed, so the router that holds them finds something exactly when they permit | `Policy.Definable.wellKeyed_patterns` |
+| Two patterns as one match exactly the queries that both match. The one pattern gives each key once where the first does. Its keys begin with the keys of the first, and it names no key that the two do not | `matches_joinPattern_iff`, `nodup_keys_joinPattern`, `keys_joinPattern`, `keys_joinPattern_subset` |
+| What two policies that can be defined both allow can be defined | `Policy.Definable.both`, `Policy.KeyedOnce.both`, `Policy.WellFormed.both` |
 | Leaving a derived value, a system value or a record out never helps | `Policy.AllowsEntity.supply`, `Policy.AllowsEntity.supply_derived`, `Policy.AllowsEntity.supply_system`, `Policy.AllowsEntity.supply_record` |
 | With nothing left out, the entity check is the rule | `Policy.allowsEntity_iff_allows`, `Policy.allowsEntity_iff_allows_of_passed` |
 | The entity check allows nothing the rule does not | `Policy.AllowsEntity.allows`                       |
@@ -856,7 +901,7 @@ working paper, and nothing in it is adopted.
 | The message check is the rule on the gathered query: a single grant, a merge, an exclusion as it is written, a flat list of clauses, and default deny | `Policy.allowsMessage_grant`, `Policy.allowsMessage_union`, `Policy.allowsMessage_merge`, `Policy.allowsMessage_excluding`, `Policy.allowsMessage_iff_clauses`, `Policy.not_allowsMessage_of_grants_eq_nil` |
 | A pattern that tests a key with no value matches no query | `not_matches_of_eq_none`                             |
 | An exclusion that tests a fact which is not there excludes no message: a system value that was not filled, or a derived value | `Policy.allowsMessage_excluding_of_missing`, `Policy.allowsMessage_excluding_of_unfilled`, `Policy.allowsMessage_excluding_of_derived` |
-| A system value that is not filled can let a message pass: some well formed policy allows a message while the value is not filled, and refuses it once it is | `Policy.checkMessage_unfilled_exists` |
+| A system value that is not filled can let a message pass: some policy that can be defined allows a message while the value is not filled, and refuses it once it is | `Policy.checkMessage_unfilled_exists` |
 | What two policies both allow, for a message that names no entity. `Policy.both` of a policy and a grant that asks with the star for a system value allows a message exactly when the policy allows it and the core filled the value | `Policy.allowsMessage_both_iff`, `Policy.allowsMessage_both_filled_iff` |
 | The message check allows whatever the entity check allows with no entity | `Policy.AllowsEntity.allowsMessage`, `Policy.checkMessage_of_check` |
 | Where nothing that an exclusion tests was left out, the message check is the entity check with no entity, and so for a policy with no exclusion | `Policy.allowsMessage_iff_allowsEntity`, `Policy.allowsMessage_iff_allowsEntity_of_exclusions_eq_nil`, `Policy.checkMessage_eq_check` |
@@ -974,7 +1019,9 @@ anything beyond Lean's three standard axioms: `propext`,
   says.
 - The rule gives every list of pairs a meaning. A pattern as a router
   holds it gives each key once, as an object's properties do, and has no
-  empty key, which patrun refuses.
+  empty key, which patrun refuses. A policy with a pattern that gives one
+  key twice is refused when it is defined (`Policy.define`), so an
+  implementation makes no check with one.
 - The found value is the answer of one router. An implementation that uses
   the found value, or the star, needs patrun 8.0.0 or later: patrun 7.3.0
   finds another pattern for some queries, and reads `*` as an exact value.
@@ -1012,8 +1059,11 @@ rules a policy decides. The examples are proofs, under
 that allows what two policies both allow can be built from the three
 constructors there are (`Policy.both`, `Policy.allows_both_iff`), and the
 same holds for an entity and for a message that names no entity
-(`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). It also
-states limits that the analyses meet:
+(`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). It puts
+each pattern that the one grants with each pattern that the other grants,
+as one pattern (`joinPattern`), and keeps the exclusions of both as they
+are written. So it can be defined where the two policies can
+(`Policy.Definable.both`). It also states limits that the analyses meet:
 
 | Limit | Where |
 | ----- | ----- |
@@ -1041,7 +1091,7 @@ states limits that the analyses meet:
   is wrong and how.
   `Policy.define` gives `Except PolicyError Policy`: `.ok policy`, the
   policy given back, or `.error error`, which names a key that a policy
-  may not name.
+  may not name, or one that a pattern gives twice.
 - `open Patrun` near the top of each file lets it use patrun's names
   without the prefix: there `Matches` is `Patrun.Matches`.
 - A `Query` is a function. `query key` is the value the query gives the
@@ -1069,7 +1119,7 @@ states limits that the analyses meet:
   proved `by decide`, which runs the decision procedure and accepts the
   answer only if it is the one stated.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
-  is well formed is `by decide +kernel`, which has Lean's kernel run the
+  can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
   within its depth of recursion.
 
@@ -1098,4 +1148,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

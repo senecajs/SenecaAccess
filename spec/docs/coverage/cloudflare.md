@@ -556,8 +556,10 @@ sign-in an SSO domain requires.
   invitation takes no permission, but the filter and the dates. The
   token's policy is `Policy.both` of these and its owner's policy.
 - **An account token.** The same, without an owner, and with the token's
-  `@account` added to every pattern. It verifies itself, through its
-  account, held to its filter and its dates.
+  `@account` put with every pattern, as one pattern (`Permission.both`).
+  A pattern that names another account gives none, as no query matches
+  both. It verifies itself, through its account, held to its filter and
+  its dates.
 - **A temporary credential.** Its operations on its `@bucket`, at its
   `@object_key` values or with `%within_prefixes: true`, with
   `%within_validity: true`, put by `Policy.both` with its parent token's
@@ -579,8 +581,9 @@ sign-in an SSO domain requires.
   `%sso_domain_user: true` is allowed only through a grant of
   `$sign_in: sso`, put with the rest by `Policy.both`.
 
-Every key each policy names is one a policy may name: the policy of every
-principal of the world is proved well formed.
+Every key each policy names is one a policy may name, and each pattern
+gives each key once: the policy of every principal of the world is proved
+to be one that can be defined (`Policy.Definable`).
 
 Three properties hold for every world, on the entity check: a user token
 allows nothing its owner does not (`userToken_within_owner`), a Global API
@@ -794,6 +797,6 @@ lake build --wfail SenecaAccess.Coverage.Cloudflare
 ```
 
 The build passes with no warning. Every rule example is a proof by
-`decide`, and the well formedness of each policy a proof by
+`decide`, and that each policy can be defined a proof by
 `decide +kernel`. The Lean is
 [`SenecaAccess/Coverage/Cloudflare.lean`](../../SenecaAccess/Coverage/Cloudflare.lean).

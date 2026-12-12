@@ -402,25 +402,27 @@ def carl : Actor :=
 /-- Ada, an admin. -/
 def ada : Actor := ⟨"ada", "active", [.role .admin], []⟩
 
-/-! ## Every policy is well formed
+/-! ## Every policy can be defined
 
 Every key that the policy of each actor of the world names is one a policy
-may name. The larger policies list more keys than the elaborator's `decide`
-walks within its depth of recursion, so the kernel checks each policy
-(`decide +kernel`).
+may name, and each pattern of it gives each key once. So each policy can be
+defined (`Policy.Definable`), and an implementation is given it back when
+it defines it (`Policy.define`). The larger policies list more keys than
+the elaborator's `decide` walks within its depth of recursion, so the
+kernel checks each policy (`decide +kernel`).
 -/
 
-example : (policyOf visitor).WellFormed := by decide +kernel
-example : (policyOf guest).WellFormed := by decide +kernel
-example : (policyOf guestWithOpenReturn).WellFormed := by decide +kernel
-example : (policyOf alice).WellFormed := by decide +kernel
-example : (policyOf aliceDisabled).WellFormed := by decide +kernel
-example : (policyOf bob).WellFormed := by decide +kernel
-example : (policyOf sam).WellFormed := by decide +kernel
-example : (policyOf sue).WellFormed := by decide +kernel
-example : (policyOf fran).WellFormed := by decide +kernel
-example : (policyOf carl).WellFormed := by decide +kernel
-example : (policyOf ada).WellFormed := by decide +kernel
+example : (policyOf visitor).Definable := by decide +kernel
+example : (policyOf guest).Definable := by decide +kernel
+example : (policyOf guestWithOpenReturn).Definable := by decide +kernel
+example : (policyOf alice).Definable := by decide +kernel
+example : (policyOf aliceDisabled).Definable := by decide +kernel
+example : (policyOf bob).Definable := by decide +kernel
+example : (policyOf sam).Definable := by decide +kernel
+example : (policyOf sue).Definable := by decide +kernel
+example : (policyOf fran).Definable := by decide +kernel
+example : (policyOf carl).Definable := by decide +kernel
+example : (policyOf ada).Definable := by decide +kernel
 
 /-! ## The records every check is passed
 

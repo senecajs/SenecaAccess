@@ -214,7 +214,8 @@ as the grammar says is as one left out.
 A policy that names a key a policy may not name, such as `@org.`, is not
 well formed. An implementation refuses it when it is defined, with an
 error that names the key (`Policy.define`, `PolicyError`), and makes no
-check with it.
+check with it. It refuses in the same way a policy with a pattern that
+gives one key twice.
 
 `SenecaAccess/EntityExamples.lean` has a message that writes `@org` and
 `@private` as if it could state them, and is refused all the same.
@@ -360,7 +361,8 @@ an empty key. A permission is well keyed (`Permission.WellKeyed`) when each
 of its patterns gives each key once, as an object's properties do, and has
 no empty key. The router that holds a well keyed permission finds something
 exactly when the permission permits (`Permission.find_toRouter_isSome_iff`),
-with any key order.
+with any key order. The patterns of a policy that can be defined are well
+keyed (`Policy.Definable.wellKeyed_patterns`).
 
 One thing the found value cannot do: a router holds one value per pattern.
 If two sources grant the same pattern, only the data added last is kept

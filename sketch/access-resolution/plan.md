@@ -235,8 +235,8 @@ To be proved, all from theorems the specification has:
   `Policy.allows_union_self`);
 - a new membership never takes access away (`Policy.Allows.union_left`,
   `Policy.mem_visible_mono`);
-- the policy that applies is well formed where each owned policy is
-  (`Policy.WellFormed.merge`).
+- the policy that applies can be defined where each owned policy can
+  (`Policy.Definable.merge`).
 
 The second point has a cost that must be said plainly. An exclusion sits
 inside the policy of one actor. It cannot take away what the policy of
@@ -444,18 +444,21 @@ implemented. The methods are grouped by what they save.
   its exclusions. A request is allowed when the prepared policy of some
   actor in force for it allows it. Rests on `Policy.allows_merge` and
   `Permission.find_toRouter_isSome_iff`. Two conditions go with it. Each
-  pattern gives each key once (`Permission.WellKeyed`): a router keeps one
-  value for a key, and the specification reads a pattern that gives a key
-  two values as one that matches nothing. And an exclusion is asked as the
-  specification asks it, where a pair whose fact was left out counts as met
-  (`Policy.asked`). A router of the exclusion as written does not do that.
-  So an exclusion is prepared once for each set of its keys that can be left
-  out, with those pairs removed, or it is tested without a router. That is
-  for a request on an entity. For a message that names no entity an
-  exclusion is asked as it is written (statement 27), and a router of the
-  exclusion as written is right. An exclusion stays inside the policy it was
-  written in. loading.md section 3 adds a second form, one router for all
-  the clauses of a policy.
+  pattern gives each key once (`Permission.WellKeyed`): the rule reads
+  every pair of a pattern, and a router keeps one value for a key, the one
+  given last. So a pattern that gives a key two different exact values
+  matches nothing by the rule, and as a router holds it matches where the
+  key has the second. The patterns of a policy that was defined meet the
+  condition (`Policy.Definable.wellKeyed_patterns`). And an exclusion is
+  asked as the specification asks it, where a pair whose fact was left out
+  counts as met (`Policy.asked`). A router of the exclusion as written does
+  not do that. So an exclusion is prepared once for each set of its keys
+  that can be left out, with those pairs removed, or it is tested without a
+  router. That is for a request on an entity. For a message that names no
+  entity an exclusion is asked as it is written (statement 27), and a
+  router of the exclusion as written is right. An exclusion stays inside the
+  policy it was written in. loading.md section 3 adds a second form, one
+  router for all the clauses of a policy.
 - **Kept policies and kept memberships.** A prepared policy and an actor
   context are kept between requests. The theorem is conditional: where what
   is kept equals what a fresh read would give, the answers are the same.
@@ -691,8 +694,16 @@ names no entity was defined as statement 27 rules it
    each key once, which `Policy.define` then requires (statement 26), and
    for a request on an entity an exclusion is asked with its left-out pairs
    counted as met. loading.md section 8 lists the parts. The step is done
-   as three pull requests: stored policies, with open values and what
-   `Policy.define` refuses; the prepared policy; and actors and reach.
+   as three pull requests: stored policies, with open values and the
+   refusal of a key given twice; the prepared policy; and actors and reach.
+   The first of the three came as two. The refusal of a key given twice is
+   done: a policy can be defined when it is well formed and each of its
+   patterns gives each key once (`Policy.KeyedOnce`, `Policy.Definable`).
+   With it, two patterns are put together as one, which gives each key once
+   where the first does (`joinPattern`), and `Policy.both` is built on
+   that, so that what it builds can be defined where the two policies can.
+   Stored policies with open values follow. The refusal of a pattern that
+   names a system value of a kind is in step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in

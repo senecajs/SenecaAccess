@@ -711,9 +711,9 @@ examples: `deactivated_allows_nothing`, `expired_guest_allows_nothing`,
 `direct_message_outside_channels`. One theorem is about every policy:
 `no_policy_sees_deadline`, for the failings below. The policy of every
 actor of the world, and of each holder the rules build from them, is proved
-well formed (`Policy.WellFormed`); the kernel checks each. For the same
-holders, `excludedRecords_mem_testedRecords` checks that every record an
-exclusion tests is one that every check passes.
+to be one that can be defined (`Policy.Definable`); the kernel checks
+each. For the same holders, `excludedRecords_mem_testedRecords` checks that
+every record an exclusion tests is one that every check passes.
 
 ## Rules
 

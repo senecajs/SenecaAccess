@@ -299,7 +299,8 @@ Around the whole, three exclusions: `@actor.status: disabled`, any
 every actor, message and entity (`policyOf_refuses_disabled`,
 `policyOf_refuses_audit_write`, `policyOf_refuses_own_role`), and that no
 staff role reads card details (`staffPolicy_refuses_card`). The Lean
-proves the policy of each actor of its world well formed.
+proves that the policy of each actor of its world can be defined
+(`Policy.Definable`).
 
 The builder writes values from the actor's records into patterns: the ids
 of customers, sessions, products, reviews and orders, and a customer's

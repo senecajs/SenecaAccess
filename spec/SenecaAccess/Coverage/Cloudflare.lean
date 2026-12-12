@@ -910,12 +910,14 @@ def TokenPolicy.allows (policy : TokenPolicy) : Bool :=
 /--
 The permissions of a token on their own: each allowing policy, apart from
 the resources it excludes, and apart from whatever a denying policy denies.
-`extra` is added to every pattern.
+`extra` is put with every pattern, as one pattern (`Permission.both`), which
+gives each key once where the pattern does. A pattern that asks a key of
+`extra` for another value gives none.
 -/
 def tokenPermissions (owner : Value) (policies : List TokenPolicy) (extra : Pattern) :
     Policy :=
   (Policy.merge ((policies.filter TokenPolicy.allows).map fun policy =>
-      (Policy.grant ((policy.grants owner).map (· ++ extra))).excluding
+      (Policy.grant (Permission.both (policy.grants owner) [extra])).excluding
         (policy.excludes.map (TokenResource.pairs owner)))).excluding
     ((policies.filter fun policy => !policy.allows).flatMap (TokenPolicy.grants owner))
 
@@ -1501,23 +1503,25 @@ def principals : List Principal :=
     world.accountTokens.map (.accountToken ·.id) ++
     world.tempCredentials.map (.tempCredential ·.id) ++ [.accountTeam]
 
-/-! ### The policy of every actor is well formed
+/-! ### The policy of every actor can be defined
 
 Every key that the policy of each principal names is one a policy may
 name: a key of the message, `@field`, `@record.field`, a derived value or a
-system value.
+system value. And each pattern of it gives each key once. So each policy
+can be defined (`Policy.Definable`), and an implementation is given it back
+when it defines it (`Policy.define`).
 The kernel checks each policy, by `decide +kernel`.
 -/
 
-example : ∀ user ∈ users, (policy (.session user)).WellFormed := by decide +kernel
-example : ∀ user ∈ users, (policy (.globalKey user)).WellFormed := by decide +kernel
-example : ∀ token ∈ world.userTokens, (policy (.userToken token.id)).WellFormed := by
+example : ∀ user ∈ users, (policy (.session user)).Definable := by decide +kernel
+example : ∀ user ∈ users, (policy (.globalKey user)).Definable := by decide +kernel
+example : ∀ token ∈ world.userTokens, (policy (.userToken token.id)).Definable := by
   decide +kernel
-example : ∀ token ∈ world.accountTokens, (policy (.accountToken token.id)).WellFormed := by
+example : ∀ token ∈ world.accountTokens, (policy (.accountToken token.id)).Definable := by
   decide +kernel
 example : ∀ credential ∈ world.tempCredentials,
-    (policy (.tempCredential credential.id)).WellFormed := by decide +kernel
-example : (policy .accountTeam).WellFormed := by decide +kernel
+    (policy (.tempCredential credential.id)).Definable := by decide +kernel
+example : (policy .accountTeam).Definable := by decide +kernel
 
 /-! ## Messages, actors and facts -/
 
@@ -2461,7 +2465,7 @@ def worldAcmeAlone : World :=
       if account.id == ("acme" : Value) then { account with organisation := none } else account }
 
 -- The kernel checks the policy of this world too.
-example : (policyOf worldAcmeAlone (.session "sara")).WellFormed := by decide +kernel
+example : (policyOf worldAcmeAlone (.session "sara")).Definable := by decide +kernel
 example : (policyOf worldAcmeAlone (.session "sara")).AllowsOperation
     (creatingUnder "acme") sara
     (.create (newOrganisation "enterprise" (derived := ssoUser))) := by decide
@@ -2481,7 +2485,7 @@ def worldWithoutOrgOtto : World :=
       organisation.id != "orgOtto" }
 
 -- The kernel checks the policy of this world too.
-example : (policyOf worldWithoutOrgOtto (.session "otto")).WellFormed := by decide +kernel
+example : (policyOf worldWithoutOrgOtto (.session "otto")).Definable := by decide +kernel
 example : (policyOf worldWithoutOrgOtto (.session "otto")).AllowsOperation
     (creatingUnder "eta") (actorOf "otto")
     (.create (newOrganisation "enterprise")) := by decide
@@ -3031,6 +3035,20 @@ example : (policy (.accountToken "at1")).AllowsEntity
 example : ¬ (policy (.accountToken "at1")).AllowsEntity
     (messageOf "verifyToken" "accountTokens") (requestOf "api" "accountToken")
     (accountTokenEntity "at2" "tara") := by decide
+
+/-- An account token of `acme` whose policy names the zones of `beta`. No
+token of the world is like it. -/
+def strayToken : AccountToken :=
+  ⟨"at8", "acme", "sara", [allowOn [.dnsWrite] [.zonesOf "beta"]], false, false⟩
+
+-- Its policy gives four patterns on DNS, and each asks `@account` for `beta`. The token
+-- is held to `@account: acme`, and no query matches both. So none of the four is
+-- granted, and what is left is verifying itself. The policy can be defined.
+example : ((allowOn [.dnsWrite] [.zonesOf "beta"]).grants "at8").length = 4 := by decide
+example : (accountTokenPolicy strayToken).grants =
+    ([[("cmd", "verifyToken"), ("@token", "at8"), ("@account", "acme")]] : Permission) := by
+  decide
+example : (accountTokenPolicy strayToken).Definable := by decide
 
 /-! ## Resources in an account -/
 

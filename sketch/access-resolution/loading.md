@@ -206,9 +206,10 @@ A stored policy becomes a policy of the specification in three moves.
    when some clause grants the query and does not exclude it. That follows
    from `Policy.allows_merge` and `Policy.allows_excluding`.
 2. The result is passed through `Policy.define`. A policy that names a key
-   that a policy may not name is refused with an error
-   (`Policy.define_eq_ok_iff`). Two more refusals are ruled (2026-12-11): a
-   pattern that gives one key twice, and a pattern that names a system value
+   that a policy may not name is refused with an error, and so is one with
+   a pattern that gives one key twice, as ruled on 2026-12-11
+   (`Policy.define_eq_ok_iff`, `Policy.Definable`). One more refusal is
+   ruled, and is not yet in the Lean: a pattern that names a system value
    of a kind.
 3. Each granted pattern is given the ids of a scope that the actor is held
    in, once for each such scope. A granted pattern may already name a field
@@ -248,7 +249,8 @@ shares the result. Two forms rest on the specification.
   patrun router, and its excluded patterns in another. The router finds
   something exactly when the patterns permit the query
   (`Permission.find_toRouter_isSome_iff`), where no pattern has an empty key
-  and each gives each key once (`Permission.WellKeyed`).
+  and each gives each key once (`Permission.WellKeyed`). The patterns of a
+  policy that was defined are such (`Policy.Definable.wellKeyed_patterns`).
 - **One router for all clauses.** Every granted pattern goes in one router.
   A router keeps one data value for a pattern (`Router.get_add_same`), and
   two clauses can grant the same pattern. So the data of a pattern is the
@@ -570,7 +572,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
 ## 8. What this adds to the Lean
 
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
-items are its step 1.
+items are its step 1. Of step 1, the refusal of a pattern that gives one key
+twice is done (`Policy.KeyedOnce`, `Policy.Definable`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open

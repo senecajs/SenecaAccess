@@ -463,7 +463,7 @@ Repositories and teams are named in full, account first, since names are
 unique only within an account; a ruleset is named with its repository,
 and a protection rule by its stored id. Every key is fixed by the kind of
 record, and no key holds an id. The policy of each actor of the world is
-proved well formed.
+proved to be one that can be defined (`Policy.Definable`).
 
 | Record | Gives |
 | ------ | ----- |
@@ -764,8 +764,8 @@ lake build --wfail SenecaAccess.Coverage.GitHub
 
 Each rule has a section in `SenecaAccess/Coverage/GitHub.lean`, with a
 case allowed and a case refused, each proved `by decide`. The policy of
-each actor of the world is proved well formed. The theorems
-`ip_list_refuses_everyone`, `archived_refuses_push` and
+each actor of the world is proved to be one that can be defined. The
+theorems `ip_list_refuses_everyone`, `archived_refuses_push` and
 `refused_with_derived_left_out` hold for every actor the builder can be
 given, and `author_never_approves` and `author_never_reviews_approving`
 for every person, and not only for those of the world.
@@ -773,12 +773,14 @@ for every person, and not only for those of the world.
 out.
 
 Some policies are large. A token that acts for a person is held by
-`Policy.both`, which puts each pattern of the owner's policy with each of
-the token's, so their numbers multiply: the policy of olivia's classic
-token has 18714 keys written, and that of mia's pending fine-grained
-token 64813. The distinct keys stay under fifty (48 and 49 in those two),
-each fixed by the kind of record, so nothing that is data is enumerated.
-The kernel checks each policy (`decide +kernel`).
+`Policy.both`, which puts each pattern that the owner's policy grants with
+each pattern that the token's grants, as one pattern. It gives no pattern
+where the two ask one key for two values, and it leaves out a pair of
+clauses that grants nothing. The largest is the policy of olivia's classic
+token: 637 granted patterns and 53 excluded, with 4890 keys written. The
+distinct keys of a policy stay under fifty (45 in that one, and 49 at
+most), each fixed by the kind of record, so nothing that is data is
+enumerated. The kernel checks each policy (`decide +kernel`).
 
 For every policy of the world, each record that an exclusion tests is
 `org` or `pull_request`, the records every check is passed

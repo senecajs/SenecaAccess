@@ -113,7 +113,7 @@ records, it is asked once for each, and goes ahead only when every answer is
 yes (rules 41, 43 and 65). A list checks each entity it returns as the load
 of that entity (rule 15). After the rules, a section shows records left out
 and the check of the names, and the last sections check the records every
-check passes and prove each actor's policy well formed.
+check passes and prove that each actor's policy can be defined.
 -/
 namespace SenecaAccess.Coverage.Slack
 
@@ -3900,11 +3900,11 @@ example : ((Policy.grant [[]]).excluding
     addingApp (personActor mia) (queryOf (eng.fields ++ eng.derived "w-acme" ++ standing)) := by
   decide
 
--- The two policies written for these cases are well formed, as those the analysis builds
--- are.
-example : ((Policy.grant [[]]).excluding globalExclusions).WellFormed := by decide +kernel
+-- The two policies written for these cases can be defined, as those the analysis builds
+-- can.
+example : ((Policy.grant [[]]).excluding globalExclusions).Definable := by decide +kernel
 example : ((Policy.grant [[]]).excluding
-    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).WellFormed := by
+    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).Definable := by
   decide +kernel
 
 -- A field of the entity is never left out, nor is a field of the actor's record.
@@ -4049,86 +4049,89 @@ theorem excludedRecords_mem_testedRecords :
       record ∈ testedRecords := by
   decide +kernel
 
-/-! ## Well formed policies
+/-! ## Policies that can be defined
 
-Each actor's policy is well formed (`Policy.WellFormed`): every key it
-names, in its grants and in its exclusions, is one a policy may name
-(`isPolicyKey`). The kernel checks each policy, by `decide +kernel`. The
-holders are those of the world and those the rules build from them.
+Each actor's policy can be defined (`Policy.Definable`). It is well formed
+(`Policy.WellFormed`): every key it names, in its grants and in its
+exclusions, is one a policy may name (`isPolicyKey`). And each pattern of
+it gives each key once (`Policy.KeyedOnce`). So an implementation is given
+it back when it defines it (`Policy.define`). The kernel checks each
+policy, by `decide +kernel`. The holders are those of the world and those
+the rules build from them.
 -/
 
-example : (policyOf (.person [paula])).WellFormed := by decide +kernel
-example : (policyOf (.person [olga])).WellFormed := by decide +kernel
-example : (policyOf (.person [adam])).WellFormed := by decide +kernel
-example : (policyOf (.person [adam, adamInTwo])).WellFormed := by decide +kernel
-example : (policyOf (.person [mia])).WellFormed := by decide +kernel
-example : (policyOf (.person [ben])).WellFormed := by decide +kernel
-example : (policyOf (.person [benApprover])).WellFormed := by decide +kernel
-example : (policyOf (.person [gina])).WellFormed := by decide +kernel
-example : (policyOf (.person [sam])).WellFormed := by decide +kernel
-example : (policyOf (.person [gail])).WellFormed := by decide +kernel
-example : (policyOf (.person [dora])).WellFormed := by decide +kernel
-example : (policyOf (.person [nina])).WellFormed := by decide +kernel
-example : (policyOf (.person [oscar])).WellFormed := by decide +kernel
-example : (policyOf (.person [oona])).WellFormed := by decide +kernel
-example : (policyOf (.person [opal])).WellFormed := by decide +kernel
-example : (policyOf (.person [xena])).WellFormed := by decide +kernel
-example : (policyOf (.person [gus])).WellFormed := by decide +kernel
-example : (policyOf (.person [ivan])).WellFormed := by decide +kernel
-example : (policyOf (.person [gwen])).WellFormed := by decide +kernel
-example : (policyOf (.person [zed])).WellFormed := by decide +kernel
-example : (policyOf (.person [wes])).WellFormed := by decide +kernel
-example : (policyOf (.bot helper)).WellFormed := by decide +kernel
-example : (policyOf (.bot herald)).WellFormed := by decide +kernel
-example : (policyOf (.bot relay)).WellFormed := by decide +kernel
-example : (policyOf (.userToken ben [.chatWrite])).WellFormed := by decide +kernel
-example : (policyOf (.userToken ben [.channelsHistory])).WellFormed := by decide +kernel
-example : (policyOf (.userToken mia [.channelsHistory])).WellFormed := by decide +kernel
-example : (policyOf workflow).WellFormed := by decide +kernel
-example : (policyOf picked).WellFormed := by decide +kernel
-example : (policyOf pickedBoard).WellFormed := by decide +kernel
-example : (policyOf (.workflowToken relay gina ["c-plans"])).WellFormed := by decide +kernel
-example : (policyOf (.workflowToken relay ben ["c-plans"])).WellFormed := by decide +kernel
-example : (policyOf (.workflowToken helper mia ["c-plans"])).WellFormed := by decide +kernel
-example : (policyOf (.person [miaOnBoard])).WellFormed := by decide +kernel
-example : (policyOf (.person [benOnBoard])).WellFormed := by decide +kernel
-example : (policyOf (.person [benInOld])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInPlans])).WellFormed := by decide +kernel
-example : (policyOf (.person [benInNotices])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInNotices])).WellFormed := by decide +kernel
-example : (policyOf (.person [miaInNews])).WellFormed := by decide +kernel
-example : (policyOf (.person [miaListedSecret])).WellFormed := by decide +kernel
-example : (policyOf (.person [paulaInOld])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInOld])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInDm])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamOneRecord])).WellFormed := by decide +kernel
-example : (policyOf (.person [benWithZed])).WellFormed := by decide +kernel
-example : (policyOf (.person [miaPairs])).WellFormed := by decide +kernel
-example : (policyOf (.person [xenaPairs])).WellFormed := by decide +kernel
-example : (policyOf (.person [ivanPairs])).WellFormed := by decide +kernel
-example : (policyOf (.person [ivanAll])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInDeal])).WellFormed := by decide +kernel
-example : (policyOf (.person [benManagesDeal])).WellFormed := by decide +kernel
-example : (policyOf (.person [ginaInGroup])).WellFormed := by decide +kernel
-example : (policyOf (.person [adamInTwo])).WellFormed := by decide +kernel
-example : (policyOf (.person [ginaCopier])).WellFormed := by decide +kernel
-example : (policyOf (.person [oscar, oscarOfTwo])).WellFormed := by decide +kernel
+example : (policyOf (.person [paula])).Definable := by decide +kernel
+example : (policyOf (.person [olga])).Definable := by decide +kernel
+example : (policyOf (.person [adam])).Definable := by decide +kernel
+example : (policyOf (.person [adam, adamInTwo])).Definable := by decide +kernel
+example : (policyOf (.person [mia])).Definable := by decide +kernel
+example : (policyOf (.person [ben])).Definable := by decide +kernel
+example : (policyOf (.person [benApprover])).Definable := by decide +kernel
+example : (policyOf (.person [gina])).Definable := by decide +kernel
+example : (policyOf (.person [sam])).Definable := by decide +kernel
+example : (policyOf (.person [gail])).Definable := by decide +kernel
+example : (policyOf (.person [dora])).Definable := by decide +kernel
+example : (policyOf (.person [nina])).Definable := by decide +kernel
+example : (policyOf (.person [oscar])).Definable := by decide +kernel
+example : (policyOf (.person [oona])).Definable := by decide +kernel
+example : (policyOf (.person [opal])).Definable := by decide +kernel
+example : (policyOf (.person [xena])).Definable := by decide +kernel
+example : (policyOf (.person [gus])).Definable := by decide +kernel
+example : (policyOf (.person [ivan])).Definable := by decide +kernel
+example : (policyOf (.person [gwen])).Definable := by decide +kernel
+example : (policyOf (.person [zed])).Definable := by decide +kernel
+example : (policyOf (.person [wes])).Definable := by decide +kernel
+example : (policyOf (.bot helper)).Definable := by decide +kernel
+example : (policyOf (.bot herald)).Definable := by decide +kernel
+example : (policyOf (.bot relay)).Definable := by decide +kernel
+example : (policyOf (.userToken ben [.chatWrite])).Definable := by decide +kernel
+example : (policyOf (.userToken ben [.channelsHistory])).Definable := by decide +kernel
+example : (policyOf (.userToken mia [.channelsHistory])).Definable := by decide +kernel
+example : (policyOf workflow).Definable := by decide +kernel
+example : (policyOf picked).Definable := by decide +kernel
+example : (policyOf pickedBoard).Definable := by decide +kernel
+example : (policyOf (.workflowToken relay gina ["c-plans"])).Definable := by decide +kernel
+example : (policyOf (.workflowToken relay ben ["c-plans"])).Definable := by decide +kernel
+example : (policyOf (.workflowToken helper mia ["c-plans"])).Definable := by decide +kernel
+example : (policyOf (.person [miaOnBoard])).Definable := by decide +kernel
+example : (policyOf (.person [benOnBoard])).Definable := by decide +kernel
+example : (policyOf (.person [benInOld])).Definable := by decide +kernel
+example : (policyOf (.person [adamInPlans])).Definable := by decide +kernel
+example : (policyOf (.person [benInNotices])).Definable := by decide +kernel
+example : (policyOf (.person [adamInNotices])).Definable := by decide +kernel
+example : (policyOf (.person [miaInNews])).Definable := by decide +kernel
+example : (policyOf (.person [miaListedSecret])).Definable := by decide +kernel
+example : (policyOf (.person [paulaInOld])).Definable := by decide +kernel
+example : (policyOf (.person [adamInOld])).Definable := by decide +kernel
+example : (policyOf (.person [adamInDm])).Definable := by decide +kernel
+example : (policyOf (.person [adamOneRecord])).Definable := by decide +kernel
+example : (policyOf (.person [benWithZed])).Definable := by decide +kernel
+example : (policyOf (.person [miaPairs])).Definable := by decide +kernel
+example : (policyOf (.person [xenaPairs])).Definable := by decide +kernel
+example : (policyOf (.person [ivanPairs])).Definable := by decide +kernel
+example : (policyOf (.person [ivanAll])).Definable := by decide +kernel
+example : (policyOf (.person [adamInDeal])).Definable := by decide +kernel
+example : (policyOf (.person [benManagesDeal])).Definable := by decide +kernel
+example : (policyOf (.person [ginaInGroup])).Definable := by decide +kernel
+example : (policyOf (.person [adamInTwo])).Definable := by decide +kernel
+example : (policyOf (.person [ginaCopier])).Definable := by decide +kernel
+example : (policyOf (.person [oscar, oscarOfTwo])).Definable := by decide +kernel
 
 -- The holders that a section writes in place, each varying one record of the world, and
 -- the last workflow token of `holders`.
-example : (policyOf (.person [{ ben with managed := ["c-board"] }])).WellFormed := by
+example : (policyOf (.person [{ ben with managed := ["c-board"] }])).Definable := by
   decide +kernel
-example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).WellFormed := by
+example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).Definable := by
   decide +kernel
-example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).WellFormed := by
+example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).Definable := by
   decide +kernel
-example : (policyOf (.person [{ gina with delegations := [.connectApprover] }])).WellFormed := by
+example : (policyOf (.person [{ gina with delegations := [.connectApprover] }])).Definable := by
   decide +kernel
-example : (policyOf (.person [{ gina with delegations := [.appManager] }])).WellFormed := by
+example : (policyOf (.person [{ gina with delegations := [.appManager] }])).Definable := by
   decide +kernel
-example : (policyOf (.person [{ xena with channels := [] }])).WellFormed := by decide +kernel
-example : (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).WellFormed := by
+example : (policyOf (.person [{ xena with channels := [] }])).Definable := by decide +kernel
+example : (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).Definable := by
   decide +kernel
-example : (policyOf (.workflowToken relay mia ["c-eng"])).WellFormed := by decide +kernel
+example : (policyOf (.workflowToken relay mia ["c-eng"])).Definable := by decide +kernel
 
 end SenecaAccess.Coverage.Slack

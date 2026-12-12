@@ -473,25 +473,31 @@ theorem checkMessage_eq_check
 
 /--
 **A system value that is not filled can let a message pass.** For every
-system value there is a well formed policy and a message that the message
-check allows while the value is not filled, and refuses once it is. No
-such case exists for an entity: there, leaving a system value out never
-helps (`AllowsEntity.supply_system`).
+system value there is a policy that can be defined, and a message that the
+message check allows while the value is not filled, and refuses once it
+is. No such case exists for an entity: there, leaving a system value out
+never helps (`AllowsEntity.supply_system`).
 -/
 theorem checkMessage_unfilled_exists {name : String} (hname : isName name = true)
     (value : Value) :
     ∃ (policy : Policy) (message : Query),
-      policy.WellFormed ∧
+      policy.Definable ∧
         policy.checkMessage message [] [] = .ok true ∧
           policy.checkMessage message [(name, value)] [] = .ok false := by
   have hnames : ∀ pair ∈ ([] : List (String × Value)), isFieldName pair.1 = true :=
     fun _ hmem => nomatch hmem
-  refine ⟨(grant [[]]).excluding [[(markSystem name, value)]], queryOf [], ?_, ?_, ?_⟩
+  refine ⟨(grant [[]]).excluding [[(markSystem name, value)]], queryOf [], ⟨?_, ?_⟩, ?_, ?_⟩
   · intro key hkey
     have hkey : key = markSystem name := by
       simpa [keys, patterns, Pattern.keys] using hkey
     rw [hkey]
     exact isPolicyKey_markSystem hname
+  · intro pattern hmem
+    have hcases : pattern = [] ∨ pattern = [(markSystem name, value)] := by
+      simpa [patterns] using hmem
+    rcases hcases with rfl | rfl
+    · exact List.nodup_nil
+    · exact List.pairwise_singleton _ _
   · refine checkMessage_eq_ok_iff.mpr ⟨hnames, fun _ => ⟨?_, ?_⟩, fun _ => rfl⟩
     · exact Permission.permits_of_empty_mem (List.mem_singleton.mpr rfl)
     · intro hexcluded
