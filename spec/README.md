@@ -794,20 +794,22 @@ says what its matchers read.
 
 ## Stored policies
 
-A policy is kept as a flat list of clauses (`StoredPolicy`). A clause is
-two permissions: one to grant, and one to exclude from that grant. Every
-policy is such a list (`Policy.allows_iff_clauses`), and the policy built
-from a list of clauses allows a query exactly when some clause grants the
-query and does not exclude it (`Policy.ofClauses`,
-`Policy.allows_ofClauses`). So storing a policy as its clauses loses
-nothing: the policy built from the clauses of a policy answers as the
-policy does, for the rule, an entity, a message that names no entity, an
-operation and a list (`Policy.allows_ofClauses_clauses`,
+This specification writes a stored policy as a flat list of clauses
+(`StoredPolicy`). A clause is two permissions: one to grant, and one to
+exclude from that grant. Every policy is such a list
+(`Policy.allows_iff_clauses`), and the policy built from a list of clauses
+allows a query exactly when some clause grants the query and does not
+exclude it (`Policy.ofClauses`, `Policy.allows_ofClauses`). So writing a
+policy as its clauses loses nothing: the policy built from the clauses of
+a policy answers as the policy does, for the rule, an entity, a message
+that names no entity, an operation and a list
+(`Policy.allows_ofClauses_clauses`,
 `Policy.allowsEntity_ofClauses_clauses`,
 `Policy.allowsMessage_ofClauses_clauses`,
 `Policy.allowsOperation_ofClauses_clauses`,
 `Policy.visible_ofClauses_clauses`). It can be defined exactly when the
-policy can (`Policy.definable_ofClauses_clauses`).
+policy can (`Policy.definable_ofClauses_clauses`). The form is the
+specification's own. It does not say how a store lays a policy out.
 
 A stored pattern may leave a value open, for one thing alone: the id of
 the acting user (`StoredValue.actingUser`). One stored policy then serves
@@ -833,6 +835,18 @@ has one policy for every user
 (`StoredPolicy.policy_eq_of_hasOpen_eq_false`), and is built for that user
 as for any other.
 
+A value may be left open in an exclusion, as in a grant: "any note but
+the acting user's own". The filled exclusion is read as every exclusion
+is (`StoredPolicy.allowsEntity_policy_iff`). So in the check of an entity,
+a pair of it that tests a fact which was left out counts as met, whoever
+the user is: see [What is left out](#what-is-left-out). And an id is
+compared as a value is, so a number is not a text. Take a user whose id is
+the number `7`, and a note that holds its owner as the text `7`. A grant
+with the owner left open gives that user nothing. An exclusion with the
+owner left open does not apply, so "any note but my own" lets that user
+save their own note. This asks one thing of the calling code: it builds a
+policy with the user's id in the form in which the entities hold it.
+
 A stored policy is built for an acting user by `StoredPolicy.build`. It
 gives the filled policy exactly when that policy can be defined, and the
 user's id is not the text `*` where the stored policy has an open value
@@ -840,16 +854,23 @@ user's id is not the text `*` where the stored policy has an open value
 true (`StoredPolicy.holds_of_build`, `BuildError.Holds`), and some error
 is true exactly when nothing is built
 (`StoredPolicy.exists_holds_iff_not_built`). Where more than one error is
-true, the specification does not fix which is reported.
+true, the specification does not fix which is reported. The id is an
+argument of `StoredPolicy.build`. Who the acting user is, and that the id
+is that of the actor which the check is given, are not stated here.
 
 Filling changes no key (`StoredPolicy.keys_patterns_policy`). So whether
 a stored policy can be defined does not depend on the user, and nor does
-the error (`StoredPolicy.definable_policy_congr`,
-`StoredPolicy.define_policy_error_congr`). An implementation can make
-that check once, when the policy is stored.
+the error with which `Policy.define` refuses it
+(`StoredPolicy.definable_policy_congr`,
+`StoredPolicy.define_policy_error_congr`). The errors of
+`StoredPolicy.build` can differ from one user to the next: for the user
+whose id is the text `*`, the error `star` is true as well.
+`StoredPolicy.build` makes the check each time it builds, and when an
+implementation makes it is not fixed here.
 
 `SenecaAccess/StoredExamples.lean` builds one stored policy for two users,
-and shows the stored policies that are not built.
+leaves a value open in an exclusion, and shows the stored policies that
+are not built.
 
 ## The plain check and faster methods
 
@@ -967,12 +988,13 @@ specification states is stated here in full.
 | The message check gives an answer exactly when each field of the actor's record has a field name, and otherwise the error that the entity check gives with no entity | `Policy.checkMessage_eq_ok_iff`, `Policy.checkMessage_of_wellNamed`, `Policy.holds_of_checkMessage`, `Policy.checkMessage_eq_error_iff` |
 | A policy built from a list of clauses allows a query exactly when some clause grants it and does not exclude it. For an entity it is the same, with each pair of an exclusion whose key was left out counted as met | `Policy.allows_ofClauses`, `Policy.allowsEntity_ofClauses` |
 | Storing a policy as its clauses loses nothing: the policy built from them answers as the policy does, for the rule, an entity, a message that names no entity, an operation and a list, and it can be defined exactly when the policy can | `Policy.allows_ofClauses_clauses`, `Policy.allowsEntity_ofClauses_clauses`, `Policy.allowsMessage_ofClauses_clauses`, `Policy.allowsOperation_ofClauses_clauses`, `Policy.visible_ofClauses_clauses`, `Policy.definable_ofClauses_clauses` |
+| The policy of a stored policy, for a user, allows a query exactly when some clause, filled for the user, grants it and does not exclude it. For an entity it is the same, with each pair of an exclusion whose key was left out counted as met | `StoredPolicy.allows_policy_iff`, `StoredPolicy.allowsEntity_policy_iff` |
 | A stored pattern filled for a user matches exactly where its pairs that hold a value match and each key left open has the user's id, for every id but the text `*` | `StoredPattern.matches_fill_iff` |
 | Filled for the id `*`, a stored pattern asks only that each key left open has a value | `StoredPattern.matches_fill_star_iff` |
 | A stored policy is built for a user exactly when its policy for the user can be defined, and the user's id is not the text `*` where it has an open value. It is otherwise refused with an error that is true of it | `StoredPolicy.build_eq_ok_iff`, `StoredPolicy.holds_of_build`, `StoredPolicy.exists_holds_iff_not_built` |
-| Filling changes no key. So whether a stored policy can be defined does not depend on the user, and nor does the error | `StoredPolicy.keys_patterns_policy`, `StoredPolicy.definable_policy_congr`, `StoredPolicy.define_policy_error_congr`, `Policy.definable_congr`, `Policy.define_error_congr` |
+| Filling changes no key. So whether a stored policy can be defined does not depend on the user, and nor does the error with which `Policy.define` refuses it | `StoredPolicy.keys_patterns_policy`, `StoredPolicy.definable_policy_congr`, `StoredPolicy.define_policy_error_congr`, `Policy.definable_congr`, `Policy.define_error_congr` |
 | A stored policy that is built for one user is built for every user whose id is not the text `*`. One with no open value has one policy for every user, and is built alike for all | `StoredPolicy.build_of_build`, `StoredPolicy.policy_eq_of_hasOpen_eq_false`, `StoredPolicy.build_eq_of_hasOpen_eq_false` |
-| Every policy can be stored with no value left open, and what is built from it is the policy built from its clauses | `StoredPolicy.policy_ofPolicy`, `StoredPolicy.hasOpen_ofPolicy` |
+| Every policy can be stored with no value left open. Its policy for every user is then the policy built from the clauses of the policy, and it is built exactly when the policy can be defined | `StoredPolicy.policy_ofPolicy`, `StoredPolicy.hasOpen_ofPolicy`, `StoredPolicy.build_ofPolicy_eq_ok_iff` |
 | The found value never changes the answer      | `find_isSome_iff`, `find_gather_isSome_iff`            |
 | patrun's: `find` answers as defined, in whatever order different patterns were added | `Patrun.Router.find_spec`, `Patrun.Before.total`, `Patrun.Router.find_eq_of_table_eq` |
 | patrun's: `matches` answers every matching pattern with its data, and the found value is the data of the first | `Patrun.Router.matches_spec`, `Patrun.Router.find_eq_matches_head` |
@@ -1073,10 +1095,13 @@ anything beyond Lean's three standard axioms: `propext`,
 - Which permissions an actor holds, from roles, groups or anything else, is
   worked out before the policy is asked, and is outside this spec.
 - A stored policy is a value here: a list of clauses, in which the id of
-  the acting user is the one value that can be left open. Where it is
-  kept, how its versions follow each other, who may write it, and what
-  becomes of the actor whose stored policy is not built, are outside this
-  spec.
+  the acting user is the one value that can be left open. The list is the
+  form in which this specification writes one. How a store lays a policy
+  out, where it is kept and how its versions follow each other are outside
+  this spec. Four things are not stated here: who the acting user is, that
+  a policy is built with the id of the actor which the check is given, who
+  may write a stored policy, and what becomes of the actor whose stored
+  policy is not built.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most

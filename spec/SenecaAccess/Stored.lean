@@ -7,16 +7,17 @@ import SenecaAccess.Join
 How a policy is kept, and how the policy that is asked is built from what
 is kept.
 
-**A policy is stored as a flat list of clauses.** A clause is a pair: a
-permission to grant, and a permission to exclude from that grant. Every
-policy is such a list (`Policy.allows_iff_clauses`), and the policy built
-from a list of clauses allows what the clauses allow
-(`Policy.ofClauses`, `Policy.allows_ofClauses`). So storing a policy as its
+**A stored policy is written here as a flat list of clauses.** A clause is
+a pair: a permission to grant, and a permission to exclude from that grant.
+Every policy is such a list (`Policy.allows_iff_clauses`), and the policy
+built from a list of clauses allows what the clauses allow
+(`Policy.ofClauses`, `Policy.allows_ofClauses`). So writing a policy as its
 clauses loses nothing: not for the rule, for an entity, for a message that
 names no entity, for an operation or for a list
 (`Policy.allows_ofClauses_clauses` and the theorems after it). And the
 policy built from the clauses of a policy can be defined exactly when the
-policy can (`Policy.definable_ofClauses_clauses`).
+policy can (`Policy.definable_ofClauses_clauses`). The form is this
+specification's own. It does not say how a store lays a policy out.
 
 **A stored pattern may leave a value open, for the acting user's id alone**
 (`StoredValue.actingUser`). One stored policy then serves every user. A
@@ -39,12 +40,28 @@ that has an open value is not built for that user (`StoredPolicy.build`,
 `BuildError.star`). A policy with no open value is built as for any user
 (`StoredPolicy.policy_eq_of_hasOpen_eq_false`).
 
+**A value may be left open in an exclusion**, as in a grant: "any note but
+the acting user's own". The filled exclusion is read as every exclusion
+is. In the check of an entity, a pair of it that tests a fact which was
+left out counts as met, whoever the user is
+(`StoredPolicy.allowsEntity_policy_iff`). And the id is compared as a
+value is, so a number is not a text. Where an entity holds the id in
+another form than the one that the policy is built with, a grant with the
+value left open gives nothing, and an exclusion with it left open does not
+apply.
+
 **A stored policy is defined when it is built** (`Policy.define`), and one
 that cannot be defined is not built. Filling changes no key. So whether a
 stored policy can be defined does not depend on the user, and nor does the
-error (`StoredPolicy.definable_policy_congr`,
-`StoredPolicy.define_policy_error_congr`): the check can be made once, when
-the policy is stored.
+error with which `Policy.define` refuses it
+(`StoredPolicy.definable_policy_congr`,
+`StoredPolicy.define_policy_error_congr`). `StoredPolicy.build` makes that
+check each time it builds. When an implementation makes it is not fixed
+here.
+
+**The id is given.** `StoredPolicy.build` takes the acting user's id as an
+argument. Who the acting user is, and that the id is that of the actor
+which the check is given, are not stated here.
 -/
 
 namespace SenecaAccess
@@ -256,7 +273,6 @@ theorem definable_congr {first second : Policy}
       one.patterns.map Pattern.keys = other.patterns.map Pattern.keys →
         ¬ one.Definable → ¬ other.Definable := by
     intro one other hsame hone hother
-    obtain ⟨error, hholds⟩ := exists_holds_iff_not_definable.mpr hone
     cases hdefine : one.define with
     | ok given => exact hone (define_eq_ok_iff.mp hdefine).1
     | error raised =>
@@ -282,8 +298,18 @@ inductive StoredValue where
   | actingUser
   deriving DecidableEq, Repr
 
-/-- A value is written in a stored pattern as it is written in a pattern. -/
+/-- A value is written in a stored pattern as it is written in a pattern:
+a text or a boolean by this coercion, and a number by the two instances
+after it. -/
 instance : Coe Value StoredValue := ⟨StoredValue.value⟩
+
+/-- A whole number is written in a stored pattern as it is in a pattern. -/
+instance (n : Nat) : OfNat StoredValue n := ⟨StoredValue.value (OfNat.ofNat n)⟩
+
+/-- A decimal is written in a stored pattern as it is in a pattern. -/
+instance : OfScientific StoredValue :=
+  ⟨fun mantissa exponentSign decimalExponent =>
+    StoredValue.value (OfScientific.ofScientific mantissa exponentSign decimalExponent)⟩
 
 namespace StoredValue
 
@@ -479,6 +505,25 @@ theorem allows_policy_iff :
   · rintro ⟨clause, hclause, hallows⟩
     exact ⟨clause.fill user, List.mem_map.mpr ⟨clause, hclause, rfl⟩, hallows⟩
 
+/-- **The entity check of the policy of a stored policy.** Some clause,
+filled for the user, grants the gathered query and, with each pair whose
+key was left out counted as met, does not exclude it. -/
+theorem allowsEntity_policy_iff {message actor entity : Query} :
+    (stored.policy user).AllowsEntity message actor entity ↔
+      ∃ clause ∈ stored,
+        (clause.fill user).1.Permits (gather message actor entity) ∧
+          ¬ Permission.Permits
+            ((clause.fill user).2.map (answerable (gather message actor entity)))
+            (gather message actor entity) := by
+  unfold policy
+  rw [Policy.allowsEntity_ofClauses]
+  constructor
+  · rintro ⟨filled, hmem, hallows⟩
+    obtain ⟨clause, hclause, rfl⟩ := List.mem_map.mp hmem
+    exact ⟨clause, hclause, hallows⟩
+  · rintro ⟨clause, hclause, hallows⟩
+    exact ⟨clause.fill user, List.mem_map.mpr ⟨clause, hclause, rfl⟩, hallows⟩
+
 /-- The patterns of the policy of a stored policy are its stored patterns,
 each filled for the user. -/
 theorem patterns_policy :
@@ -501,7 +546,7 @@ theorem keys_patterns_policy :
   exact List.map_congr_left fun pattern _ => StoredPattern.keys_fill
 
 /-- **Whether a stored policy can be defined does not depend on the
-user.** So the check can be made once, when the policy is stored. -/
+user.** -/
 theorem definable_policy_congr :
     (stored.policy user).Definable ↔ (stored.policy other).Definable :=
   Policy.definable_congr (by rw [keys_patterns_policy, keys_patterns_policy])
@@ -694,6 +739,15 @@ theorem build_eq_of_hasOpen_eq_false (hclosed : stored.hasOpen = false) :
   unfold build
   rw [policy_eq_of_hasOpen_eq_false (user := user) (other := other) hclosed]
   simp [hclosed]
+
+/-- **A policy as it is stored is built exactly when the policy can be
+defined**, for every user. What is built is the policy built from its
+clauses. -/
+theorem build_ofPolicy_eq_ok_iff (policy : Policy) :
+    (ofPolicy policy).build user = .ok built ↔
+      policy.Definable ∧ built = Policy.ofClauses policy.clauses := by
+  rw [build_eq_ok_iff, policy_ofPolicy, Policy.definable_ofClauses_clauses]
+  simp [hasOpen_ofPolicy]
 
 end StoredPolicy
 

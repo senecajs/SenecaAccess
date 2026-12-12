@@ -5,8 +5,10 @@ on it. It adds detail to [plan.md](plan.md), on a point the maintainer
 raised: how a policy is loaded and built, within the framework of the Lean
 specification. It writes no Lean.
 
-The specification starts today with a policy in hand. Its pages say that
-which permissions an actor holds "is worked out before the policy is asked".
+The specification starts with a policy in hand, or with a stored policy and
+the id of the acting user, from which it builds one (`StoredPolicy.build`).
+Its pages say that which permissions an actor holds "is worked out before
+the policy is asked".
 This page sets out the steps that come before: from the identification that
 a message carries to a policy that can be asked. For each step it says
 whether the step waits on a store, what can be kept between messages, and
@@ -212,10 +214,10 @@ contexts.md section 6. Two of them shape this step.
 A stored policy becomes a policy of the specification in three moves.
 
 1. The clauses are put together: each clause is a grant with its exclusion,
-   and the clauses are merged. To define: this function, here called
-   `Policy.ofClauses`. To prove: the policy it gives allows a query exactly
-   when some clause grants the query and does not exclude it. That follows
-   from `Policy.allows_merge` and `Policy.allows_excluding`.
+   and the clauses are merged. The specification defines this function
+   (`Policy.ofClauses`), and proves that the policy it gives allows a query
+   exactly when some clause grants the query and does not exclude it
+   (`Policy.allows_ofClauses`).
 2. The result is passed through `Policy.define`. A policy that names a key
    that a policy may not name is refused with an error, and so is one with
    a pattern that gives one key twice, as ruled on 2026-12-11

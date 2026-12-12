@@ -59,8 +59,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, the plain check, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean` and `EntityExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean` and `StoredExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -284,7 +284,9 @@ bear on it.
 - **A stored pattern may leave the acting user's id open**, and no other
   value. Building fills it, so the policy that is asked holds plain values,
   and one stored policy serves every user
-  ([loading.md](access-resolution/loading.md) section 4).
+  ([loading.md](access-resolution/loading.md) section 4). The
+  specification has it ([Stored
+  policies](../spec/README.md#stored-policies)).
 - **An entity that an organisation owns does not carry the kind `user`.** It
   holds its author or assignee in a plain field, such as `author_id`, and a
   role of the organisation grants "the acting user's own" by an open value
@@ -295,12 +297,17 @@ bear on it.
   the filled pattern would grant what every user owns. Building gives an
   error, and the actor holds no policy for that user. A policy with no open
   value is built as for any user. The question was not among the 64: the
-  first step of the Lean raised it.
+  first step of the Lean raised it. The specification has the building and
+  its error (`StoredPolicy.build`). What the actor then holds is stated
+  with actors.
 - **A stored policy that cannot be defined when it is loaded leaves its
   actor with no policy.** The request goes on with the other policies in
   force, and the error is reported to the operator. A bound that cannot be
   defined refuses instead, since a bound takes away
-  ([loading.md](access-resolution/loading.md) section 7).
+  ([loading.md](access-resolution/loading.md) section 7). The
+  specification builds no stored policy that cannot be defined
+  (`StoredPolicy.build`). What the actor then holds, and what a bound does,
+  are not stated there yet.
 - **A record of an actor that lacks a required ownership field counts as no
   record.** The configuration says which ownership fields the record of
   each kind of actor must carry, such as `org_id` for a project and for a
@@ -422,9 +429,12 @@ CI, and in CI after it.
   together as one, which gives each key once where the first does. It is
   the first part of the first step of the plan's Lean:
   [#35](https://github.com/senecajs/SenecaAccess/pull/35).
-- **Stored policies**, as ruled: a policy kept as a list of clauses, the
-  acting user's id as the one value that can be left open, and the policy
-  that is built for a user. It is the second part of the first step:
+- **Stored policies.** As ruled: the acting user's id as the one value
+  that can be left open, the policy that is built for a user, and no
+  policy built for the id `*` where a value is open. The specification
+  writes a stored policy as a flat list of clauses. That form is what
+  loading.md proposes, and it is not ruled (section 7). It is the second
+  part of the first step:
   [#36](https://github.com/senecajs/SenecaAccess/pull/36).
 
 In patrun: Lean 4.36.0
@@ -984,20 +994,49 @@ From [dynamodb.md section
   first three (`StoredValue.actingUser`, `StoredPolicy.policy`,
   `StoredPolicy.build`), and it builds no stored policy that cannot be
   defined. What the actor then holds is stated with actors, in the last
-  part of the step. Four points go further.
+  part of the step. Seven points go further, or are left open.
   - **The flat list of clauses is the form that loading.md proposes**
     (section 1), and that proposal is not ruled. The Lean defines the form
     and proves that it loses nothing
     (`Policy.allows_ofClauses_clauses` and the theorems after it). That
-    holds whether or not a store keeps policies so. The ids, versions and
-    heads of loading.md are not in the Lean.
+    holds whether or not a store keeps policies so, and the specification
+    says that the form is its own. The ids, versions and heads of
+    loading.md are not in the Lean.
   - **A value can be left open in an excluded pattern**, as in a granted
     one. The ruling speaks of a stored pattern, and its example is a
-    grant. The theorem on a filled pattern holds for both
-    (`StoredPattern.matches_fill_iff`).
+    grant. An exclusion with an open value can fail open, in one way. The
+    id is compared as a value, so a number is not a text. Built for the
+    number 7, "any note but the acting user's own" lets that user save a
+    note that holds its owner as the text `7`. A grant with an open value
+    fails closed there. Where the fact that the exclusion tests was left
+    out, the pair counts as met and every user is refused, as for any
+    exclusion (`StoredPolicy.allowsEntity_policy_iff`). The specification
+    says both, and `StoredExamples.lean` shows them. Whether an exclusion
+    may leave a value open is for the maintainer.
+  - **Any key that a policy may name can be left open**, and any number of
+    the keys of one pattern. The ruling says "a value", and the plan uses
+    it on a plain field of the entity (statements 30 and 31). So a key of
+    the message can be left open, and so can a system value, `$user` among
+    them. A pattern that names a system value of a kind is to be refused
+    when the policy is defined (contexts 13). That refusal comes with the
+    second step, where kinds are stated.
   - **The acting user's id is any value**: a text, a number or a boolean.
     An id that is a number fills as a number, and matches no text.
     `StoredExamples.lean` shows it.
+  - **The id is an argument, and nothing ties it to the check.**
+    `StoredPolicy.build` takes the id as it is given. The specification
+    does not yet say who the acting user is, nor that the id is that of
+    the actor which the check is given. Both come with actors. Nothing
+    says what is built where there is no acting user. By statement 24 a
+    message with no identification is the system's own or is refused, so
+    the plan builds no stored policy of an actor for one.
+  - **When the check of the keys is made is not fixed.** Whether a stored
+    policy can be defined does not depend on the user
+    (`StoredPolicy.definable_policy_congr`). So an implementation could
+    make the check when a policy is written. The ruling has a policy that
+    cannot be defined found when it is loaded, and `StoredPolicy.build`
+    makes the check each time it builds. A check that is made once and
+    kept is a kept answer, and would be stated as a faster method.
   - **Which error is reported is not fixed** where more than one is true.
     `StoredPolicy.build` reports the id `*` first, and then what
     `Policy.define` reports. Any error that is true is a right one

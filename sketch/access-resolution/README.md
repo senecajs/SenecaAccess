@@ -3,11 +3,15 @@
 Working papers. The maintainer ruled on 40 of their 64 questions, on
 2026-12-11 and 2026-12-12, and each question says whether it is ruled. What
 is ruled is adopted. The rest is proposed, and nothing of it is adopted. The
-specification under [spec/](../../spec/README.md) takes two things from
-these papers: the principle that they serve, [The plain check and faster
-methods](../../spec/README.md#the-plain-check-and-faster-methods), and the
-check of a message that names no entity, as it was ruled ([Messages that
-name no entity](../../spec/README.md#messages-that-name-no-entity)).
+specification under [spec/](../../spec/README.md) takes four things from
+these papers. One is the principle that they serve, [The plain check and
+faster methods](../../spec/README.md#the-plain-check-and-faster-methods).
+The other three are rulings, each stated there as it was ruled: the check
+of a message that names no entity ([Messages that name no
+entity](../../spec/README.md#messages-that-name-no-entity)), the refusal
+of a pattern that gives one key twice ([Keys](../../spec/README.md#keys)),
+and a stored policy that leaves the acting user's id open ([Stored
+policies](../../spec/README.md#stored-policies)).
 
 The maintainer's request of 2026-12-10 set out how access is to be resolved:
 a message is seen by the core's own mechanisms, its identification finds the
@@ -44,8 +48,10 @@ handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
 waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are. The first step is begun: `Policy.define` refuses a policy
-with a pattern that gives one key twice.
+which those are. Two parts of the first step are done: `Policy.define`
+refuses a policy with a pattern that gives one key twice, and a stored
+policy is built for an acting user, whose id it may leave open
+(`StoredPolicy.build`).
 
 ## The plan in short
 
