@@ -1,9 +1,10 @@
 # Handover
 
-Where the work on SenecaAccess stands after the rulings of 2026-12-11, for
-whoever takes it up. It is a working paper, as everything under `sketch/`
-is. It adopts nothing of its own: it records what the maintainer has ruled.
-Where it differs from a page it cites, the cited page is right.
+Where the work on SenecaAccess stands after the rulings of 2026-12-11 and
+2026-12-12, for whoever takes it up. It is a working paper, as everything
+under `sketch/` is. It adopts nothing of its own: it records what the
+maintainer has ruled. Where it differs from a page it cites, the cited page
+is right.
 
 The specification began on 2026-11-26. Its first five pull requests came
 before [the
@@ -41,15 +42,15 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   parts of the plan's first step: the refusal of a key given twice, and
   stored policies with the acting user's id left open. The rest of the
   first step is not started, and nor are the other eight.
-- **The maintainer ruled on 37 of the plan's 64 questions on 2026-12-11**,
-  the five that shape the rest among them, and those that the first step
-  of the Lean waited on. Three rulings went against what the papers
-  proposed: Seneca's core is not changed, all three sorts of bound are
-  wanted, and a message that names no entity is checked by the rule itself.
-  One more ruling answers a point that the first step of the Lean raised: a
-  user whose id is the text `*`. [Section
+- **The maintainer ruled on 40 of the plan's 64 questions, on 2026-12-11 and
+  2026-12-12**, the five that shape the rest among them, and those that the
+  first step of the Lean waited on. Three rulings went against what the
+  papers proposed: Seneca's core is not changed, all three sorts of bound
+  are wanted, and a message that names no entity is checked by the rule
+  itself. One more ruling answers a point that the first step of the Lean
+  raised: a user whose id is the text `*`. [Section
   3](#3-what-the-maintainer-has-ruled) has the rulings.
-- **27 questions wait on the maintainer**, with the rest of two that are
+- **24 questions wait on the maintainer**, with the rest of one that is
   ruled in part. [Section 6](#6-the-questions) lists every question, ruled
   or open.
 - **The plugin is not written.**
@@ -333,6 +334,41 @@ bear on it.
   once the review's findings are dealt with and the build passes. Nothing is
   released, and nothing is pushed to a default branch directly.
 
+**2026-12-12**
+
+Four more answers, each to a question of [section 6](#6-the-questions).
+Each was the choice that the papers proposed.
+
+- **A create is filled from the completed context, and then checked.** The
+  plugin fills each empty ownership field of a new entity from the
+  completed context, and the entity as it will be stored is the one
+  checked. A value that the client gives is kept, and must still lie within
+  the context. `user_id` is filled from the acting user only where the kind
+  of entity is configured to say so
+  ([contexts.md](access-resolution/contexts.md) section 9, question 8).
+- **A granted pattern may name a field that building also pins.** Where its
+  value agrees with the pin, nothing is added. Where it differs, the
+  pattern can match nothing in that scope, and it is left out of that form.
+  So no pattern gives a key twice, and one stored policy still serves roles
+  in several organisations. The join that the specification has gives this
+  (`joinPattern`).
+- **The write of a membership is checked where the joined actor lies.** A
+  membership is an entity that carries the ownership fields of the actor
+  that gains the member. So only a user with a policy in force in the
+  organisation `o0` adds a member to a role of `o0`. A group with no scope
+  carries nothing, so only a policy that is held everywhere adds to it or
+  creates it ([contexts.md](access-resolution/contexts.md) section 5).
+- **An organisation writes its own stored policies, and what decides the
+  access of others is set from above.** A stored policy is an entity that
+  carries the ownership fields of the organisation that wrote it, or none.
+  The record of an actor may name only a policy whose fields its own scope
+  gives, or one that carries none. The policy and the bound of an
+  organisation, a project or a user are named from above: a role of the
+  organisation names a project's, and only a policy that is held everywhere
+  names an organisation's or a user's. Still to settle: what keeps an
+  organisation's roles from a message whose action is not confined to the
+  context ([contexts.md](access-resolution/contexts.md) sections 5 and 8).
+
 ## 4. What is done
 
 In SenecaAccess, [#1](https://github.com/senecajs/SenecaAccess/pull/1) to
@@ -375,9 +411,9 @@ CI, and in CI after it.
 - **The plain check as the reference, and the plan**:
   [#31](https://github.com/senecajs/SenecaAccess/pull/31). The four working
   papers: [#32](https://github.com/senecajs/SenecaAccess/pull/32).
-- **The rulings of 2026-12-11**, recorded here and in the working papers:
-  [#33](https://github.com/senecajs/SenecaAccess/pull/33), and those that
-  followed later that day with
+- **The rulings of 2026-12-11 and 2026-12-12**, recorded here and in the
+  working papers: [#33](https://github.com/senecajs/SenecaAccess/pull/33),
+  and those that followed with
   [#34](https://github.com/senecajs/SenecaAccess/pull/34) and
   [#36](https://github.com/senecajs/SenecaAccess/pull/36).
 - **The check of a message that names no entity**, as ruled:
@@ -479,21 +515,21 @@ question that is ruled says so, with the ruling in short, and [section
 that is open says what is proposed for it. The page linked has the argument
 and the other choices.
 
-**37 are ruled**, all on 2026-12-11:
+**40 are ruled**, on 2026-12-11 and 2026-12-12:
 
-- of the plan's own, 1 to 7, 10, 11, 20, 21, 25 and 26, with 8, 12 and 13
+- of the plan's own, 1 to 7, 10, 11, 13, 20, 21, 25 and 26, with 8 and 12
   in part;
 - on waiting, 1, 2 and 4;
-- on contexts, 1 to 7, 9, 10, 12 and 13;
+- on contexts, all fourteen, of which 7 and 14 each have a point that is
+  still to settle;
 - on loading, 2 to 5 and 8;
 - on DynamoDB, 1 and 3.
 
-**27 are open**, with the rest of the plan's questions 12 and 13:
+**24 are open**, with the rest of the plan's question 12:
 
 - of the plan's own, 9, 14 to 19 and 22 to 24;
 - on waiting, 3, 5, 6 and 7, which are also the open part of the plan's
   question 8;
-- on contexts, 8, 11 and 14;
 - on loading, 1, 6 and 7;
 - on DynamoDB, 2 and 4 to 9.
 
@@ -568,12 +604,15 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
     the actor may load. A count counts only those, and is taken from the
     store only where the condition is exact. A load by a query, and a remove
     of one match, take the first entity that the actor may load or remove.
-13. **Ownership fields on create and update.** Ruled in part: every save
-    completes the ownership fields from the records of the actors they
-    name, and a save where they disagree is refused, as question 12 of 6.3
-    has it. Open, and proposed: a create fills an empty ownership field
-    from the completed context, and refuses a value that differs from it.
-    An update cannot change a field of a kind that the context names.
+13. **Ownership fields on create and update.** Ruled. A create fills each
+    empty ownership field from the completed context, and the entity as it
+    will be stored is the one checked. A value that the client gives is
+    kept, and must still lie within the context (2026-12-12, with question
+    8 of 6.3). Every save completes the ownership fields from the records
+    of the actors they name, and a save where they disagree is refused, as
+    question 12 of 6.3 has it. It follows from the rule that an update
+    cannot change a field of a kind that the context names: the stored
+    entity and the updated one are both within the context.
 14. **The store's own driver and language.** Proposed: refused, unless a
     permission grants that message by name.
 15. **A refused load by id.** Proposed: it answers as if nothing was found.
@@ -677,16 +716,21 @@ From [contexts.md section
    allows can cause one that is free of it, and it is stated with that
    condition. To settle: how that condition is kept, and whether support
    staff and the system's own messages are bound.
-8. **Who fills an ownership field on a create?** Proposed: the plugin fills
-   an empty one from the completed context. `user_id` is filled from the
-   acting user only where the kind of entity is configured to say so.
+8. **Who fills an ownership field on a create?** Ruled, on 2026-12-12: the
+   plugin fills an empty one from the completed context, and the entity as
+   it will be stored is the one checked. A value that the client gives is
+   kept, and must still lie within the context. `user_id` is filled from
+   the acting user only where the kind of entity is configured to say so.
 9. **Does a context that names a project also name its organisation?**
    Ruled: yes. The context is completed from the records of the actors it
    names.
 10. **Is the acting user the user of the context, where the context names
     none?** Ruled: yes, for a message that names no entity.
-11. **Who may write a membership?** Proposed: a membership carries the
-    ownership fields of the actor joined, and the write is checked there.
+11. **Who may write a membership?** Ruled, on 2026-12-12: a membership is
+    an entity that carries the ownership fields of the actor that gains the
+    member, and the write is checked there. A group with no scope carries
+    nothing, so only a policy that is held everywhere adds to it or creates
+    it.
 12. **Does an entity carry every kind of where it lies?** Ruled: yes. The
     plugin completes the ownership fields on each save from the records of
     the actors that they name. It refuses a save where they disagree, where
@@ -695,15 +739,21 @@ From [contexts.md section
     ownership field which its kind must carry counts as no record: its
     actor is in no reach, and nothing is reached through it.
 13. **May a stored pattern name a system value of a kind?** Ruled: no. A
-    policy whose pattern names one is refused when it is defined.
-14. **Who may write a stored policy, and which may an actor own?** Proposed:
-    a stored policy carries the ownership fields of the organisation that
-    wrote it, or none, and its write is checked there. An actor owns a
-    policy whose fields its own scope gives, or one that carries none. The
-    record of an organisation, a project or a user is created from above,
-    and its policy and its bound are named from above. To settle: whether an
-    organisation may write policies of its own, and what keeps its roles
-    from a message whose action is not confined to the context.
+    policy whose pattern names one is refused when it is defined. Ruled as
+    well, on 2026-12-12: a granted pattern may name a field that building
+    also pins, and it is left out of a form in which its value differs from
+    the pin.
+14. **Who may write a stored policy, and which may an actor own?** Ruled,
+    on 2026-12-12: a stored policy is an entity that carries the ownership
+    fields of the organisation that wrote it, or none, and its write is
+    checked there. So an organisation writes policies of its own. The
+    record of an actor may name only a policy whose fields its own scope
+    gives, or one that carries none. The policy and the bound of an
+    organisation, a project or a user are named from above: a role of the
+    organisation names a project's, and only a policy that is held
+    everywhere names an organisation's or a user's. To settle: what keeps
+    an organisation's roles from a message whose action is not confined to
+    the context.
 
 ### 6.4 Loading: eight
 
@@ -838,6 +888,24 @@ From [dynamodb.md section
   refused as well, and is not answered in some other place. The answer
   does not say so in those words. The second step of the Lean states it,
   and the reading is to be confirmed before then.
+- **How two rulings of 2026-12-12 are read.** Each answer was the choice
+  that the papers proposed, and section 3 records each in the words of the
+  answer. Two points go by the paper where the answer's words are shorter,
+  and both are to be confirmed before the second step of the Lean states
+  them.
+  - **The record of an organisation, a project or a user is created from
+    above as well.** The answer says that the policy and the bound of such
+    an actor are named from above, and that it is what contexts.md
+    proposes. Question 14 of contexts.md also has the record itself
+    created from above, and has each of those writes checked with the
+    record placed by its other ownership fields alone. Both are read as
+    ruled with it.
+  - **Filling `user_id` from the acting user is for what a user alone
+    owns.** The answer says that it is filled only where the kind of
+    entity is configured to say so. By the ruling of 2026-12-11, an entity
+    that an organisation owns does not carry the kind `user`. So the
+    setting is read as one for the kinds of entity that a user alone owns,
+    such as a profile or a token.
 - **What refusing a key given twice changed, beyond the words of the
   ruling.** The maintainer ruled on none of these by itself.
   - **The join is in the specification proper.** Two patterns are put
@@ -847,10 +915,10 @@ From [dynamodb.md section
     asks a key for one value and the pattern that it is put with asks it
     for another. It is stated beside the keys of a policy, and not among
     the coverage analyses. Leaving a pattern out where two values differ is
-    also what contexts.md proposes for a granted pattern that names a
-    pinned field, which is still open (contexts 13). The join does not
-    settle that question. It says what two patterns both match, and how a
-    policy is pinned is free to use it or not.
+    also what the maintainer ruled on 2026-12-12 for a granted pattern that
+    names a pinned field (contexts 13). The join was written before that
+    ruling. It says what two patterns both match, and the second step of
+    the Lean is free to pin a policy with it.
   - **`Policy.both` is built on the join.** The coverage analyses hold by
     it a policy that two policies must both allow, and the working papers
     name it for bounds (loading.md section 3, contexts.md section 7). It
@@ -969,7 +1037,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
-| 2. The operation context and the policies in force, with bounds | The rest of plan 13. Contexts 8, 11 and 14, what is to settle of contexts 7, and what is still proposed of contexts 13: a granted pattern that names a field which building pins |
+| 2. The operation context and the policies in force, with bounds | What is to settle of contexts 7 and of contexts 14. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12. Three readings of rulings are to be confirmed with it, which section 7 gives |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
 | 5. The policy's condition | Plan 24 |

@@ -34,25 +34,31 @@ questions, and [section 9](#9-questions-this-raises) marks them.
 - The kept copy of a reach holds memberships alone. The scope and the
   policy of each actor are read from the actors' records (question 8).
 
-Seven other rulings bear on this page. The rule of contexts.md is the rule
+Nine other rulings bear on this page. The rule of contexts.md is the rule
 for contexts. Bounds are wanted, all three sorts. A policy is refused when
 it is defined where a pattern gives one key twice, or names a system value
 of a kind. The gateway sets the operation context, and each service
 completes it. A message that names no entity is asked by the rule itself, so
 an exclusion is asked as it is written there. A record of an actor that
-lacks an ownership field which its kind must carry counts as no record. And
+lacks an ownership field which its kind must carry counts as no record.
 Seneca's core is not changed to let an inward task wait: the wait sits in
-the divert of [interception.md](interception.md) section 4.
+the divert of [interception.md](interception.md) section 4. And two rulings
+of 2026-12-12: a granted pattern may name a field that building pins, and
+is left out of a form in which its value differs from the pin, and a stored
+policy is an entity that carries the ownership fields of the organisation
+that wrote it, or none.
 
 What these rule is adopted. Where a passage below still says "proposed" of
 one of them, the ruling stands. The rest of the page is proposed.
 
 ## 1. What is stored
 
-Proposed, but for two points that are ruled: a record of an actor that
-lacks an ownership field which its kind must carry counts as no record, and
-the reach of a user copies memberships alone. The application owns the
-first four kinds of record. The fifth is worked out from them.
+Proposed, but for three points that are ruled: a record of an actor that
+lacks an ownership field which its kind must carry counts as no record, the
+reach of a user copies memberships alone, and a stored policy is an entity
+that carries the ownership fields of the organisation that wrote it, or
+none. The application owns the first four kinds of record. The fifth is
+worked out from them.
 
 - **A version of a stored policy.** It has the policy's id, a version number
   and a list of clauses. A clause is a pair: the patterns it grants, and the
@@ -64,8 +70,8 @@ first four kinds of record. The fifth is worked out from them.
   rule of contexts.md the policy of a scoped actor needs no id of an
   organisation or a project to say where it holds, so one stored policy
   serves the same role everywhere. A stored policy is an entity. It carries
-  the ownership fields of the organisation that wrote it, or none, as
-  contexts.md section 5 proposes.
+  the ownership fields of the organisation that wrote it, or none, as ruled
+  on 2026-12-12 (contexts.md section 5).
 - **The head of a stored policy.** The policy's id, and the number of its
   current version.
 - **An actor's record.** Its kind and id, its ownership fields, and the id
@@ -220,14 +226,14 @@ A stored policy becomes a policy of the specification in three moves.
    in, once for each such scope. A granted pattern may already name a field
    that this move pins. Where the values agree, nothing is added. Where they
    differ, the pattern is left out of that form, since it can match nothing
-   that lies in the scope. So no pattern gives a key twice. contexts.md
-   section 5 describes the two forms. One is for a message that names no
-   entity, pinned on the system values of the completed context. The other
-   is for a request on an entity. It is built for the kind of entity, and
-   pinned on the fields by which that kind of entity carries each kind of
-   the scope. To prove, for each form: the pinned policy allows a request
-   exactly when the request lies in the scope and the policy as stored
-   allows it.
+   that lies in the scope. So no pattern gives a key twice. That is ruled
+   (2026-12-12). contexts.md section 5 describes the two forms. One is for a
+   message that names no entity, pinned on the system values of the
+   completed context. The other is for a request on an entity. It is built
+   for the kind of entity, and pinned on the fields by which that kind of
+   entity carries each kind of the scope. To prove, for each form: the
+   pinned policy allows a request exactly when the request lies in the scope
+   and the policy as stored allows it.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it

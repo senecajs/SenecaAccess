@@ -6,10 +6,10 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11 on sixteen of this plan's questions,
-three of them in part, on eight that the working papers add, and on one
-point that the first step of the Lean raised. [Section
-1](#1-what-was-set-out) gives the rulings as statements 15 to 38. What a
+The maintainer ruled on 2026-12-11 and 2026-12-12 on sixteen of this plan's
+questions, two of them in part, on eleven that the working papers add, and
+on one point that the first step of the Lean raised. [Section
+1](#1-what-was-set-out) gives the rulings as statements 15 to 42. What a
 statement rules is adopted, and this page says "ruled" with the statement's
 number where it is brought in line. Where a passage still says "proposed"
 of something that a statement rules, the statement stands. Two rulings went
@@ -186,6 +186,29 @@ Four more followed as the last part of the first step was written.
     field, must equal the id that the completed context gives its kind. A
     key for a kind that the completed context does not give is refused.
 
+Four more followed on 2026-12-12, each the choice that the papers proposed.
+
+39. **A create is filled, and then checked.** The plugin fills each empty
+    ownership field of a new entity from the completed context, and the
+    entity as it will be stored is the one checked. A value that the client
+    gives is kept, and must still lie within the context. `user_id` is
+    filled from the acting user only where the kind of entity is configured
+    to say so.
+40. **A pinned field.** A granted pattern may name a field that building
+    also pins. Where its value agrees with the pin, nothing is added. Where
+    it differs, the pattern is left out of that form, so no pattern gives a
+    key twice.
+41. **A membership** is an entity that carries the ownership fields of the
+    actor that gains the member, and its write is checked there. A group
+    with no scope carries nothing, so only a policy that is held everywhere
+    adds to it or creates it.
+42. **Stored policies are an organisation's own, and what decides the
+    access of others is set from above.** A stored policy is an entity that
+    carries the ownership fields of the organisation that wrote it, or
+    none. The record of an actor may name only a policy whose fields its
+    own scope gives, or one that carries none. The policy and the bound of
+    an organisation, a project or a user are named from above.
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -302,11 +325,11 @@ Then it is the policy that allows.
 Ruled (statement 37): on every save the plugin completes the ownership
 fields from the records of the actors they name, and refuses the save where
 they disagree, so that an entity carries the whole of where it lies
-(contexts.md section 3). Proposed: for a create, the entity as it will be
-stored is the one checked, and the plugin first fills an empty ownership
-field from the completed context. For an update, both the stored and the
-updated entity are within the context, so an update cannot move an entity
-out of a kind the context names.
+(contexts.md section 3). Ruled (statement 39): for a create, the entity as
+it will be stored is the one checked, and the plugin first fills an empty
+ownership field from the completed context. For an update, both the stored
+and the updated entity are within the context, by the rule of statement 15,
+so an update cannot move an entity out of a kind the context names.
 
 The first draft of this plan merged every policy of the actor context in
 every operation context, and left each policy to say where it holds, by a
@@ -860,7 +883,8 @@ names no entity was defined as statement 27 rules it
   project or a user places itself by its own id. So a role held in the place
   could clear its bound or name another policy as the place's own, and a
   user could name the user's own policy. contexts.md section 5 has those
-  writes, and the creation of the record, checked from above.
+  writes, and the creation of the record, checked from above. That the
+  policy and the bound are named from above is ruled (statement 42).
 - **A bounded credential that gets free of its bound.** A request that the
   bound allows may write a credential, write the stored policy that the
   bound names, or leave work that is sent later without the credential.

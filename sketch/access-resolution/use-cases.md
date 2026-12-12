@@ -14,8 +14,13 @@ case 14. A chosen role adds to the others in force, as in case 15. And a
 group with no scope is held where the actor that led to it is held, as in
 case 21. Two more rule what the set-up takes as given: an entity carries
 every kind of where it lies, and a record of an actor that lacks an
-ownership field which its kind must carry counts as no record. The cases
-are as they were written before the rulings.
+ownership field which its kind must carry counts as no record. Rulings of
+2026-12-12 settle three more points that the cases leave to contexts.md. A
+create is filled from the completed context, as in case 12. The write of a
+membership is checked where the actor that gains the member lies, as in
+cases 9 and 21. And the policy and the bound of an organisation, a project
+or a user are named from above, as in case 16. The cases are as they were
+written before the rulings.
 
 ## The three rules, in a line each
 
