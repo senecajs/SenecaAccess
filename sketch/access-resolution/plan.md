@@ -168,7 +168,8 @@ ruling was confirmed.
 The maintainer also confirmed how statement 27 is read: the actor's record
 is among the facts of a message that names no entity.
 
-Four more followed as the last part of the first step was drafted.
+Four more followed on 2026-12-11, on points that the rest of the first
+step and the second step rest on.
 
 35. **A record that lacks a required ownership field** counts as no record.
     The configuration says which ownership fields the record of each kind

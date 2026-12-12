@@ -298,9 +298,10 @@ inductive StoredValue where
   | actingUser
   deriving DecidableEq, Repr
 
-/-- A value is written in a stored pattern as it is written in a pattern:
-a text or a boolean by this coercion, and a number by the two instances
-after it. -/
+/-- A text or a boolean is written in a stored pattern as it is written in
+a pattern, by this coercion, and a numeral or a decimal by the two
+instances after it. A negative number is written with its constructors, as
+`.value (.number (-3))`. -/
 instance : Coe Value StoredValue := ⟨StoredValue.value⟩
 
 /-- A whole number is written in a stored pattern as it is in a pattern. -/

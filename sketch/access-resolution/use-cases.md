@@ -26,7 +26,7 @@ credential, as in cases 17 and 18, is kept by the list in the configuration
 that case 18 names. And a list in the configuration names the messages for
 which only a policy that is held everywhere is in force, which is the guard
 that case 18 asks for. The cases are as they were written before the
-rulings.
+rulings. The summary, and what stays open, are brought up to them.
 
 ## The three rules, in a line each
 
@@ -673,16 +673,16 @@ grants every issue in the store.
 | 9 Organisation as member | guests leak | right | right | no | who reaches `o0` |
 | 10 Agency | right, copied | empty dashboard | right | no | two owners of a kind |
 | 11 No entity | message keys leak | message keys leak | right with option M | no | keys not named as fields |
-| 12 Create, move | right, pinned | refuses (b) and (d) | right | no | `user_id`; migrations |
+| 12 Create, move | right, pinned | refuses (b) and (d) | right | no | migrations |
 | 13 No field of a kind | right | leaks | right | no | |
-| 14 Own things | leaks in version A; a copy for each user in version B | wrong | right, where an organisation's entities carry no `user` | no | which kinds carry `user` |
+| 14 Own things | leaks in version A; a copy for each user in version B | wrong | right, where an organisation's entities carry no `user` | no | |
 | 15 Chosen role | pinned | right | right | no | |
-| 16 Suspension, plan, freeze | cannot | cannot | right with bounds | yes | exemptions |
+| 16 Suspension, plan, freeze | cannot | cannot | right with bounds | yes | |
 | 17 Token | cannot | cannot | right with a bound | yes | |
 | 18 Support | refused | right | right | for impersonation | |
 | 19 Shared entity | leaks | wrong context | right | no | |
 | 20 Inconsistent context | leaks | leaks | right | no | |
-| 21 Group through a role | leaks | leaks | right | no | who writes memberships |
+| 21 Group through a role | leaks | leaks | right | no | |
 | 22 Scale | costly | misses roles | many clauses | no | long lists |
 
 ## What the cases show
@@ -728,15 +728,20 @@ no bound, so it cannot deny for everyone or limit a token (cases 16 and 17).
 - A scoped policy can grant any message, so a message whose action is not
   confined to its context needs a guard (case 18).
 
-**What stays open.** Exemptions from bounds (case 16). How the bound of a
-credential is kept (cases 17 and 18). What a refused load answers (case 8).
-Who reaches an organisation that is itself a member (case 9). An entity with
-two owners of one kind (case 10). Keys of a message that are not named as
-ownership fields (case 11). Who fills `user_id` on a create, and how a move
-is carried out (case 12). Which kinds of entity carry `user` (case 14).
-Which memberships a tenant may write (cases 9 and 21): contexts.md proposes
-that the write is checked in the scope of the actor joined. Long lists of
+**What stays open.** What a refused load answers (case 8). Who reaches an
+organisation that is itself a member (case 9). An entity with two owners of
+one kind (case 10). Keys of a message that are not named as ownership
+fields (case 11). How a move is carried out (case 12). Long lists of
 clauses (case 22).
+
+**What was open, and is ruled.** Exemptions from bounds (case 16): the
+bound of a place binds support staff, and not the system's own messages.
+How the bound of a credential is kept (cases 17 and 18): by a list in the
+configuration. Who fills `user_id` on a create (case 12): the plugin, from
+the acting user, and only where the kind of entity is configured to say
+so. Which kinds of entity carry `user` (case 14): an entity that an
+organisation owns does not. Which memberships a tenant may write (cases 9
+and 21): the write is checked where the actor that gains the member lies.
 
 ## Sources
 

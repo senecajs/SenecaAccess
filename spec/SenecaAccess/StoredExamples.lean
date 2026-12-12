@@ -106,17 +106,25 @@ example : ¬ (checkers.policy "alice").AllowsEntity saving alice
 example : ¬ (checkers.policy "alice").AllowsEntity saving alice colleague := by decide
 example : ¬ (checkers.policy "bob").AllowsEntity saving bob colleague := by decide
 
--- A number is written in a stored pattern as it is in a pattern.
+-- A numeral or a decimal is written in a stored pattern as it is in a pattern. A
+-- negative number is written with its constructors.
 example : StoredPattern.fill "alice"
       ([("@priority", 3), ("@weight", 2.5), ("@owner", .actingUser)] : StoredPattern) =
     ([("@priority", 3), ("@weight", 2.5), ("@owner", "alice")] : Pattern) := by decide
+example : StoredPattern.fill "alice" ([("@balance", .value (.number (-3)))] : StoredPattern) =
+    ([("@balance", .number (-3))] : Pattern) := by decide
 
--- A stored policy that cannot be defined is not built, for any user: one that names a
--- key a policy may not name, or one whose pattern gives a key twice, an open value
--- included.
+-- A stored policy that cannot be defined is not built, for alice or for bob: one that
+-- names a key a policy may not name, or one whose pattern gives a key twice, an open
+-- value included. It is so for every user (`StoredPolicy.build_eq_ok_iff`,
+-- `StoredPolicy.definable_policy_congr`).
 example : StoredPolicy.build [([[("userId", .actingUser)]], [])] "alice" =
     .error (.policy (.key "userId")) := by decide
+example : StoredPolicy.build [([[("userId", .actingUser)]], [])] "bob" =
+    .error (.policy (.key "userId")) := by decide
 example : StoredPolicy.build [([[("@owner", .actingUser), ("@owner", "bob")]], [])] "alice" =
+    .error (.policy (.twice "@owner")) := by decide
+example : StoredPolicy.build [([[("@owner", .actingUser), ("@owner", "bob")]], [])] "bob" =
     .error (.policy (.twice "@owner")) := by decide
 
 -- Every policy can be stored, with no value left open. Its policy for a user answers as

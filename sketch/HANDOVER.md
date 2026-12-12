@@ -52,7 +52,10 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   3](#3-what-the-maintainer-has-ruled) has the rulings.
 - **24 questions wait on the maintainer**, with the rest of the plan's
   question 12, which is ruled in part. [Section 6](#6-the-questions) lists
-  every question, ruled or open.
+  every question, ruled or open. Two points wait beside them, and [section
+  7](#7-what-is-not-verified-and-what-is-least-settled) has both: whether
+  an exclusion may leave a value open, and which policy the record of an
+  organisation, a project or a user may name.
 - **The plugin is not written.**
 
 ## 2. Where everything is
@@ -397,7 +400,10 @@ that was put forward with the question.
   suspended organisation they first lift its bound, from above. The
   system's own messages are checked against the policy that the
   configuration gives the system, and against no bound. So no bound of a
-  place refuses the system's work.
+  place refuses the system's work. Two reasons came with the choice. A
+  message of a plugin's own that is refused ends the process. And AWS
+  exempts its service-linked roles from service control policies in the
+  same way.
 - **A list in the configuration guards the messages that are not confined
   to their context.** It names the messages for which only a policy that
   is held everywhere is in force. No role of an organisation can then be
@@ -806,7 +812,10 @@ From [contexts.md section
     that day: the record itself is created from above, and a list in the
     configuration names the messages for which only a policy that is held
     everywhere is in force. That keeps an organisation's roles from a
-    message whose action is not confined to the context.
+    message whose action is not confined to the context. Proposed with it,
+    and not confirmed: which fields the policy that such a record names
+    may carry
+    ([section 7](#7-what-is-not-verified-and-what-is-least-settled)).
 
 ### 6.4 Loading: eight
 
@@ -943,9 +952,9 @@ From [dynamodb.md section
   2026-12-12, and the second step of the Lean states it.
 - **How two rulings of 2026-12-12 are read.** Each answer was the choice
   that the papers proposed, and section 3 records each in the words of the
-  answer. Two points go by the paper where the answer's words are shorter.
-  The maintainer confirmed both later that day, and the second step of the
-  Lean states them.
+  answer. Three points go by the paper where the answer's words are
+  shorter. The maintainer confirmed the first two later that day, and the
+  second step of the Lean states them. The third is not confirmed.
   - **The record of an organisation, a project or a user is created from
     above as well.** The answer says that the policy and the bound of such
     an actor are named from above, and that it is what contexts.md
@@ -959,6 +968,18 @@ From [dynamodb.md section
     that an organisation owns does not carry the kind `user`. So the
     setting is read as one for the kinds of entity that a user alone owns,
     such as a profile or a token.
+  - **Which policy such a record may name is not confirmed.** contexts.md
+    proposes that the policy, and the bound, which the record of an
+    organisation, a project or a user names carry only the ownership
+    fields that the record's other fields give. The bound of `o0` then
+    carries no field, and no administrator of `o0` can rewrite it. The
+    answer does not say so. Its words are that the record of an actor may
+    name a policy whose fields its own scope gives, and the scope of `o0`
+    gives `org_id: o0`. By those words alone the record of `o0` could
+    name, as its bound, a policy that `o0` itself may write. The papers
+    keep the narrower rule, as proposed. It is for the maintainer, and the
+    second step of the Lean does not state which policy a record may name
+    until it is ruled.
 - **What refusing a key given twice changed, beyond the words of the
   ruling.** The maintainer ruled on none of these by itself.
   - **The join is in the specification proper.** Two patterns are put
@@ -1037,7 +1058,7 @@ From [dynamodb.md section
   first three (`StoredValue.actingUser`, `StoredPolicy.policy`,
   `StoredPolicy.build`), and it builds no stored policy that cannot be
   defined. What the actor then holds is stated with actors, in the last
-  part of the step. Seven points go further, or are left open.
+  part of the step. Eight points go further, or are left open.
   - **The flat list of clauses is the form that loading.md proposes**
     (section 1), and that proposal is not ruled. The Lean defines the form
     and proves that it loses nothing
@@ -1074,16 +1095,16 @@ From [dynamodb.md section
     An id that is a number fills as a number, and matches no text.
     `StoredExamples.lean` shows it.
   - **The id is an argument, and nothing ties it to the check.**
-    `StoredPolicy.build` takes the id as it is given. The specification
-    does not yet say who the acting user is, nor that the id is that of
-    the actor which the check is given. Both come with actors. So a
-    policy that is built for alice can be asked with bob's facts, and it
-    then answers as if bob were alice. Nothing says what is built where
-    there is no acting user. The empty text is an id like any other: a
-    policy that is built for it allows a note whose owner is the empty
-    text. By statement 24 a message with no identification is the system's
-    own or is refused, so the plan builds no stored policy of an actor for
-    one.
+    `StoredPolicy.build` takes the id as it is given. The specification does
+    not yet say who the acting user is, nor that the id is that of the actor
+    which the check is given. Both come with actors. So a policy that is
+    built for alice can be asked with bob's facts. Each value that was left
+    open then holds alice's id, whatever those facts say. Nothing says what
+    is built where there is no acting user. The empty text is an id like any
+    other: a policy that is built for it allows a note whose owner is the
+    empty text. By statement 24 a message with no identification is the
+    system's own or is refused, so the plan builds no stored policy of an
+    actor for one.
   - **When the check of the keys is made is not fixed.** Whether a stored
     policy can be defined does not depend on the user
     (`StoredPolicy.definable_policy_congr`). So an implementation could
@@ -1141,7 +1162,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
-| 2. The operation context and the policies in force, with bounds | Nothing. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The three readings that section 7 gives are confirmed |
+| 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. Three of the readings that section 7 gives are confirmed. One is not, and the step leaves it out until it is ruled: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
 | 5. The policy's condition | Plan 24 |

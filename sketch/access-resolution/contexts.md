@@ -240,8 +240,10 @@ before the rule. Section 5 says why such a context is not refused outright.
 
 ### What the rule relies on
 
-Three conditions keep the rule sound. All three are ruled, on 2026-12-11:
-they are questions 12, 5 and 13.
+Three conditions keep the rule sound. All three are ruled: they are
+questions 12, 5 and 13, of 2026-12-11. Two parts followed on 2026-12-12:
+that a key which differs is refused, and that a granted pattern may name a
+field which building also pins.
 
 - **An entity carries the whole of where it lies.** An entity that carries
   `project_id: 'p0'` also carries `org_id: 'o0'`, because `p0` lies in `o0`.
@@ -319,8 +321,10 @@ Each point was proposed with the rule. Six are ruled. Three were ruled on
 is checked for consistency and not against membership, and an entity that
 an organisation owns does not carry the kind `user`. Three were ruled on
 2026-12-12, and are the points on writing: a membership, a stored policy,
-and the record of an organisation, a project or a user. The other points
-are proposed.
+and the record of an organisation, a project or a user. One part of the
+last is proposed with it, and is not in the words of the ruling: which
+fields the policy that such a record names may carry. The other points are
+proposed.
 
 - **Building.** When a stored policy is built for an actor in a user's
   reach, each granted pattern gains the ids of a scope that the actor is
@@ -380,7 +384,8 @@ are proposed.
   policy of `o1`. Otherwise an administrator of `o1` would decide what the
   members of `o0` may do in `o0`. The next point narrows this for the record
   of an organisation, a project or a user, where the id of the record itself
-  does not count. The plugin tests this on every write of an actor's record,
+  does not count. That narrowing is proposed, and is not in the words of
+  the ruling. The plugin tests this on every write of an actor's record,
   a move among them, and again when it reads the record. A record that names
   a policy which its fields do not give holds no policy. One that names such
   a bound refuses every request that the bound would apply to.
@@ -399,19 +404,24 @@ are proposed.
   gives the record's own kind. So a role of the organisation creates a
   project, names its policy and sets its bound, and no role of the project
   changes either. Only a policy that is held everywhere creates an
-  organisation or a user, or names the policy or the bound of one. The
-  stored policy that either field names carries only ownership fields that
-  those other fields give. So the policy of `p0` may carry `org_id: o0`, and
-  the policy of `o0` or of a user carries no field. Whoever may not change
-  the field then may not rewrite the policy behind it. The own policy of an
-  organisation is then one that the installation wrote. An organisation that
-  wants a policy of its own for all its members gives it to a role, which is
-  its own to write. Without this rule, the administrator of a suspended
-  organisation clears its bound. A user who may edit the user's own record
-  names a policy that grants everything, and that policy is in force for the
-  user's messages in every context that names no other user. And a role that
-  may only rename a project names an administrator's policy as the project's
-  own.
+  organisation or a user, or names the policy or the bound of one. Without
+  this rule, the administrator of a suspended organisation clears its
+  bound. A user who may edit the user's own record names a policy that
+  grants everything, and that policy is in force for the user's messages in
+  every context that names no other user. And a role that may only rename a
+  project names an administrator's policy as the project's own. Proposed
+  with it, and not in the words of the ruling: the stored policy that
+  either field names carries only ownership fields that those other fields
+  give. So the policy of `p0` may carry `org_id: o0`, and the policy of
+  `o0` or of a user carries no field. Whoever may not change the field then
+  may not rewrite the policy behind it. The own policy of an organisation
+  is then one that the installation wrote. An organisation that wants a
+  policy of its own for all its members gives it to a role, which is its
+  own to write. The words of the ruling allow more where they are read
+  alone: the record of an actor may name a policy whose fields its own
+  scope gives, and the scope of `o0` gives `org_id: o0`. The record of `o0`
+  could then name, as its bound, a policy that an administrator of `o0` may
+  rewrite. Which of the two holds is for the maintainer.
 - **The kind `user` is a dimension of its own.** Ruled on 2026-12-11
   (question 2), but for the report that ends this point, which stays
   proposed. A user lies in no organisation. So a user's own policy is in
@@ -496,16 +506,18 @@ the configuration, as below.
   2026-12-12 that takes in support staff, who lift the bound from above
   before they write in a suspended organisation. It leaves out the system's
   own messages: those are checked against the policy that the configuration
-  gives the system, and against no bound. So the bounds that apply to an
-  issue are those of its organisation and its project. For a message that
-  names no entity they are those of the organisation and the project that
-  the completed context gives. In a context that is not consistent the
-  completed context gives the user alone. So no bound of an organisation
-  applies to a message there, and its action is given no organisation to
-  work in. A user owns no bound of a place. By option M, a message about
-  another user names that user in the context. A user's bound of a place
-  would then be lifted from the acting user's own message, and the named
-  user's bound would be laid on someone else's work.
+  gives the system, and against no bound. Two reasons came with the choice:
+  a message of a plugin's own that is refused ends the process, and AWS
+  exempts its service-linked roles from service control policies in the same
+  way. So the bounds that apply to an issue are those of its organisation
+  and its project. For a message that names no entity they are those of the
+  organisation and the project that the completed context gives. In a
+  context that is not consistent the completed context gives the user alone.
+  So no bound of an organisation applies to a message there, and its action
+  is given no organisation to work in. A user owns no bound of a place. By
+  option M, a message about another user names that user in the context. A
+  user's bound of a place would then be lifted from the acting user's own
+  message, and the named user's bound would be laid on someone else's work.
 - **The bound of a user.** The record of a user may name one, and that field
   is set from above, as section 5 has it. It applies to every request that
   the user makes, whatever the context names and whatever the request is on.
@@ -693,22 +705,24 @@ of questions 7 and 14 was ruled on 2026-12-12 as well.
     is added, and where it differs the pattern is left out of that form.
     The other choices were an error when such a policy is built, and to
     refuse a policy whose granted pattern names an ownership field.
-14. **Who may write a stored policy, and which may an actor own?** Ruled,
-    on 2026-12-12, as it was proposed: a stored policy carries the
-    ownership fields of the organisation that wrote it, or none, and its
-    write is checked there. So an organisation writes policies of its own.
-    An actor owns a policy whose fields its own scope gives, or one that
-    carries none. The record of an organisation, a project or a user is
-    created from above, and its policy and its bound are named from above:
-    the write is checked with the record placed by its other ownership
-    fields alone, and the policy named carries only fields that those give.
-    So the own policy of an organisation is one that the installation
-    wrote. The answer names the policy and the bound. That the record is
-    created from above as well, and how those writes are checked, were
-    confirmed later that day. The other choices were that the installation
-    alone writes stored policies, and that these writes are left to the
-    application. Ruled later on 2026-12-12: a list in the configuration
-    names the messages for which only a policy that is held everywhere is
-    in force. That keeps an organisation's roles from a message whose
-    action is not confined to the context. The other choices were the
-    organisation's bound, and no guard in the plugin.
+14. **Who may write a stored policy, and which may an actor own?** Ruled, on
+    2026-12-12, as it was proposed: a stored policy carries the ownership
+    fields of the organisation that wrote it, or none, and its write is
+    checked there. So an organisation writes policies of its own. An actor
+    owns a policy whose fields its own scope gives, or one that carries
+    none. The record of an organisation, a project or a user is created from
+    above, and its policy and its bound are named from above: the write is
+    checked with the record placed by its other ownership fields alone. The
+    answer names the policy and the bound. That the record is created from
+    above as well, and how those writes are checked, were confirmed later
+    that day. Proposed with it, and neither in the words of the answer nor
+    confirmed: the policy named carries only fields that those other fields
+    give, so that the own policy of an organisation is one that the
+    installation wrote. Section 5 says what the words of the answer allow
+    without it. The other choices were that the installation alone writes
+    stored policies, and that these writes are left to the application.
+    Ruled later on 2026-12-12: a list in the configuration names the
+    messages for which only a policy that is held everywhere is in force.
+    That keeps an organisation's roles from a message whose action is not
+    confined to the context. The other choices were the organisation's
+    bound, and no guard in the plugin.
