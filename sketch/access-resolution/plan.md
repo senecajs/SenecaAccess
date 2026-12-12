@@ -6,16 +6,16 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11 on fifteen of this plan's questions, on
-five that the working papers add, and on one point that the first step of
-the Lean raised. [Section 1](#1-what-was-set-out) gives the rulings as
-statements 15 to 34. What a statement rules is adopted, and this page says
-"ruled" with the statement's number where it is brought in line. Where a
-passage still says "proposed" of something that a statement rules, the
-statement stands. Two
-rulings went against what this page proposed: the core is not changed
-(statement 16), and a message that names no entity is asked by the rule
-itself (statement 27).
+The maintainer ruled on 2026-12-11 and 2026-12-12 on sixteen of this plan's
+questions, two of them in part, on eleven that the working papers add, and
+on one point that the first step of the Lean raised. [Section
+1](#1-what-was-set-out) gives the rulings as statements 15 to 46. What a
+statement rules is adopted, and this page says "ruled" with the statement's
+number where it is brought in line. Where a passage still says "proposed"
+of something that a statement rules, the statement stands. Two rulings went
+against what this page proposed: the core is not changed (statement 16),
+and a message that names no entity is asked by the rule itself (statement
+27).
 
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
@@ -94,6 +94,8 @@ question of [README.md](README.md#questions-for-the-maintainer).
 19. **Bounds.** A request must also be allowed by every bound that applies
     to it: the bound of a place, of a user and of a credential. The bound of
     a credential is stated with the condition under which it holds.
+    Statement 43 says how that condition is kept, and statement 44 whom a
+    bound of a place binds.
 20. **No stored pattern tests the context.** A stored pattern names no
     system value of a kind, such as `$org`. The pairs that test one are
     added only when a policy is built for its owner's scope, and a policy
@@ -166,6 +168,77 @@ ruling was confirmed.
 The maintainer also confirmed how statement 27 is read: the actor's record
 is among the facts of a message that names no entity.
 
+Four more followed on 2026-12-11, on points that the rest of the first
+step and the second step rest on.
+
+35. **A record that lacks a required ownership field** counts as no record.
+    The configuration says which ownership fields the record of each kind
+    of actor must carry. An actor whose record lacks one is in no reach:
+    its policy is held nowhere, and nothing is reached through it.
+36. **The kept copy of a reach** holds memberships alone. It lists the
+    memberships of the actors that the user reaches, and nothing of any
+    record. The scope and the policy of each actor are read from the
+    actors' records.
+37. **An entity carries every kind of where it lies.** On each save the
+    plugin fills the ownership fields from the records of the actors that
+    they name. It refuses the save where they disagree, where an actor that
+    they name has no record, or where the kind of entity has no field for a
+    kind that they give.
+38. **A message's own ids repeat the context.** A key of a message that
+    names no entity, where the configuration names it as an ownership
+    field, must equal the id that the completed context gives its kind. A
+    key for a kind that the completed context does not give is refused.
+
+Four more followed on 2026-12-12, each the choice that the papers proposed.
+
+39. **A create is filled, and then checked.** The plugin fills each empty
+    ownership field of a new entity from the completed context, and the
+    entity as it will be stored is the one checked. A value that the client
+    gives is kept, and must still lie within the context. `user_id` is
+    filled from the acting user only where the kind of entity is configured
+    to say so.
+40. **A pinned field.** A granted pattern may name a field that building
+    also pins. Where its value agrees with the pin, nothing is added. Where
+    it differs, the pattern is left out of that form, so no pattern gives a
+    key twice.
+41. **A membership** is an entity that carries the ownership fields of the
+    actor that gains the member, and its write is checked there. A group
+    with no scope carries nothing, so only a policy that is held everywhere
+    adds to it or creates it.
+42. **Stored policies are an organisation's own, and what decides the
+    access of others is set from above.** A stored policy is an entity that
+    carries the ownership fields of the organisation that wrote it, or
+    none. The record of an actor may name only a policy whose fields its
+    own scope gives, or one that carries none. The policy and the bound of
+    an organisation, a project or a user are named from above.
+
+Four more followed later on 2026-12-12. Three settle what was still to
+settle of the questions on bounds and on stored policies, and one confirms
+three readings.
+
+43. **The bound of a credential is kept by a list in the configuration.**
+    The configuration names the kinds of entity that no request made with a
+    bounded credential may create or change, whatever its bound says:
+    credentials and what leads to one, stored policies, and whatever starts
+    a message later. That covers the saves that an action makes for the
+    request as well.
+44. **Whom the bound of a place binds.** It binds support staff as it binds
+    any user. The system's own messages are checked against the policy that
+    the configuration gives the system (statement 24), and against no
+    bound.
+45. **Messages that are not confined to their context.** A list in the
+    configuration names the messages for which only a policy that is held
+    everywhere is in force. No role of an organisation can be granted one,
+    whatever its stored policy says.
+46. **Three readings, confirmed.** A message that names no entity is
+    refused where a key which is named as an ownership field differs from
+    the completed context (statement 38). The record of an organisation, a
+    project or a user is created from above, and each write that creates
+    it, or that names its policy or its bound, is checked with the record
+    placed by its other ownership fields alone (statement 42). And the
+    setting that fills `user_id` from the acting user is for the kinds of
+    entity that a user alone owns (statement 39).
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -181,6 +254,11 @@ is among the facts of a message that names no entity.
 - A message that names no entity is asked by the rule itself, about the
   message, the system values and the actor's record (`Policy.AllowsMessage`,
   `Policy.checkMessage`). It was added on 2026-12-11, as statement 27 rules.
+- A policy is defined only where each of its patterns gives each key once
+  (`Policy.define`), as statement 26 rules. A stored policy is a list of
+  clauses that may leave the acting user's id open, and it is built for a
+  user (`StoredPolicy`, `StoredPolicy.build`), as statements 30 and 32
+  rule. Both are parts of the first step of section 8.
 
 Four things are absent, and this plan adds them.
 
@@ -279,13 +357,14 @@ that every request allowed in a context is allowed by the policy alone. A
 policy may itself test an ownership field, as it may test any stored field.
 Then it is the policy that allows.
 
-Proposed: for a create, the entity as it will be stored is the one checked.
-The plugin first fills an empty ownership field from the completed context.
-On every save it completes the ownership fields from the records of the
-actors they name, and refuses the save where they disagree, so that an
-entity carries the whole of where it lies (contexts.md section 3). For an
-update, both the stored and the updated entity are within the context, so an
-update cannot move an entity out of a kind the context names.
+Ruled (statement 37): on every save the plugin completes the ownership
+fields from the records of the actors they name, and refuses the save where
+they disagree, so that an entity carries the whole of where it lies
+(contexts.md section 3). Ruled (statement 39): for a create, the entity as
+it will be stored is the one checked, and the plugin first fills an empty
+ownership field from the completed context. For an update, both the stored
+and the updated entity are within the context, by the rule of statement 15,
+so an update cannot move an entity out of a kind the context names.
 
 The first draft of this plan merged every policy of the actor context in
 every operation context, and left each policy to say where it holds, by a
@@ -301,8 +380,8 @@ kind, such as `$org`, which the core writes from the completed context. The
 id is a value there, and never part of a key. The rule relies on three
 conditions, which contexts.md section 3 states: an entity carries the whole
 of where it lies, a message's own ids repeat the context, and a stored
-pattern does not test where the request is. The third is ruled (statement
-20). The first two are proposed.
+pattern does not test where the request is. All three are ruled (statements
+37, 38 and 20).
 
 Ruled (statement 25), in place of a check of the context against membership:
 a context is checked for consistency alone. It is consistent where every
@@ -466,9 +545,10 @@ implemented. The methods are grouped by what they save.
   (statement 18): each user's reach carries a version, and one policy number
   grows whenever a stored policy or an actor's record changes. A kept copy
   is used only where it is as new as the two numbers read for the request.
-  Proposed: the reach is one record, and copies memberships alone. Each
-  write is conditional, and the number is raised by an atomic add, so that
-  two writers at once cannot leave old data under a new number. A writer
+  Ruled (statement 36): the kept copy of a reach holds memberships alone,
+  and nothing of any record. Proposed: the reach is one record. Each write
+  is conditional, and the number is raised by an atomic add, so that two
+  writers at once cannot leave old data under a new number. A writer
   that stops part way is bounded. A kept copy is read again after a minute,
   which is ruled, and a change of membership is recorded before it starts,
   so that another process finishes it, which is proposed. A version on a
@@ -702,8 +782,11 @@ names no entity was defined as statement 27 rules it
    With it, two patterns are put together as one, which gives each key once
    where the first does (`joinPattern`), and `Policy.both` is built on
    that, so that what it builds can be defined where the two policies can.
-   Stored policies with open values follow. The refusal of a pattern that
-   names a system value of a kind is in step 2.
+   Stored policies with open values are done as well: a policy as a list of
+   clauses (`Policy.ofClauses`), the acting user's id left open
+   (`StoredValue.actingUser`), and the policy that is built for a user
+   (`StoredPolicy.build`). The prepared policy follows. The refusal of a
+   pattern that names a system value of a kind is in step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in
@@ -787,7 +870,8 @@ names no entity was defined as statement 27 rules it
 - **A message with no identification** has no policy. The existing plugins
   let it through, which is the wrong default for this one. Treating it as
   the system's own, as statement 24 rules, trusts every action in the
-  process not to send its work from the root instance.
+  process not to send its work from the root instance. By statement 44 such
+  work meets no bound of a place either.
 - **Identification that an action can replace** makes every check worthless.
   Until the core protects it, the plugin is only as strong as the least
   careful action.
@@ -835,18 +919,21 @@ names no entity was defined as statement 27 rules it
   project or a user places itself by its own id. So a role held in the place
   could clear its bound or name another policy as the place's own, and a
   user could name the user's own policy. contexts.md section 5 has those
-  writes, and the creation of the record, checked from above.
+  writes, and the creation of the record, checked from above. That the
+  policy and the bound are named from above is ruled (statement 42).
 - **A bounded credential that gets free of its bound.** A request that the
   bound allows may write a credential, write the stored policy that the
   bound names, or leave work that is sent later without the credential.
-  contexts.md section 7 states the condition and proposes a list of kinds
-  that such a request may not write. A kind left off the list is a way out.
-  This part of bounds is the least settled.
+  contexts.md section 7 states the condition. Ruled (statement 43): the
+  configuration lists the kinds that such a request may not write. A kind
+  left off the list is a way out, so the list is only as good as whoever
+  writes it. This part of bounds is the least settled.
 - **A message that acts beyond its context.** A scoped policy can grant any
   message, and an organisation that writes its own policies can grant one to
   its own role. An action that is not confined to the context it is given is
-  then open to that role. contexts.md section 8 names two guards, and its
-  question 14 asks which.
+  then open to that role. Ruled (statement 45): a list in the configuration
+  names the messages for which only a policy that is held everywhere is in
+  force. A message that is left off the list is not guarded.
 - **A list in pages.** A cursor that marks how far the store has read passes
   over entities that were read and not given. One that marks only the last
   entity dealt with never passes a run that the store's filter drops and

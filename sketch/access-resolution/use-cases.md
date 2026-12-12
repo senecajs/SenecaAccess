@@ -5,12 +5,28 @@ on it. It belongs with [contexts.md](contexts.md), which states the rules
 that these cases test. It writes no Lean.
 
 The maintainer ruled on 2026-12-11 that the scope rule is the rule for
-contexts, and that bounds are wanted, all three sorts. Three later rulings
-of that day settle what cases 14, 15 and 21 turn on. An entity that an
-organisation owns does not carry the kind `user`, which is version B of case
-14. A chosen role adds to the others in force, as in case 15. And a group
-with no scope is held where the actor that led to it is held, as in case 21.
-The cases are as they were written before the rulings.
+contexts, and that bounds are wanted, all three sorts. Later rulings of
+that day settle what cases 11, 14, 15 and 21 turn on. A key of a message
+that names no entity, where it is named as an ownership field, has to
+repeat the completed context, which is option M of case 11. An entity that
+an organisation owns does not carry the kind `user`, which is version B of
+case 14. A chosen role adds to the others in force, as in case 15. And a
+group with no scope is held where the actor that led to it is held, as in
+case 21. Two more rule what the set-up takes as given: an entity carries
+every kind of where it lies, and a record of an actor that lacks an
+ownership field which its kind must carry counts as no record. Rulings of
+2026-12-12 settle three more points that the cases leave to contexts.md. A
+create is filled from the completed context, as in case 12. The write of a
+membership is checked where the actor that gains the member lies, as in
+cases 9 and 21. And the policy and the bound of an organisation, a project
+or a user are named from above, as in case 16. Later that day three more
+were ruled. The bound of a place binds support staff, as cases 16 and 18
+have it, and no bound applies to the system's own messages. The bound of a
+credential, as in cases 17 and 18, is kept by the list in the configuration
+that case 18 names. And a list in the configuration names the messages for
+which only a policy that is held everywhere is in force, which is the guard
+that case 18 asks for. The cases are as they were written before the
+rulings. The summary, and what stays open, are brought up to them.
 
 ## The three rules, in a line each
 
@@ -25,8 +41,9 @@ The cases are as they were written before the rulings.
 
 [contexts.md](contexts.md) has the full statements, with the sorts of kind,
 the scope an actor is held in, the completed context, the consistency check
-and bounds. "Option M" below is its proposal that a key of a message, where
-it is named as an ownership field, has to repeat the completed context.
+and bounds. "Option M" below is its condition, ruled on 2026-12-11, that a
+key of a message, where it is named as an ownership field, has to repeat
+the completed context.
 
 ## The common set-up
 
@@ -656,16 +673,16 @@ grants every issue in the store.
 | 9 Organisation as member | guests leak | right | right | no | who reaches `o0` |
 | 10 Agency | right, copied | empty dashboard | right | no | two owners of a kind |
 | 11 No entity | message keys leak | message keys leak | right with option M | no | keys not named as fields |
-| 12 Create, move | right, pinned | refuses (b) and (d) | right | no | `user_id`; migrations |
+| 12 Create, move | right, pinned | refuses (b) and (d) | right | no | migrations |
 | 13 No field of a kind | right | leaks | right | no | |
-| 14 Own things | leaks in version A; a copy for each user in version B | wrong | right, where an organisation's entities carry no `user` | no | which kinds carry `user` |
+| 14 Own things | leaks in version A; a copy for each user in version B | wrong | right, where an organisation's entities carry no `user` | no | |
 | 15 Chosen role | pinned | right | right | no | |
-| 16 Suspension, plan, freeze | cannot | cannot | right with bounds | yes | exemptions |
+| 16 Suspension, plan, freeze | cannot | cannot | right with bounds | yes | |
 | 17 Token | cannot | cannot | right with a bound | yes | |
 | 18 Support | refused | right | right | for impersonation | |
 | 19 Shared entity | leaks | wrong context | right | no | |
 | 20 Inconsistent context | leaks | leaks | right | no | |
-| 21 Group through a role | leaks | leaks | right | no | who writes memberships |
+| 21 Group through a role | leaks | leaks | right | no | |
 | 22 Scale | costly | misses roles | many clauses | no | long lists |
 
 ## What the cases show
@@ -711,15 +728,20 @@ no bound, so it cannot deny for everyone or limit a token (cases 16 and 17).
 - A scoped policy can grant any message, so a message whose action is not
   confined to its context needs a guard (case 18).
 
-**What stays open.** Exemptions from bounds (case 16). How the bound of a
-credential is kept (cases 17 and 18). What a refused load answers (case 8).
-Who reaches an organisation that is itself a member (case 9). An entity with
-two owners of one kind (case 10). Keys of a message that are not named as
-ownership fields (case 11). Who fills `user_id` on a create, and how a move
-is carried out (case 12). Which kinds of entity carry `user` (case 14).
-Which memberships a tenant may write (cases 9 and 21): contexts.md proposes
-that the write is checked in the scope of the actor joined. Long lists of
+**What stays open.** What a refused load answers (case 8). Who reaches an
+organisation that is itself a member (case 9). An entity with two owners of
+one kind (case 10). Keys of a message that are not named as ownership
+fields (case 11). How a move is carried out (case 12). Long lists of
 clauses (case 22).
+
+**What was open, and is ruled.** Exemptions from bounds (case 16): the
+bound of a place binds support staff, and not the system's own messages.
+How the bound of a credential is kept (cases 17 and 18): by a list in the
+configuration. Who fills `user_id` on a create (case 12): the plugin, from
+the acting user, and only where the kind of entity is configured to say
+so. Which kinds of entity carry `user` (case 14): an entity that an
+organisation owns does not. Which memberships a tenant may write (cases 9
+and 21): the write is checked where the actor that gains the member lies.
 
 ## Sources
 

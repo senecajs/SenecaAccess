@@ -5,8 +5,10 @@ on it. It adds detail to [plan.md](plan.md), on a point the maintainer
 raised: how a policy is loaded and built, within the framework of the Lean
 specification. It writes no Lean.
 
-The specification starts today with a policy in hand. Its pages say that
-which permissions an actor holds "is worked out before the policy is asked".
+The specification starts with a policy in hand, or with a stored policy and
+the id of the acting user, from which it builds one (`StoredPolicy.build`).
+Its pages say that which permissions an actor holds "is worked out before
+the policy is asked".
 This page sets out the steps that come before: from the identification that
 a message carries to a policy that can be asked. For each step it says
 whether the step waits on a store, what can be kept between messages, and
@@ -17,7 +19,7 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on four of this page's
+**Rulings of 2026-12-11.** The maintainer ruled on five of this page's
 questions, and [section 9](#9-questions-this-raises) marks them.
 
 - The gateway stamps each request with two numbers, the version of the
@@ -31,22 +33,33 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   value is not built for a user whose id is the text `*`.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
+- The kept copy of a reach holds memberships alone. The scope and the
+  policy of each actor are read from the actors' records (question 8).
 
-Six other rulings bear on this page. The rule of contexts.md is the rule for
-contexts. Bounds are wanted, all three sorts. A policy is refused when it is
-defined where a pattern gives one key twice, or names a system value of a
-kind. The gateway sets the operation context, and each service completes it.
-A message that names no entity is asked by the rule itself, so an exclusion
-is asked as it is written there. And Seneca's core is not changed to let an
-inward task wait: the wait sits in the divert of
-[interception.md](interception.md) section 4.
+Nine other rulings bear on this page. The rule of contexts.md is the rule
+for contexts. Bounds are wanted, all three sorts. A policy is refused when
+it is defined where a pattern gives one key twice, or names a system value
+of a kind. The gateway sets the operation context, and each service
+completes it. A message that names no entity is asked by the rule itself, so
+an exclusion is asked as it is written there. A record of an actor that
+lacks an ownership field which its kind must carry counts as no record.
+Seneca's core is not changed to let an inward task wait: the wait sits in
+the divert of [interception.md](interception.md) section 4. And two rulings
+of 2026-12-12: a granted pattern may name a field that building pins, and
+is left out of a form in which its value differs from the pin, and a stored
+policy is an entity that carries the ownership fields of the organisation
+that wrote it, or none.
 
 What these rule is adopted. Where a passage below still says "proposed" of
 one of them, the ruling stands. The rest of the page is proposed.
 
 ## 1. What is stored
 
-Proposed. The application owns the first four kinds of record. The fifth is
+Proposed, but for three points that are ruled: a record of an actor that
+lacks an ownership field which its kind must carry counts as no record, the
+reach of a user copies memberships alone, and a stored policy is an entity
+that carries the ownership fields of the organisation that wrote it, or
+none. The application owns the first four kinds of record. The fifth is
 worked out from them.
 
 - **A version of a stored policy.** It has the policy's id, a version number
@@ -59,8 +72,8 @@ worked out from them.
   rule of contexts.md the policy of a scoped actor needs no id of an
   organisation or a project to say where it holds, so one stored policy
   serves the same role everywhere. A stored policy is an entity. It carries
-  the ownership fields of the organisation that wrote it, or none, as
-  contexts.md section 5 proposes.
+  the ownership fields of the organisation that wrote it, or none, as ruled
+  on 2026-12-12 (contexts.md section 5).
 - **The head of a stored policy.** The policy's id, and the number of its
   current version.
 - **An actor's record.** Its kind and id, its ownership fields, and the id
@@ -201,10 +214,10 @@ contexts.md section 6. Two of them shape this step.
 A stored policy becomes a policy of the specification in three moves.
 
 1. The clauses are put together: each clause is a grant with its exclusion,
-   and the clauses are merged. To define: this function, here called
-   `Policy.ofClauses`. To prove: the policy it gives allows a query exactly
-   when some clause grants the query and does not exclude it. That follows
-   from `Policy.allows_merge` and `Policy.allows_excluding`.
+   and the clauses are merged. The specification defines this function
+   (`Policy.ofClauses`), and proves that the policy it gives allows a query
+   exactly when some clause grants the query and does not exclude it
+   (`Policy.allows_ofClauses`).
 2. The result is passed through `Policy.define`. A policy that names a key
    that a policy may not name is refused with an error, and so is one with
    a pattern that gives one key twice, as ruled on 2026-12-11
@@ -215,14 +228,14 @@ A stored policy becomes a policy of the specification in three moves.
    in, once for each such scope. A granted pattern may already name a field
    that this move pins. Where the values agree, nothing is added. Where they
    differ, the pattern is left out of that form, since it can match nothing
-   that lies in the scope. So no pattern gives a key twice. contexts.md
-   section 5 describes the two forms. One is for a message that names no
-   entity, pinned on the system values of the completed context. The other
-   is for a request on an entity. It is built for the kind of entity, and
-   pinned on the fields by which that kind of entity carries each kind of
-   the scope. To prove, for each form: the pinned policy allows a request
-   exactly when the request lies in the scope and the policy as stored
-   allows it.
+   that lies in the scope. So no pattern gives a key twice. That is ruled
+   (2026-12-12). contexts.md section 5 describes the two forms. One is for a
+   message that names no entity, pinned on the system values of the
+   completed context. The other is for a request on an entity. It is built
+   for the kind of entity, and pinned on the fields by which that kind of
+   entity carries each kind of the scope. To prove, for each form: the
+   pinned policy allows a request exactly when the request lies in the scope
+   and the policy as stored allows it.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it
@@ -320,8 +333,9 @@ pattern holds values, and cannot compare a field with another fact
 Ruled on 2026-12-11: an open value is allowed, for the acting user's id
 alone. The scope of the owning actor already does this work for the ids of
 an organisation or a project. The Lean defines a stored pattern whose values
-are either a value or the mark, and a function that fills it. An id is still
-a value, and never part of a key.
+are either a value or the mark, and a function that fills it
+(`StoredValue`, `StoredPattern.fill`). An id is still a value, and never
+part of a key.
 
 Ruled on the same day: a policy that has an open value is not built for a
 user whose id is the text `*`. A pattern reads that text as the star, which
@@ -331,7 +345,8 @@ gives an error for that user, and the actor holds no policy for that user,
 as section 7 has it for a policy that cannot be defined. A policy with no
 open value is built as for any user. For every other id, the filled pattern
 matches exactly where the rest of the pattern matches and each open key
-holds the user's id.
+holds the user's id (`StoredPattern.matches_fill_iff`,
+`StoredPolicy.build`).
 
 contexts.md leans on the open value. By the ruling on its question 2, an
 entity which an organisation owns holds a user's id in a plain field, and a
@@ -549,8 +564,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
   actor is not in the reach, and nothing is reached through it. So a missing
   record can only take policies away.
 - **An actor's record that lacks a field its kind must carry.** It counts as
-  no record. Otherwise a role that lost its `org_id` would be held
-  everywhere.
+  no record, as ruled on 2026-12-11. Otherwise a role that lost its `org_id`
+  would be held everywhere.
 - **A reach whose head is missing.** The stamp says that there is none, and
   the user has the reach of the user alone.
 - **A reach that is older than its stamp after a fresh read.** The request
@@ -573,7 +588,8 @@ stored policy that cannot be defined, and of a bound that cannot be.
 
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
 items are its step 1. Of step 1, the refusal of a pattern that gives one key
-twice is done (`Policy.KeyedOnce`, `Policy.Definable`).
+twice is done (`Policy.KeyedOnce`, `Policy.Definable`). So is the first
+item but for its prepared form (`Policy.ofClauses`, `StoredPolicy.build`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open
@@ -596,8 +612,8 @@ twice is done (`Policy.KeyedOnce`, `Policy.Definable`).
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). Four are ruled, on
-2026-12-11: 2, 3, 4 and 5. The other four are open.
+These add to the questions of [README.md](README.md). Five are ruled, on
+2026-12-11: 2, 3, 4, 5 and 8. The other three are open.
 
 1. **Is a version of a stored policy fixed once written?** Proposed: yes.
 2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
@@ -630,7 +646,7 @@ These add to the questions of [README.md](README.md). Four are ruled, on
 7. **Is the policy number one number?** Proposed: yes, kept in several
    copies where the rate of requests needs it. The other choice is a number
    for each organisation, which a request with an empty context cannot use.
-8. **Does the reach copy what an actor's record holds?** Proposed: no. It
+8. **Does the reach copy what an actor's record holds?** Ruled: no. It
    copies memberships alone. The scope and the policy of each actor are read
    from the actors' records, which are kept under the policy number. A
    change to a record is then one write, and it takes effect at the next

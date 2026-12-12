@@ -104,15 +104,18 @@ of values.
 
 Five consequences for design:
 
-- **"The entity is the actor's own"** needs either a pattern written for
-  each actor with their own value in it (`@owner: alice` in alice's
-  permission), or a value the calling code derives for the check
-  (`%own: true`).
+- **"The entity is the actor's own"** needs either a pattern with the
+  actor's own value in it (`@owner: alice` in alice's permission), or a
+  value the calling code derives for the check (`%own: true`). A stored
+  policy writes the first once for every user. It leaves the value open,
+  and building fills it with the id of the acting user
+  ([Stored policies](../README.md#stored-policies)).
 - **A value written from data is escaped.** `@owner: alice` is written
   from alice's record. Were her id the text `*`, the pattern would take
   every owner. The calling code keeps a value from data from being read
   as the star, by a mechanism of its own choice
-  ([Escaping the star](../README.md#escaping-the-star)).
+  ([Escaping the star](../README.md#escaping-the-star)). A stored policy
+  with an open value is not built for a user whose id is that text.
 - **A key has one value.** A query gives each key one value. An actor
   with several roles, or an entity field holding a list, cannot be a
   single fact. Roles are handled by merging and not by a `role` fact. A

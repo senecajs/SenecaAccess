@@ -7,8 +7,10 @@ import SenecaAccess.Key
 import SenecaAccess.Join
 import SenecaAccess.Entity
 import SenecaAccess.Message
+import SenecaAccess.Stored
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
+import SenecaAccess.StoredExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -64,9 +66,12 @@ The modules, in reading order:
   derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Message`: the check of a message that names no entity, which is the rule
   itself, and where it parts from the entity check.
+* `SenecaAccess.Stored`: a policy as it is stored, a value left open for the acting user's
+  id, and the policy that is built for a user.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
+* `SenecaAccess.StoredExamples`: a stored policy, built for one user and for another.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

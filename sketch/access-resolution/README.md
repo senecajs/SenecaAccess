@@ -1,13 +1,17 @@
 # Resolving access quickly, and keeping to the specification
 
-Working papers. The maintainer ruled on 33 of their 64 questions on
-2026-12-11, and each question says whether it is ruled. What is ruled is
-adopted. The rest is proposed, and nothing of it is adopted. The
-specification under [spec/](../../spec/README.md) takes two things from
-these papers: the principle that they serve, [The plain check and faster
-methods](../../spec/README.md#the-plain-check-and-faster-methods), and the
-check of a message that names no entity, as it was ruled ([Messages that
-name no entity](../../spec/README.md#messages-that-name-no-entity)).
+Working papers. The maintainer ruled on 40 of their 64 questions, on
+2026-12-11 and 2026-12-12, and each question says whether it is ruled. What
+is ruled is adopted. The rest is proposed, and nothing of it is adopted. The
+specification under [spec/](../../spec/README.md) takes four things from
+these papers. One is the principle that they serve, [The plain check and
+faster methods](../../spec/README.md#the-plain-check-and-faster-methods).
+The other three are rulings, each stated there as it was ruled: the check
+of a message that names no entity ([Messages that name no
+entity](../../spec/README.md#messages-that-name-no-entity)), the refusal
+of a pattern that gives one key twice ([Keys](../../spec/README.md#keys)),
+and a stored policy that leaves the acting user's id open ([Stored
+policies](../../spec/README.md#stored-policies)).
 
 The maintainer's request of 2026-12-10 set out how access is to be resolved:
 a message is seen by the core's own mechanisms, its identification finds the
@@ -22,12 +26,12 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
-On 2026-12-11 the maintainer ruled on 33 of the questions. Three rulings
-went against what these papers proposed: Seneca's core is not changed, all
-three sorts of bound are wanted, and a message that names no entity is
-checked by the rule itself. Each page opens with the rulings that bear on
-it, and [the handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has
-them all.
+On 2026-12-11 and 2026-12-12 the maintainer ruled on 40 of the questions.
+Three rulings went against what these papers proposed: Seneca's core is not
+changed, all three sorts of bound are wanted, and a message that names no
+entity is checked by the rule itself. Each page opens with the rulings that
+bear on it, and [the
+handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
 
 | Page | What it holds |
 |---|---|
@@ -44,8 +48,10 @@ them all.
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
 waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are. The first step is begun: `Policy.define` refuses a policy
-with a pattern that gives one key twice.
+which those are. Two parts of the first step are done: `Policy.define`
+refuses a policy with a pattern that gives one key twice, and a stored
+policy is built for an acting user, whose id it may leave open
+(`StoredPolicy.build`).
 
 ## The plan in short
 
@@ -100,9 +106,10 @@ with a pattern that gives one key twice.
 ## Questions for the maintainer
 
 Each says whether it is ruled. A question that is ruled gives the ruling, of
-2026-12-11, and one that is open gives what the plan proposes. Fifteen are
-ruled: 1 to 7, 10, 11, 20, 21, 25 and 26, with 8 and 12 in part. The other
-eleven are open, and each can wait for the Lean step it belongs to. [The
+2026-12-11 unless it says otherwise, and one that is open gives what the
+plan proposes. Sixteen are ruled: 1 to 7, 10, 11, 13, 20, 21, 25 and 26,
+with 8 and 12 in part. The other ten are open, and each can wait for the
+Lean step it belongs to. [The
 handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has each ruling in
 full. [The questions that the reply of 2026-12-10
 adds](#questions-added-by-the-reply) follow the list.
@@ -193,12 +200,18 @@ adds](#questions-added-by-the-reply) follow the list.
     place before which every entity has been dealt with. That is how far the
     store has read only where nothing it returned is left over. See
     [dynamodb.md](dynamodb.md) section 5.
-13. **Ownership fields on create and update.** Proposed: a create fills an
-    empty ownership field from the completed context, and refuses a value
-    that differs from it. Every save completes the ownership fields from the
-    records of the actors they name, so that an entity carries every kind of
-    where it lies. An update cannot change a field of a kind that the
-    context names.
+13. **Ownership fields on create and update.** Ruled. Every save completes
+    the ownership fields from the records of the actors they name, so that
+    an entity carries every kind of where it lies. The save is refused
+    where they disagree, where an actor that they name has no record, or
+    where the kind of entity has no field for a kind that they give. Ruled
+    on 2026-12-12: a create fills each empty ownership field from the
+    completed context, and the entity as it will be stored is the one
+    checked. A value that the client gives is kept, and must still lie
+    within the context. It follows from the rule that an update cannot
+    change a field of a kind that the context names, since the stored
+    entity and the updated one are both within the context. See
+    [contexts.md](contexts.md) section 3.
 14. **The store's own driver and language.** Proposed: refused, unless a
     permission grants that message by name.
 15. **A refused load by id.** Proposed: it answers as if nothing was found,
@@ -235,8 +248,12 @@ adds](#questions-added-by-the-reply) follow the list.
     request must also be allowed by. An organisation or a project may have
     one, and so may a user and a credential. The bound of a credential is
     stated with the condition under which it holds: no request that it
-    allows can cause one that is free of it. How that condition is kept is
-    not yet settled. See contexts.md section 7.
+    allows can cause one that is free of it. Ruled on 2026-12-12: that
+    condition is kept by a list in the configuration, of the kinds of
+    entity that no request made with a bounded credential may create or
+    change. The bound of a place binds support staff as it binds any user,
+    and no bound applies to the system's own messages. See contexts.md
+    section 7.
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest. Otherwise: it
     refuses the whole remove.
@@ -267,8 +284,8 @@ adds](#questions-added-by-the-reply) follow the list.
 ## Questions added by the reply
 
 Each page ends with its own questions. Each question there says whether it
-is ruled, and gives the ruling or what the page proposes. Eighteen of the
-38 are ruled. In short, by each page's own numbers:
+is ruled, and gives the ruling or what the page proposes. Twenty-four of
+the 38 are ruled. In short, by each page's own numbers:
 
 - **[interception.md](interception.md#9-questions-this-raises), seven.**
   Ruled: 1, 2 and 4. (1) Does the core take the change that lets an inward
@@ -278,26 +295,26 @@ is ruled, and gives the ruling or what the page proposes. Eighteen of the
   `fatal$`? (6) May the outward list wait as well? (7) Does a task that
   fails with any value refuse the message?
 - **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Ruled:
-  1, 2, 3, 4, 6, 7, 9, 10 and 13. (1) Which rule? (2) Is the user's own
-  policy scoped to the user? (3) Is a group with no scope held where the
-  actor that led to it is held? (4) Is the context checked for consistency
-  alone, and what becomes of one that fails? (5) Does a key of a message
-  that is named as an ownership field have to repeat the completed context?
-  (6) Are there chosen kinds? (7) Are there bounds? (8) Who fills an
-  ownership field on a create? (9) Does a context that names a project also
-  name its organisation? (10) Is the acting user the user of the context,
-  where the context names none? (11) Who may write a membership? (12) Does
-  an entity carry every kind of where it lies? (13) May a stored pattern
-  name a system value of a kind? (14) Who may write a stored policy, and
-  which may an actor own?
+  all fourteen, of which 8, 11 and 14 on 2026-12-12. (1) Which rule? (2) Is
+  the user's own policy scoped to the user? (3) Is a group with no scope
+  held where the actor that led to it is held? (4) Is the context checked
+  for consistency alone, and what becomes of one that fails? (5) Does a key
+  of a message that is named as an ownership field have to repeat the
+  completed context? (6) Are there chosen kinds? (7) Are there bounds? (8)
+  Who fills an ownership field on a create? (9) Does a context that names a
+  project also name its organisation? (10) Is the acting user the user of
+  the context, where the context names none? (11) Who may write a
+  membership? (12) Does an entity carry every kind of where it lies? (13)
+  May a stored pattern name a system value of a kind? (14) Who may write a
+  stored policy, and which may an actor own?
 - **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 to
-  5. (1) Is a version of a stored policy fixed once written? (2) Does the
-  gateway stamp each request with the two numbers? (3) Does a change take
-  effect at the next request, and not at the next check? (4) May a stored
-  policy leave the acting user's id open? (5) What becomes of a stored
-  policy that cannot be defined when it is loaded? (6) Who writes the kept
-  copy of a reach? (7) Is the policy number one number? (8) Does the reach
-  copy what an actor's record holds?
+  5 and 8. (1) Is a version of a stored policy fixed once written? (2) Does
+  the gateway stamp each request with the two numbers? (3) Does a change
+  take effect at the next request, and not at the next check? (4) May a
+  stored policy leave the acting user's id open? (5) What becomes of a
+  stored policy that cannot be defined when it is loaded? (6) Who writes
+  the kept copy of a reach? (7) Is the policy number one number? (8) Does
+  the reach copy what an actor's record holds?
 - **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Ruled: 1
   and 3. (1) Is a list that cannot be keyed refused? (2) Is a filtered read
   allowed, and within what budget? (3) May a page be short? (4) May a list

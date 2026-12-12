@@ -522,11 +522,12 @@ below assume 0.15 KB for each actor in a reach.
   sees a reach half written. Walking the memberships level by level is a
   Query for each actor: about twenty times as much, in three round trips.
 - **The records of a reach's actors.** The reach copies memberships alone,
-  as loading.md section 1 proposes. A process that keeps none of the records
-  reads them by key in one batch: 19 read units, strongly consistent, for 19
-  small records. The records are shared by every user who reaches the same
-  actors, and are kept under the policy number. Each time that number grows,
-  a process reads again the records and heads that its next requests need.
+  as loading.md section 1 has it, which is ruled. A process that keeps none
+  of the records reads them by key in one batch: 19 read units, strongly
+  consistent, for 19 small records. The records are shared by every user
+  who reaches the same actors, and are kept under the policy number. Each
+  time that number grows, a process reads again the records and heads that
+  its next requests need.
 - **The limit of a reach.** An item holds 400 KB, which is a reach of about
   2,500 actors. A user who reaches more is refused, as loading.md section 7
   has it.
