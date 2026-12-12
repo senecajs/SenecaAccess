@@ -38,10 +38,12 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
-  the check of a message that names no entity is written, and so are two
-  parts of the plan's first step: the refusal of a key given twice, and
-  stored policies with the acting user's id left open. The rest of the
-  first step is not started, and nor are the other eight.
+  the check of a message that names no entity is written, and so are three
+  parts of the plan's first step: the refusal of a key given twice, stored
+  policies with the acting user's id left open, and the prepared policy,
+  which is the first faster method that the specification states. The last
+  part of the first step, actors and reach, is not started, and nor are
+  the other eight.
 - **The maintainer ruled on 40 of the plan's 64 questions, on 2026-12-11 and
   2026-12-12**, the five that shape the rest among them, and those that the
   first step of the Lean waited on. Three rulings went against what the
@@ -62,8 +64,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean` and `StoredExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, the prepared policy, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean` and `PreparedExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -479,6 +481,13 @@ CI, and in CI after it.
   loading.md proposes, and it is not ruled (section 7). It is the second
   part of the first step:
   [#36](https://github.com/senecajs/SenecaAccess/pull/36).
+- **The prepared policy**, the first faster method that the specification
+  states. A policy that can be defined is asked of patrun routers, in
+  three forms: a router for each clause, one router for all the clauses,
+  and one router for a stored policy, which is prepared once for every
+  user. Each is proved to give the answers of the rule and of the entity
+  check. It is the third part of the first step:
+  [#37](https://github.com/senecajs/SenecaAccess/pull/37).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -1116,6 +1125,26 @@ From [dynamodb.md section
     `StoredPolicy.build` reports the id `*` first, and then what
     `Policy.define` reports. Any error that is true is a right one
     (`BuildError.Holds`, `StoredPolicy.holds_of_build`).
+- **What the prepared policy states, and what it leaves.** No ruling
+  names the forms of a prepared policy. They are what plan.md section 6
+  and loading.md sections 3 and 4 propose. The Lean states each with its
+  theorem, as a faster method is stated before it is implemented. Five
+  points are left.
+  - **The answers are proved, and the speed is not.** That a router finds
+    a match without reading every pattern is patrun's part, and nothing
+    here states it.
+  - **The forms with one router name the clauses that grant**, and each
+    clause that is named is then asked whether it excludes. How that is
+    asked is not fixed. The form with a router for each clause gives one
+    way.
+  - **For an entity, an exclusion is prepared for a set of keys that was
+    left out** (`Policy.allowsEntity_iff_find`). How many such routers an
+    implementation keeps, and when it builds each, is not fixed.
+  - **An exclusion of a stored policy has no prepared form of its own.**
+    The exclusion of a clause is filled for the user, and is then asked as
+    any exclusion is.
+  - **The order in which `collect` gives its data is not used.** The
+    theorems speak of what is among the data, and of nothing else.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
@@ -1141,10 +1170,10 @@ From [dynamodb.md section
    Each adds its rows to "What is proved" in
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
-   names no entity came before the first step, and is done. So are two
-   parts of step 1: the refusal of a key given twice, and stored policies
-   with open values. The prepared policy is next, and then actors and
-   reach.
+   names no entity came before the first step, and is done. So are three
+   parts of step 1: the refusal of a key given twice, stored policies with
+   open values, and the prepared policy. Actors and reach are next, and
+   they end the step.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -1161,7 +1190,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is done as well. Actors and reach are next |
 | 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. Three of the readings that section 7 gives are confirmed. One is not, and the step leaves it out until it is ruled: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |

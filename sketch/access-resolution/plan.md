@@ -259,6 +259,12 @@ three readings.
   clauses that may leave the acting user's id open, and it is built for a
   user (`StoredPolicy`, `StoredPolicy.build`), as statements 30 and 32
   rule. Both are parts of the first step of section 8.
+- A policy that can be defined is asked of patrun routers, and answers as
+  the rule and the entity check do (`Policy.allows_iff_find`,
+  `Policy.allows_iff_collect`,
+  `StoredPolicy.allows_iff_collect_of_build`). It is the first faster
+  method of section 6 that the specification states, and a part of the
+  first step of section 8.
 
 Four things are absent, and this plan adds them.
 
@@ -537,7 +543,9 @@ implemented. The methods are grouped by what they save.
   entity an exclusion is asked as it is written (statement 27), and a
   router of the exclusion as written is right. An exclusion stays inside the
   policy it was written in. loading.md section 3 adds a second form, one
-  router for all the clauses of a policy.
+  router for all the clauses of a policy. The specification states both
+  forms, and a third for a stored policy that is prepared once for every
+  user (`SenecaAccess/Prepared.lean`).
 - **Kept policies and kept memberships.** A prepared policy and an actor
   context are kept between requests. The theorem is conditional: where what
   is kept equals what a fresh read would give, the answers are the same.
@@ -785,8 +793,15 @@ names no entity was defined as statement 27 rules it
    Stored policies with open values are done as well: a policy as a list of
    clauses (`Policy.ofClauses`), the acting user's id left open
    (`StoredValue.actingUser`), and the policy that is built for a user
-   (`StoredPolicy.build`). The prepared policy follows. The refusal of a
-   pattern that names a system value of a kind is in step 2.
+   (`StoredPolicy.build`). The prepared policy is done too, in three
+   forms that are each proved to answer as the rule and the entity check
+   do: a router for each clause (`Policy.allows_iff_find`,
+   `Policy.allowsEntity_iff_find`), one router for all the clauses
+   (`Policy.allows_iff_collect`), and one router for a stored policy,
+   prepared once for every user
+   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach follow.
+   The refusal of a pattern that names a system value of a kind is in
+   step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in

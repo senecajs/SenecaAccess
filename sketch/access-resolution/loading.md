@@ -264,6 +264,8 @@ shares the result. Two forms rest on the specification.
   (`Permission.find_toRouter_isSome_iff`), where no pattern has an empty key
   and each gives each key once (`Permission.WellKeyed`). The patterns of a
   policy that was defined are such (`Policy.Definable.wellKeyed_patterns`).
+  The specification states the form (`Policy.allows_iff_find`,
+  `Policy.allowsEntity_iff_find`).
 - **One router for all clauses.** Every granted pattern goes in one router.
   A router keeps one data value for a pattern (`Router.get_add_same`), and
   two clauses can grant the same pattern. So the data of a pattern is the
@@ -271,7 +273,8 @@ shares the result. Two forms rest on the specification.
   every pattern that matches (`Patrun.Router.collect_spec`). The clauses so
   named are the ones that grant, and each is then tested against its own
   exclusion. This asks one router where the first form asks one for each
-  clause. Its theorem is new, and short.
+  clause. The specification has its theorem (`Policy.allows_iff_collect`,
+  `Policy.allowsEntity_iff_collect`).
 
 In both forms, for a request on an entity, an exclusion is asked as the
 specification asks it: a pair whose fact was left out counts as met
@@ -356,8 +359,12 @@ that field.
 A prepared policy can still be shared. The pattern goes in the router
 without its open pair, and its data holds the open pairs beside the number
 of the clause. `collect` returns every pattern that matches, and each open
-pair is then tested against the user's id. To prove: that this is the filled
-pattern's answer.
+pair is then tested against the user's id. The specification proves that
+this is the filled pattern's answer
+(`StoredPolicy.exists_collect_grantRouter_iff`,
+`StoredPolicy.allows_iff_collect_of_build`). The data there holds the keys
+that were left open, since the acting user's id is the one value that can
+be.
 
 ## 5. What is kept, and how it is known to be current
 
@@ -589,7 +596,9 @@ stored policy that cannot be defined, and of a bound that cannot be.
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
 items are its step 1. Of step 1, the refusal of a pattern that gives one key
 twice is done (`Policy.KeyedOnce`, `Policy.Definable`). So is the first
-item but for its prepared form (`Policy.ofClauses`, `StoredPolicy.build`).
+item, its prepared form included (`Policy.ofClauses`,
+`StoredPolicy.build`, `Policy.allows_iff_collect`,
+`StoredPolicy.allows_iff_collect_of_build`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open

@@ -48,10 +48,11 @@ handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
 waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are. Two parts of the first step are done: `Policy.define`
-refuses a policy with a pattern that gives one key twice, and a stored
-policy is built for an acting user, whose id it may leave open
-(`StoredPolicy.build`).
+which those are. Three parts of the first step are done: `Policy.define`
+refuses a policy with a pattern that gives one key twice, a stored policy
+is built for an acting user, whose id it may leave open
+(`StoredPolicy.build`), and a policy is asked of patrun routers, which is
+the prepared policy (`Policy.allows_iff_collect`).
 
 ## The plan in short
 

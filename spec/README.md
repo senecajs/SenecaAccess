@@ -902,12 +902,66 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-No faster method is stated here yet. A plan for the first of them, and for
-the actors, contexts and ownership fields they rest on, is in
+One faster method is stated here, the prepared policy, which follows. A
+plan for the others, and for the actors, contexts and ownership fields
+they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
 specification states is stated here in full.
+
+### The prepared policy
+
+The rule reads every pattern of a policy. An implementation keeps the
+patterns in patrun routers, and asks the routers
+(`SenecaAccess/Prepared.lean`). What a router saves is patrun's part, and
+is not stated here. What is stated is that the answers are the same.
+Three forms are given. Each is for a policy that can be defined
+(`Policy.Definable`), holds for every key order, and is proved to give the
+answers of the rule and of the entity check. The plain check asks nothing
+else of a policy: it asks `Policy.AllowsEntity` of each entity, and
+`Policy.AllowsMessage`, which is the rule on the gathered query, of a
+message that names none. So a form that answers as they do answers as the
+plain check does.
+
+- **A router for each clause.** The granted patterns of a clause go in one
+  router, and its excluded patterns in another. The policy allows a query
+  exactly when, for some clause, the first router finds something and the
+  second finds nothing (`Policy.allows_iff_find`).
+- **One router for all the clauses.** Every granted pattern goes in one
+  router. A router keeps one data value for a pattern, and two clauses can
+  grant the same pattern, so the data of a pattern is the list of the
+  places of the clauses that grant it (`Policy.grantRouter`). patrun's
+  `collect` gives the data of every pattern that matches. The places it
+  gives are those of the clauses that grant the query
+  (`Policy.mem_collect_grantRouter`), and the policy allows the query
+  exactly when one of those clauses does not exclude it
+  (`Policy.allows_iff_collect`).
+- **A stored policy, prepared once for every user.** The router holds the
+  pairs of each granted pattern that have a value, and the data of a
+  pattern also lists the keys that were left open
+  (`StoredPolicy.grantRouter`). What `collect` gives is then tested for
+  the user: each open key has the user's id. What is built for a user
+  allows a query exactly when some place that passes that test names a
+  clause that, filled for the user, does not exclude the query
+  (`StoredPolicy.allows_iff_collect_of_build`).
+
+The entity check asks an exclusion in its own way: a pair whose key was
+left out counts as met. A router that holds the exclusion as it was
+written does not do that. So an exclusion is prepared without the keys
+that were left out (`withoutKeys`, `answerable_eq_withoutKeys`). That is
+once for each set of its keys that is left out, and not once for each
+request (`Policy.allowsEntity_iff_find`). In the forms with one router,
+the clauses that `collect` names are each tested against their own
+exclusion, asked as the entity check asks it
+(`Policy.allowsEntity_iff_collect`,
+`StoredPolicy.allowsEntity_iff_collect_of_build`). A message that names no
+entity is asked by the rule itself, so the forms above serve it as they
+stand.
+
+`SenecaAccess/PreparedExamples.lean` holds one pattern that two clauses
+grant, prepares one stored policy for two notes, and prepares an exclusion
+without a key that was left out.
 
 ## What is proved
 
@@ -1001,6 +1055,11 @@ specification states is stated here in full.
 | The stored form of a pattern that gives each key once matches the same queries | `matches_canon_iff` |
 | Adding a pattern that gives each key once, and has no empty key, adds what it matches | `permits_ofRouter_add_iff` |
 | A well keyed permission can be held in a router | `Permission.toRouter_valid`, `Permission.find_toRouter_isSome_iff` |
+| A policy that can be defined is asked of a router for each clause: it allows a query exactly when, for some clause, the router that holds the granted patterns finds something and the router that holds the excluded patterns finds nothing | `Policy.allows_iff_find`, `Policy.Definable.wellKeyed_clause` |
+| The pairs of a pattern that a query can answer are the pattern without the keys that the query left out. So for an entity the router of a clause's exclusion holds its patterns without those keys | `answerable_eq_withoutKeys`, `Policy.allowsEntity_iff_find`, `Policy.allowsEntity_iff_find_leftOutKeys` |
+| One router holds patterns that share data: `collect` gives a mark exactly when a pattern that was given with it matches | `mem_collect_indexRouter`, `indexRouter_valid` |
+| A policy that can be defined is asked of one router. `collect` names the clauses that grant, and the policy allows a query exactly when one of them does not exclude it, for the rule and for an entity | `Policy.mem_collect_grantRouter`, `Policy.allows_iff_collect`, `Policy.allowsEntity_iff_collect` |
+| A stored policy is prepared once for every user. What is built for a user allows a query exactly when `collect` gives a place whose open keys each have the user's id, and the clause at that place, filled for the user, does not exclude the query | `StoredPolicy.exists_collect_grantRouter_iff`, `StoredPolicy.allows_iff_collect_of_build`, `StoredPolicy.allowsEntity_iff_collect_of_build`, `StoredPattern.matches_fill_iff_of` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1104,6 +1163,10 @@ anything beyond Lean's three standard axioms: `propext`,
   a policy is built with the id of the actor which the check is given, who
   may write a stored policy, and what becomes of the actor whose stored
   policy is not built.
+- A prepared policy is stated as routers and as what is asked of them. The
+  routers are those of patrun's definition, which are given no globs and
+  no intervals. How long an implementation keeps a prepared policy, under
+  what, and how it is known to be current, are outside this spec.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most
@@ -1219,10 +1282,14 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/Examples.lean`, `SenecaAccess/EntityExamples.lean` and
   `SenecaAccess/StoredExamples.lean` is proved `by decide`, which runs the
   decision procedure and accepts the answer only if it is the one stated.
+  So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
+  `collect`.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
-  within its depth of recursion.
+  within its depth of recursion. An example that asks `collect` of a
+  router is proved in the same way: `collect` sorts what it gives, and
+  `decide` does not unfold the sort.
 
 ## Checking the spec
 
@@ -1249,4 +1316,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
