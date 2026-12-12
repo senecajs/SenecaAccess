@@ -10,8 +10,8 @@ Lean.
 
 **Rulings of 2026-12-11 and 2026-12-12.** The maintainer has ruled on all
 fourteen of this page's questions, and [section
-9](#9-questions-this-raises) marks them. Two have a point that is still to
-settle: questions 7 and 14.
+9](#9-questions-this-raises) marks them. What was still to settle of
+questions 7 and 14 was ruled later on 2026-12-12.
 
 - The rule of section 3 is the rule for contexts (question 1).
 - A context is checked for consistency alone. One that fails is answered as
@@ -49,6 +49,15 @@ settle: questions 7 and 14.
   policy whose fields its own scope gives, or one that carries none. The
   policy and the bound of an organisation, a project or a user are named
   from above (question 14, 2026-12-12).
+- The bound of a credential is kept by a list in the configuration, of the
+  kinds of entity that no request made with a bounded credential may create
+  or change. The bound of a place binds support staff as it binds any user,
+  and no bound applies to the system's own messages (question 7, later on
+  2026-12-12).
+- A list in the configuration names the messages for which only a policy
+  that is held everywhere is in force. The record of an organisation, a
+  project or a user is created from above, as its policy and its bound are
+  named from above (question 14, later on 2026-12-12).
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -377,10 +386,10 @@ are proposed.
   record of `o0` as well. Two fields of such a record decide what its
   holders may do: the field that names the actor's own policy, and the field
   that names its bound, where bounds are adopted. Ruled on 2026-12-12: the
-  policy and the bound of such a record are named from above. The ruling is
-  read as the whole of what was proposed here: a write that creates such a
-  record, or that changes either field, is checked with the record placed by
-  its other ownership fields alone. That holds for the policies in force and
+  policy and the bound of such a record are named from above, and the record
+  is created from above. So a write that creates such a record, or that
+  changes either field, is checked with the record placed by its other
+  ownership fields alone. That holds for the policies in force and
   for the bounds that apply. For that check no kind is pinned on `id`, and
   the policy of an actor is left out for every scope it is held in that
   gives the record's own kind. So a role of the organisation creates a
@@ -474,21 +483,25 @@ Ruled on 2026-12-11: a **bound**, a second policy that a request must also
 be allowed by. A bound grants nothing. There are three sorts, and all three
 are ruled in. The bound of a credential is to be stated with the condition
 under which it holds: no request that it allows can cause a request that is
-free of it. How that condition is kept is proposed below, and is not
-settled.
+free of it. How that condition is kept was ruled on 2026-12-12: by a list in
+the configuration, as below.
 
 - **The bound of a place.** An organisation or a project may own one: an
   actor of a carried kind, the kind `user` apart. It applies to every
-  request that lies in that actor's scope, whoever acts. So the bounds that
-  apply to an issue are those of its organisation and its project. For a
-  message that names no entity they are those of the organisation and the
-  project that the completed context gives. In a context that is not
-  consistent the completed context gives the user alone. So no bound of an
-  organisation applies to a message there, and its action is given no
-  organisation to work in. A user owns no bound of a place. By option M, a
-  message about another user names that user in the context. A user's bound
-  of a place would then be lifted from the acting user's own message, and
-  the named user's bound would be laid on someone else's work.
+  request that lies in that actor's scope, whoever acts. By the ruling of
+  2026-12-12 that takes in support staff, who lift the bound from above
+  before they write in a suspended organisation. It leaves out the system's
+  own messages: those are checked against the policy that the configuration
+  gives the system, and against no bound. So the bounds that apply to an
+  issue are those of its organisation and its project. For a message that
+  names no entity they are those of the organisation and the project that
+  the completed context gives. In a context that is not consistent the
+  completed context gives the user alone. So no bound of an organisation
+  applies to a message there, and its action is given no organisation to
+  work in. A user owns no bound of a place. By option M, a message about
+  another user names that user in the context. A user's bound of a place
+  would then be lifted from the acting user's own message, and the named
+  user's bound would be laid on someone else's work.
 - **The bound of a user.** The record of a user may name one, and that field
   is set from above, as section 5 has it. It applies to every request that
   the user makes, whatever the context names and whatever the request is on.
@@ -528,16 +541,16 @@ Three things follow for the check.
   scheduled job, a webhook, a rule. A bound that grants named things, as
   READONLY does in case 17, is safe so long as it grants none of these. A
   bound written as "everything but" is only as strong as its exclusions.
-  Proposed: the configuration names the kinds of entity that a request made
-  with a bounded credential may not create or change, whatever its bound
-  says. They are credentials and what leads to one, stored policies, and
-  whatever starts a message later. That holds for the saves that an action
-  makes for the request as well, such as the save behind a message that sets
-  a password. A kind that is left off the list is a way out of every such
-  bound. The other choice is that the bound of a credential may only grant
-  named things. Whoever writes the bound then has to keep these out of it.
-  The bound of a user needs none of this, since the user's record is set
-  from above.
+  Ruled on 2026-12-12: the configuration names the kinds of entity that a
+  request made with a bounded credential may not create or change, whatever
+  its bound says. They are credentials and what leads to one, stored
+  policies, and whatever starts a message later. That holds for the saves
+  that an action makes for the request as well, such as the save behind a
+  message that sets a password. A kind that is left off the list is a way
+  out of every such bound. The other choices were that the bound of a
+  credential may only grant named things, so that whoever writes the bound
+  has to keep these out of it, and both together. The bound of a user needs
+  none of this, since the user's record is set from above.
 
 AWS service control policies work as the bound of a place does: they grant
 nothing, and an account has only what every level above it permits. AWS
@@ -569,12 +582,12 @@ is the bound of a user.
   one that acts as another user, is safe to grant only from a policy that is
   held everywhere. An organisation that writes its own policies can grant
   such a message to a role of its own. So can one that names a policy which
-  the installation wrote for its staff. The rule does not prevent either. A
-  guard is needed, and question 14 asks which. One is the bound of the
-  organisation, set from above. It guards only an organisation that has a
-  bound, so every organisation would need one. The other is a list in the
-  configuration of the messages for which only an actor held everywhere is
-  in force. It fails open for a message that is left off the list.
+  the installation wrote for its staff. The rule does not prevent either,
+  so a guard is needed. Ruled on 2026-12-12: a list in the configuration of
+  the messages for which only a policy that is held everywhere is in force.
+  It fails open for a message that is left off the list. The other choices
+  were the bound of the organisation, set from above, which guards only an
+  organisation that has a bound, and no guard in the plugin.
 - With bounds, a list reads the bound of each organisation and project that
   its entities name.
 - The record of an organisation, a project or a user is checked in two ways:
@@ -585,8 +598,8 @@ is the bound of a user.
 
 These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
 [README.md](README.md). All fourteen are ruled: 8, 11, 14 and the rest of
-13 on 2026-12-12, and the others on 2026-12-11. Questions 7 and 14 each
-have a point that is still to settle.
+13 on 2026-12-12, and the others on 2026-12-11. What was still to settle
+of questions 7 and 14 was ruled on 2026-12-12 as well.
 
 1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
    with the application sending a request for each project and organisation,
@@ -623,9 +636,15 @@ have a point that is still to settle.
    project, the bound of a user, which follows the acting user, and the
    bound of a credential. The bound of a credential holds only while a
    request that it allows cannot cause one that is free of it, and it is
-   stated with that condition. Section 7 lists the ways known. To settle:
-   how that is kept, and whether support staff and the system's own messages
-   are bound.
+   stated with that condition. Section 7 lists the ways known. Ruled on
+   2026-12-12: it is kept by a list in the configuration, of the kinds of
+   entity that no request made with a bounded credential may create or
+   change. The other choices were bounds that only grant named things, and
+   both. Ruled with it: the bound of a place binds support staff as it
+   binds any user, and no bound applies to the system's own messages, which
+   are checked against the configuration's policy alone. The other choices
+   were to bind the system's own messages too, and to free from the bounds
+   of a place every request that a policy held everywhere allows.
 8. **Who fills an ownership field on a create?** Ruled, on 2026-12-12: the
    plugin fills an empty one from the completed context, and the entity as
    it will be stored is the one checked. A value that the client gives is
@@ -677,12 +696,11 @@ have a point that is still to settle.
     fields alone, and the policy named carries only fields that those give.
     So the own policy of an organisation is one that the installation
     wrote. The answer names the policy and the bound. That the record is
-    created from above as well, and how those writes are checked, are read
-    as ruled with it, and [the
-    handover](../HANDOVER.md#7-what-is-not-verified-and-what-is-least-settled)
-    says so. The other choices were that the installation alone writes
-    stored policies, and that these writes are left to the application. To
-    settle: what keeps an organisation's roles from a message whose action
-    is not confined to the context. That is the organisation's bound, or a
-    list in the configuration of the messages that only an actor held
-    everywhere may be granted.
+    created from above as well, and how those writes are checked, were
+    confirmed later that day. The other choices were that the installation
+    alone writes stored policies, and that these writes are left to the
+    application. Ruled later on 2026-12-12: a list in the configuration
+    names the messages for which only a policy that is held everywhere is
+    in force. That keeps an organisation's roles from a message whose
+    action is not confined to the context. The other choices were the
+    organisation's bound, and no guard in the plugin.

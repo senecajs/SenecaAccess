@@ -227,7 +227,8 @@ bear on it.
   only while no request that it allows can cause a request that is free of
   it. This went beyond the recommendation put with the question, which was
   to leave the bound of a credential until that condition is settled
-  ([contexts.md](access-resolution/contexts.md) section 7).
+  ([contexts.md](access-resolution/contexts.md) section 7). How the
+  condition is kept was ruled on 2026-12-12, below.
 - **A stored pattern names no system value of a kind**, such as `$org` or
   `$project`. The pairs that test them are added only when a policy is built
   for its owner's scope, and a policy whose pattern names one is refused
@@ -372,9 +373,42 @@ Each was the choice that the papers proposed.
   gives, or one that carries none. The policy and the bound of an
   organisation, a project or a user are named from above: a role of the
   organisation names a project's, and only a policy that is held everywhere
-  names an organisation's or a user's. Still to settle: what keeps an
-  organisation's roles from a message whose action is not confined to the
-  context ([contexts.md](access-resolution/contexts.md) sections 5 and 8).
+  names an organisation's or a user's. What keeps an organisation's roles
+  from a message whose action is not confined to the context was settled
+  later that day, below
+  ([contexts.md](access-resolution/contexts.md) sections 5 and 8).
+
+Four more followed later that day. Three settle what was still to settle
+of two questions, and one confirms three readings. Each was the choice
+that was put forward with the question.
+
+- **The bound of a credential is kept by a list in the configuration.**
+  The configuration names the kinds of entity that no request made with a
+  bounded credential may create or change, whatever its bound says:
+  credentials and what leads to one, stored policies, and whatever starts
+  a message later. That covers the saves that an action makes for the
+  request as well. A kind that is left off the list is a way out of every
+  such bound ([contexts.md](access-resolution/contexts.md) section 7).
+- **The bound of a place binds support staff, and not the system's own
+  messages.** Support staff are bound as any user is: to write in a
+  suspended organisation they first lift its bound, from above. The
+  system's own messages are checked against the policy that the
+  configuration gives the system, and against no bound. So no bound of a
+  place refuses the system's work.
+- **A list in the configuration guards the messages that are not confined
+  to their context.** It names the messages for which only a policy that
+  is held everywhere is in force. No role of an organisation can then be
+  granted one, whatever its stored policy says. A message that is left
+  off the list is not guarded
+  ([contexts.md](access-resolution/contexts.md) section 8).
+- **Three readings are confirmed.** A message that names no entity is
+  refused where a key which is named as an ownership field differs from
+  the completed context. The record of an organisation, a project or a
+  user is created from above, as its policy and its bound are named from
+  above, and each of those writes is checked with the record placed by its
+  other ownership fields alone. And the setting that fills `user_id` from
+  the acting user is for the kinds of entity that a user alone owns
+  ([section 7](#7-what-is-not-verified-and-what-is-least-settled)).
 
 ## 4. What is done
 
@@ -530,8 +564,7 @@ and the other choices.
 - of the plan's own, 1 to 7, 10, 11, 13, 20, 21, 25 and 26, with 8 and 12
   in part;
 - on waiting, 1, 2 and 4;
-- on contexts, all fourteen, of which 7 and 14 each have a point that is
-  still to settle;
+- on contexts, all fourteen;
 - on loading, 2 to 5 and 8;
 - on DynamoDB, 1 and 3.
 
@@ -646,7 +679,8 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
     organisation or a project may have one, and so may a user and a
     credential. The bound of a credential is stated with its condition: it
     holds only while no request that it allows can cause one that is free of
-    it. How that condition is kept is not settled (question 7 of 6.3).
+    it. How that condition is kept was ruled on 2026-12-12: by a list in
+    the configuration (question 7 of 6.3).
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest.
 23. **What becomes of a broken name in an entity that is never read?**
@@ -724,8 +758,12 @@ From [contexts.md section
    bound of a user, which follows the acting user, and the bound of a
    credential. The bound of a credential holds only while no request that it
    allows can cause one that is free of it, and it is stated with that
-   condition. To settle: how that condition is kept, and whether support
-   staff and the system's own messages are bound.
+   condition. Ruled on 2026-12-12: the condition is kept by a list in the
+   configuration, of the kinds of entity that no request made with a
+   bounded credential may create or change. The bound of a place binds
+   support staff as it binds any user. The system's own messages are
+   checked against the configuration's policy alone, and no bound applies
+   to them.
 8. **Who fills an ownership field on a create?** Ruled, on 2026-12-12: the
    plugin fills an empty one from the completed context, and the entity as
    it will be stored is the one checked. A value that the client gives is
@@ -761,9 +799,11 @@ From [contexts.md section
     gives, or one that carries none. The policy and the bound of an
     organisation, a project or a user are named from above: a role of the
     organisation names a project's, and only a policy that is held
-    everywhere names an organisation's or a user's. To settle: what keeps
-    an organisation's roles from a message whose action is not confined to
-    the context.
+    everywhere names an organisation's or a user's. Ruled as well, later
+    that day: the record itself is created from above, and a list in the
+    configuration names the messages for which only a policy that is held
+    everywhere is in force. That keeps an organisation's roles from a
+    message whose action is not confined to the context.
 
 ### 6.4 Loading: eight
 
@@ -896,13 +936,13 @@ From [dynamodb.md section
   context, and that a key for a kind which the context does not give is
   refused. It is read so: a message whose key differs from the context is
   refused as well, and is not answered in some other place. The answer
-  does not say so in those words. The second step of the Lean states it,
-  and the reading is to be confirmed before then.
+  does not say so in those words. The maintainer confirmed the reading on
+  2026-12-12, and the second step of the Lean states it.
 - **How two rulings of 2026-12-12 are read.** Each answer was the choice
   that the papers proposed, and section 3 records each in the words of the
-  answer. Two points go by the paper where the answer's words are shorter,
-  and both are to be confirmed before the second step of the Lean states
-  them.
+  answer. Two points go by the paper where the answer's words are shorter.
+  The maintainer confirmed both later that day, and the second step of the
+  Lean states them.
   - **The record of an organisation, a project or a user is created from
     above as well.** The answer says that the policy and the bound of such
     an actor are named from above, and that it is what contexts.md
@@ -1041,11 +1081,22 @@ From [dynamodb.md section
     `StoredPolicy.build` reports the id `*` first, and then what
     `Policy.define` reports. Any error that is true is a right one
     (`BuildError.Holds`, `StoredPolicy.holds_of_build`).
+- **What the two lists in the configuration leave open.** By the rulings
+  of 2026-12-12 one list names the kinds of entity that a bounded
+  credential may not write, and another the messages for which only a
+  policy that is held everywhere is in force. Each fails open for what is
+  left off it. The Lean can state what a list does. It cannot state that a
+  list is complete: that an application's actions cause no request which
+  is free of a bound, or act outside their context, is for whoever writes
+  the list. And by the ruling on the system's own messages, work that an
+  action sends with no identification meets no bound of a place, as it
+  meets no policy of a user.
 - **Least settled**: the bound of a credential, and recovery from a writer
   that stops part way. Bounds are ruled in, all three sorts, and the bound
   of a credential is to be stated with the condition under which it holds.
-  How that condition is kept is not settled. Read both as proposals that
-  have been attacked, and not as proved.
+  The condition is kept by a list in the configuration, as ruled on
+  2026-12-12. Read both as proposals that have been attacked, and not as
+  proved.
 
 ## 8. What follows
 
@@ -1076,7 +1127,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
-| 2. The operation context and the policies in force, with bounds | What is to settle of contexts 7 and of contexts 14. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12. Three readings of rulings are to be confirmed with it, which section 7 gives |
+| 2. The operation context and the policies in force, with bounds | Nothing. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The three readings that section 7 gives are confirmed |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
 | 5. The policy's condition | Plan 24 |

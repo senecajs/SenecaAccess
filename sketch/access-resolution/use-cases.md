@@ -19,8 +19,14 @@ ownership field which its kind must carry counts as no record. Rulings of
 create is filled from the completed context, as in case 12. The write of a
 membership is checked where the actor that gains the member lies, as in
 cases 9 and 21. And the policy and the bound of an organisation, a project
-or a user are named from above, as in case 16. The cases are as they were
-written before the rulings.
+or a user are named from above, as in case 16. Later that day three more
+were ruled. The bound of a place binds support staff, as cases 16 and 18
+have it, and no bound applies to the system's own messages. The bound of a
+credential, as in cases 17 and 18, is kept by the list in the configuration
+that case 18 names. And a list in the configuration names the messages for
+which only a policy that is held everywhere is in force, which is the guard
+that case 18 asks for. The cases are as they were written before the
+rulings.
 
 ## The three rules, in a line each
 

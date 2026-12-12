@@ -248,8 +248,12 @@ adds](#questions-added-by-the-reply) follow the list.
     request must also be allowed by. An organisation or a project may have
     one, and so may a user and a credential. The bound of a credential is
     stated with the condition under which it holds: no request that it
-    allows can cause one that is free of it. How that condition is kept is
-    not yet settled. See contexts.md section 7.
+    allows can cause one that is free of it. Ruled on 2026-12-12: that
+    condition is kept by a list in the configuration, of the kinds of
+    entity that no request made with a bounded credential may create or
+    change. The bound of a place binds support staff as it binds any user,
+    and no bound applies to the system's own messages. See contexts.md
+    section 7.
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest. Otherwise: it
     refuses the whole remove.

@@ -9,7 +9,7 @@ points are gathered in [README.md](README.md#questions-for-the-maintainer).
 The maintainer ruled on 2026-12-11 and 2026-12-12 on sixteen of this plan's
 questions, two of them in part, on eleven that the working papers add, and
 on one point that the first step of the Lean raised. [Section
-1](#1-what-was-set-out) gives the rulings as statements 15 to 42. What a
+1](#1-what-was-set-out) gives the rulings as statements 15 to 46. What a
 statement rules is adopted, and this page says "ruled" with the statement's
 number where it is brought in line. Where a passage still says "proposed"
 of something that a statement rules, the statement stands. Two rulings went
@@ -94,6 +94,8 @@ question of [README.md](README.md#questions-for-the-maintainer).
 19. **Bounds.** A request must also be allowed by every bound that applies
     to it: the bound of a place, of a user and of a credential. The bound of
     a credential is stated with the condition under which it holds.
+    Statement 43 says how that condition is kept, and statement 44 whom a
+    bound of a place binds.
 20. **No stored pattern tests the context.** A stored pattern names no
     system value of a kind, such as `$org`. The pairs that test one are
     added only when a policy is built for its owner's scope, and a policy
@@ -208,6 +210,33 @@ Four more followed on 2026-12-12, each the choice that the papers proposed.
     none. The record of an actor may name only a policy whose fields its
     own scope gives, or one that carries none. The policy and the bound of
     an organisation, a project or a user are named from above.
+
+Four more followed later on 2026-12-12. Three settle what was still to
+settle of the questions on bounds and on stored policies, and one confirms
+three readings.
+
+43. **The bound of a credential is kept by a list in the configuration.**
+    The configuration names the kinds of entity that no request made with a
+    bounded credential may create or change, whatever its bound says:
+    credentials and what leads to one, stored policies, and whatever starts
+    a message later. That covers the saves that an action makes for the
+    request as well.
+44. **Whom the bound of a place binds.** It binds support staff as it binds
+    any user. The system's own messages are checked against the policy that
+    the configuration gives the system (statement 24), and against no
+    bound.
+45. **Messages that are not confined to their context.** A list in the
+    configuration names the messages for which only a policy that is held
+    everywhere is in force. No role of an organisation can be granted one,
+    whatever its stored policy says.
+46. **Three readings, confirmed.** A message that names no entity is
+    refused where a key which is named as an ownership field differs from
+    the completed context (statement 38). The record of an organisation, a
+    project or a user is created from above, and each write that creates
+    it, or that names its policy or its bound, is checked with the record
+    placed by its other ownership fields alone (statement 42). And the
+    setting that fills `user_id` from the acting user is for the kinds of
+    entity that a user alone owns (statement 39).
 
 ## 2. What the specification has today
 
@@ -835,7 +864,8 @@ names no entity was defined as statement 27 rules it
 - **A message with no identification** has no policy. The existing plugins
   let it through, which is the wrong default for this one. Treating it as
   the system's own, as statement 24 rules, trusts every action in the
-  process not to send its work from the root instance.
+  process not to send its work from the root instance. By statement 44 such
+  work meets no bound of a place either.
 - **Identification that an action can replace** makes every check worthless.
   Until the core protects it, the plugin is only as strong as the least
   careful action.
@@ -888,14 +918,16 @@ names no entity was defined as statement 27 rules it
 - **A bounded credential that gets free of its bound.** A request that the
   bound allows may write a credential, write the stored policy that the
   bound names, or leave work that is sent later without the credential.
-  contexts.md section 7 states the condition and proposes a list of kinds
-  that such a request may not write. A kind left off the list is a way out.
-  This part of bounds is the least settled.
+  contexts.md section 7 states the condition. Ruled (statement 43): the
+  configuration lists the kinds that such a request may not write. A kind
+  left off the list is a way out, so the list is only as good as whoever
+  writes it. This part of bounds is the least settled.
 - **A message that acts beyond its context.** A scoped policy can grant any
   message, and an organisation that writes its own policies can grant one to
   its own role. An action that is not confined to the context it is given is
-  then open to that role. contexts.md section 8 names two guards, and its
-  question 14 asks which.
+  then open to that role. Ruled (statement 45): a list in the configuration
+  names the messages for which only a policy that is held everywhere is in
+  force. A message that is left off the list is not guarded.
 - **A list in pages.** A cursor that marks how far the store has read passes
   over entities that were read and not given. One that marks only the last
   entity dealt with never passes a run that the store's filter drops and
