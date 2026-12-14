@@ -19,8 +19,10 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on five of this page's
-questions, and [section 9](#9-questions-this-raises) marks them.
+**Rulings of 2026-12-11 and 2026-12-14.** The maintainer ruled on five of
+this page's questions on 2026-12-11, and [section
+9](#9-questions-this-raises) marks them. A ruling of 2026-12-14 adds to the
+third point.
 
 - The gateway stamps each request with two numbers, the version of the
   user's reach and one policy number (question 2).
@@ -330,7 +332,8 @@ pattern holds values, and cannot compare a field with another fact
   acting user's id". Building fills it. The policy that is asked holds a
   plain value, as now. One stored policy serves every user.
 - **A derived value.** The application works out `%assignee`, and declares
-  the condition that goes with it for a list, as plan.md section 6 proposes.
+  the condition that goes with it for a list, as plan.md section 6 has it.
+  That an application may declare such a condition was ruled on 2026-12-14.
   This is what [queries.md](queries.md) does. Nothing changes in how a
   policy is stored.
 
@@ -343,19 +346,23 @@ part of a key.
 
 Ruled on 2026-12-14: a value may be left open in an exclusion, as in a
 grant. "Any expense but the acting user's own" is then written once for
-every user. The id is compared as a value, so the calling code builds a
-policy with the id in the form in which the entities hold it: where the
-two differ, such an exclusion does not apply.
+every user. One hazard is recorded with the ruling. Where a policy is built
+with the id as a number and the entities hold it as a text, the exclusion
+does not apply, and more is allowed. So the calling code builds a policy
+with the id in the form in which the entities hold it. The other choices
+were that building refuses a stored policy whose exclusion leaves a value
+open, and that building refuses an id which is not a text wherever a value
+is left open.
 
-Ruled on the same day: a policy that has an open value is not built for a
-user whose id is the text `*`. A pattern reads that text as the star, which
-takes any value. Filled with it, "an issue assigned to the acting user"
-would be a grant on every issue that is assigned to anyone. So building
-gives an error for that user, and the actor holds no policy for that user,
-as section 7 has it for a policy that cannot be defined. A policy with no
-open value is built as for any user. For every other id, the filled pattern
-matches exactly where the rest of the pattern matches and each open key
-holds the user's id (`StoredPattern.matches_fill_iff`,
+Ruled on 2026-12-11 as well: a policy that has an open value is not built
+for a user whose id is the text `*`. A pattern reads that text as the star,
+which takes any value. Filled with it, "an issue assigned to the acting
+user" would be a grant on every issue that is assigned to anyone. So
+building gives an error for that user, and the actor holds no policy for
+that user, as section 7 has it for a policy that cannot be defined. A policy
+with no open value is built as for any user. For every other id, the filled
+pattern matches exactly where the rest of the pattern matches and each open
+key holds the user's id (`StoredPattern.matches_fill_iff`,
 `StoredPolicy.build`).
 
 contexts.md leans on the open value. By the ruling on its question 2, an

@@ -245,10 +245,10 @@ answer questions of this plan and of dynamodb.md.
 
 47. **An exclusion may leave a value open**, as a grant may (statement 30).
     "Any expense but the acting user's own" is then written once for every
-    user. The id is compared as a value. So where a policy is built with
-    the id as a number and the entities hold it as a text, the exclusion
-    does not apply, and the calling code builds with the id in the form in
-    which the entities hold it.
+    user. One hazard is recorded with it. Where a policy is built with the
+    id as a number and the entities hold it as a text, the exclusion does
+    not apply, and more is allowed. So the calling code builds with the id
+    in the form in which the entities hold it.
 48. **Which policy the record of an organisation, a project or a user may
     name.** The policy, and the bound, that such a record names carry only
     the ownership fields that the record's other fields give (statement
@@ -700,22 +700,26 @@ that is sound but not exact costs time and changes no answer.
   hypothesis. The application vouches for it, and tests it. A declaration
   that holds one way only can never make a condition exact. So a declaration
   may also say "exactly when", and its pair is then as good as a pair on a
-  stored field. A declared condition may ask that a list the entity holds
-  contains a value, as in "`watcher_ids` contains the actor's id", where the
-  store can test that. A pattern cannot test a list, and a derived value
-  with such a declaration stands in for it.
+  stored field. Proposed, and not part of the ruling: a declared condition
+  may ask that a list the entity holds contains a value, as in
+  "`watcher_ids` contains the actor's id", where the store can test that. A
+  pattern cannot test a list, and a derived value with such a declaration
+  stands in for it.
 - **Helper fields.** Ruled (statement 53), where the configuration declares
   one for a kind of entity: the plugin writes extra fields on an entity when
   it is saved, worked out from the entity's own fields and from nothing
-  else. The patterns of the policies test a few sets of fields together. For
-  each set, the entity holds one token: a hash of the set's field names and
-  the entity's typed values for them. A pattern left after the known pairs
-  then asks for one token. There are two forms. Where a store can index a
-  list, the tokens are one list, and the policy's condition is "the tokens
-  hold one of these". DynamoDB cannot index a list, and
-  [dynamodb.md](dynamodb.md) section 6 gives the form that works there: a
-  helper attribute of its own for each set of fields, with its own index. A
-  pair that only asks that a field is present needs a token of its own. A
+  else. The ruling also has it that a helper serves no list until every
+  stored entity has been checked to carry it, and that helpers stand for
+  the patterns of grants alone. What a helper holds is proposed, and so is
+  the rest of this point. The patterns of the policies test a few sets of
+  fields together. For each set, the entity holds one token: a hash of the
+  set's field names and the entity's typed values for them. A pattern left
+  after the known pairs then asks for one token. There are two forms. Where
+  a store can index a list, the tokens are one list, and the policy's
+  condition is "the tokens hold one of these". DynamoDB cannot index a list,
+  and [dynamodb.md](dynamodb.md) section 6 gives the form that works there:
+  a helper attribute of its own for each set of fields, with its own index.
+  A pair that only asks that a field is present needs a token of its own. A
   token says nothing about any actor, so a change of membership rewrites no
   entity. A bit for each fact that patterns test often is smaller, but few
   stores can use an index for a test of bits, so bits serve only once an
@@ -744,8 +748,10 @@ that is sound but not exact costs time and changes no answer.
   how far the store has read, so that a long run which the filter drops is
   passed. It can mark an entity that was refused, so it is sealed. Statement
   17 rules the budget, the short page, the reply with no cursor and the
-  refusal of a number of rows to skip, for a store that reads by key. The
-  meaning of a limit and the rest of this point are proposed.
+  refusal of a number of rows to skip, for a store that reads by key.
+  Statement 51 rules that a read there may be filtered within the budget,
+  and that the budget is set in the configuration. The meaning of a limit
+  and the rest of this point are proposed.
 
 ### Errors
 
@@ -753,9 +759,10 @@ The check of an entity can end in an error, where a name it is passed is
 broken. A method that does not read an entity cannot give the error that the
 plain check would give for it. Ruled (statement 50): parity is stated for a
 store in which every entity is well named. The plugin keeps the store so by
-checking the names of an entity when it is saved. An entity with a broken
-name that was written round the plugin gives its error only where a method
-reads it.
+checking the names of an entity when it is saved. An entity that was
+written before the plugin was installed, or behind its back, is outside
+what is proved. Such an entity gives its error only where a method reads
+it, and no ruling says more of it.
 
 ### What cannot change an answer
 
@@ -797,11 +804,12 @@ specification does.
 
 Ruled (statement 49): each store declares whether it can test "one of",
 "or" and "not". A condition the store cannot express is made weaker before
-it is sent. A store with no "or" is sent one query for each part, or only
-the pairs that all parts share, or "one of" where the parts differ in one
-field alone. A store with no "not" is sent the condition without its
-exclusions. Each weaker condition is still sound, and the specification
-proves that once.
+it is sent, which is still sound, and the plain check runs on what is read.
+How a condition is made weaker is proposed. A store with no "or" is sent
+one query for each part, or only the pairs that all parts share, or "one
+of" where the parts differ in one field alone. A store with no "not" is
+sent the condition without its exclusions. The specification is to prove
+once that each weaker condition is sound.
 
 A weaker condition reads more. On a store that reads by key and charges for
 every item read, that is a cost, and at the far end it is a scan of a table.

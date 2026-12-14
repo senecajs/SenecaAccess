@@ -3,16 +3,21 @@
 Working papers. The maintainer ruled on 47 of their 64 questions, on
 2026-12-11, 2026-12-12 and 2026-12-14, and each question says whether it is
 ruled. What is ruled is adopted. The rest is proposed, and nothing of it is
-adopted. The specification under [spec/](../../spec/README.md) takes four
+adopted. The specification under [spec/](../../spec/README.md) takes five
 things from these papers. One is the principle that they serve, [The plain
 check and faster
-methods](../../spec/README.md#the-plain-check-and-faster-methods). The other
-three are rulings, each stated there as it was ruled: the check of a message
-that names no entity ([Messages that name no
+methods](../../spec/README.md#the-plain-check-and-faster-methods). Three
+are rulings, each stated there as it was ruled: the check of a message that
+names no entity ([Messages that name no
 entity](../../spec/README.md#messages-that-name-no-entity)), the refusal of
 a pattern that gives one key twice ([Keys](../../spec/README.md#keys)), and
 a stored policy that leaves the acting user's id open ([Stored
-policies](../../spec/README.md#stored-policies)).
+policies](../../spec/README.md#stored-policies)). The fifth is a faster
+method, [the prepared
+policy](../../spec/README.md#the-prepared-policy). No ruling names its
+forms. They are what [plan.md](plan.md) section 6 and
+[loading.md](loading.md) sections 3 and 4 propose, and the specification
+states them as its own and proves each.
 
 The maintainer's request of 2026-12-10 set out how access is to be resolved:
 a message is seen by the core's own mechanisms, its identification finds the
@@ -350,5 +355,5 @@ the 38 are ruled. In short, by each page's own numbers:
   readings](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
 - [The reply: waiting, contexts, loading and
   DynamoDB](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The rulings of
-  2026-12-11](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The rulings of 2026-12-11, 2026-12-12 and
+  2026-12-14](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

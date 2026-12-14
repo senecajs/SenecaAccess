@@ -429,13 +429,16 @@ user may name.
 
 - **An exclusion may leave a value open, as a grant may.** "Any expense but
   the acting user's own" is then written once for every user. One hazard is
-  recorded with it. The id is compared as a value. So where a policy is
-  built with the id as a number and the entities hold it as a text, the
-  exclusion does not apply, and more is allowed. The calling code builds
-  with the id in the form in which the entities hold it. An exclusion that
-  is written by hand on an id has the same hazard. The Lean for stored
-  policies had it so already ([Stored
-  policies](../spec/README.md#stored-policies)).
+  recorded with it. Where a policy is built with the id as a number and the
+  entities hold it as a text, the exclusion does not apply, and more is
+  allowed. The calling code builds with the id in the form in which the
+  entities hold it. An exclusion that is written by hand on an id has the
+  same hazard. The other choices were that building refuses a stored
+  policy whose exclusion leaves a value open, and that building refuses an
+  id which is not a text wherever a value is left open. The Lean for
+  stored policies allowed such an exclusion already, and the specification
+  says why the hazard is there: it compares an id as a value, and a number
+  is not a text ([Stored policies](../spec/README.md#stored-policies)).
 - **The record of an organisation, a project or a user names only a policy
   whose fields come from above.** The policy, and the bound, that such a
   record names carry only the ownership fields that the record's other
