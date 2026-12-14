@@ -7,27 +7,34 @@ Whose policies a user holds, and the scope that each is held in.
 
 **An actor** is a kind and an id (`Actor`): a user, an organisation, a
 project, a role, a group. The acting user is an actor of the kind `user`.
+Nothing here asks that of the user: a reach is defined for any actor.
 
 **Membership** says whose policies a user holds. A membership is a pair: a
 member, and the actor that it is a member of (`Directory.memberships`). The
 **reach** of a user is the user, and every actor that a chain of
 memberships leads to from the user, in any number of steps
-(`Directory.Reaches`). Every actor of the reach has a record, and so has
-every actor on the chain that leads to it. So a user with no record has an
-empty reach (`Directory.not_handsOn_of_no_record`), and a membership of an
-actor with no record leads nowhere.
+(`Directory.Reaches`). Every actor of the reach has a record
+(`Directory.Reaches.isSome`), and so has every actor on the chain that
+leads to it (`Directory.HandsOn.isSome`). So a user with no record has an
+empty reach (`Directory.not_reaches_of_no_record`,
+`Directory.reach_eq_nil_of_no_record`), and a membership of an actor with
+no record leads nowhere.
 
 **Scope** says where a policy holds. The scope of an actor gives some kinds
 an id (`Scope`). **The reach lists each actor with a scope that it is held
 in** (`Directory.HeldIn`):
 
-- The user is held in its own scope.
+- The user is held in its own scope, and in no other
+  (`Directory.heldIn_user_iff`).
 - An actor with a scope of its own is held in that scope, however it was
   reached.
 - An actor with the empty scope is held where the actor that led to it is
   held.
-- The user hands on the empty scope, and not its own. So a group that the
-  user is a member of directly is held in the empty scope.
+- The user hands on the empty scope, and not its own
+  (`Directory.HandsOn.eq_nil_of_user`). So a group that the user is a
+  member of directly is held in the empty scope.
+- No step of a chain leads to the user. A membership of another actor in
+  the user is not followed in the user's own reach.
 - An actor that two chains lead to can be held in two scopes.
 
 This module says who is reached, and in which scope. It does not say what a
@@ -43,11 +50,17 @@ whatever cycles the memberships hold (`Directory.reach`,
 that it is held in (`Directory.HeldIn.mono`,
 `Directory.HeldIn.addMembership`).
 
-**A kept copy of a user's reach** lists the memberships of the actors that
-the memberships lead to from the user, and nothing of any record
-(`Directory.Faithful`). A faithful copy gives the reach that all the
-memberships give (`Directory.heldIn_withMemberships`). The records are read
-as they are, and not from the copy. `Directory.keptCopy` gives the faithful
+**A kept copy of a user's reach** holds memberships, and nothing of any
+record. It **covers** the reach when it holds only memberships, and holds
+every membership of each actor that the user reaches (`Directory.Covers`).
+A copy that covers the reach gives the reach that all the memberships give
+(`Directory.heldIn_withMemberships`). The records are read as they are, and
+not from the copy. Which copies cover a reach depends on the records, since
+the records say which actors are reached. A copy is **faithful** when it
+lists exactly the memberships of the actors that the memberships lead to
+from the user, whatever records there are (`Directory.Faithful`). A
+faithful copy covers the reach under any records
+(`Directory.Faithful.covers`). `Directory.keptCopy` gives the faithful
 copy, so a copy that is kept can be compared with it
 (`Directory.faithful_keptCopy`).
 
@@ -57,8 +70,20 @@ that gives each kind of actor a sort (`KindSort`, `Kinds.scope`,
 id, where that kind is carried or chosen, and gives each other carried kind
 the value of its ownership field on the record. A scope gives each kind one
 id at most, where the configuration names each kind once
-(`Kinds.nodup_kinds_scope`). An actor of a kind that the configuration does
-not name has no scope, as an actor with no record has none.
+(`Kinds.nodup_kinds_scope`).
+
+**Four actors have no scope**: an actor with no record, an actor of a kind
+that the configuration does not name, an actor whose record lacks an
+ownership field that the configuration says its kind must carry
+(`Kind.requires`), and an actor of a kind for which the configuration
+requires what no record can give. A record gives an id to a carried kind
+alone. So no actor has a scope where its kind requires a plain kind, a
+chosen kind that is not its own, or a kind that the configuration does not
+name.
+
+**The configuration is not checked here.** Nothing refuses a configuration
+that names a kind twice, or one that requires what no record can give. A
+theorem that needs each kind named once says so.
 -/
 
 namespace SenecaAccess
@@ -76,6 +101,7 @@ end. -/
 def addNew (found more : List α) : List α :=
   more.foldl insertNew found
 
+/-- What `insertNew` holds: what the list held, and the element. -/
 theorem mem_insertNew {found : List α} {item other : α} :
     other ∈ insertNew found item ↔ other ∈ found ∨ other = item := by
   unfold insertNew
@@ -88,6 +114,7 @@ theorem mem_insertNew {found : List α} {item other : α} :
       · exact hin
   · simp
 
+/-- What `addNew` holds: what the list held, and what was added. -/
 theorem mem_addNew : ∀ {more found : List α} {item : α},
     item ∈ addNew found more ↔ item ∈ found ∨ item ∈ more
   | [], found, item => by simp [addNew]
@@ -95,6 +122,7 @@ theorem mem_addNew : ∀ {more found : List α} {item : α},
     show item ∈ addNew (insertNew found head) tail ↔ _
     rw [mem_addNew, mem_insertNew, List.mem_cons, or_assoc]
 
+/-- `insertNew` keeps a list free of repeats. -/
 theorem nodup_insertNew {found : List α} {item : α} (hnodup : found.Nodup) :
     (insertNew found item).Nodup := by
   unfold insertNew
@@ -104,10 +132,12 @@ theorem nodup_insertNew {found : List α} {item : α} (hnodup : found.Nodup) :
     exact List.nodup_append.mpr ⟨hnodup, List.pairwise_singleton _ _,
       fun a ha b hb => by rw [List.mem_singleton.mp hb]; rintro rfl; exact hout ha⟩
 
+/-- `addNew` keeps a list free of repeats. -/
 theorem nodup_addNew : ∀ {more found : List α}, found.Nodup → (addNew found more).Nodup
   | [], _, hnodup => hnodup
   | _ :: tail, _, hnodup => nodup_addNew (more := tail) (nodup_insertNew hnodup)
 
+/-- `insertNew` makes no list shorter. -/
 theorem length_le_insertNew {found : List α} {item : α} :
     found.length ≤ (insertNew found item).length := by
   unfold insertNew
@@ -115,20 +145,10 @@ theorem length_le_insertNew {found : List α} {item : α} :
   · exact Nat.le_refl _
   · simp
 
+/-- `addNew` makes no list shorter. -/
 theorem length_le_addNew : ∀ {more found : List α}, found.length ≤ (addNew found more).length
   | [], _ => Nat.le_refl _
   | _ :: tail, _ => Nat.le_trans length_le_insertNew (length_le_addNew (more := tail))
-
-/-- Adding only what a list holds already leaves it as it was. -/
-theorem addNew_eq_self : ∀ {more found : List α}, (∀ item ∈ more, item ∈ found) →
-    addNew found more = found
-  | [], _, _ => rfl
-  | head :: tail, found, hall => by
-    show addNew (insertNew found head) tail = found
-    have hhead : insertNew found head = found := by
-      simp [insertNew, hall head List.mem_cons_self]
-    rw [hhead]
-    exact addNew_eq_self fun item hmem => hall item (List.mem_cons_of_mem _ hmem)
 
 /-- Adding something that a list does not hold makes it longer. -/
 theorem length_lt_addNew : ∀ {more found : List α} {item : α}, item ∈ more → item ∉ found →
@@ -179,27 +199,28 @@ variable {dir : Directory} {user actor member : Actor} {scope handed own : Scope
 **What an actor hands on, along a chain of memberships from the user.** The
 user hands on the empty scope. An actor that the chain reaches hands on its
 own scope, or what it was handed where its own is empty. Every actor on the
-chain has a record.
+chain has a record, and no step of a chain leads to the user.
 -/
 inductive HandsOn (dir : Directory) (user : Actor) : Actor → Scope → Prop
   /-- The user hands on the empty scope. -/
   | user {own : Scope} : dir.scope user = some own → HandsOn dir user user []
-  /-- An actor that a member is a member of. -/
+  /-- An actor that a member is a member of, and that is not the user. -/
   | member {member actor : Actor} {handed own : Scope} :
       HandsOn dir user member handed → (member, actor) ∈ dir.memberships →
-      dir.scope actor = some own → HandsOn dir user actor (handOn own handed)
+      actor ≠ user → dir.scope actor = some own →
+      HandsOn dir user actor (handOn own handed)
 
 /--
 **An actor of the reach, with a scope that it is held in.** The user is held
-in its own scope. An actor that a chain of memberships leads to is held in
-its own scope, or where its own is empty, in the scope that the actor which
-led to it hands on.
+in its own scope. Any other actor that a chain of memberships leads to is
+held in its own scope, or where its own is empty, in the scope that the
+actor which led to it hands on.
 -/
 def HeldIn (dir : Directory) (user actor : Actor) (scope : Scope) : Prop :=
   (actor = user ∧ dir.scope user = some scope) ∨
-    ∃ member handed own, HandsOn dir user member handed ∧
+    (actor ≠ user ∧ ∃ member handed own, HandsOn dir user member handed ∧
       (member, actor) ∈ dir.memberships ∧ dir.scope actor = some own ∧
-      scope = handOn own handed
+      scope = handOn own handed)
 
 /-- An actor is in the reach of a user when it is held in some scope. -/
 def Reaches (dir : Directory) (user actor : Actor) : Prop :=
@@ -209,58 +230,112 @@ def Reaches (dir : Directory) (user actor : Actor) : Prop :=
 theorem HandsOn.isSome (h : HandsOn dir user actor handed) : (dir.scope actor).isSome := by
   cases h with
   | user hown => simp [hown]
-  | member _ _ hown => simp [hown]
+  | member _ _ _ hown => simp [hown]
 
-/-- A user with no record reaches nothing, not even itself. -/
+/-- Nothing is handed on from a user with no record. -/
 theorem not_handsOn_of_no_record (hnone : dir.scope user = none) :
     ¬ HandsOn dir user actor handed := by
   intro h
   induction h with
   | user hown => rw [hnone] at hown; cases hown
-  | member _ _ _ ih => exact ih
+  | member _ _ _ _ ih => exact ih
 
-/-- The steps one membership adds from what an actor hands on. -/
-def next (dir : Directory) (from_ : Actor × Scope) : List (Actor × Scope) :=
+/-- **The user hands on the empty scope, and no other.** -/
+theorem HandsOn.eq_nil_of_user (h : HandsOn dir user user handed) : handed = [] := by
+  cases h with
+  | user _ => rfl
+  | member _ _ hne _ => exact absurd rfl hne
+
+/-- **The user is held in its own scope, and in no other.** -/
+theorem heldIn_user_iff : HeldIn dir user user scope ↔ dir.scope user = some scope :=
+  ⟨fun h => h.elim (fun hown => hown.2) (fun hchain => absurd rfl hchain.1),
+    fun hown => .inl ⟨rfl, hown⟩⟩
+
+/-- An actor that is held in a scope has a record. -/
+theorem HeldIn.isSome (h : HeldIn dir user actor scope) : (dir.scope actor).isSome := by
+  rcases h with ⟨hsame, hown⟩ | ⟨_, _, _, own, _, _, hown, _⟩
+  · rw [hsame, hown]; rfl
+  · rw [hown]; rfl
+
+/-- **Every actor of a reach has a record.** -/
+theorem Reaches.isSome (h : Reaches dir user actor) : (dir.scope actor).isSome :=
+  let ⟨_, hheld⟩ := h
+  hheld.isSome
+
+/-- An actor is reached exactly when it hands on. -/
+theorem reaches_iff_handsOn :
+    Reaches dir user actor ↔ ∃ handed, HandsOn dir user actor handed := by
+  constructor
+  · rintro ⟨scope, ⟨hsame, hown⟩ | ⟨hne, member, handed, own, hhands, hmember, hown, _⟩⟩
+    · rw [hsame]
+      exact ⟨[], .user hown⟩
+    · exact ⟨handOn own handed, .member hhands hmember hne hown⟩
+  · rintro ⟨handed, h⟩
+    cases h with
+    | user hown => exact ⟨_, .inl ⟨rfl, hown⟩⟩
+    | member hhands hmember hne hown =>
+      exact ⟨_, .inr ⟨hne, _, _, _, hhands, hmember, hown, rfl⟩⟩
+
+/-- **A user with no record reaches nothing**, not even itself. -/
+theorem not_reaches_of_no_record (hnone : dir.scope user = none) :
+    ¬ Reaches dir user actor := by
+  intro h
+  obtain ⟨handed, hhands⟩ := reaches_iff_handsOn.mp h
+  exact not_handsOn_of_no_record hnone hhands
+
+/-- The steps one membership adds from what an actor hands on. No step
+leads to the user. -/
+def next (dir : Directory) (user : Actor) (from_ : Actor × Scope) : List (Actor × Scope) :=
   dir.memberships.filterMap fun pair =>
-    if pair.1 = from_.1 then (dir.scope pair.2).map fun own => (pair.2, handOn own from_.2)
+    if pair.1 = from_.1 ∧ pair.2 ≠ user then
+      (dir.scope pair.2).map fun own => (pair.2, handOn own from_.2)
     else none
 
 /-- What `next` lists. -/
 theorem mem_next {from_ to : Actor × Scope} :
-    to ∈ dir.next from_ ↔ ∃ own, (from_.1, to.1) ∈ dir.memberships ∧
+    to ∈ dir.next user from_ ↔ ∃ own, (from_.1, to.1) ∈ dir.memberships ∧ to.1 ≠ user ∧
       dir.scope to.1 = some own ∧ to.2 = handOn own from_.2 := by
   unfold next
   rw [List.mem_filterMap]
   constructor
   · rintro ⟨pair, hpair, hsome⟩
-    by_cases hsame : pair.1 = from_.1
-    · simp only [hsame, ↓reduceIte, Option.map_eq_some_iff] at hsome
-      obtain ⟨own, hown, rfl⟩ := hsome
-      exact ⟨own, by rw [← hsame]; exact hpair, hown, rfl⟩
-    · simp [hsame] at hsome
-  · rintro ⟨own, hmember, hown, hscope⟩
+    split at hsome
+    · rename_i hsame
+      obtain ⟨own, hown, rfl⟩ := Option.map_eq_some_iff.mp hsome
+      exact ⟨own, by rw [← hsame.1]; exact hpair, hsame.2, hown, rfl⟩
+    · cases hsome
+  · rintro ⟨own, hmember, hne, hown, hscope⟩
     refine ⟨(from_.1, to.1), hmember, ?_⟩
-    simp only [↓reduceIte, hown, Option.map_some]
-    rw [← hscope]
+    show (if from_.1 = from_.1 ∧ to.1 ≠ user then
+      (dir.scope to.1).map fun own => (to.1, handOn own from_.2) else none) = some to
+    split
+    · rw [hown]
+      show some (to.1, handOn own from_.2) = some to
+      rw [← hscope]
+    · rename_i hnot
+      exact absurd ⟨rfl, hne⟩ hnot
 
 
 /-! ### Listing what hands on -/
 
 /-- A list of what hands on is closed when it holds every step from what it
 holds. -/
-def Closed (dir : Directory) (found : List (Actor × Scope)) : Prop :=
-  ∀ from_ ∈ found, ∀ to ∈ dir.next from_, to ∈ found
+def Closed (dir : Directory) (user : Actor) (found : List (Actor × Scope)) : Prop :=
+  ∀ from_ ∈ found, ∀ to ∈ dir.next user from_, to ∈ found
 
 /-- One round of the walk: every step from what is found is added. -/
-def grow (dir : Directory) (found : List (Actor × Scope)) : List (Actor × Scope) :=
-  addNew found (found.flatMap dir.next)
+def grow (dir : Directory) (user : Actor) (found : List (Actor × Scope)) :
+    List (Actor × Scope) :=
+  addNew found (found.flatMap (dir.next user))
 
 /-- The walk: rounds until one finds nothing new, and as many as the fuel
 at most. -/
-def closure (dir : Directory) : Nat → List (Actor × Scope) → List (Actor × Scope)
+def closure (dir : Directory) (user : Actor) :
+    Nat → List (Actor × Scope) → List (Actor × Scope)
   | 0, found => found
   | fuel + 1, found =>
-    if (dir.grow found).length = found.length then found else closure dir fuel (dir.grow found)
+    if (dir.grow user found).length = found.length then found
+    else closure dir user fuel (dir.grow user found)
 
 /-- Every pair that a walk from a user can find: the user and each actor
 that some actor is a member of, each with the empty scope and with the scope
@@ -269,6 +344,8 @@ def candidates (dir : Directory) (user : Actor) : List (Actor × Scope) :=
   (user :: dir.memberships.map (·.2)).flatMap fun actor =>
     ([] :: (dir.memberships.map (·.2)).filterMap dir.scope).map fun scope => (actor, scope)
 
+/-- What the candidates are: the actor is the user or one that some actor is
+a member of, and the scope is empty or that of such an actor. -/
 theorem mem_candidates {pair : Actor × Scope} :
     pair ∈ dir.candidates user ↔
       (pair.1 = user ∨ ∃ member, (member, pair.1) ∈ dir.memberships) ∧
@@ -297,8 +374,8 @@ theorem mem_candidates {pair : Actor × Scope} :
 
 /-- A step from a candidate is a candidate. -/
 theorem next_mem_candidates {from_ to : Actor × Scope} (hfrom : from_ ∈ dir.candidates user)
-    (hto : to ∈ dir.next from_) : to ∈ dir.candidates user := by
-  obtain ⟨own, hmember, hown, hscope⟩ := mem_next.mp hto
+    (hto : to ∈ dir.next user from_) : to ∈ dir.candidates user := by
+  obtain ⟨own, hmember, _, hown, hscope⟩ := mem_next.mp hto
   refine mem_candidates.mpr ⟨.inr ⟨from_.1, hmember⟩, ?_⟩
   rw [hscope]
   unfold handOn
@@ -308,42 +385,26 @@ theorem next_mem_candidates {from_ to : Actor × Scope} (hfrom : from_ ∈ dir.c
 
 /-- What a round finds: what was found, and every step from it. -/
 theorem mem_grow {found : List (Actor × Scope)} {pair : Actor × Scope} :
-    pair ∈ dir.grow found ↔ pair ∈ found ∨ ∃ from_ ∈ found, pair ∈ dir.next from_ := by
+    pair ∈ dir.grow user found ↔
+      pair ∈ found ∨ ∃ from_ ∈ found, pair ∈ dir.next user from_ := by
   simp [grow, mem_addNew, List.mem_flatMap]
-
-/-- A round changes nothing in a closed list. -/
-theorem grow_eq_self {found : List (Actor × Scope)} (hclosed : dir.Closed found) :
-    dir.grow found = found :=
-  addNew_eq_self fun pair hmem => by
-    obtain ⟨from_, hfrom, hto⟩ := List.mem_flatMap.mp hmem
-    exact hclosed from_ hfrom pair hto
 
 /-- A list that a round does not make longer is closed. -/
 theorem closed_of_length_grow_eq {found : List (Actor × Scope)}
-    (hsame : (dir.grow found).length = found.length) : dir.Closed found := by
+    (hsame : (dir.grow user found).length = found.length) : dir.Closed user found := by
   intro from_ hfrom to hto
   apply Classical.byContradiction
   intro hout
-  have hlonger : found.length < (dir.grow found).length :=
+  have hlonger : found.length < (dir.grow user found).length :=
     length_lt_addNew (List.mem_flatMap.mpr ⟨from_, hfrom, hto⟩) hout
   omega
-
-/-- The walk changes nothing in a closed list. -/
-theorem closure_eq_self : ∀ (fuel : Nat) {found : List (Actor × Scope)},
-    dir.Closed found → dir.closure fuel found = found
-  | 0, _, _ => rfl
-  | fuel + 1, found, hclosed => by
-    show (if (dir.grow found).length = found.length then found
-      else dir.closure fuel (dir.grow found)) = found
-    rw [grow_eq_self hclosed]
-    simp
 
 /-- **The walk ends.** With fuel for every candidate that is not yet found,
 the walk gives a closed list, whatever cycles the memberships hold. -/
 theorem closed_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)},
     found.Nodup → (∀ pair ∈ found, pair ∈ dir.candidates user) →
     (dir.candidates user).length ≤ found.length + fuel →
-    dir.Closed (dir.closure fuel found)
+    dir.Closed user (dir.closure user fuel found)
   | 0, found, hnodup, hsub, hfull => by
     intro from_ hfrom to hto
     show to ∈ found
@@ -358,13 +419,13 @@ theorem closed_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)},
     simp only [List.length_cons] at hlonger
     omega
   | fuel + 1, found, hnodup, hsub, hfull => by
-    show dir.Closed (if (dir.grow found).length = found.length then found
-      else dir.closure fuel (dir.grow found))
-    by_cases hsame : (dir.grow found).length = found.length
+    show dir.Closed user (if (dir.grow user found).length = found.length then found
+      else dir.closure user fuel (dir.grow user found))
+    by_cases hsame : (dir.grow user found).length = found.length
     · simp only [hsame, ↓reduceIte]
       exact closed_of_length_grow_eq hsame
     · simp only [hsame, ↓reduceIte]
-      have hle : found.length ≤ (dir.grow found).length := length_le_addNew
+      have hle : found.length ≤ (dir.grow user found).length := length_le_addNew
       refine closed_closure fuel (nodup_addNew hnodup) ?_ (by omega)
       intro pair hmem
       rcases mem_grow.mp hmem with hmem | ⟨from_, hfrom, hto⟩
@@ -373,22 +434,22 @@ theorem closed_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)},
 
 /-- A step from what hands on hands on. -/
 theorem HandsOn.next {from_ to : Actor × Scope} (hfrom : HandsOn dir user from_.1 from_.2)
-    (hto : to ∈ dir.next from_) : HandsOn dir user to.1 to.2 := by
-  obtain ⟨own, hmember, hown, hscope⟩ := mem_next.mp hto
+    (hto : to ∈ dir.next user from_) : HandsOn dir user to.1 to.2 := by
+  obtain ⟨own, hmember, hne, hown, hscope⟩ := mem_next.mp hto
   rw [hscope]
-  exact .member hfrom hmember hown
+  exact .member hfrom hmember hne hown
 
 /-- The walk finds only what hands on, where it starts from such. -/
 theorem handsOn_of_mem_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)},
     (∀ pair ∈ found, HandsOn dir user pair.1 pair.2) →
-    ∀ pair ∈ dir.closure fuel found, HandsOn dir user pair.1 pair.2
+    ∀ pair ∈ dir.closure user fuel found, HandsOn dir user pair.1 pair.2
   | 0, _, hall => hall
   | fuel + 1, found, hall => by
-    show ∀ pair ∈ (if (dir.grow found).length = found.length then found
-      else dir.closure fuel (dir.grow found)), HandsOn dir user pair.1 pair.2
+    show ∀ pair ∈ (if (dir.grow user found).length = found.length then found
+      else dir.closure user fuel (dir.grow user found)), HandsOn dir user pair.1 pair.2
     split
     · exact hall
-    · refine handsOn_of_mem_closure fuel (found := dir.grow found) ?_
+    · refine handsOn_of_mem_closure fuel (found := dir.grow user found) ?_
       intro pair hmem
       rcases mem_grow.mp hmem with hmem | ⟨from_, hfrom, hto⟩
       · exact hall pair hmem
@@ -396,29 +457,32 @@ theorem handsOn_of_mem_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)
 
 /-- The walk keeps what it starts from. -/
 theorem mem_closure_of_mem : ∀ (fuel : Nat) {found : List (Actor × Scope)} {pair : Actor × Scope},
-    pair ∈ found → pair ∈ dir.closure fuel found
+    pair ∈ found → pair ∈ dir.closure user fuel found
   | 0, _, _, hmem => hmem
   | fuel + 1, found, pair, hmem => by
-    show pair ∈ (if (dir.grow found).length = found.length then found
-      else dir.closure fuel (dir.grow found))
+    show pair ∈ (if (dir.grow user found).length = found.length then found
+      else dir.closure user fuel (dir.grow user found))
     split
     · exact hmem
     · exact mem_closure_of_mem fuel (mem_grow.mpr (.inl hmem))
 
 /-- A closed list that holds the user's start holds everything that hands
 on. -/
-theorem mem_of_closed {found : List (Actor × Scope)} (hclosed : dir.Closed found)
+theorem mem_of_closed {found : List (Actor × Scope)} (hclosed : dir.Closed user found)
     (hstart : (user, []) ∈ found) (h : HandsOn dir user actor handed) :
     (actor, handed) ∈ found := by
   induction h with
   | user _ => exact hstart
-  | member _ hmember hown ih => exact hclosed _ ih _ (mem_next.mpr ⟨_, hmember, hown, rfl⟩)
+  | member _ hmember hne hown ih =>
+    exact hclosed _ ih _ (mem_next.mpr ⟨_, hmember, hne, hown, rfl⟩)
 
 /-- **What hands on from a user, as a list.** The walk starts from the user
 with the empty scope, and has fuel for every candidate. A user with no
 record gives nothing. -/
 def handsOn (dir : Directory) (user : Actor) : List (Actor × Scope) :=
-  if (dir.scope user).isSome then dir.closure (dir.candidates user).length [(user, [])] else []
+  if (dir.scope user).isSome then
+    dir.closure user (dir.candidates user).length [(user, [])]
+  else []
 
 /-- **The walk lists exactly what hands on.** -/
 theorem mem_handsOn : (actor, handed) ∈ dir.handsOn user ↔ HandsOn dir user actor handed := by
@@ -436,7 +500,8 @@ theorem mem_handsOn : (actor, handed) ∈ dir.handsOn user ↔ HandsOn dir user 
           rw [List.mem_singleton.mp hpair]
           exact .user hown) (actor, handed) hmem
     · intro h
-      have hclosed : dir.Closed (dir.closure (dir.candidates user).length [(user, [])]) :=
+      have hclosed :
+          dir.Closed user (dir.closure user (dir.candidates user).length [(user, [])]) :=
         closed_closure (user := user) _ (List.pairwise_singleton _ _)
           (fun pair hpair => by
             rw [List.mem_singleton.mp hpair]
@@ -452,7 +517,7 @@ record has an empty reach.
 def reach (dir : Directory) (user : Actor) : List (Actor × Scope) :=
   match dir.scope user with
   | none => []
-  | some own => addNew [(user, own)] ((dir.handsOn user).flatMap dir.next)
+  | some own => addNew [(user, own)] ((dir.handsOn user).flatMap (dir.next user))
 
 /--
 **The list is the reach.** An actor is listed with a scope exactly when it
@@ -463,21 +528,23 @@ theorem mem_reach : (actor, scope) ∈ dir.reach user ↔ HeldIn dir user actor 
   unfold reach HeldIn
   cases hown : dir.scope user with
   | none =>
-    simp only [List.not_mem_nil, false_iff, reduceCtorEq, and_false, false_or, not_exists]
-    rintro member handed own ⟨hhands, _⟩
-    exact not_handsOn_of_no_record hown hhands
+    simp only [List.not_mem_nil, false_iff]
+    rintro (⟨_, hsome⟩ | ⟨_, member, handed, own, hhands, _⟩)
+    · cases hsome
+    · exact not_handsOn_of_no_record hown hhands
   | some own =>
     simp only [mem_addNew, List.mem_singleton, Prod.mk.injEq, List.mem_flatMap,
       Option.some.injEq]
     constructor
     · rintro (⟨rfl, rfl⟩ | ⟨from_, hfrom, hto⟩)
       · exact .inl ⟨rfl, rfl⟩
-      · obtain ⟨found, hmember, hfound, hscope⟩ := mem_next.mp hto
-        exact .inr ⟨from_.1, from_.2, found, mem_handsOn.mp hfrom, hmember, hfound, hscope⟩
-    · rintro (⟨rfl, rfl⟩ | ⟨member, handed, found, hhands, hmember, hfound, hscope⟩)
+      · obtain ⟨found, hmember, hne, hfound, hscope⟩ := mem_next.mp hto
+        exact .inr ⟨hne, from_.1, from_.2, found, mem_handsOn.mp hfrom, hmember, hfound,
+          hscope⟩
+    · rintro (⟨rfl, rfl⟩ | ⟨hne, member, handed, found, hhands, hmember, hfound, hscope⟩)
       · exact .inl ⟨rfl, rfl⟩
       · exact .inr ⟨(member, handed), mem_handsOn.mpr hhands,
-          mem_next.mpr ⟨found, hmember, hfound, hscope⟩⟩
+          mem_next.mpr ⟨found, hmember, hne, hfound, hscope⟩⟩
 
 /-- The list of a reach holds each pair once. -/
 theorem nodup_reach : (dir.reach user).Nodup := by
@@ -485,6 +552,11 @@ theorem nodup_reach : (dir.reach user).Nodup := by
   split
   · exact List.nodup_nil
   · exact nodup_addNew (List.pairwise_singleton _ _)
+
+/-- **A user with no record has an empty reach.** -/
+theorem reach_eq_nil_of_no_record (hnone : dir.scope user = none) : dir.reach user = [] := by
+  unfold reach
+  rw [hnone]
 
 /-! ### More memberships -/
 
@@ -497,8 +569,8 @@ theorem HandsOn.mono (hscope : wider.scope = dir.scope)
     (h : HandsOn dir user actor handed) : HandsOn wider user actor handed := by
   induction h with
   | user hown => exact .user (by rw [hscope]; exact hown)
-  | member _ hmember hown ih =>
-    exact .member ih (hmore _ hmember) (by rw [hscope]; exact hown)
+  | member _ hmember hne hown ih =>
+    exact .member ih (hmore _ hmember) hne (by rw [hscope]; exact hown)
 
 /--
 **More memberships never take an actor out of a reach.** With the same
@@ -508,9 +580,9 @@ held in it.
 theorem HeldIn.mono (hscope : wider.scope = dir.scope)
     (hmore : ∀ pair ∈ dir.memberships, pair ∈ wider.memberships)
     (h : HeldIn dir user actor scope) : HeldIn wider user actor scope := by
-  rcases h with ⟨rfl, hown⟩ | ⟨member, handed, own, hhands, hmember, hown, hsame⟩
+  rcases h with ⟨rfl, hown⟩ | ⟨hne, member, handed, own, hhands, hmember, hown, hsame⟩
   · exact .inl ⟨rfl, by rw [hscope]; exact hown⟩
-  · exact .inr ⟨member, handed, own, hhands.mono hscope hmore, hmore _ hmember,
+  · exact .inr ⟨hne, member, handed, own, hhands.mono hscope hmore, hmore _ hmember,
       by rw [hscope]; exact hown, hsame⟩
 
 /-- With the same records and more memberships, an actor that was reached
@@ -549,17 +621,37 @@ theorem HandsOn.leads (h : HandsOn dir user actor handed) :
     Leads dir.memberships user actor := by
   induction h with
   | user _ => exact .user
-  | member _ hmember _ ih => exact .member ih hmember
+  | member _ hmember _ _ ih => exact .member ih hmember
+
+/-- What is reached is led to. -/
+theorem Reaches.leads (h : Reaches dir user actor) : Leads dir.memberships user actor :=
+  let ⟨_, hhands⟩ := reaches_iff_handsOn.mp h
+  hhands.leads
 
 /--
-**A kept copy of a user's reach is faithful** when it lists exactly the
-memberships of the actors that the memberships lead to from the user. Each
-pair is an actor that is led to, and an actor that it is a member of. The
-copy holds nothing of any record.
+**A kept copy covers a user's reach** when it holds only memberships, and
+holds every membership of each actor that the user reaches. The copy holds
+nothing of any record.
+-/
+def Covers (dir : Directory) (user : Actor) (copy : List (Actor × Actor)) : Prop :=
+  (∀ pair ∈ copy, pair ∈ dir.memberships) ∧
+    ∀ pair ∈ dir.memberships, Reaches dir user pair.1 → pair ∈ copy
+
+/--
+**A kept copy is faithful** when it lists exactly the memberships of the
+actors that the memberships lead to from the user, whatever records there
+are. Each pair is an actor that is led to, and an actor that it is a member
+of. Which copy is faithful depends on no record.
 -/
 def Faithful (memberships : List (Actor × Actor)) (user : Actor)
     (copy : List (Actor × Actor)) : Prop :=
   ∀ pair, pair ∈ copy ↔ pair ∈ memberships ∧ Leads memberships user pair.1
+
+/-- **A faithful copy covers the reach, whatever the records are.** -/
+theorem Faithful.covers (hfaithful : Faithful dir.memberships user copy) :
+    Covers dir user copy :=
+  ⟨fun pair hmem => ((hfaithful pair).mp hmem).1,
+    fun pair hmem hreaches => (hfaithful pair).mpr ⟨hmem, hreaches.leads⟩⟩
 
 /-- A directory that reads its memberships from a kept copy, and its
 records as before. -/
@@ -567,35 +659,35 @@ def withMemberships (dir : Directory) (copy : List (Actor × Actor)) : Directory
   { dir with memberships := copy }
 
 /-- What hands on in a directory hands on where the memberships are read
-from a faithful copy. -/
-theorem HandsOn.withMemberships (hfaithful : Faithful dir.memberships user copy)
+from a copy that covers the reach. -/
+theorem HandsOn.withMemberships (hcovers : Covers dir user copy)
     (h : HandsOn dir user actor handed) :
     HandsOn (dir.withMemberships copy) user actor handed := by
   induction h with
   | user hown => exact .user hown
-  | member hprev hmember hown ih =>
-    exact .member ih ((hfaithful _).mpr ⟨hmember, hprev.leads⟩) hown
+  | member hprev hmember hne hown ih =>
+    exact .member ih (hcovers.2 _ hmember (reaches_iff_handsOn.mpr ⟨_, hprev⟩)) hne hown
 
 /--
-**A faithful copy gives the reach that the memberships give.** An actor is
-held in a scope by the memberships of a faithful copy exactly when it is
-held in that scope by all the memberships. The records are read as they
+**A copy that covers the reach gives the reach that the memberships give.**
+An actor is held in a scope by the memberships of the copy exactly when it
+is held in that scope by all the memberships. The records are read as they
 are, so an actor that the copy lists and that has no record is not reached.
 -/
-theorem heldIn_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+theorem heldIn_withMemberships (hcovers : Covers dir user copy) :
     HeldIn (dir.withMemberships copy) user actor scope ↔ HeldIn dir user actor scope := by
   constructor
-  · exact HeldIn.mono (dir := dir.withMemberships copy) (wider := dir) rfl
-      fun pair hmem => ((hfaithful pair).mp hmem).1
-  · rintro (⟨rfl, hown⟩ | ⟨member, handed, own, hhands, hmember, hown, hsame⟩)
+  · exact HeldIn.mono (dir := dir.withMemberships copy) (wider := dir) rfl hcovers.1
+  · rintro (⟨rfl, hown⟩ | ⟨hne, member, handed, own, hhands, hmember, hown, hsame⟩)
     · exact .inl ⟨rfl, hown⟩
-    · exact .inr ⟨member, handed, own, hhands.withMemberships hfaithful,
-        (hfaithful _).mpr ⟨hmember, hhands.leads⟩, hown, hsame⟩
+    · exact .inr ⟨hne, member, handed, own, hhands.withMemberships hcovers,
+        hcovers.2 _ hmember (reaches_iff_handsOn.mpr ⟨_, hhands⟩), hown, hsame⟩
 
-/-- A faithful copy gives the list of the reach the same members. -/
-theorem mem_reach_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- A copy that covers the reach gives the list of the reach the same
+members. -/
+theorem mem_reach_withMemberships (hcovers : Covers dir user copy) :
     (actor, scope) ∈ (dir.withMemberships copy).reach user ↔ (actor, scope) ∈ dir.reach user := by
-  rw [mem_reach, mem_reach, heldIn_withMemberships hfaithful]
+  rw [mem_reach, mem_reach, heldIn_withMemberships hcovers]
 
 /-- The directory in which every actor has a record with the empty scope.
 Its walk follows the memberships alone. -/
@@ -611,7 +703,7 @@ theorem handsOn_bare_iff :
   · intro h
     induction h with
     | user _ => exact ⟨.user, rfl⟩
-    | member _ hmember hown ih =>
+    | member _ hmember _ hown ih =>
       obtain ⟨hleads, rfl⟩ := ih
       have hempty : _ = _ := Option.some.inj hown
       subst hempty
@@ -619,7 +711,11 @@ theorem handsOn_bare_iff :
   · rintro ⟨hleads, rfl⟩
     induction hleads with
     | user => exact .user (own := []) rfl
-    | member _ hmember ih => exact .member (own := []) ih hmember rfl
+    | @member _ actor _ hmember ih =>
+      by_cases hsame : actor = user
+      · rw [hsame]
+        exact .user (own := []) rfl
+      · exact .member (own := []) ih hmember hsame rfl
 
 /-- **The faithful copy, as a function of the memberships**: the memberships
 of the actors that a walk of the memberships alone finds. A kept copy can be
@@ -691,8 +787,9 @@ def idOf (actor : Actor) (record : List (String × Value)) (kind : Kind) : Optio
 that the actor and its record give it (`idOf`), in the order in which the
 configuration names the kinds. There is no scope, as for an actor with no
 record, where the configuration does not name the actor's kind, or where
-the record does not give an id to a kind that the configuration says it
-must.
+the actor and its record do not give an id to a kind that the configuration
+says they must. No record gives one where that kind is plain, is chosen and
+not the actor's own, or is not named.
 -/
 def scope (kinds : Kinds) (actor : Actor) (record : List (String × Value)) : Option Scope :=
   match kinds.kind actor.kind with

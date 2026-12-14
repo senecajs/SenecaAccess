@@ -311,13 +311,18 @@ answer questions of this plan and of dynamodb.md.
   `StoredPolicy.allows_iff_collect_of_build`). It is the first faster
   method of section 6 that the specification states, and a part of the
   first step of section 8.
+- Actors, memberships and the reach of a user are stated, with the scope
+  that each actor of a reach is held in, the policy that each actor owns
+  and the policy that applies (`Directory.reach`, `Directory.HeldIn`,
+  `Policy.ownedBy`, `Directory.applies`), as statements 23, 28, 33, 35
+  and 36 rule. A kept copy of a reach is the second faster method that
+  the specification states (`Directory.Covers`, `Directory.Faithful`).
+  They are the last part of the first step of section 8.
 
-Four things are absent, and this plan adds them.
+Three things are absent, and this plan adds them.
 
-- Which permissions an actor holds "is worked out before the policy is
-  asked, and is outside this spec". There are no kinds of actor, no
-  membership and no policy that an actor owns.
-- There is no operation context and no ownership field.
+- There is no operation context and no ownership field. A scope is given
+  to each actor of a reach, and nothing reads one.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of keys, that an answer depends only on the keys

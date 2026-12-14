@@ -13,9 +13,9 @@ permissions together, and it is where anything beyond granting lives.
 * `excluding base excluded` allows what `base` allows, apart from whatever
   the permission `excluded` permits.
 
-A policy has no actor in it and looks nothing up. What an actor holds is
-worked out before the policy is asked, and how that is done is outside
-this spec.
+A policy has no actor in it and looks nothing up. What a user holds is
+worked out before the policy is asked. `SenecaAccess/Reach.lean` says
+whose policies a user holds, and `SenecaAccess/Applies.lean` merges them.
 
 Exclusions are the first thing a permission cannot do, and they change what
 holds. A policy without exclusions is one permission

@@ -62,8 +62,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, the prepared policy, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean` and `PreparedExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean` and `ReachExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -302,16 +302,17 @@ bear on it.
   error, and the actor holds no policy for that user. A policy with no open
   value is built as for any user. The question was not among the 64: the
   first step of the Lean raised it. The specification has the building and
-  its error (`StoredPolicy.build`). What the actor then holds is stated
-  with actors.
+  its error (`StoredPolicy.build`), and what the actor then owns: the
+  policy that grants nothing (`Policy.ownedBy`).
 - **A stored policy that cannot be defined when it is loaded leaves its
   actor with no policy.** The request goes on with the other policies in
   force, and the error is reported to the operator. A bound that cannot be
   defined refuses instead, since a bound takes away
   ([loading.md](access-resolution/loading.md) section 7). The
   specification builds no stored policy that cannot be defined
-  (`StoredPolicy.build`). What the actor then holds, and what a bound does,
-  are not stated there yet.
+  (`StoredPolicy.build`), and the actor of one that is not built owns the
+  policy that grants nothing (`Policy.ownedBy`). What a bound does is not
+  stated there yet.
 - **A record of an actor that lacks a required ownership field counts as no
   record.** The configuration says which ownership fields the record of
   each kind of actor must carry, such as `org_id` for a project and for a
@@ -1198,9 +1199,11 @@ From [dynamodb.md section
     An id that is a number fills as a number, and matches no text.
     `StoredExamples.lean` shows it.
   - **The id is an argument, and nothing ties it to the check.**
-    `StoredPolicy.build` takes the id as it is given. The specification does
-    not yet say who the acting user is, nor that the id is that of the actor
-    which the check is given. Both come with actors. So a policy that is
+    `StoredPolicy.build` takes the id as it is given. The policy that
+    applies to a user builds each stored policy with the id of that user
+    (`Directory.appliesStored`). The specification does not yet say that
+    this user is the one whose record a check is given. That comes with
+    the second step, which states the request. So a policy that is
     built for alice can be asked with bob's facts. Each value that was left
     open then holds alice's id, whatever those facts say. Nothing says what
     is built where there is no acting user. The empty text is an id like any
@@ -1264,30 +1267,65 @@ From [dynamodb.md section
   record, that a kept copy of a reach holds memberships alone, and that
   the actor of a stored policy which is not built holds no policy. The
   Lean has each (`Directory.Reaches`, `Directory.HeldIn`, `Kinds.scope`,
-  `Directory.Faithful`, `Policy.ownedBy`). Six points go further.
+  `Directory.Covers`, `Policy.ownedBy`). Eight points go further.
   - **Every actor of a reach has a record**, and so has every actor on
     the chain that leads to it. A user with no record has an empty reach,
     and a membership of an actor with no record leads nowhere. contexts.md
     says that a record which counts as no record is "held nowhere", and
     the Lean reads that as "not reached, and nothing reached through it".
-  - **An actor of a kind that the configuration does not name has no
-    scope**, as an actor with no record has none.
+  - **No step of a chain leads to the user.** The rulings do not speak of
+    memberships that lead back to the user, as where a group that the
+    user is a member of is itself a member of the user. Had the Lean
+    followed such a step, the user would hand on its own scope as well as
+    the empty one, against the ruling. So the Lean does not follow a
+    membership of another actor in the user, in that user's own reach.
+    The user is then held in its own scope alone, and hands on the empty
+    scope alone (`Directory.heldIn_user_iff`,
+    `Directory.HandsOn.eq_nil_of_user`). Following the step would reach no
+    further actor. It would hold some actors in one more scope, and each
+    of those is held already in that scope or in the empty scope. That is
+    argued here, and the Lean does not prove it.
+  - **Four actors have no scope.** An actor of a kind that the
+    configuration does not name has none, as an actor with no record has
+    none. Nor has an actor of a kind for which the configuration requires
+    what no record can give: a plain kind, a chosen kind that is not its
+    own, or a kind that is not named. The configuration is not checked.
+    Nothing refuses one that names a kind twice, or that requires such a
+    kind, and `ReachExamples.lean` shows one of each. Whether the plugin
+    refuses such a configuration when it starts is not asked yet.
+  - **Which memberships a kept copy holds.** The ruling has the copy list
+    the memberships of the actors that the user reaches. The Lean states
+    that as a copy that covers the reach (`Directory.Covers`): it holds
+    only memberships, and holds every membership of each actor that the
+    user reaches. Such a copy loses nothing
+    (`Directory.heldIn_withMemberships`). Which copies cover a reach
+    depends on the records, since they say who is reached, so a copy can
+    stop covering when a record changes and no membership is written.
+    loading.md section 3 proposes more, under the name "faithful": the
+    copy lists the memberships of every actor that the memberships lead
+    to, whatever records there are (`Directory.Faithful`). A faithful copy
+    covers the reach under any records (`Directory.Faithful.covers`). So
+    a change to a record is one write, which the ruling asks, and no copy
+    is written again for it. That the plugin keeps the faithful copy, and
+    not a smaller one, is proposed and is not ruled.
   - **The policy that applies reads no scope.** `Directory.applies` is the
     merge that plan.md section 3 defines, over every actor of the reach.
-    It is the most that the user can be allowed, and it is not the answer
-    to a request: which policies are in force is step 2.
+    It is not the answer to a request: which policies are in force is
+    step 2. That it is the most that a user can be allowed is for step 2
+    to prove.
   - **The user whose reach is taken is not yet tied to a check.**
     `Directory.appliesStored` builds each stored policy with the id of
     that user. That the record a check is passed is that user's own is
-    for step 2, which states the request.
+    for step 2, which states the request. Nor does the Lean ask that the
+    user is of the kind `user`: a reach is defined for any actor.
   - **The walk is one way to list a reach.** `Directory.reach` adds what
     each round finds until a round finds nothing, and is proved to list
     exactly what `Directory.HeldIn` says. An implementation may walk in
     another order. The order of the list is not part of the meaning.
-  - **How a kept copy is kept faithful is not stated.** The Lean says
-    what a faithful copy is, and that it loses nothing. Who writes the
-    copy, and how its version is known to be current, are loading.md's,
-    and questions 1, 6 and 7 of that page are open.
+  - **How a kept copy is kept is not stated.** The Lean says which copies
+    lose nothing. Who writes the copy, and how its version is known to be
+    current, are loading.md's, and questions 1, 6 and 7 of that page are
+    open.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a

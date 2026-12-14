@@ -4,8 +4,9 @@ import SenecaAccess.Applies
 # Worked examples: actors, scopes and a reach
 
 Two organisations, a project, three roles, three groups and two users. The
-configuration names five kinds. Each example is a proof by `decide` or by
-`decide +kernel`, so the build fails if any of them is false.
+configuration names five kinds. The build checks every example, so it fails
+if any of them is false. Most are proofs by `decide` or by `decide +kernel`,
+and a few apply a theorem.
 -/
 
 namespace SenecaAccess.ReachExamples
@@ -59,6 +60,26 @@ example : kinds.scope ⟨"project", "website"⟩ [] = none := by decide
 
 /-- An actor of a kind that the configuration does not name has no scope. -/
 example : kinds.scope ⟨"team", "blue"⟩ [("org_id", "acme")] = none := by decide
+
+/-- A configuration that requires what no record gives: a team must be
+given a group, and the kind `group` is plain. -/
+def teams : Kinds :=
+  [{ name := "team", sort := .plain, requires := ["group"] },
+   { name := "group", sort := .plain }]
+
+/-- So no team has a scope, whatever its record holds. -/
+example : teams.scope ⟨"team", "blue"⟩ [("group_id", "helpers")] = none := by decide
+
+/-- A configuration that names the kind `org` twice. -/
+def twice : Kinds :=
+  [{ name := "org", sort := .carried "org_id" },
+   { name := "org", sort := .carried "owner_id" },
+   { name := "project", sort := .carried "project_id" }]
+
+/-- The configuration is not checked, and this one gives a project two
+organisations. -/
+example : twice.scope ⟨"project", "website"⟩ [("org_id", "acme"), ("owner_id", "initech")] =
+    some ([("org", "acme"), ("org", "initech"), ("project", "website")] : Scope) := by decide
 
 /-! ## The actors, their records and the memberships -/
 
@@ -157,6 +178,27 @@ example : dir.reach bob =
 /-- A user with no record has an empty reach. -/
 example : dir.reach ⟨"user", "carol"⟩ = [] := by decide +kernel
 
+/-! ## Memberships that lead back to the user -/
+
+/-- The directory with one more membership: the group `support` is a member
+of alice. A chain now leads from alice back to alice. -/
+def looped : Directory := dir.addMembership support alice
+
+/-- No step of a chain leads to the user, so the reach of alice is as it
+was. -/
+example : looped.reach alice = dir.reach alice := by decide +kernel
+
+/-- Alice is held in her own scope, and not where the group is held. -/
+example : ¬ Directory.HeldIn looped alice alice [("org", "acme")] := by decide +kernel
+
+/-- Alice hands on the empty scope and no other. The group `admins`, which
+she is a member of directly, is held in the empty scope alone. -/
+example : (looped.reach alice).filter (·.1 = admins) = [(admins, [])] := by decide +kernel
+
+/-- Bob reaches alice through the group, and holds her policy in her own
+scope. The step to alice is left out of her own reach alone. -/
+example : Directory.HeldIn looped bob alice [("user", "alice")] := by decide +kernel
+
 /-! ## The kept copy -/
 
 /-- The faithful copy for bob: the memberships of the actors that the
@@ -172,6 +214,58 @@ example : (lost, initech) ∈ Directory.keptCopy memberships alice := by decide 
 /-- The copy gives the reach that the memberships give. -/
 example : (dir.withMemberships (Directory.keptCopy memberships bob)).reach bob = dir.reach bob := by
   decide +kernel
+
+/-- A faithful copy covers the reach, whatever the records are. -/
+example : dir.Covers alice (Directory.keptCopy memberships alice) :=
+  Directory.Faithful.covers (dir := dir) Directory.faithful_keptCopy
+
+/-- A smaller copy for alice. It leaves out the membership of the role
+`lost`, which alice does not reach. -/
+def smaller : List (Actor × Actor) :=
+  [(alice, acmeMembers), (acmeMembers, acme), (alice, initechGuests),
+   (acmeMembers, support), (initechGuests, support),
+   (support, helpers), (helpers, support),
+   (alice, admins), (alice, lost)]
+
+/-- The smaller copy covers the reach of alice, and gives the same reach. -/
+example : dir.Covers alice smaller := by decide +kernel
+example : (dir.withMemberships smaller).reach alice = dir.reach alice := by decide +kernel
+
+/-- It is not the faithful copy, which holds the membership that it leaves
+out. -/
+example : (lost, initech) ∉ smaller := by decide
+example : (lost, initech) ∈ Directory.keptCopy memberships alice := by decide +kernel
+
+/-- The records with the `org_id` of the role `lost` put back. -/
+def mendedRecords (actor : Actor) : Option (List (String × Value)) :=
+  if actor = lost then some [("org_id", "initech")] else records actor
+
+/-- What the mended records and the same memberships give. -/
+def mended : Directory := Directory.ofRecords kinds mendedRecords memberships
+
+/-- Which copies cover a reach depends on the records. With the role
+mended, alice reaches the organisation `initech` through it. The smaller
+copy no longer covers her reach, and by it she does not reach `initech`. -/
+example : Directory.Reaches mended alice initech := by decide +kernel
+example : ¬ mended.Covers alice smaller := by decide +kernel
+example : ¬ Directory.Reaches (mended.withMemberships smaller) alice initech := by decide +kernel
+
+/-- The faithful copy is the same list, and still gives her reach. -/
+example : (mended.withMemberships (Directory.keptCopy memberships alice)).reach alice =
+    mended.reach alice := by decide +kernel
+
+/-- The memberships after alice leaves the organisation `acme`: her
+membership of its role is removed. -/
+def left : Directory :=
+  Directory.ofRecords kinds records (memberships.filter (· ≠ (alice, acmeMembers)))
+
+/-- A copy that was made before the membership was removed no longer covers
+her reach, for it holds a membership that is gone. By the memberships she
+no longer reaches the organisation, and by the copy she still does. -/
+example : ¬ Directory.Reaches left alice acme := by decide +kernel
+example : ¬ left.Covers alice (Directory.keptCopy memberships alice) := by decide +kernel
+example : Directory.Reaches (left.withMemberships (Directory.keptCopy memberships alice))
+    alice acme := by decide +kernel
 
 /-! ## The policy that applies -/
 

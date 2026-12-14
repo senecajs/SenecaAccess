@@ -18,10 +18,9 @@ for a message that names no entity (`Directory.allows_applies`,
 `Directory.allowsEntity_applies`, `Directory.allowsMessage_applies`).
 
 No scope is read here. The policy that applies counts the policy of every
-actor of the reach, wherever the actor is held. So it is the most that the
-user can be allowed, and it is not by itself the answer to a request: each
-policy holds only in a scope that its actor is held in, and this module
-does not state that.
+actor of the reach, wherever the actor is held. So it is not by itself the
+answer to a request: each policy holds only in a scope that its actor is
+held in, and this module does not state that.
 
 - **The order in which the actors are found, and an actor found twice,
   change no answer** (`Policy.allows_ofActors_congr` and the four theorems
@@ -34,9 +33,9 @@ does not state that.
 - **The id that fills an open value is the acting user's.**
   `Directory.appliesStored` builds the stored policy of each actor of a
   user's reach for the id of that user.
-- **A faithful kept copy of the reach gives the same answers**
+- **A kept copy that covers the reach gives the same answers**
   (`Directory.allows_applies_withMemberships` and the four theorems after
-  it).
+  it), and a faithful copy covers it (`Directory.Faithful.covers`).
 -/
 
 namespace SenecaAccess
@@ -72,6 +71,12 @@ instance decidableHeldIn (dir : Directory) (user actor : Actor) (scope : Scope) 
 instance decidableReaches (dir : Directory) (user actor : Actor) :
     Decidable (Reaches dir user actor) :=
   decidable_of_iff _ mem_actors
+
+/-- Whether a copy covers a reach can be computed. -/
+instance decidableCovers (dir : Directory) (user : Actor) (copy : List (Actor × Actor)) :
+    Decidable (Covers dir user copy) :=
+  inferInstanceAs (Decidable ((∀ pair ∈ copy, pair ∈ dir.memberships) ∧
+    ∀ pair ∈ dir.memberships, Reaches dir user pair.1 → pair ∈ copy))
 
 end Directory
 
@@ -372,43 +377,45 @@ theorem mem_visible_applies_mono (hscope : wider.scope = dir.scope)
 
 /-! ### The kept copy -/
 
-/-- A faithful copy gives the list of the reach the same actors. -/
-theorem mem_actors_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- A copy that covers the reach gives the list of the reach the same
+actors. -/
+theorem mem_actors_withMemberships (hcovers : Covers dir user copy) :
     actor ∈ (dir.withMemberships copy).actors user ↔ actor ∈ dir.actors user := by
-  simp only [mem_actors, Reaches, heldIn_withMemberships hfaithful]
+  simp only [mem_actors, Reaches, heldIn_withMemberships hcovers]
 
-/-- **A faithful copy changes no answer of the rule.** The policy that
-applies by the memberships of a faithful copy allows the queries that the
-policy which applies by all the memberships allows. -/
-theorem allows_applies_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- **A copy that covers the reach changes no answer of the rule.** The
+policy that applies by the memberships of the copy allows the queries that
+the policy which applies by all the memberships allows. -/
+theorem allows_applies_withMemberships (hcovers : Covers dir user copy) :
     ((dir.withMemberships copy).applies owned user).Allows query ↔
       (dir.applies owned user).Allows query :=
-  Policy.allows_ofActors_congr fun _ => mem_actors_withMemberships hfaithful
+  Policy.allows_ofActors_congr fun _ => mem_actors_withMemberships hcovers
 
-/-- **A faithful copy changes no answer of the entity check.** -/
-theorem allowsEntity_applies_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- **A copy that covers the reach changes no answer of the entity
+check.** -/
+theorem allowsEntity_applies_withMemberships (hcovers : Covers dir user copy) :
     ((dir.withMemberships copy).applies owned user).AllowsEntity message acting entity ↔
       (dir.applies owned user).AllowsEntity message acting entity :=
-  Policy.allowsEntity_ofActors_congr fun _ => mem_actors_withMemberships hfaithful
+  Policy.allowsEntity_ofActors_congr fun _ => mem_actors_withMemberships hcovers
 
-/-- A faithful copy changes no answer for a message that names no entity. -/
-theorem allowsMessage_applies_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- A copy that covers the reach changes no answer for a message that names
+no entity. -/
+theorem allowsMessage_applies_withMemberships (hcovers : Covers dir user copy) :
     ((dir.withMemberships copy).applies owned user).AllowsMessage message acting ↔
       (dir.applies owned user).AllowsMessage message acting :=
-  Policy.allowsMessage_ofActors_congr fun _ => mem_actors_withMemberships hfaithful
+  Policy.allowsMessage_ofActors_congr fun _ => mem_actors_withMemberships hcovers
 
-/-- A faithful copy changes no answer for an operation. -/
-theorem allowsOperation_applies_withMemberships
-    (hfaithful : Faithful dir.memberships user copy) :
+/-- A copy that covers the reach changes no answer for an operation. -/
+theorem allowsOperation_applies_withMemberships (hcovers : Covers dir user copy) :
     ((dir.withMemberships copy).applies owned user).AllowsOperation message acting operation ↔
       (dir.applies owned user).AllowsOperation message acting operation :=
-  Policy.allowsOperation_ofActors_congr fun _ => mem_actors_withMemberships hfaithful
+  Policy.allowsOperation_ofActors_congr fun _ => mem_actors_withMemberships hcovers
 
-/-- A faithful copy changes no list. -/
-theorem visible_applies_withMemberships (hfaithful : Faithful dir.memberships user copy) :
+/-- A copy that covers the reach changes no list. -/
+theorem visible_applies_withMemberships (hcovers : Covers dir user copy) :
     ((dir.withMemberships copy).applies owned user).visible load acting entities =
       (dir.applies owned user).visible load acting entities :=
-  Policy.visible_ofActors_congr fun _ => mem_actors_withMemberships hfaithful
+  Policy.visible_ofActors_congr fun _ => mem_actors_withMemberships hcovers
 
 end Directory
 

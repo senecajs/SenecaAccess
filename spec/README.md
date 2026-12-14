@@ -877,38 +877,50 @@ are not built.
 
 ## Actors and reach
 
-The sections above call whoever sends a message the actor, and a check is
-passed that actor's record under the name `actor`. This section uses the
-word more widely. An actor is anything that can own a policy: a user, an
-organisation, a project, a role, a group. It is a kind and an id
-(`Actor`, in `SenecaAccess/Reach.lean`). The one who sends a message is
-the acting user, an actor of the kind `user`.
+The rest of this page calls whoever sends a message the actor, and a check
+is passed that actor's record under the name `actor`. This section uses
+the word more widely, and so does the page wherever it speaks of a reach.
+An actor is anything that can own a policy: a user, an organisation, a
+project, a role, a group. It is a kind and an id (`Actor`, in
+`SenecaAccess/Reach.lean`). The one who sends a message is the acting
+user, an actor of the kind `user`. Nothing in the Lean asks that of the
+user: a reach is defined for any actor.
 
 A directory holds what the application's records say of the actors
 (`Directory`): the scope of each actor that has a record, and the
 memberships. A membership is a pair, a member and the actor that it is a
 member of. A role is an actor, so "alice holds the role" is a membership,
-and so is "the role is one of the organisation's".
+and alice is the member. That a role is one of an organisation's is not a
+membership. The `org_id` of the role's record says it, and gives the role
+its scope. A role can be a member as well. Where a role is a member of
+its organisation, whoever holds the role reaches the organisation, and so
+holds the policy that the organisation owns.
 
 The reach of a user is the user and every actor that a chain of
 memberships leads to from the user, in any number of steps
-(`Directory.Reaches`). Every actor of a reach has a record, and so has
-every actor on the chain that leads to it
-(`Directory.HandsOn.isSome`). So a user with no record has an empty reach
-(`Directory.not_handsOn_of_no_record`), and a membership of an actor with
+(`Directory.Reaches`). Every actor of a reach has a record
+(`Directory.Reaches.isSome`), and so has every actor on the chain that
+leads to it (`Directory.HandsOn.isSome`). So a user with no record has an
+empty reach (`Directory.not_reaches_of_no_record`,
+`Directory.reach_eq_nil_of_no_record`), and a membership of an actor with
 no record leads nowhere.
 
 Membership says whose policies a user holds. Scope says where each one
 holds. A scope gives some kinds an id (`Scope`), and the reach lists each
 actor with a scope that it is held in (`Directory.HeldIn`):
 
-- The user is held in its own scope.
+- The user is held in its own scope, and in no other
+  (`Directory.heldIn_user_iff`).
 - An actor with a scope of its own is held in that scope, however it was
   reached.
 - An actor with the empty scope is held where the actor that led to it is
   held.
-- The user hands on the empty scope, and not its own. So a group that the
-  user is a member of directly is held in the empty scope.
+- The user hands on the empty scope, and not its own
+  (`Directory.HandsOn.eq_nil_of_user`). So a group that the user is a
+  member of directly is held in the empty scope.
+- No step of a chain leads to the user. Where some actor is a member of
+  the user, that membership is not followed in the user's own reach. It is
+  followed in the reach of any other user.
 - An actor that two chains lead to can be held in two scopes.
 
 `Directory.reach` gives the reach as a list, and ends whatever cycles the
@@ -927,12 +939,23 @@ the value of its ownership field on the record. It gives each kind one id
 at most, where the configuration names each kind once
 (`Kinds.nodup_kinds_scope`).
 
-Three actors have no scope, and so are in no reach, and nothing is reached
-through them: an actor with no record, an actor of a kind that the
-configuration does not name, and an actor whose record lacks an ownership
-field that the configuration says its kind must carry (`Kind.requires`).
-A role that has lost its `org_id` is then held nowhere, and not
-everywhere.
+Four actors have no scope, and so are in no reach, and nothing is reached
+through them.
+
+- An actor with no record.
+- An actor of a kind that the configuration does not name.
+- An actor whose record lacks an ownership field that the configuration
+  says its kind must carry (`Kind.requires`). A role that has lost its
+  `org_id` is then held nowhere, and not everywhere.
+- An actor of a kind for which the configuration requires what no record
+  can give. A record gives an id to a carried kind alone. So no actor has
+  a scope where its kind requires a plain kind, a chosen kind that is not
+  its own, or a kind that the configuration does not name.
+
+The configuration is not checked here. Nothing refuses one that names a
+kind twice, or one that requires what no record can give, and
+`SenecaAccess/ReachExamples.lean` shows one of each. A theorem that needs
+each kind named once says so.
 
 This says who is reached, and in which scope. It does not say what a scope
 means for a request: where an entity or a message lies, and which policies
@@ -958,10 +981,9 @@ reach it is, so that id is what fills an open value
 (`Directory.appliesStored`, `Directory.allows_appliesStored`).
 
 No scope is read here. The policy that applies counts the policy of every
-actor of the reach, wherever that actor is held. So it is the most that
-the user can be allowed, and it is not by itself the answer to a request.
-Each policy holds only in a scope that its actor is held in, and that rule
-is not stated yet.
+actor of the reach, wherever that actor is held. So it is not by itself
+the answer to a request. Each policy holds only in a scope that its actor
+is held in, and that rule is not stated yet.
 
 - The order in which the actors are found, and an actor found twice,
   change no answer (`Policy.allows_ofActors_congr`,
@@ -979,8 +1001,9 @@ is not stated yet.
   (`Directory.definable_appliesStored`).
 
 `SenecaAccess/ReachExamples.lean` gives two organisations their roles and
-groups, and shows the reach of two users, a role whose record has lost a
-field, and what the policy that applies allows each user.
+groups. It shows the reach of two users, a role whose record has lost a
+field, memberships that lead back to a user, two kept copies of a reach,
+and what the policy that applies allows each user.
 
 ## The plain check and faster methods
 
@@ -1085,27 +1108,43 @@ defined, for which a router answers otherwise than the rule.
 ### A kept copy of the reach
 
 Walking the memberships at each request costs a read for each step. A copy
-that is kept for the user saves the walk. The copy lists the memberships
-of the actors that the memberships lead to from the user, and nothing of
-any record (`Directory.Faithful`). The records, and so the scopes, are
-read as they are at the request.
+that is kept for the user saves the walk. The copy holds memberships, and
+nothing of any record. The records, and so the scopes, are read as they
+are at the request.
 
-A faithful copy gives the reach that all the memberships give: an actor is
-held in a scope by the one exactly when it is by the other
-(`Directory.heldIn_withMemberships`,
+A copy covers the reach of a user when it holds only memberships, and
+holds every membership of each actor that the user reaches
+(`Directory.Covers`). A copy that covers the reach gives the reach that
+all the memberships give: an actor is held in a scope by the one exactly
+when it is by the other (`Directory.heldIn_withMemberships`,
 `Directory.mem_reach_withMemberships`). So the policy that applies answers
 the same, for the rule, an entity, a message that names no entity, an
 operation and a list (`Directory.allows_applies_withMemberships`,
 `Directory.allowsEntity_applies_withMemberships`,
 `Directory.allowsMessage_applies_withMemberships`,
 `Directory.allowsOperation_applies_withMemberships`,
-`Directory.visible_applies_withMemberships`). `Directory.keptCopy` gives
-the faithful copy from the memberships (`Directory.faithful_keptCopy`), so
-a copy that is kept can be compared with it.
+`Directory.visible_applies_withMemberships`).
 
-The specification says what a faithful copy is, and that it loses nothing.
-It does not say how a copy is kept faithful as memberships change. A copy
-that is no longer faithful can allow what the memberships no longer allow.
+Which copies cover a reach depends on the records, since the records say
+which actors are reached. So a copy can stop covering a reach when a
+record changes, though no membership was written. A faithful copy depends
+on no record. It lists exactly the memberships of the actors that the
+memberships lead to from the user, whatever records there are
+(`Directory.Faithful`), and it covers the reach under any records
+(`Directory.Faithful.covers`). `Directory.keptCopy` gives the faithful
+copy from the memberships (`Directory.faithful_keptCopy`), so a copy that
+is kept can be compared with it. `SenecaAccess/ReachExamples.lean` has a
+copy that covers a reach and is not faithful, and a change of one record
+after which it covers no longer.
+
+The specification says which copies lose nothing. It does not say how a
+copy is kept as memberships and records change. A copy that no longer
+covers the reach can allow what the memberships no longer allow, and can
+refuse what they allow. The examples show each for a reach. By a copy that
+was made before a membership was removed, a user still reaches an
+organisation that the memberships no longer give her. By the copy that the
+change of a record left short, she does not reach an organisation that the
+memberships give her.
 
 ## What is proved
 
@@ -1204,8 +1243,9 @@ that is no longer faithful can allow what the memberships no longer allow.
 | One router holds patterns that share data. Where each pattern gives each key once and has no empty key, `collect` gives a mark exactly when a pattern that was given with it matches | `mem_collect_indexRouter`, `indexRouter_valid` |
 | A policy that can be defined is asked of one router. `collect` names the clauses that grant, and the policy allows a query exactly when one of them does not exclude it, for the rule and for an entity | `Policy.mem_collect_grantRouter`, `Policy.allows_iff_collect`, `Policy.allowsEntity_iff_collect` |
 | A stored policy is prepared once for every user. What is built for a user allows a query exactly when `collect` gives a place whose open keys each have the user's id, and the clause at that place, filled for the user, does not exclude the query | `StoredPolicy.exists_collect_grantRouter_iff`, `StoredPolicy.allows_iff_collect_of_build`, `StoredPolicy.allowsEntity_iff_collect_of_build`, `StoredPattern.matches_fill_iff_of` |
-| The reach of a user is a finite list, whatever cycles the memberships hold: an actor is listed with a scope exactly when it is held in that scope, and each pair is listed once | `Directory.mem_reach`, `Directory.nodup_reach`, `Directory.mem_handsOn`, `Directory.mem_actors` |
-| Every actor of a reach has a record, and a user with no record reaches nothing | `Directory.HandsOn.isSome`, `Directory.not_handsOn_of_no_record` |
+| The reach of a user is a finite list, whatever cycles the memberships hold: an actor is listed with a scope exactly when it is held in that scope, and each pair is listed once | `Directory.mem_reach`, `Directory.nodup_reach`, `Directory.mem_handsOn`, `Directory.mem_actors`, `Directory.reaches_iff_handsOn` |
+| Every actor of a reach has a record, and so has every actor on a chain. A user with no record reaches nothing, and its reach is the empty list | `Directory.Reaches.isSome`, `Directory.HeldIn.isSome`, `Directory.HandsOn.isSome`, `Directory.not_reaches_of_no_record`, `Directory.reach_eq_nil_of_no_record`, `Directory.not_handsOn_of_no_record` |
+| The user is held in its own scope and in no other, and hands on the empty scope and no other | `Directory.heldIn_user_iff`, `Directory.HandsOn.eq_nil_of_user` |
 | More memberships never take an actor out of a reach, nor out of a scope that it is held in | `Directory.HeldIn.mono`, `Directory.Reaches.mono`, `Directory.HeldIn.addMembership` |
 | A scope from a record names only kinds of the configuration, and gives each kind one id at most where the configuration names each kind once | `Kinds.mem_names_of_mem_scope`, `Kinds.nodup_kinds_scope` |
 | What an actor owns can be defined, whatever is stored. An actor with no stored policy, or with one that is not built, owns the policy that grants nothing | `Policy.definable_ownedBy`, `Policy.ownedBy_of_none`, `Policy.ownedBy_of_build`, `Policy.ownedBy_of_error`, `Policy.not_allows_nothing`, `Policy.not_allowsEntity_nothing` |
@@ -1213,7 +1253,8 @@ that is no longer faithful can allow what the memberships no longer allow.
 | The order in which the actors of a reach are found, and an actor found twice, change no answer | `Policy.allows_ofActors_congr`, `Policy.allowsEntity_ofActors_congr`, `Policy.allowsMessage_ofActors_congr`, `Policy.allowsOperation_ofActors_congr`, `Policy.visible_ofActors_congr` |
 | A new membership never takes access away | `Directory.allows_applies_mono`, `Directory.allowsEntity_applies_mono`, `Directory.allowsMessage_applies_mono`, `Directory.allowsOperation_applies_mono`, `Directory.mem_visible_applies_mono`, `Policy.Allows.ofActors_mono`, `Policy.AllowsEntity.ofActors_mono` |
 | The policy that applies can be defined where each owned policy can, and so whatever is stored | `Policy.definable_ofActors`, `Directory.definable_applies`, `Directory.definable_appliesStored` |
-| A faithful kept copy of a user's reach gives the same reach, and so the same answers: for the rule, an entity, a message that names no entity, an operation and a list. The copy that `Directory.keptCopy` gives is faithful | `Directory.heldIn_withMemberships`, `Directory.mem_reach_withMemberships`, `Directory.mem_actors_withMemberships`, `Directory.allows_applies_withMemberships`, `Directory.allowsEntity_applies_withMemberships`, `Directory.allowsMessage_applies_withMemberships`, `Directory.allowsOperation_applies_withMemberships`, `Directory.visible_applies_withMemberships`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff` |
+| A kept copy that covers a user's reach gives the same reach, and so the same answers: for the rule, an entity, a message that names no entity, an operation and a list | `Directory.heldIn_withMemberships`, `Directory.mem_reach_withMemberships`, `Directory.mem_actors_withMemberships`, `Directory.allows_applies_withMemberships`, `Directory.allowsEntity_applies_withMemberships`, `Directory.allowsMessage_applies_withMemberships`, `Directory.allowsOperation_applies_withMemberships`, `Directory.visible_applies_withMemberships` |
+| A faithful copy covers the reach, whatever the records are, and the copy that `Directory.keptCopy` gives is faithful | `Directory.Faithful.covers`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff`, `Directory.Reaches.leads`, `Directory.HandsOn.leads` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1312,9 +1353,9 @@ anything beyond Lean's three standard axioms: `propext`,
   yet. A scope is given to each actor of a reach, and nothing here reads
   one: the context of a request, the ownership fields of an entity and
   the policies in force for it are to come. So the policy that applies is
-  the most that a user can be allowed, and is not the answer to a request.
-  How a kept copy of a reach is kept faithful as memberships change is not
-  stated either.
+  not the answer to a request. How a kept copy of a reach is kept as
+  memberships and records change is not stated either, and a
+  configuration of kinds is not checked.
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
@@ -1442,13 +1483,17 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/StoredExamples.lean` is proved `by decide`, which runs the
   decision procedure and accepts the answer only if it is the one stated.
   So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
-  `collect`.
+  `collect`, and each one in `SenecaAccess/ReachExamples.lean` that walks
+  no memberships.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
   within its depth of recursion. An example that asks `collect` of a
   router is proved in the same way: `collect` sorts what it gives, and
-  `decide` does not unfold the sort.
+  `decide` does not unfold the sort. So is an example of
+  `SenecaAccess/ReachExamples.lean` that walks the memberships, which is
+  more than `decide` unfolds within that depth. Three examples of that
+  file apply a theorem instead.
 
 ## Checking the spec
 
