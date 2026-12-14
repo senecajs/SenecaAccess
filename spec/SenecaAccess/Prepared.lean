@@ -7,10 +7,18 @@ How an implementation asks a policy without reading every pattern of it,
 and what it has to get right.
 
 The rule reads every pattern of a policy. An implementation keeps the
-patterns in patrun routers, which find a match without reading them all.
-Three forms are stated here, and each is proved to answer as the rule does.
-Each is for a policy that can be defined (`Policy.Definable`), and holds
-for every key order.
+patterns in patrun routers, and asks the routers. What a router saves is
+patrun's part, and is not stated here. Three forms are stated, and each is
+proved to answer as the rule does. Each is for a policy that can be defined
+(`Policy.Definable`), and holds for every key order.
+
+The condition is needed. What a router finds is the rule's answer for
+patterns that each give each key once and have no empty key
+(`Permission.find_toRouter_isSome_iff`). With a pattern that gives a key
+twice, or that has an empty key, a form can answer otherwise than the rule,
+as the last examples of `PreparedExamples.lean` show. The proofs use no
+more of `Policy.Definable` than those two things. So a policy is prepared
+only once it can be defined, and one that cannot is not asked of a router.
 
 **A router for each clause.** The granted patterns of a clause go in one
 router, and its excluded patterns in another. The policy allows a query
@@ -21,8 +29,8 @@ second finds nothing (`Policy.allows_iff_find`).
 exclusion whose key was left out counts as met (`Policy.asked`). A router
 that holds the exclusion as it was written does not do that. So an
 exclusion is prepared without the keys that were left out
-(`withoutKeys`, `answerable_eq_withoutKeys`): once for each set of its keys
-that is left out, and not once for each request
+(`withoutKeys`, `answerable_eq_withoutKeys`): once for each set of the
+policy's keys that is left out, and not once for each request
 (`Policy.allowsEntity_iff_find`). A message that names no entity is asked
 by the rule itself, so the first form serves it as it stands.
 
@@ -142,8 +150,8 @@ that holds the granted patterns finds something for the gathered query, and
 the router that holds the excluded patterns without the keys that were left
 out finds nothing. `keys` is any list that agrees with `leftOut` on the keys
 of the policy, as `Policy.leftOutKeys` does. So an exclusion is prepared
-once for each set of its keys that is left out, and not once for each
-request.
+once for each set of the policy's keys that is left out, and not once for
+each request.
 -/
 theorem allowsEntity_iff_find (hdefinable : policy.Definable)
     (hkeys : ∀ key ∈ policy.keys,
@@ -370,8 +378,9 @@ def grantRouter (order : KeyOrder) (policy : Policy) : Router (List Nat) :=
   indexRouter order (grantedAt policy.clauses)
 
 /--
-**`collect` names the clauses that grant.** A place is among what `collect`
-gives for a query exactly when the clause at that place grants the query.
+**`collect` names the clauses that grant.** For a policy that can be
+defined, a place is among what `collect` gives for a query exactly when the
+clause at that place grants the query.
 -/
 theorem mem_collect_grantRouter (hdefinable : policy.Definable) {place : Nat} :
     place ∈ ((policy.grantRouter order).collect query).flatten ↔
@@ -391,6 +400,23 @@ theorem mem_collect_grantRouter (hdefinable : policy.Definable) {place : Nat} :
   · rintro ⟨clause, hat, pattern, hgranted, hmatch⟩
     exact ⟨(pattern, place), mem_grantedAt.mpr ⟨clause, hat, hgranted⟩, rfl, hmatch⟩
 
+/-- For a policy that can be defined, some clause grants a query and passes a
+test exactly when `collect` names a clause that passes the test. -/
+theorem exists_clause_iff_collect (hdefinable : policy.Definable) {passes : Clause → Prop} :
+    (∃ clause ∈ policy.clauses, clause.1.Permits query ∧ passes clause) ↔
+      ∃ place ∈ ((policy.grantRouter order).collect query).flatten,
+        ∃ clause, policy.clauses[place]? = some clause ∧ passes clause := by
+  constructor
+  · rintro ⟨clause, hclause, hgranted, hpasses⟩
+    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
+    exact ⟨place, (mem_collect_grantRouter hdefinable).mpr ⟨clause, hat, hgranted⟩,
+      clause, hat, hpasses⟩
+  · rintro ⟨place, hplace, clause, hat, hpasses⟩
+    obtain ⟨granting, hgranting, hgranted⟩ := (mem_collect_grantRouter hdefinable).mp hplace
+    rw [hat] at hgranting
+    cases hgranting
+    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hpasses⟩
+
 /--
 **The rule, asked of one router.** A policy that can be defined allows a
 query exactly when `collect` names a clause that does not exclude the
@@ -402,16 +428,7 @@ theorem allows_iff_collect (hdefinable : policy.Definable) :
       ∃ place ∈ ((policy.grantRouter order).collect query).flatten,
         ∃ clause, policy.clauses[place]? = some clause ∧ ¬ clause.2.Permits query := by
   rw [allows_iff_clauses]
-  constructor
-  · rintro ⟨clause, hclause, hgranted, hclear⟩
-    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
-    exact ⟨place, (mem_collect_grantRouter hdefinable).mpr ⟨clause, hat, hgranted⟩,
-      clause, hat, hclear⟩
-  · rintro ⟨place, hplace, clause, hat, hclear⟩
-    obtain ⟨granting, hgranting, hgranted⟩ := (mem_collect_grantRouter hdefinable).mp hplace
-    rw [hat] at hgranting
-    cases hgranting
-    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hclear⟩
+  exact exists_clause_iff_collect hdefinable (passes := fun clause => ¬ clause.2.Permits query)
 
 /--
 **The entity check, asked of one router.** A policy that can be defined
@@ -426,16 +443,9 @@ theorem allowsEntity_iff_collect (hdefinable : policy.Definable) :
           ¬ Permission.Permits (clause.2.map (answerable (gather message actor entity)))
             (gather message actor entity) := by
   rw [allowsEntity_iff_clauses]
-  constructor
-  · rintro ⟨clause, hclause, hgranted, hclear⟩
-    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
-    exact ⟨place, (mem_collect_grantRouter hdefinable).mpr ⟨clause, hat, hgranted⟩,
-      clause, hat, hclear⟩
-  · rintro ⟨place, hplace, clause, hat, hclear⟩
-    obtain ⟨granting, hgranting, hgranted⟩ := (mem_collect_grantRouter hdefinable).mp hplace
-    rw [hat] at hgranting
-    cases hgranting
-    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hclear⟩
+  exact exists_clause_iff_collect hdefinable (passes := fun clause =>
+    ¬ Permission.Permits (clause.2.map (answerable (gather message actor entity)))
+      (gather message actor entity))
 
 end Policy
 
@@ -543,10 +553,11 @@ theorem wellKeyed_grantedAt (hdefinable : (stored.policy user).Definable) :
     hnodup.sublist (hsub.map _)⟩
 
 /--
-**`collect` names the clauses that grant, for every user.** The clause at a
-place grants a query for a user exactly when `collect` gives that place
-with open keys that each have the user's id in the query. The user's id is
-not the text `*` where the stored policy has an open value.
+**`collect` names the clauses that grant, for every user.** Where the
+policy for a user can be defined, the clause at a place grants a query for
+that user exactly when `collect` gives that place with open keys that each
+have the user's id in the query. The user's id is not the text `*` where
+the stored policy has an open value.
 -/
 theorem exists_collect_grantRouter_iff {order : KeyOrder}
     (hdefinable : (stored.policy user).Definable)
@@ -580,6 +591,31 @@ theorem exists_collect_grantRouter_iff {order : KeyOrder}
       ⟨(pattern.closed, (place, pattern.openKeys)),
         mem_grantedAt.mpr ⟨clause, hat, pattern, hgranted, rfl, rfl⟩, rfl, hclosed⟩, hopen⟩
 
+/-- Where the policy for a user can be defined, some clause, filled for the
+user, grants a query and passes a test exactly when `collect` gives a place
+whose open keys each have the user's id in the query, and the clause at
+that place passes the test. The user's id is not the text `*` where the
+stored policy has an open value. -/
+theorem exists_clause_iff_collect {order : KeyOrder}
+    (hdefinable : (stored.policy user).Definable)
+    (hstar : stored.hasOpen = true → user ≠ star) {passes : StoredClause → Prop} :
+    (∃ clause ∈ stored, (clause.fill user).1.Permits query ∧ passes clause) ↔
+      ∃ place opened, (place, opened) ∈ ((stored.grantRouter order).collect query).flatten ∧
+        (∀ key ∈ opened, query key = some user) ∧
+          ∃ clause, stored[place]? = some clause ∧ passes clause := by
+  constructor
+  · rintro ⟨clause, hclause, hgranted, hpasses⟩
+    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
+    obtain ⟨opened, hmem, hopen⟩ :=
+      (exists_collect_grantRouter_iff hdefinable hstar).mpr ⟨clause, hat, hgranted⟩
+    exact ⟨place, opened, hmem, hopen, clause, hat, hpasses⟩
+  · rintro ⟨place, opened, hmem, hopen, clause, hat, hpasses⟩
+    obtain ⟨granting, hgranting, hgranted⟩ :=
+      (exists_collect_grantRouter_iff hdefinable hstar).mp ⟨opened, hmem, hopen⟩
+    rw [hat] at hgranting
+    cases hgranting
+    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hpasses⟩
+
 /--
 **What is built for a user, asked of the one router.** A stored policy is
 prepared once, and serves every user it is built for. What is built for a
@@ -594,18 +630,8 @@ theorem allows_iff_collect_of_build {order : KeyOrder} (hbuilt : stored.build us
           ∃ clause, stored[place]? = some clause ∧ ¬ (clause.fill user).2.Permits query := by
   obtain ⟨hstar, hdefinable, rfl⟩ := build_eq_ok_iff.mp hbuilt
   rw [allows_policy_iff]
-  constructor
-  · rintro ⟨clause, hclause, hgranted, hclear⟩
-    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
-    obtain ⟨opened, hmem, hopen⟩ :=
-      (exists_collect_grantRouter_iff hdefinable hstar).mpr ⟨clause, hat, hgranted⟩
-    exact ⟨place, opened, hmem, hopen, clause, hat, hclear⟩
-  · rintro ⟨place, opened, hmem, hopen, clause, hat, hclear⟩
-    obtain ⟨granting, hgranting, hgranted⟩ :=
-      (exists_collect_grantRouter_iff hdefinable hstar).mp ⟨opened, hmem, hopen⟩
-    rw [hat] at hgranting
-    cases hgranting
-    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hclear⟩
+  exact exists_clause_iff_collect hdefinable hstar
+    (passes := fun clause => ¬ (clause.fill user).2.Permits query)
 
 /--
 **The entity check of what is built for a user, asked of the one router.**
@@ -625,18 +651,10 @@ theorem allowsEntity_iff_collect_of_build {order : KeyOrder} {message actor enti
               (gather message actor entity) := by
   obtain ⟨hstar, hdefinable, rfl⟩ := build_eq_ok_iff.mp hbuilt
   rw [allowsEntity_policy_iff]
-  constructor
-  · rintro ⟨clause, hclause, hgranted, hclear⟩
-    obtain ⟨place, hat⟩ := List.mem_iff_getElem?.mp hclause
-    obtain ⟨opened, hmem, hopen⟩ :=
-      (exists_collect_grantRouter_iff hdefinable hstar).mpr ⟨clause, hat, hgranted⟩
-    exact ⟨place, opened, hmem, hopen, clause, hat, hclear⟩
-  · rintro ⟨place, opened, hmem, hopen, clause, hat, hclear⟩
-    obtain ⟨granting, hgranting, hgranted⟩ :=
-      (exists_collect_grantRouter_iff hdefinable hstar).mp ⟨opened, hmem, hopen⟩
-    rw [hat] at hgranting
-    cases hgranting
-    exact ⟨clause, List.mem_of_getElem? hat, hgranted, hclear⟩
+  exact exists_clause_iff_collect hdefinable hstar (passes := fun clause =>
+    ¬ Permission.Permits
+      ((clause.fill user).2.map (answerable (gather message actor entity)))
+      (gather message actor entity))
 
 end StoredPolicy
 

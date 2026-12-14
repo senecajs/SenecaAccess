@@ -1212,7 +1212,7 @@ From [dynamodb.md section
 - **What the prepared policy states, and what it leaves.** No ruling
   names the forms of a prepared policy. They are what plan.md section 6
   and loading.md sections 3 and 4 propose. The Lean states each with its
-  theorem, as a faster method is stated before it is implemented. Five
+  theorem, as a faster method is stated before it is implemented. Seven
   points are left.
   - **The answers are proved, and the speed is not.** That a router finds
     a match without reading every pattern is patrun's part, and nothing
@@ -1229,6 +1229,23 @@ From [dynamodb.md section
     any exclusion is.
   - **The order in which `collect` gives its data is not used.** The
     theorems speak of what is among the data, and of nothing else.
+  - **No policy is prepared that cannot be defined.** With a pattern that
+    gives a key twice, or that has an empty key, a router can answer
+    otherwise than the rule, and `PreparedExamples.lean` shows both. The
+    plain check answers for any policy, so the forms are no substitute for
+    it there. `Policy.define` refuses such a policy, and a stored policy
+    that cannot be defined is not built.
+  - **The conditions are enough, and are not the least.** The proofs use
+    of `Policy.Definable` only that each pattern gives each key once and
+    has no empty key. The forms with one router need that of the granted
+    patterns alone. `Policy.allowsEntity_iff_find` asks that its list of
+    keys agree with what was left out on every key of the policy, where
+    the keys of the excluded patterns would do. And
+    `StoredPolicy.exists_collect_grantRouter_iff` asks that the user's id
+    is not the text `*` where any value is open, where the open values of
+    the granted patterns would do. A reviewer proved the weaker form of
+    the first three, and the proof of the fourth uses no more. The
+    theorems keep the conditions that building a policy gives.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a

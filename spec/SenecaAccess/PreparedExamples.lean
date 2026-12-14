@@ -7,8 +7,8 @@ open Patrun
 
 /-! ## The prepared policy -/
 
-/-- A policy of two clauses that grant one pattern between them twice: anyone loads a
-note, and a note of `acme` is loaded and saved unless it is locked. -/
+/-- A policy of two clauses that grant one pattern between them twice. Anyone loads a
+note. And unless it is locked, a note is loaded, and a note of `acme` is saved. -/
 def shared : Policy :=
   (Policy.grant [[("cmd", "load"), ("name", "note")]]).union
     ((Policy.grant [[("cmd", "load"), ("name", "note")],
@@ -58,5 +58,29 @@ example : withoutKeys ["%submitter"] ([("%submitter", "alice")] : Pattern) = [] 
 example : ((Permission.toRouter [] [withoutKeys ["%submitter"] [("%submitter", "alice")]]).find
     (gather saving alice colleague)).isSome = true := by decide
 example : ¬ (checkers.policy "alice").AllowsEntity saving alice colleague := by decide
+
+-- The forms are for a policy that can be defined, and the condition is needed. This
+-- policy cannot be defined: its exclusion has the empty key. The rule excludes the
+-- query. The router of the exclusion finds nothing, so a router for each clause would
+-- allow the query.
+/-- A policy whose exclusion has the empty key. -/
+def emptyKey : Policy := (Policy.grant [[("a", "1")]]).excluding [[("", "x")]]
+
+example : ¬ emptyKey.Definable := by decide
+example : ¬ emptyKey.Allows (queryOf [("a", "1"), ("", "x")]) := by decide
+example : ((Permission.toRouter [] [[("a", "1")]]).find
+    (queryOf [("a", "1"), ("", "x")])).isSome = true := by decide
+example : ((Permission.toRouter [] [[("", "x")]]).find
+    (queryOf [("a", "1"), ("", "x")])).isSome = false := by decide
+
+-- Nor can this one be defined: its granted pattern gives one key twice, and matches no
+-- query. The one router names its clause all the same, for a query that the clause
+-- does not grant.
+/-- A policy whose granted pattern gives one key twice. -/
+def keyTwice : Policy := Policy.grant [[("a", "1"), ("a", "2")]]
+
+example : ¬ keyTwice.Definable := by decide
+example : ¬ keyTwice.Allows (queryOf [("a", "2")]) := by decide
+example : (keyTwice.grantRouter []).collect (queryOf [("a", "2")]) = [[0]] := by decide +kernel
 
 end SenecaAccess.EntityExamples

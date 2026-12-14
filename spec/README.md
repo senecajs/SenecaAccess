@@ -924,6 +924,14 @@ else of a policy: it asks `Policy.AllowsEntity` of each entity, and
 message that names none. So a form that answers as they do answers as the
 plain check does.
 
+The condition is needed. With a pattern that gives a key twice, or that has
+an empty key, a router can answer otherwise than the rule, and the last
+examples of `SenecaAccess/PreparedExamples.lean` show both. The plain check
+answers for any policy. So a policy is prepared only once it can be
+defined: `Policy.define` refuses any other, and a stored policy that cannot
+be defined is not built. The proofs use no more of the condition than that
+each pattern gives each key once and has no empty key.
+
 - **A router for each clause.** The granted patterns of a clause go in one
   router, and its excluded patterns in another. The policy allows a query
   exactly when, for some clause, the first router finds something and the
@@ -950,8 +958,8 @@ The entity check asks an exclusion in its own way: a pair whose key was
 left out counts as met. A router that holds the exclusion as it was
 written does not do that. So an exclusion is prepared without the keys
 that were left out (`withoutKeys`, `answerable_eq_withoutKeys`). That is
-once for each set of its keys that is left out, and not once for each
-request (`Policy.allowsEntity_iff_find`). In the forms with one router,
+once for each set of the policy's keys that is left out, and not once for
+each request (`Policy.allowsEntity_iff_find`). In the forms with one router,
 the clauses that `collect` names are each tested against their own
 exclusion, asked as the entity check asks it
 (`Policy.allowsEntity_iff_collect`,
@@ -961,7 +969,8 @@ stand.
 
 `SenecaAccess/PreparedExamples.lean` holds one pattern that two clauses
 grant, prepares one stored policy for two notes, and prepares an exclusion
-without a key that was left out.
+without a key that was left out. It ends with two policies that cannot be
+defined, for which a router answers otherwise than the rule.
 
 ## What is proved
 
@@ -1057,7 +1066,7 @@ without a key that was left out.
 | A well keyed permission can be held in a router | `Permission.toRouter_valid`, `Permission.find_toRouter_isSome_iff` |
 | A policy that can be defined is asked of a router for each clause: it allows a query exactly when, for some clause, the router that holds the granted patterns finds something and the router that holds the excluded patterns finds nothing | `Policy.allows_iff_find`, `Policy.Definable.wellKeyed_clause` |
 | The pairs of a pattern that a query can answer are the pattern without the keys that the query left out. So for an entity the router of a clause's exclusion holds its patterns without those keys | `answerable_eq_withoutKeys`, `Policy.allowsEntity_iff_find`, `Policy.allowsEntity_iff_find_leftOutKeys` |
-| One router holds patterns that share data: `collect` gives a mark exactly when a pattern that was given with it matches | `mem_collect_indexRouter`, `indexRouter_valid` |
+| One router holds patterns that share data. Where each pattern gives each key once and has no empty key, `collect` gives a mark exactly when a pattern that was given with it matches | `mem_collect_indexRouter`, `indexRouter_valid` |
 | A policy that can be defined is asked of one router. `collect` names the clauses that grant, and the policy allows a query exactly when one of them does not exclude it, for the rule and for an entity | `Policy.mem_collect_grantRouter`, `Policy.allows_iff_collect`, `Policy.allowsEntity_iff_collect` |
 | A stored policy is prepared once for every user. What is built for a user allows a query exactly when `collect` gives a place whose open keys each have the user's id, and the clause at that place, filled for the user, does not exclude the query | `StoredPolicy.exists_collect_grantRouter_iff`, `StoredPolicy.allows_iff_collect_of_build`, `StoredPolicy.allowsEntity_iff_collect_of_build`, `StoredPattern.matches_fill_iff_of` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
