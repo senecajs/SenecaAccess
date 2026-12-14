@@ -68,11 +68,11 @@ excludes. Around the whole merge, it applies to every part
 | --- | --- | --- | --- |
 | Access list, access matrix | (actor, record, right) entries | Direct. One pattern per record: `Permission.ofValues`, `Permission.permits_ofValues_iff` | Size grows with records times actors. "Who can reach this record?" means scanning every actor. |
 | Capabilities | Tokens the actor holds | An actor's permission is a list of capabilities, each a pattern | Rules for handing a capability on or narrowing it. Administration is out of scope. |
-| Role-based (flat) | Actor to roles, role to permissions | Direct. The merge of the roles' policies: `Policy.ofRoles`, `Policy.ofRoles_allows_iff`. When roles only grant, the union of their permissions: `Permission.permits_flatMap` | Nothing, for the decision itself. Which roles an actor holds is worked out beforehand. |
-| Role-based with a hierarchy | Roles inherit from roles | Outside the spec. Work out the full list of roles first, then merge | The inheritance rule lives in whatever works out the roles. |
+| Role-based (flat) | Actor to roles, role to permissions | Direct. The merge of the roles' policies: `Policy.ofRoles`, `Policy.ofRoles_allows_iff`. When roles only grant, the union of their permissions: `Permission.permits_flatMap` | Nothing, for the decision itself. Which roles a user holds is worked out beforehand: they are in the user's reach (`Directory.reach`). |
+| Role-based with a hierarchy | Roles inherit from roles | Not in a policy, and stated beside it. A role is an actor, and where one role is a member of another, whoever holds the first reaches the second: the reach of a user follows memberships in any number of steps (`Directory.Reaches`), and the policy that applies merges what the actors of the reach own (`Directory.applies`) | A policy follows no membership itself. The reach is worked out first. Where each of its policies holds is not stated yet. |
 | Role constraints (separation of duty) | Roles that must not be held or used together | Not expressible in general | Roles are not facts, so no exclusion tests them. "Not the actor's own request" relates two facts. It can be said for one actor at a time, with an exclusion that names them. |
 | Attribute-based | Conditions on attributes of actor, resource, action and environment | The same idea, restricted. Facts are the attributes, the conditions are `key = value` and `key is present`, absence is required by an exclusion, and conditions combine by merging and excluding | Comparisons and ranges, "list contains", comparing two attributes. Each is left to the calling code, which passes the answer as a derived value. |
-| Relationship-based (Zanzibar) | A graph of relationships, with rules that follow it recursively | One step only, when the relationship is a field on the entity (`@folder: a`) | Following a chain of relationships. A change in a relationship does not reach the permission unless something rewrites it. |
+| Relationship-based (Zanzibar) | A graph of relationships, with rules that follow it recursively | One step only, when the relationship is a field on the entity (`@folder: a`). Membership between actors is followed in any number of steps, before the policy is asked (`Directory.Reaches`) | Following a chain of relationships between entities. A change in such a relationship does not reach the permission unless something rewrites it. |
 | Levels (no read up) | An order on clearance and classification | By listing: one pattern for each allowed pair of levels | No test for "at least". The listing grows with the square of the number of levels. |
 | Allow and deny rules | Both kinds of rule, with a precedence | Direct, in a policy. Deny wins: an exclusion around the grants. First match wins: `Policy.ofRules`, `Policy.ofRules_allows_iff` | A third answer. The answer is yes or no, so "not applicable" is the same as no. |
 
@@ -145,8 +145,11 @@ Five consequences for design:
 
 Neither system contains the other.
 
-- Changing who belongs to a group changes Zanzibar's answers. It cannot
-  change an answer here unless something rewrites the actor's permission.
+- Changing who belongs to a group changes Zanzibar's answers. Here it
+  changes the reach of a user, and so the policy that applies to the user
+  (`Directory.applies`), and no permission is rewritten. Membership
+  between actors is the only relationship that is followed here: a chain
+  of relationships between entities is not.
 - Changing a field of an entity changes answers here. It cannot change
   Zanzibar's, which never looks at the content of an object.
 

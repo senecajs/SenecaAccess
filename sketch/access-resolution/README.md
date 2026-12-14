@@ -3,16 +3,18 @@
 Working papers. The maintainer ruled on 47 of their 64 questions, on
 2026-12-11, 2026-12-12 and 2026-12-14, and each question says whether it is
 ruled. What is ruled is adopted. The rest is proposed, and nothing of it is
-adopted. The specification under [spec/](../../spec/README.md) takes five
+adopted. The specification under [spec/](../../spec/README.md) takes six
 things from these papers. One is the principle that they serve, [The plain
 check and faster
-methods](../../spec/README.md#the-plain-check-and-faster-methods). Three
+methods](../../spec/README.md#the-plain-check-and-faster-methods). Four
 are rulings, each stated there as it was ruled: the check of a message that
 names no entity ([Messages that name no
 entity](../../spec/README.md#messages-that-name-no-entity)), the refusal of
-a pattern that gives one key twice ([Keys](../../spec/README.md#keys)), and
-a stored policy that leaves the acting user's id open ([Stored
-policies](../../spec/README.md#stored-policies)). The fifth is a faster
+a pattern that gives one key twice ([Keys](../../spec/README.md#keys)), a
+stored policy that leaves the acting user's id open ([Stored
+policies](../../spec/README.md#stored-policies)), and the reach of a user
+with a kept copy of it ([Actors and
+reach](../../spec/README.md#actors-and-reach)). The sixth is a faster
 method, [the prepared
 policy](../../spec/README.md#the-prepared-policy). No ruling names its
 forms. They are what [plan.md](plan.md) section 6 and
@@ -55,11 +57,12 @@ handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
 waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are. Three parts of the first step are done: `Policy.define`
+which those are. The first step is done, in four parts: `Policy.define`
 refuses a policy with a pattern that gives one key twice, a stored policy
 is built for an acting user, whose id it may leave open
-(`StoredPolicy.build`), and a policy is asked of patrun routers, which is
-the prepared policy (`Policy.allows_iff_collect`).
+(`StoredPolicy.build`), a policy is asked of patrun routers, which is the
+prepared policy (`Policy.allows_iff_collect`), and the reach of a user
+gives the policy that applies (`Directory.reach`, `Directory.applies`).
 
 ## The plan in short
 

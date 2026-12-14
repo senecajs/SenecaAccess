@@ -311,13 +311,20 @@ answer questions of this plan and of dynamodb.md.
   `StoredPolicy.allows_iff_collect_of_build`). It is the first faster
   method of section 6 that the specification states, and a part of the
   first step of section 8.
+- Actors, memberships and the reach of a user are stated, with the scope
+  that each actor of a reach is held in, the policy that each actor owns
+  and the policy that applies (`Directory.reach`, `Directory.HeldIn`,
+  `Policy.ownedBy`, `Directory.applies`), as statements 23, 28, 33, 35
+  and 36 rule. A kept copy of a reach is the second faster method that
+  the specification states (`Directory.Covers`, `Directory.Faithful`).
+  They are the last part of the first step of section 8.
 
-Four things are absent, and this plan adds them.
+Three things are absent, and this plan adds them.
 
-- Which permissions an actor holds "is worked out before the policy is
-  asked, and is outside this spec". There are no kinds of actor, no
-  membership and no policy that an actor owns.
-- There is no operation context and no ownership field.
+- There is no operation context, and no entity has an ownership field. The
+  ownership field of a carried kind is named, and is read on the record of
+  an actor alone. A scope is given to each actor of a reach, and nothing
+  reads one.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of keys, that an answer depends only on the keys
@@ -858,9 +865,13 @@ names no entity was defined as statement 27 rules it
    `Policy.allowsEntity_iff_find`), one router for all the clauses
    (`Policy.allows_iff_collect`), and one router for a stored policy,
    prepared once for every user
-   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach follow.
-   The refusal of a pattern that names a system value of a kind is in
-   step 2.
+   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach are done
+   as well, and they end the step: the reach of a user with the scope that
+   each actor is held in (`Directory.HeldIn`, `Directory.reach`), the
+   policy that applies (`Directory.applies`) with the three theorems of
+   section 3, and a kept copy of a reach
+   (`Directory.heldIn_withMemberships`). The refusal of a pattern that
+   names a system value of a kind is in step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in

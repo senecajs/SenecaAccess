@@ -38,12 +38,12 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
-  the check of a message that names no entity is written, and so are three
-  parts of the plan's first step: the refusal of a key given twice, stored
-  policies with the acting user's id left open, and the prepared policy,
-  which is the first faster method that the specification states. The last
-  part of the first step, actors and reach, is not started, and nor are
-  the other eight.
+  the check of a message that names no entity is written, and so is the
+  plan's first step, in four parts: the refusal of a key given twice,
+  stored policies with the acting user's id left open, the prepared
+  policy, and actors and reach. The prepared policy is the first faster
+  method that the specification states, and a kept copy of a user's reach
+  is the second. The other eight steps are not started.
 - **The maintainer ruled on 47 of the plan's 64 questions, on 2026-12-11,
   2026-12-12 and 2026-12-14**, the five that shape the rest among them, and
   those that the first five steps of the Lean waited on. Three rulings went
@@ -62,8 +62,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, the prepared policy, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean` and `PreparedExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean` and `ReachExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -302,16 +302,17 @@ bear on it.
   error, and the actor holds no policy for that user. A policy with no open
   value is built as for any user. The question was not among the 64: the
   first step of the Lean raised it. The specification has the building and
-  its error (`StoredPolicy.build`). What the actor then holds is stated
-  with actors.
+  its error (`StoredPolicy.build`), and what the actor then owns: the
+  policy that grants nothing (`Policy.ownedBy`).
 - **A stored policy that cannot be defined when it is loaded leaves its
   actor with no policy.** The request goes on with the other policies in
   force, and the error is reported to the operator. A bound that cannot be
   defined refuses instead, since a bound takes away
   ([loading.md](access-resolution/loading.md) section 7). The
   specification builds no stored policy that cannot be defined
-  (`StoredPolicy.build`). What the actor then holds, and what a bound does,
-  are not stated there yet.
+  (`StoredPolicy.build`), and the actor of one that is not built owns the
+  policy that grants nothing (`Policy.ownedBy`). What a bound does is not
+  stated there yet.
 - **A record of an actor that lacks a required ownership field counts as no
   record.** The configuration says which ownership fields the record of
   each kind of actor must carry, such as `org_id` for a project and for a
@@ -556,6 +557,16 @@ CI, and in CI after it.
   user. Each is proved to give the answers of the rule and of the entity
   check. It is the third part of the first step:
   [#37](https://github.com/senecajs/SenecaAccess/pull/37).
+- **Actors and reach.** As ruled: a role is an actor, the reach of a user
+  follows memberships in any number of steps, a group with no scope is
+  held where the actor that led to it is held, an actor whose record lacks
+  a field that its kind must carry counts as having no record, and the
+  actor of a stored policy that is not built holds no policy. The policy
+  that applies to a user is the merge of the policies that the actors of
+  the reach own. A kept copy of a reach holds memberships alone, as ruled,
+  and is the second faster method that the specification states. It is
+  the last part of the first step:
+  [#38](https://github.com/senecajs/SenecaAccess/pull/38).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -1188,9 +1199,11 @@ From [dynamodb.md section
     An id that is a number fills as a number, and matches no text.
     `StoredExamples.lean` shows it.
   - **The id is an argument, and nothing ties it to the check.**
-    `StoredPolicy.build` takes the id as it is given. The specification does
-    not yet say who the acting user is, nor that the id is that of the actor
-    which the check is given. Both come with actors. So a policy that is
+    `StoredPolicy.build` takes the id as it is given. The policy that
+    applies to a user builds each stored policy with the id of that user
+    (`Directory.appliesStored`). The specification does not yet say that
+    this user is the one whose record a check is given. That comes with
+    the second step, which states the request. So a policy that is
     built for alice can be asked with bob's facts. Each value that was left
     open then holds alice's id, whatever those facts say. Nothing says what
     is built where there is no acting user. The empty text is an id like any
@@ -1246,6 +1259,81 @@ From [dynamodb.md section
     the granted patterns would do. A reviewer proved the weaker form of
     the first three, and the proof of the fourth uses no more. The
     theorems keep the conditions that building a policy gives.
+- **What actors and reach take beyond the words of the rulings.** The
+  maintainer ruled that the reach follows memberships in any number of
+  steps, that a role is an actor, that a group with no scope is held where
+  the actor that led to it is held, that the user hands on the empty
+  scope, that an actor whose record lacks a required field counts as no
+  record, that a kept copy of a reach holds memberships alone, and that
+  the actor of a stored policy which is not built holds no policy. The
+  Lean has each (`Directory.Reaches`, `Directory.HeldIn`, `Kinds.scope`,
+  `Directory.Covers`, `Policy.ownedBy`). Eight points go further.
+  - **Every actor of a reach has a record**, and so has every actor on
+    the chain that leads to it. A user with no record has an empty reach,
+    and a membership of an actor with no record leads nowhere. contexts.md
+    says that a record which counts as no record is "held nowhere", and
+    the Lean reads that as "not reached, and nothing reached through it".
+  - **No step of a chain leads to the user.** The rulings do not speak of
+    memberships that lead back to the user, as where a group that the
+    user is a member of is itself a member of the user. Had the Lean
+    followed such a step, the user would hand on its own scope as well as
+    the empty one, against the ruling. So the Lean does not follow a
+    membership of another actor in the user, in that user's own reach.
+    The user is then held in its own scope alone, and hands on the empty
+    scope alone (`Directory.heldIn_user_iff`,
+    `Directory.HandsOn.eq_nil_of_user`). Following the step would reach no
+    further actor. It would hold some actors in further scopes, and each
+    such actor is held already in the empty scope. The specification does
+    not prove that. The independent review of this part proved it, for
+    the relations that follow the step, in about sixty lines of Lean that
+    are not kept.
+  - **Four actors have no scope.** An actor of a kind that the
+    configuration does not name has none, as an actor with no record has
+    none. Nor has an actor of a kind for which the configuration requires
+    what no record can give: a plain kind, a chosen kind that is not its
+    own, or a kind that is not named. The configuration is not checked.
+    Nothing refuses one that names a kind twice, or that requires such a
+    kind, and `ReachExamples.lean` shows one of each. Whether the plugin
+    refuses such a configuration when it starts is not asked yet.
+  - **Which memberships a kept copy holds.** The ruling has the copy list
+    the memberships of the actors that the user reaches, and has a change
+    to a record be one write. The Lean states the first as a copy that
+    covers the reach (`Directory.Covers`): it holds only memberships, and
+    holds every membership of each actor that the user reaches. Such a
+    copy loses nothing (`Directory.heldIn_withMemberships`). Which copies
+    cover a reach depends on the records, since they say who is reached,
+    so a copy can stop covering when a record changes and no membership
+    is written. The ruling's second sentence asks more: that no copy is
+    written again for a change to a record. A copy covers the reach under
+    every state of the records exactly when it holds only memberships,
+    and holds every membership of each actor that the memberships lead to
+    (`Directory.covers_of_any_records_iff`). The faithful copy of
+    loading.md section 3 is the least such copy (`Directory.Faithful`,
+    `Directory.Faithful.covers`). So the two sentences of the ruling hold
+    together where "the actors that the user reaches" is read without the
+    records, as the actors that the memberships lead to. That reading is
+    this page's and is not in the words of the ruling. That the copy
+    holds no membership besides is loading.md's, and is proposed.
+  - **The policy that applies reads no scope.** `Directory.applies` is the
+    merge that plan.md section 3 defines, over every actor of the reach.
+    It is not the answer to a request: which policies are in force is
+    step 2. That it is the most that a user can be allowed is for step 2
+    to prove.
+  - **The user whose reach is taken is not yet tied to a check.**
+    `Directory.appliesStored` builds each stored policy with the id of
+    that user. That the record a check is passed is that user's own is
+    for step 2, which states the request. Nor does the Lean ask that the
+    user is of the kind `user`: a reach is defined for any actor.
+  - **The walk is one way to list a reach.** `Directory.reach` adds what
+    each round finds until a round finds nothing, and is proved to list
+    exactly what `Directory.HeldIn` says. An implementation may walk in
+    another order. The order of the list is not part of the meaning.
+  - **How a kept copy is kept is not stated.** The Lean gives a condition
+    under which a copy loses nothing. The condition is enough, and it is
+    not the least: a copy that does not cover a reach can give the same
+    reach, and `ReachExamples.lean` has one. Who writes the copy, and how
+    its version is known to be current, are loading.md's, and questions
+    1, 6 and 7 of that page are open.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
@@ -1271,10 +1359,10 @@ From [dynamodb.md section
    Each adds its rows to "What is proved" in
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
-   names no entity came before the first step, and is done. So are three
-   parts of step 1: the refusal of a key given twice, stored policies with
-   open values, and the prepared policy. Actors and reach are next, and
-   they end the step.
+   names no entity came before the first step, and is done. So is step 1,
+   in four parts: the refusal of a key given twice, stored policies with
+   open values, the prepared policy, and actors and reach. Step 2 is next:
+   the operation context and the policies in force, with bounds.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -1291,7 +1379,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is done as well. Actors and reach are next |
+| 1. Stored policies, actors and reach | Done, as four pull requests: the refusal of a key given twice, stored policies with open values, the prepared policy, and actors and reach |
 | 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |

@@ -608,11 +608,13 @@ stored policy that cannot be defined, and of a bound that cannot be.
 ## 8. What this adds to the Lean
 
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
-items are its step 1. Of step 1, the refusal of a pattern that gives one key
-twice is done (`Policy.KeyedOnce`, `Policy.Definable`). So is the first
-item, its prepared form included (`Policy.ofClauses`,
-`StoredPolicy.build`, `Policy.allows_iff_collect`,
-`StoredPolicy.allows_iff_collect_of_build`).
+items are its step 1, and both are done. So is the refusal of a pattern
+that gives one key twice (`Policy.KeyedOnce`, `Policy.Definable`). The
+first item has its prepared form (`Policy.ofClauses`, `StoredPolicy.build`,
+`Policy.allows_iff_collect`, `StoredPolicy.allows_iff_collect_of_build`).
+The second has the reach and its kept copy (`Directory.HeldIn`,
+`Directory.reach`, `Directory.Covers`, `Directory.Faithful`,
+`Directory.heldIn_withMemberships`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open

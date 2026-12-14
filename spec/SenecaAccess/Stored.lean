@@ -60,8 +60,10 @@ check each time it builds. When an implementation makes it is not fixed
 here.
 
 **The id is given.** `StoredPolicy.build` takes the acting user's id as an
-argument. Who the acting user is, and that the id is that of the actor
-which the check is given, are not stated here.
+argument. The policy that applies to a user builds each stored policy with
+the id of that user (`Directory.appliesStored`, in
+`SenecaAccess/Applies.lean`). That this user is the one whose record a
+check is given is not stated yet.
 -/
 
 namespace SenecaAccess
