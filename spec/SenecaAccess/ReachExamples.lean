@@ -104,10 +104,11 @@ def records (actor : Actor) : Option (List (String × Value)) :=
       List (Actor × List (String × Value))).lookup actor
 
 /--
-The memberships. Alice holds a role in each organisation, and both roles
-are members of the group `support`. The groups `support` and `helpers` are
-members of each other. Alice is a member of the group `admins` directly,
-and of the role `lost`, which is a member of the organisation `initech`.
+The memberships. Alice holds a role in each organisation. The role that she
+holds in `acme` is a member of that organisation. Both roles are members of
+the group `support`. The groups `support` and `helpers` are members of each
+other. Alice is a member of the group `admins` directly, and of the role
+`lost`, which is a member of the organisation `initech`.
 -/
 def memberships : List (Actor × Actor) :=
   [(alice, acmeMembers), (acmeMembers, acme), (alice, initechGuests),
@@ -176,7 +177,7 @@ example : dir.reach bob =
       (helpers, [("org", "initech")])] : List (Actor × Scope)) := by decide +kernel
 
 /-- A user with no record has an empty reach. -/
-example : dir.reach ⟨"user", "carol"⟩ = [] := by decide +kernel
+example : dir.reach ⟨"user", "carol"⟩ = [] := by decide
 
 /-! ## Memberships that lead back to the user -/
 
@@ -231,10 +232,16 @@ def smaller : List (Actor × Actor) :=
 example : dir.Covers alice smaller := by decide +kernel
 example : (dir.withMemberships smaller).reach alice = dir.reach alice := by decide +kernel
 
-/-- It is not the faithful copy, which holds the membership that it leaves
-out. -/
+/-- It is not the faithful copy. It leaves out the membership of the role
+`lost`, which the faithful copy holds, as an example above shows. -/
 example : (lost, initech) ∉ smaller := by decide
-example : (lost, initech) ∈ Directory.keptCopy memberships alice := by decide +kernel
+
+/-- To cover a reach is enough for a copy to give it, and is not needed. A
+copy without alice's membership of the role `lost`, which has no scope,
+does not cover her reach, and gives the same reach. -/
+example : ¬ dir.Covers alice (smaller.erase (alice, lost)) := by decide +kernel
+example : (dir.withMemberships (smaller.erase (alice, lost))).reach alice = dir.reach alice := by
+  decide +kernel
 
 /-- The records with the `org_id` of the role `lost` put back. -/
 def mendedRecords (actor : Actor) : Option (List (String × Value)) :=

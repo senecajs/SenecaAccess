@@ -1131,20 +1131,27 @@ record changes, though no membership was written. A faithful copy depends
 on no record. It lists exactly the memberships of the actors that the
 memberships lead to from the user, whatever records there are
 (`Directory.Faithful`), and it covers the reach under any records
-(`Directory.Faithful.covers`). `Directory.keptCopy` gives the faithful
-copy from the memberships (`Directory.faithful_keptCopy`), so a copy that
-is kept can be compared with it. `SenecaAccess/ReachExamples.lean` has a
-copy that covers a reach and is not faithful, and a change of one record
-after which it covers no longer.
+(`Directory.Faithful.covers`). A copy covers the reach under every state
+of the records exactly when it holds only memberships, and holds every
+membership of each actor that the memberships lead to
+(`Directory.covers_of_any_records_iff`). So a copy that is to cover the
+reach after any change of a record holds the memberships of the faithful
+copy at least. `Directory.keptCopy` gives the faithful copy from the
+memberships (`Directory.faithful_keptCopy`), so a copy that is kept can be
+compared with it. `SenecaAccess/ReachExamples.lean` has a copy that covers
+a reach and is not faithful, and a change of one record after which it
+covers no longer.
 
-The specification says which copies lose nothing. It does not say how a
-copy is kept as memberships and records change. A copy that no longer
-covers the reach can allow what the memberships no longer allow, and can
-refuse what they allow. The examples show each for a reach. By a copy that
-was made before a membership was removed, a user still reaches an
-organisation that the memberships no longer give her. By the copy that the
-change of a record left short, she does not reach an organisation that the
-memberships give her.
+The specification gives a condition under which a copy loses nothing. The
+condition is enough, and it is not the least: the examples have a copy
+that does not cover a reach and gives the same reach. The specification
+does not say how a copy is kept as memberships and records change. A copy
+that no longer covers the reach can allow what the memberships no longer
+allow, and can refuse what they allow. The examples show each for a reach.
+By a copy that was made before a membership was removed, a user still
+reaches an organisation that the memberships no longer give her. By the
+copy that the change of a record left short, she does not reach an
+organisation that the memberships give her.
 
 ## What is proved
 
@@ -1255,6 +1262,7 @@ memberships give her.
 | The policy that applies can be defined where each owned policy can, and so whatever is stored | `Policy.definable_ofActors`, `Directory.definable_applies`, `Directory.definable_appliesStored` |
 | A kept copy that covers a user's reach gives the same reach, and so the same answers: for the rule, an entity, a message that names no entity, an operation and a list | `Directory.heldIn_withMemberships`, `Directory.mem_reach_withMemberships`, `Directory.mem_actors_withMemberships`, `Directory.allows_applies_withMemberships`, `Directory.allowsEntity_applies_withMemberships`, `Directory.allowsMessage_applies_withMemberships`, `Directory.allowsOperation_applies_withMemberships`, `Directory.visible_applies_withMemberships` |
 | A faithful copy covers the reach, whatever the records are, and the copy that `Directory.keptCopy` gives is faithful | `Directory.Faithful.covers`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff`, `Directory.Reaches.leads`, `Directory.HandsOn.leads` |
+| A copy covers the reach under every state of the records exactly when it holds only memberships, and every membership of each actor that the memberships lead to | `Directory.covers_of_any_records_iff` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |

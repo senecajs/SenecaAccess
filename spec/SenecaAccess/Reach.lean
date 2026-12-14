@@ -717,6 +717,24 @@ theorem handsOn_bare_iff :
         exact .user (own := []) rfl
       · exact .member (own := []) ih hmember hsame rfl
 
+/--
+**A copy covers the reach under every state of the records exactly when**
+it holds only memberships, and holds every membership of each actor that
+the memberships lead to from the user.
+-/
+theorem covers_of_any_records_iff :
+    (∀ records : Actor → Option Scope,
+        Covers { scope := records, memberships := memberships } user copy) ↔
+      (∀ pair ∈ copy, pair ∈ memberships) ∧
+        ∀ pair ∈ memberships, Leads memberships user pair.1 → pair ∈ copy := by
+  constructor
+  · intro h
+    refine ⟨(h fun _ => some []).1, fun pair hmem hleads => ?_⟩
+    exact (h fun _ => some []).2 pair hmem
+      (reaches_iff_handsOn.mpr ⟨[], handsOn_bare_iff.mpr ⟨hleads, rfl⟩⟩)
+  · rintro ⟨honly, hall⟩ records
+    exact ⟨honly, fun pair hmem hreaches => hall pair hmem hreaches.leads⟩
+
 /-- **The faithful copy, as a function of the memberships**: the memberships
 of the actors that a walk of the memberships alone finds. A kept copy can be
 compared with it. -/
@@ -755,7 +773,7 @@ structure Kind where
   requires : List String := []
   deriving DecidableEq, Repr
 
-/-- The kinds of actor that the configuration names, each once. -/
+/-- The kinds of actor that the configuration names. -/
 abbrev Kinds := List Kind
 
 namespace Kinds

@@ -321,8 +321,10 @@ answer questions of this plan and of dynamodb.md.
 
 Three things are absent, and this plan adds them.
 
-- There is no operation context and no ownership field. A scope is given
-  to each actor of a reach, and nothing reads one.
+- There is no operation context, and no entity has an ownership field. The
+  ownership field of a carried kind is named, and is read on the record of
+  an actor alone. A scope is given to each actor of a reach, and nothing
+  reads one.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of keys, that an answer depends only on the keys

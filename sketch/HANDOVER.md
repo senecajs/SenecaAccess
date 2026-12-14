@@ -1282,9 +1282,11 @@ From [dynamodb.md section
     The user is then held in its own scope alone, and hands on the empty
     scope alone (`Directory.heldIn_user_iff`,
     `Directory.HandsOn.eq_nil_of_user`). Following the step would reach no
-    further actor. It would hold some actors in one more scope, and each
-    of those is held already in that scope or in the empty scope. That is
-    argued here, and the Lean does not prove it.
+    further actor. It would hold some actors in further scopes, and each
+    such actor is held already in the empty scope. The specification does
+    not prove that. The independent review of this part proved it, for
+    the relations that follow the step, in about sixty lines of Lean that
+    are not kept.
   - **Four actors have no scope.** An actor of a kind that the
     configuration does not name has none, as an actor with no record has
     none. Nor has an actor of a kind for which the configuration requires
@@ -1294,20 +1296,24 @@ From [dynamodb.md section
     kind, and `ReachExamples.lean` shows one of each. Whether the plugin
     refuses such a configuration when it starts is not asked yet.
   - **Which memberships a kept copy holds.** The ruling has the copy list
-    the memberships of the actors that the user reaches. The Lean states
-    that as a copy that covers the reach (`Directory.Covers`): it holds
-    only memberships, and holds every membership of each actor that the
-    user reaches. Such a copy loses nothing
-    (`Directory.heldIn_withMemberships`). Which copies cover a reach
-    depends on the records, since they say who is reached, so a copy can
-    stop covering when a record changes and no membership is written.
-    loading.md section 3 proposes more, under the name "faithful": the
-    copy lists the memberships of every actor that the memberships lead
-    to, whatever records there are (`Directory.Faithful`). A faithful copy
-    covers the reach under any records (`Directory.Faithful.covers`). So
-    a change to a record is one write, which the ruling asks, and no copy
-    is written again for it. That the plugin keeps the faithful copy, and
-    not a smaller one, is proposed and is not ruled.
+    the memberships of the actors that the user reaches, and has a change
+    to a record be one write. The Lean states the first as a copy that
+    covers the reach (`Directory.Covers`): it holds only memberships, and
+    holds every membership of each actor that the user reaches. Such a
+    copy loses nothing (`Directory.heldIn_withMemberships`). Which copies
+    cover a reach depends on the records, since they say who is reached,
+    so a copy can stop covering when a record changes and no membership
+    is written. The ruling's second sentence asks more: that no copy is
+    written again for a change to a record. A copy covers the reach under
+    every state of the records exactly when it holds only memberships,
+    and holds every membership of each actor that the memberships lead to
+    (`Directory.covers_of_any_records_iff`). The faithful copy of
+    loading.md section 3 is the least such copy (`Directory.Faithful`,
+    `Directory.Faithful.covers`). So the two sentences of the ruling hold
+    together where "the actors that the user reaches" is read without the
+    records, as the actors that the memberships lead to. That reading is
+    this page's and is not in the words of the ruling. That the copy
+    holds no membership besides is loading.md's, and is proposed.
   - **The policy that applies reads no scope.** `Directory.applies` is the
     merge that plan.md section 3 defines, over every actor of the reach.
     It is not the answer to a request: which policies are in force is
@@ -1322,10 +1328,12 @@ From [dynamodb.md section
     each round finds until a round finds nothing, and is proved to list
     exactly what `Directory.HeldIn` says. An implementation may walk in
     another order. The order of the list is not part of the meaning.
-  - **How a kept copy is kept is not stated.** The Lean says which copies
-    lose nothing. Who writes the copy, and how its version is known to be
-    current, are loading.md's, and questions 1, 6 and 7 of that page are
-    open.
+  - **How a kept copy is kept is not stated.** The Lean gives a condition
+    under which a copy loses nothing. The condition is enough, and it is
+    not the least: a copy that does not cover a reach can give the same
+    reach, and `ReachExamples.lean` has one. Who writes the copy, and how
+    its version is known to be current, are loading.md's, and questions
+    1, 6 and 7 of that page are open.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
