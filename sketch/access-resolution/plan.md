@@ -891,11 +891,14 @@ names no entity was defined as statement 27 rules it
    for a list and for a message that names no entity
    (`Directory.AllowsOperationIn`, `Directory.visibleIn`,
    `Directory.AllowsMessageIn`). Proved with it: ownership never grants
-   (`Directory.AllowsEntityIn.applies`), and statements 1, 2, 3, 5 and 6
-   of contexts.md section 6, of which statement 6 needs two conditions
-   more than the paper gives. The pinned policy with statement 4, bounds,
-   the refusal of a system value of a kind, and writes with statement 7
-   are the parts that follow.
+   (`Directory.AllowsEntityIn.applies`), and statements 1, 2, 3 and 5 of
+   contexts.md section 6, with the first sentence of statement 6, which
+   needs two conditions more than the paper gives. Its last sentence is
+   false of the rule as it is ruled: contexts.md section 6 says why. What
+   it is to conform is restated for a request in a context, as far as the
+   specification states the answer yet. The pinned policy with statement
+   4, bounds, the refusal of a system value of a kind, and writes with
+   statement 7 are the parts that follow.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

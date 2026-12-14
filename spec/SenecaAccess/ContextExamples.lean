@@ -3,8 +3,8 @@ import SenecaAccess.Naming
 /-!
 # Worked examples: requests in a context
 
-Two organisations, two projects, their roles, a duty that is switched on by
-the context, and two users. No stored policy names an organisation or a
+Two organisations, three projects, their roles, a duty that is switched on
+by the context, and two users. No stored policy names an organisation or a
 project: each holds where its actor is held. The build checks every
 example, so it fails if any of them is false. Most are proofs by `decide`
 or by `decide +kernel`, and a few apply a theorem.
@@ -252,10 +252,11 @@ example : dir.AllowsEntityIn kinds forAlice alice [("duty", "acme-on-call")] iss
 example : ¬ dir.AllowsEntityIn kinds forAlice alice [("org", "acme")] issue removing facts
     websiteIssue := by decide +kernel
 
-/-- The duty is a duty of `acme`. It is not in force for an issue of
-`initech`, whatever the context names. -/
-example : ¬ dir.AllowsEntityIn kinds forAlice alice [("duty", "acme-on-call")] issue removing
-    facts initechIssue := by decide +kernel
+/-- The duty is a duty of `acme`: it is held in the scope of that
+organisation and the duty. Its policy is not in force for an issue of
+`initech`, in the context that names the duty. -/
+example : acmeOnCall ∉ dir.inForce kinds alice [("duty", "acme-on-call")] issue initechIssue := by
+  decide +kernel
 
 /-- **An update is checked at both ends.** Moving an issue from `website`
 to `api` needs the save to be granted in both projects. -/
@@ -331,6 +332,16 @@ refused. -/
 example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme")]
     (queryOf [("cmd", "report"), ("project_id", "website")]) facts := by decide +kernel
 
+/-- The completed context gives what the records give. In the context of
+the project `website` alone, a message may hold the id of `acme`, where the
+project lies, and the id of no other organisation. Bob holds no role in
+`acme`, and his own policy lets him greet. So the answer tells him where
+the project lies. -/
+example : dir.AllowsMessageIn kinds forBob bob [("project", "website")]
+    (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forBob bob [("project", "website")]
+    (queryOf [("cmd", "greet"), ("org_id", "initech")]) facts := by decide +kernel
+
 /-! ## What a context names -/
 
 /-- **Naming more never allows an entity that was refused.** Alice loads
@@ -372,12 +383,25 @@ example : websiteDevelopers ∉ dir.inForceMessage alice [("org", "acme")] := by
 
 /-- **A user who holds nothing in what a context names.** Bob holds no
 role in `acme`. For a message, the policies in force for him are the same
-in the context of `acme`, in a context that is not consistent, and with no
-context: his own, and the administrators', which is held everywhere. -/
+in the context of `acme`, in a context of `acme` that is not consistent,
+and with no context: his own, and the administrators', which is held
+everywhere. -/
 example : dir.inForceMessage bob [("org", "acme")] = [bob, admins] := by decide +kernel
-example : dir.inForceMessage bob [("org", "initech"), ("project", "website")] = [bob, admins] := by
+example : ¬ dir.Consistent [("org", "acme"), ("project", "intranet")] := by decide
+example : dir.inForceMessage bob [("org", "acme"), ("project", "intranet")] = [bob, admins] := by
   decide +kernel
 example : dir.inForceMessage bob [] = [bob, admins] := by decide +kernel
+
+/-- The answer can still differ. A greeting that holds the id of `acme`
+repeats the context where the context is consistent. Where it is not, the
+completed context is bob alone and gives no organisation, so the greeting
+is refused. The policies in force are the same in both. -/
+example : dir.inForceMessage bob [("org", "acme"), ("project", "website")] = [bob, admins] := by
+  decide +kernel
+example : dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "website")]
+    (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "intranet")]
+    (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
 
 /-- The record of the project `scratch` carries a user, so the completed
 context gives that user, and the acting user is not added. Alice's own

@@ -57,7 +57,11 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   the rulings.
 - **17 questions wait on the maintainer**, with the rest of the plan's
   question 12, which is ruled in part. [Section 6](#6-the-questions) lists
-  every question, ruled or open.
+  every question, ruled or open. [Section
+  7](#7-what-is-not-verified-and-what-is-least-settled) has points that
+  the Lean raised and that are not asked yet. The first to ask is what a
+  message's own ids are compared with: as it is ruled, an answer can show
+  where a project lies.
 - **The plugin is not written.**
 
 ## 2. Where everything is
@@ -1355,7 +1359,7 @@ From [dynamodb.md section
   consistent, completed, lies in, within, in force. The Lean has each
   (`Directory.Consistent`, `Directory.completed`, `Kinds.LiesIn`,
   `MessageLiesIn`, `Kinds.Within`, `Directory.InForce`,
-  `Directory.AllowsOperationIn`, `Directory.AllowsMessageIn`). Eight
+  `Directory.AllowsOperationIn`, `Directory.AllowsMessageIn`). Nine
   points go further, or read the words one way where they allow two.
   - **Where the acting user is added.** The ruling gives a message that
     names no entity the acting user "where the context names none". The
@@ -1391,26 +1395,55 @@ From [dynamodb.md section
     completed with the first of the two (`userAlone`).
   - **Statement 2 of contexts.md section 6** is proved for an entity that
     is the same in both contexts, and in a wider form: naming more never
-    allows an entity that was refused, where a chosen kind is given no
-    more (`Directory.AllowsEntityIn.of_more`). With scopes from records,
-    and each kind named once, naming one more actor of a carried kind is
-    such a change (`Directory.AllowsEntityIn.of_more_carried`). The third
+    allows an entity that was refused, where the context that names more
+    is consistent and a chosen kind is given no more
+    (`Directory.AllowsEntityIn.of_more`). With scopes from records, and
+    each kind named once, naming one more actor of a carried kind is such
+    a change (`Directory.AllowsEntityIn.of_more_carried`). The third
     condition of contexts.md section 3 is not used: no system value is
     read from a context here, so the facts about the request are the same
-    in both.
+    in both. The statement says "in a consistent context", and the Lean
+    reads that of the context that names more. Read of the smaller context
+    alone, the statement is false. Naming one more actor can make a
+    consistent context one that is not. "Within" then reads what was sent,
+    and an entity can be within that and outside the completed context of
+    the smaller one. The independent review found the case: the context
+    of a project, with another organisation added, and an entity that
+    carries that organisation.
   - **Statement 3** is proved as a statement about where a request lies:
     where the completed context gives every kind of a scope, an entity
-    that carries those kinds lies in the scope exactly when a message
-    would (`Kinds.liesIn_iff_messageLiesIn`,
+    that is within the context and carries those kinds lies in the scope
+    exactly when a message would (`Kinds.liesIn_iff_messageLiesIn`,
     `Directory.inForce_iff_of_names`). The rule that reads the context
     alone is not defined in the Lean.
-  - **Statement 6 needs two conditions that the paper leaves out.** The
-    user's own scope is the user alone, and the records of the actors that
-    the context names give a user only where the context names it
-    (`Directory.inForceMessage_iff_userAlone`). Without the second, a user
-    can tell a consistent context from one that is not by the user's own
-    policy: it is out of force in the first, by the point above on where
-    the acting user is added, and in force in the second.
+  - **The first sentence of statement 6 is proved, under two conditions
+    that the paper leaves out.** The user's own scope is the user alone,
+    and where the context names no user, the records of the actors that
+    it names give none (`Directory.inForceMessage_iff_userAlone`). Without
+    the second, a user can tell a consistent context from one that is not
+    by the user's own policy: it is out of force in the first, by the
+    point above on where the acting user is added, and in force in the
+    second.
+  - **The last sentence of statement 6 is false of the rule as it is
+    ruled, and two rulings meet there.** The sentence says that such a
+    user can tell a consistent context from one that is not only by what
+    an action does with the context. The independent review showed that
+    the answer tells them apart. A message's own ids repeat the completed
+    context (the ruling on question 5 of contexts.md), and a context that
+    is not consistent is completed as its user alone (the ruling on
+    question 4). So a message that holds `org_id` is refused where the
+    context is not consistent, and may be allowed where it is. There is a
+    plainer case, with no context that fails: in the context of a project
+    alone, a message may hold the id of the organisation that the project
+    lies in, and the id of no other. A user whose own policy grants some
+    message, or who holds a policy that is held everywhere, then learns
+    from the answers where a project lies. The ruling on question 4 chose
+    not to refuse so that a sender could not learn that. The Lean states
+    both rulings as they were given, and `ContextExamples.lean` has both
+    cases. Comparing a message's own ids with the context as it was sent,
+    and not with the completed one, would show nothing of any record. A
+    client that sends `org_id` would then name the organisation in the
+    context. It is not asked yet, and it is the first thing to ask.
   - **What is not stated in this part.** The context is an argument, and
     how the core finds it is not stated. The facts about the actor are
     passed as they are, and nothing ties them to the user whose reach is
@@ -1468,7 +1501,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Done, as four pull requests: the refusal of a key given twice, stored policies with open values, the prepared policy, and actors and reach |
-| 2. The operation context and the policies in force, with bounds | Begun: the context and the policies in force are stated. No question for the rest. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
+| 2. The operation context and the policies in force, with bounds | Begun: the context and the policies in force are stated. No numbered question for the rest, and one point that the review of this part raised is to be asked first: what a message's own ids are compared with (section 7). Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |
 | 5. The policy's condition | Nothing: plan 24 was ruled on 2026-12-14 |

@@ -70,8 +70,8 @@ What is proved of them:
   the context names, only choose which of the policies that the user holds
   are asked.
 - **An actor that is held only in scopes which contradict the completed
-  context is in force for nothing in it**
-  (`Directory.not_inForce_of_contradicts`,
+  context is in force for no entity that is within the context, and for no
+  message in it** (`Directory.not_inForce_of_contradicts`,
   `Directory.not_inForceMessage_of_contradicts`).
 - **A new membership never takes access away**, in a context as without one
   (`Directory.AllowsEntityIn.mono` and the theorems after it).
@@ -81,7 +81,8 @@ What is proved of them:
   context that names its user alone, and for an entity as that context with
   "within" read from what was sent
   (`Directory.allowsMessageIn_of_not_consistent`,
-  `Directory.allowsEntityIn_of_not_consistent`).
+  `Directory.allowsEntityIn_of_not_consistent`). Both ask that the record
+  of the user which the context names gives that user and nothing else.
 - **A user with no record is allowed nothing**
   (`Directory.not_allowsEntityIn_of_no_record`,
   `Directory.not_allowsMessageIn_of_no_record`).
@@ -280,15 +281,6 @@ acting user's id.
 def completedFor (dir : Directory) (user : Actor) (context : Scope) : Scope :=
   if ((dir.completed context).lookup userKind).isSome then dir.completed context
   else dir.completed context ++ [(userKind, user.id)]
-
-/-- For a message, the completed context gives what it gives for an
-entity. -/
-theorem mem_completedFor_of_mem_completed {pair : String × Value}
-    (hmem : pair ∈ dir.completed context) : pair ∈ dir.completedFor user context := by
-  unfold completedFor
-  split
-  · exact hmem
-  · exact List.mem_append_left _ hmem
 
 /-- **For a message, the completed context gives each kind one id at
 most.** -/
@@ -569,12 +561,6 @@ instance decidableInForce (dir : Directory) (kinds : Kinds) (user : Actor) (cont
     (entityKind : EntityKind) (entity : Query) (actor : Actor) :
     Decidable (dir.InForce kinds user context entityKind entity actor) :=
   decidable_of_iff _ mem_inForce
-
-/-- Every actor whose policy is in force is an actor of the reach. -/
-theorem mem_actors_of_mem_inForce
-    (hmem : actor ∈ dir.inForce kinds user context entityKind entity) :
-    actor ∈ dir.actors user :=
-  mem_actors.mpr (mem_inForce.mp hmem).reaches
 
 /--
 **The policy in force for an entity**: the merge of the policies that the

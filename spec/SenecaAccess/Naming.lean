@@ -6,32 +6,44 @@ import SenecaAccess.Context
 `SenecaAccess/Context.lean` states the rule for a request in a context.
 This module proves three statements about what a context names.
 
-**Naming more never allows an entity that was refused.** Take a consistent
-context, and a context that names no more. Where the first gives a chosen
-kind only what the second gives it, a request on an entity that is allowed
-in the first is allowed in the second (`Directory.AllowsEntityIn.of_more`).
-Naming more narrows what is within the context, and it brings no policy
-into force for an entity, since an entity is placed by its own fields.
-Where the scopes come from records, naming one more actor of a carried
-kind is such a change (`Directory.AllowsEntityIn.of_more_carried`). The
-entity is the same in both contexts. A create that is filled from the
-context is not covered: what is filled depends on the context.
+**Naming more never allows an entity that was refused.** Take a context
+that is consistent, and a context that names no more. Where the first
+gives a chosen kind only what the second gives it, a request on an entity
+that is allowed in the first is allowed in the second
+(`Directory.AllowsEntityIn.of_more`). Naming more narrows what is within
+the context, and it brings no policy into force for an entity, since an
+entity is placed by its own fields. Where the scopes come from records,
+and the configuration names each kind once, naming one more actor of a
+carried kind is such a change (`Directory.AllowsEntityIn.of_more_carried`).
+The entity is the same in both contexts. A create that is filled from the
+context is not covered: what is filled depends on the context. The context
+that names more is the one that has to be consistent. Naming more can make
+a consistent context one that is not, and the statement says nothing of
+that.
 
-**Where the context gives every kind of a scope, an entity that carries
-those kinds lies in the scope exactly when a message would**
-(`Kinds.liesIn_iff_messageLiesIn`). So for such an entity the policy of an
-actor is in force exactly when the context gives a scope that the actor is
-held in (`Directory.inForce_iff_of_names`). That is what a rule which read
-the context alone would answer. The two differ where the context names
-less than the scope: the entity is then placed by its own fields.
+**Where the context gives every kind of a scope, an entity that is within
+the context and carries those kinds lies in the scope exactly when a
+message would** (`Kinds.liesIn_iff_messageLiesIn`). So for such an entity
+the policy of an actor is in force exactly when the context gives a scope
+that the actor is held in (`Directory.inForce_iff_of_names`). That is what
+a rule which read the context alone would answer. The two differ where the
+context names less than the scope, and for an entity that is not within
+the context: the entity is then placed by its own fields.
 
 **A user who holds nothing in what a context names** has, for a message
 that names no entity, the policies in force of the context that names its
 user alone (`Directory.inForceMessage_iff_userAlone`). The context need not
 be consistent, so such a user cannot tell by the policies in force whether
 it is. The statement asks that the user's own scope is the user alone, and
-that the records of the actors which the context names give a user only
-where the context names it.
+that the records of the actors which the context names give no user where
+the context names none.
+
+That is a statement about the policies in force, and not about the answer.
+A message is also asked whether its own ids repeat the completed context
+(`Kinds.Repeats`), and the completed context of a context that is not
+consistent gives the user alone. So a message that holds the id of an
+organisation is refused there, and may be allowed where the context is
+consistent. `SenecaAccess/ContextExamples.lean` has the case.
 -/
 
 namespace SenecaAccess
@@ -107,11 +119,11 @@ theorem LiesIn.of_chosen (h : kinds.LiesIn completed entityKind entity scope)
   · exact gives_iff.mpr (.inr ⟨hsort, hchosen pair hmem hsort hin⟩)
 
 /--
-**Where the context gives every kind of a scope, an entity that carries
-those kinds lies in the scope exactly when a message would.** The entity is
-within the completed context, the completed context gives each kind of the
-scope an id, and each kind of the scope is one that the kind of entity
-carries or is chosen.
+**Where the context gives every kind of a scope, an entity that is within
+the context and carries those kinds lies in the scope exactly when a
+message would.** The entity is within the completed context, the completed
+context gives each kind of the scope an id, and each kind of the scope is
+one that the kind of entity carries or is chosen.
 -/
 theorem liesIn_iff_messageLiesIn (hwithin : kinds.Within completed entityKind entity)
     (hnames : ∀ pair ∈ scope, ∃ id, (pair.1, id) ∈ completed)
@@ -264,10 +276,10 @@ theorem AllowsEntityIn.of_more_carried {records : Actor → Option (List (String
 
 /--
 **Where the context gives every kind of the scopes that an actor is held
-in, the policy of the actor is in force for an entity that carries those
-kinds exactly when the context gives one of those scopes.** The entity is
-within the context, and each kind of those scopes is one that the kind of
-entity carries or is chosen.
+in, the policy of the actor is in force for an entity that is within the
+context and carries those kinds exactly when the context gives one of
+those scopes.** Each kind of those scopes is one that the kind of entity
+carries or is chosen.
 -/
 theorem inForce_iff_of_names
     (hwithin : kinds.Within (dir.withinContext context) entityKind entity)
@@ -363,7 +375,8 @@ records do not give together, and the same of the acting user. Where the
 context names no user, the records of the actors that it names give none.
 -/
 theorem mem_completedFor_userAlone_iff
-    (hgiven : ∀ pair ∈ dir.together context, pair.1 = userKind → pair ∈ context)
+    (hgiven : context.lookup userKind = none →
+      ∀ pair ∈ dir.together context, pair.1 ≠ userKind)
     {pair : String × Value}
     (hpair : pair ∉ dir.together context ∨ pair = (userKind, user.id)) :
     pair ∈ dir.completedFor user context ↔
@@ -377,10 +390,8 @@ theorem mem_completedFor_userAlone_iff
       cases hfound : (dir.completed context).lookup userKind with
       | none => rfl
       | some id =>
-        have hin := hgiven _ (mem_together_of_mem_completed (mem_of_lookup_eq_some hfound)) rfl
-        have hsome := lookup_isSome_of_mem hin
-        rw [hlookup] at hsome
-        cases hsome
+        exact absurd rfl
+          (hgiven hlookup _ (mem_together_of_mem_completed (mem_of_lookup_eq_some hfound)))
     rw [mem_completedFor, mem_completedFor, userAlone_of_lookup_eq_none hlookup, completed_nil]
     constructor
     · rintro (hmem | ⟨_, heq⟩)
@@ -425,7 +436,8 @@ none. The context need not be consistent.
 -/
 theorem inForceMessage_iff_userAlone
     (hown : dir.scope user = some [(userKind, user.id)])
-    (hgiven : ∀ pair ∈ dir.together context, pair.1 = userKind → pair ∈ context)
+    (hgiven : context.lookup userKind = none →
+      ∀ pair ∈ dir.together context, pair.1 ≠ userKind)
     (hapart : ∀ other scope, HeldIn dir user other scope → other ≠ user →
       ∀ pair ∈ scope, pair ∉ dir.together context) :
     dir.InForceMessage user context actor ↔

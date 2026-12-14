@@ -1057,9 +1057,9 @@ is the record of an actor of that kind (`Kinds.fieldOf`,
   configuration does not name (`Kinds.gives_iff`).
 
 So an entity says where it is by its own fields, and a message is placed
-by the context. An entity that does not carry a kind of a scope does not
-lie in it. The settings of an organisation carry no project, so they lie
-in the scope of no role of a project.
+by the context. An entity that does not carry a carried kind of a scope
+does not lie in it. The settings of an organisation carry no project, so
+they lie in the scope of no role of a project.
 
 An entity is within a context when, for each kind that the context gives
 and the kind of entity carries, the entity carries the kind with that id
@@ -1067,7 +1067,9 @@ and the kind of entity carries, the entity carries the kind with that id
 context does not give puts no condition, and neither does a kind that the
 kind of entity does not carry. "Within" reads the completed context where
 the context is consistent, and the context as it was sent where it is not
-(`Directory.withinContext`).
+(`Directory.withinContext`). Either way it reads every pair that the
+context names (`Directory.mem_withinContext_of_mem`). Everything is within
+the context that names nothing (`Kinds.within_nil`).
 
 ### In force, and allowed
 
@@ -1138,8 +1140,8 @@ nothing else.
 names.
 
 - **Naming more never allows an entity that was refused.** Take a
-  consistent context, and a context that names no more. Where the first
-  gives a chosen kind only what the second gives it, a request on an
+  context that is consistent, and a context that names no more. Where the
+  first gives a chosen kind only what the second gives it, a request on an
   entity that is allowed in the first is allowed in the second
   (`Directory.AllowsEntityIn.of_more`). Naming more narrows what is within
   the context. It brings no policy into force for an entity, since an
@@ -1149,15 +1151,20 @@ names.
   (`Directory.AllowsEntityIn.of_more_carried`). The entity is the same in
   both contexts, so an entity that is filled from the context before it is
   checked is not covered. Naming a chosen kind is another matter: it can
-  bring a policy into force.
-- **Where the context gives every kind of a scope, an entity that carries
-  those kinds lies in the scope exactly when a message would**
-  (`Kinds.liesIn_iff_messageLiesIn`). So for such an entity the policy of
-  an actor is in force exactly when the completed context gives a scope
-  that the actor is held in (`Directory.inForce_iff_of_names`). Where the
-  context names less than the scope, the two differ: the entity is still
-  placed by its own fields, and a message lies only where the context
-  says.
+  bring a policy into force. And the context that names more is the one
+  that has to be consistent. Naming more can make a consistent context one
+  that is not. "Within" then reads what was sent, and no longer what the
+  records give, and an entity can be within that and outside the completed
+  context of the smaller one. The theorem says nothing of that case.
+- **Where the context gives every kind of a scope, an entity that is
+  within the context and carries those kinds lies in the scope exactly
+  when a message would** (`Kinds.liesIn_iff_messageLiesIn`). So for such
+  an entity the policy of an actor is in force exactly when the completed
+  context gives a scope that the actor is held in
+  (`Directory.inForce_iff_of_names`). Where the context names less than
+  the scope, the two differ: the entity is still placed by its own fields,
+  and a message lies only where the context says. They differ as well for
+  an entity that is not within the context, which is refused.
 - **A user who holds nothing in what a context names** has, for a message
   that names no entity, the policies in force of the context that names
   its user alone (`Directory.inForceMessage_iff_userAlone`). The context
@@ -1165,13 +1172,28 @@ names.
   force whether it is. The theorem asks three things. The user's own scope
   is the user alone. No other actor of the reach is held in a scope that
   gives an id which the context and the records of the actors that it
-  names give together. And those records give a user only where the
-  context names it.
+  names give together. And where the context names no user, those records
+  give none.
 
 The third condition matters. Where the record of a project carries a user,
 a context that names the project is completed with that user, and the
 acting user is not added. The acting user's own policy is then out of
 force for a message, as it is in a context that names another user.
+
+The third statement is about the policies in force, and not about the
+answer. A message is also asked whether its own ids repeat the completed
+context, and the completed context holds what the records give. So an
+answer can show what the policies in force do not.
+
+- In the context of a project alone, a message may hold the id of the
+  organisation that the project lies in, and the id of no other.
+- A message that holds the id of an organisation is refused where the
+  context is not consistent, since the completed context then gives the
+  user alone. The same message may be allowed where the context is
+  consistent.
+
+So a user whose own policy grants a message, or who holds a policy that is
+held everywhere, can learn from the answers where a project lies.
 
 `SenecaAccess/ContextExamples.lean` works these through for two
 organisations, their projects and roles, a duty that the context switches
@@ -1179,12 +1201,17 @@ on, and two users. No stored policy there names an organisation or a
 project: each holds where its actor is held.
 
 This section states the rule for a request in a context. Four things that
-bear on a request are not stated yet. A bound, which a request must be
-allowed by as well. The messages for which only a policy that is held
-everywhere is in force. The policy that is built with the ids of a scope,
-which gives the same answers from one merge. And what keeps an entity true
-to where it lies: here an entity is read as it is given, and nothing
-completes its ownership fields or fills them from the context.
+bear on a request are not stated yet.
+
+- No bound is stated. A request must be allowed by each bound that
+  applies to it as well.
+- The messages for which only a policy that is held everywhere is in
+  force are not stated.
+- The policy that is built with the ids of a scope is not stated. It
+  gives the same answers from one merge.
+- Nothing keeps an entity true to where it lies. Here an entity is read
+  as it is given, and nothing completes its ownership fields or fills
+  them from the context.
 
 ## The plain check and faster methods
 
@@ -1201,7 +1228,8 @@ check first finds the policy to ask. It completes the context, walks the
 memberships for the reach of the user, and merges the policies in force:
 for the entity of an operation, for each entity of a list in its turn, or
 for the message (`Directory.AllowsOperationIn`, `Directory.visibleIn`,
-`Directory.AllowsMessageIn`). An entity must also be within the context.
+`Directory.AllowsMessageIn`). An entity must also be within the context,
+and the own ids of a message must repeat the completed context.
 
 The plain check is the reference, and an implementation keeps it as its
 fallback. It is too slow for real use, most of all for a list, where it
@@ -1469,11 +1497,11 @@ organisation that the memberships give her.
 | The policy of an actor that is held in the empty scope is in force for every request. An actor that is held only in scopes which contradict the completed context is in force for no entity within the context, and for no message in it | `Directory.inForce_of_heldIn_nil`, `Directory.inForceMessage_of_heldIn_nil`, `Directory.not_inForce_of_contradicts`, `Directory.not_inForceMessage_of_contradicts` |
 | A new membership never takes access away in a context | `Directory.InForce.mono`, `Directory.AllowsEntityIn.mono`, `Directory.AllowsOperationIn.mono`, `Directory.mem_visibleIn_mono`, `Directory.InForceMessage.mono`, `Directory.AllowsMessageIn.mono` |
 | A kept copy that covers the reach changes no answer in a context | `Directory.inForce_withMemberships`, `Directory.allowsEntityIn_withMemberships`, `Directory.allowsOperationIn_withMemberships`, `Directory.visibleIn_withMemberships`, `Directory.inForceMessage_withMemberships`, `Directory.allowsMessageIn_withMemberships`, `Directory.completed_withMemberships`, `Directory.withinContext_withMemberships`, `Directory.completedFor_withMemberships` |
-| A context that is not consistent is answered as the context that names its user alone: for a message, and for an entity with "within" read from what was sent | `Directory.InForceMessage.user_alone`, `Directory.allowsMessageIn_of_not_consistent`, `Directory.allowsEntityIn_of_not_consistent`, `Directory.withinContext_of_not_consistent`, `Directory.completed_userAlone`, `Directory.completed_nil` |
+| A context that is not consistent is answered as the context that names its user alone, where the record of that user gives the user and nothing else: for a message, and for an entity with "within" read from what was sent | `Directory.InForceMessage.user_alone`, `Directory.allowsMessageIn_of_not_consistent`, `Directory.allowsEntityIn_of_not_consistent`, `Directory.withinContext_of_not_consistent`, `Directory.completed_userAlone`, `Directory.completed_nil` |
 | A user with no record is allowed nothing, in any context | `Directory.not_allowsEntityIn_of_no_record`, `Directory.not_allowsMessageIn_of_no_record` |
-| Naming more in a context never allows an entity that was refused, where a chosen kind is given no more. Naming one more actor of a carried kind is such a change | `Directory.AllowsEntityIn.of_more`, `Directory.AllowsEntityIn.of_more_carried`, `Directory.Consistent.of_subset`, `Directory.mem_completed_of_subset`, `Kinds.eq_own_of_mem_scope_of_chosen` |
-| Where the context gives every kind of a scope, an entity that carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
-| A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
+| Naming more in a context never allows an entity that was refused, where the context that names more is consistent and gives a chosen kind no more. Naming one more actor of a carried kind is such a change, where the scopes come from records and the configuration names each kind once | `Directory.AllowsEntityIn.of_more`, `Directory.AllowsEntityIn.of_more_carried`, `Directory.Consistent.of_subset`, `Directory.mem_completed_of_subset`, `Kinds.eq_own_of_mem_scope_of_chosen` |
+| Where the context gives every kind of a scope, an entity that is within the context and carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
+| A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1596,12 +1624,18 @@ anything beyond Lean's three standard axioms: `propext`,
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most
-  specific. An implementation conforms when its answers agree with
-  `Policy.AllowsMessage` for a message that names no entity, and with
-  `Policy.AllowsOperation` for an operation on an entity. Each is asked
-  about the gathered query, and neither about the message as it was sent.
-  One without exclusions has only to agree with them for a single grant,
-  which is `Permission.Permits`.
+  specific. For one policy, an implementation conforms when its answers
+  agree with `Policy.AllowsMessage` for a message that names no entity,
+  and with `Policy.AllowsOperation` for an operation on an entity. Each is
+  asked about the gathered query, and neither about the message as it was
+  sent. One without exclusions has only to agree with them for a single
+  grant, which is `Permission.Permits`. For a request of a user in a
+  context, the policy alone is not the answer. As far as this
+  specification states it, the answer is `Directory.AllowsOperationIn` for
+  an operation, `Directory.visibleIn` for a list and
+  `Directory.AllowsMessageIn` for a message that names no entity: an
+  entity is also within the context, and the own ids of a message also
+  repeat the completed context.
   That holds for every method it answers by, as
   [The plain check and faster methods](#the-plain-check-and-faster-methods)
   says.
