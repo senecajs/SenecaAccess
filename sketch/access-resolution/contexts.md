@@ -370,7 +370,19 @@ names may carry. The other points are proposed.
   policy held everywhere grants, or the user's own policy, is given an
   organisation where the ids hold together and none where they do not. Such
   an action has to show nothing of an organisation to a user who has no part
-  in it.
+  in it. The independent review of the Lean found a third, which no action
+  can prevent. A message's own ids have to repeat the completed context, and
+  the completed context holds what the records give. So in the context of a
+  project alone, a message may hold the id of the organisation that the
+  project lies in, and the id of no other. And a message that holds the id
+  of an organisation is refused where the context is not consistent, and
+  may be allowed where it is. A user whose own policy grants some message,
+  or who holds a policy that is held everywhere, then learns from the
+  answers where a project lies. That is what not refusing was to prevent.
+  The two rulings meet here, and the point is not asked yet. One way out is
+  to compare a message's own ids with the context as it was sent: the
+  answer then shows nothing of any record, and a client that sends `org_id`
+  names the organisation in the context.
 - **Writing a membership, or an actor's record, is checked where the actor
   lies.** A membership is an entity. It carries the ownership fields of the
   actor that gains the member. Then only a user with a policy in force in
@@ -453,6 +465,29 @@ names may carry. The other points are proposed.
 All from what the specification has, once scopes are defined. They are
 stated for the rule without bounds. Bounds are ruled in, and the Lean step
 that adds them says what becomes of each statement.
+
+Statements 1, 2, 3 and 5 are proved, and the first sentence of statement
+6, in `SenecaAccess/Context.lean` and `SenecaAccess/Naming.lean`.
+
+- Statement 2 is proved in a wider form: naming more never allows an
+  entity that was refused, where the context that names more is consistent
+  and a chosen kind is given no more. Read of a context that is consistent
+  only before more is named, the statement is false: naming more can make
+  the context one that is not consistent, and "within" then reads what was
+  sent.
+- Statement 3 is proved as a statement about where a request lies, for an
+  entity that is within the context.
+- The first sentence of statement 6 holds under two conditions that it
+  does not give: the user's own scope is the user alone, and where the
+  context names no user, the records of the actors that it names give
+  none. Without the second it is false. Where the record of a project
+  carries a user, a context that names the project is completed with that
+  user, and the acting user's own policy is out of force in it, while it
+  is in force in a context that is not consistent.
+- The last sentence of statement 6 is false of the rule as it is ruled.
+  The answer to a message that holds an id of its own tells a consistent
+  context from one that is not, whatever an action does. Section 5 has the
+  case, under the point on consistency.
 
 1. Every request that is allowed is allowed by the policy of an actor the
    user reaches. So ownership never grants, and a context cannot bring in a
