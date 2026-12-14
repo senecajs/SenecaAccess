@@ -41,9 +41,11 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   the check of a message that names no entity is written, and so is the
   plan's first step, in four parts: the refusal of a key given twice,
   stored policies with the acting user's id left open, the prepared
-  policy, and actors and reach. The prepared policy is the first faster
-  method that the specification states, and a kept copy of a user's reach
-  is the second. The other eight steps are not started.
+  policy, and actors and reach. The second step is begun: the operation
+  context and the policies in force are stated, and its other parts are
+  to come. The prepared policy is the first faster method that the
+  specification states, and a kept copy of a user's reach is the second.
+  The other seven steps are not started.
 - **The maintainer ruled on 47 of the plan's 64 questions, on 2026-12-11,
   2026-12-12 and 2026-12-14**, the five that shape the rest among them, and
   those that the first five steps of the Lean waited on. Three rulings went
@@ -62,8 +64,8 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean` and `ReachExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the operation context, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean`, `ReachExamples.lean` and `ContextExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -567,6 +569,20 @@ CI, and in CI after it.
   and is the second faster method that the specification states. It is
   the last part of the first step:
   [#38](https://github.com/senecajs/SenecaAccess/pull/38).
+- **The operation context and the policies in force**, the first part of
+  the second step. As ruled: a context is completed from the records of
+  the actors that it names, and one that is not consistent is completed
+  as its user alone. An entity says where it lies by its ownership fields,
+  and a message that names no entity is placed by the completed context.
+  The policy of an actor is in force where the request lies in a scope
+  that the actor is held in. An update is checked at both ends, a list one
+  entity at a time, and a message's own ids repeat the context. Proved of
+  it: ownership never grants, an actor that is held only in scopes which
+  contradict the context is in force for nothing in it, a new membership
+  takes nothing away, a kept copy that covers the reach changes no answer,
+  and three statements of contexts.md section 6 on what a context names.
+  The pinned policy, bounds and writes are the parts that follow:
+  [#39](https://github.com/senecajs/SenecaAccess/pull/39).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -1317,13 +1333,13 @@ From [dynamodb.md section
   - **The policy that applies reads no scope.** `Directory.applies` is the
     merge that plan.md section 3 defines, over every actor of the reach.
     It is not the answer to a request: which policies are in force is
-    step 2. That it is the most that a user can be allowed is for step 2
-    to prove.
+    step 2, which proves that whatever is allowed in a context is allowed
+    by it (`Directory.AllowsEntityIn.applies`).
   - **The user whose reach is taken is not yet tied to a check.**
     `Directory.appliesStored` builds each stored policy with the id of
     that user. That the record a check is passed is that user's own is
-    for step 2, which states the request. Nor does the Lean ask that the
-    user is of the kind `user`: a reach is defined for any actor.
+    for the part of step 2 that states the request. Nor does the Lean ask
+    that the user is of the kind `user`: a reach is defined for any actor.
   - **The walk is one way to list a reach.** `Directory.reach` adds what
     each round finds until a round finds nothing, and is proved to list
     exactly what `Directory.HeldIn` says. An implementation may walk in
@@ -1334,6 +1350,76 @@ From [dynamodb.md section
     reach, and `ReachExamples.lean` has one. Who writes the copy, and how
     its version is known to be current, are loading.md's, and questions
     1, 6 and 7 of that page are open.
+- **What the operation context takes beyond the words of the rulings.**
+  The maintainer ruled the rule of contexts.md section 3, with its terms:
+  consistent, completed, lies in, within, in force. The Lean has each
+  (`Directory.Consistent`, `Directory.completed`, `Kinds.LiesIn`,
+  `MessageLiesIn`, `Kinds.Within`, `Directory.InForce`,
+  `Directory.AllowsOperationIn`, `Directory.AllowsMessageIn`). Eight
+  points go further, or read the words one way where they allow two.
+  - **Where the acting user is added.** The ruling gives a message that
+    names no entity the acting user "where the context names none". The
+    Lean adds the acting user where the completed context gives no user
+    (`Directory.completedFor`). The two differ where the context names no
+    user and the record of an actor that it names carries one, as the
+    record of a project that a user owns. The completed context then gives
+    that user, and the acting user is not added: had it been, the
+    completed context would give the kind two ids. The acting user's own
+    policy is then out of force for the message, as in a context that
+    names another user. `ContextExamples.lean` has the case. It is not
+    asked yet.
+  - **A context that names a plain kind is not refused.** contexts.md says
+    that a context names carried and chosen kinds only. The Lean asks of a
+    consistent context only that each actor which it names has a record,
+    and that the ids agree. So a context that names a role is completed
+    with the organisation of the role's record, and a message in it lies
+    in that organisation. No policy is in force for the role's own pair,
+    since no scope names a plain kind. Whether such a context is refused,
+    or answered as one that is not consistent, is not asked yet.
+  - **A context that is not consistent, and a user whose record carries
+    more.** The ruling answers such a context "as the context that names
+    its user alone". The Lean completes it as the kind `user` alone, as
+    contexts.md section 2 has it. The two are the same where the record of
+    that user gives the user and nothing else, or the user has no record,
+    and the theorems say so
+    (`Directory.allowsMessageIn_of_not_consistent`,
+    `Directory.allowsEntityIn_of_not_consistent`). Where the record of a
+    user carries an organisation, the context that names the user alone is
+    completed with that organisation, and the context that is not
+    consistent is not.
+  - **A context that names two users.** It is not consistent, and it is
+    completed with the first of the two (`userAlone`).
+  - **Statement 2 of contexts.md section 6** is proved for an entity that
+    is the same in both contexts, and in a wider form: naming more never
+    allows an entity that was refused, where a chosen kind is given no
+    more (`Directory.AllowsEntityIn.of_more`). With scopes from records,
+    and each kind named once, naming one more actor of a carried kind is
+    such a change (`Directory.AllowsEntityIn.of_more_carried`). The third
+    condition of contexts.md section 3 is not used: no system value is
+    read from a context here, so the facts about the request are the same
+    in both.
+  - **Statement 3** is proved as a statement about where a request lies:
+    where the completed context gives every kind of a scope, an entity
+    that carries those kinds lies in the scope exactly when a message
+    would (`Kinds.liesIn_iff_messageLiesIn`,
+    `Directory.inForce_iff_of_names`). The rule that reads the context
+    alone is not defined in the Lean.
+  - **Statement 6 needs two conditions that the paper leaves out.** The
+    user's own scope is the user alone, and the records of the actors that
+    the context names give a user only where the context names it
+    (`Directory.inForceMessage_iff_userAlone`). Without the second, a user
+    can tell a consistent context from one that is not by the user's own
+    policy: it is out of force in the first, by the point above on where
+    the acting user is added, and in force in the second.
+  - **What is not stated in this part.** The context is an argument, and
+    how the core finds it is not stated. The facts about the actor are
+    passed as they are, and nothing ties them to the user whose reach is
+    read. An entity is read as it is given: that it carries the whole of
+    where it lies, and what fills a create, are for the part on writes.
+    Statements 4 and 7 of contexts.md section 6 are for the parts on the
+    pinned policy and on writes, and statement 5 is proved here
+    (`Directory.not_inForce_of_contradicts`,
+    `Directory.not_inForceMessage_of_contradicts`).
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
@@ -1361,8 +1447,10 @@ From [dynamodb.md section
    which open questions each step waits on. The check of a message that
    names no entity came before the first step, and is done. So is step 1,
    in four parts: the refusal of a key given twice, stored policies with
-   open values, the prepared policy, and actors and reach. Step 2 is next:
-   the operation context and the policies in force, with bounds.
+   open values, the prepared policy, and actors and reach. Step 2 is
+   begun: the operation context and the policies in force are stated. Its
+   other parts are next: the pinned policy, bounds with the two lists of
+   the configuration and the system's own messages, and writes.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -1380,7 +1468,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Done, as four pull requests: the refusal of a key given twice, stored policies with open values, the prepared policy, and actors and reach |
-| 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
+| 2. The operation context and the policies in force, with bounds | Begun: the context and the policies in force are stated. No question for the rest. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
 | 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |
 | 5. The policy's condition | Nothing: plan 24 was ruled on 2026-12-14 |

@@ -454,6 +454,18 @@ All from what the specification has, once scopes are defined. They are
 stated for the rule without bounds. Bounds are ruled in, and the Lean step
 that adds them says what becomes of each statement.
 
+Statements 1, 2, 3, 5 and 6 are proved, in `SenecaAccess/Context.lean`
+and `SenecaAccess/Naming.lean`. Statement 2 is proved in a wider form:
+naming more never allows an entity that was refused, where a chosen kind
+is given no more. Statement 3 is proved as a statement about where a
+request lies. Statement 6 holds under two conditions that it does not
+give: the user's own scope is the user alone, and the records of the
+actors that the context names give a user only where the context names
+it. Without the second it is false. Where the record of a project carries
+a user, a context that names the project is completed with that user,
+and the acting user's own policy is out of force in it, while it is in
+force in a context that is not consistent.
+
 1. Every request that is allowed is allowed by the policy of an actor the
    user reaches. So ownership never grants, and a context cannot bring in a
    policy the user does not hold. Ownership chooses which of the policies

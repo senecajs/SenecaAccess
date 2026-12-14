@@ -11,11 +11,14 @@ import SenecaAccess.Stored
 import SenecaAccess.Prepared
 import SenecaAccess.Reach
 import SenecaAccess.Applies
+import SenecaAccess.Context
+import SenecaAccess.Naming
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
 import SenecaAccess.PreparedExamples
 import SenecaAccess.ReachExamples
+import SenecaAccess.ContextExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -79,6 +82,9 @@ The modules, in reading order:
   copy of it.
 * `SenecaAccess.Applies`: the policy that an actor owns, and the policy that applies to a
   user.
+* `SenecaAccess.Context`: the operation context, where an entity or a message lies, and the
+  policies in force for a request.
+* `SenecaAccess.Naming`: what a context names, and what naming more changes.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -87,6 +93,8 @@ The modules, in reading order:
   for two notes.
 * `SenecaAccess.ReachExamples`: two organisations, their roles and groups, and the reach of
   two users.
+* `SenecaAccess.ContextExamples`: requests in a context, for two organisations, their
+  projects and roles, and two users.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

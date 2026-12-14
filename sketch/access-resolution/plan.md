@@ -318,13 +318,17 @@ answer questions of this plan and of dynamodb.md.
   and 36 rule. A kept copy of a reach is the second faster method that
   the specification states (`Directory.Covers`, `Directory.Faithful`).
   They are the last part of the first step of section 8.
+- The operation context is stated, with the policies in force for a
+  request (`Directory.completed`, `Kinds.LiesIn`, `Kinds.Within`,
+  `Directory.InForce`, `Directory.AllowsOperationIn`,
+  `Directory.visibleIn`, `Directory.AllowsMessageIn`), as statements 15,
+  21, 22, 25, 29 and 38 rule. It is the first part of the second step of
+  section 8.
 
 Three things are absent, and this plan adds them.
 
-- There is no operation context, and no entity has an ownership field. The
-  ownership field of a carried kind is named, and is read on the record of
-  an actor alone. A scope is given to each actor of a reach, and nothing
-  reads one.
+- There is no bound, no pinned policy and no rule for a write. An entity
+  is read as it is given: nothing completes its ownership fields.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of keys, that an answer depends only on the keys
@@ -881,7 +885,17 @@ names no entity was defined as statement 27 rules it
    policy is defined, of a pattern that names a system value of a kind
    (statement 20). The statement of what it is to conform changes with this
    step: an answer in a context is "within" and `Policy.AllowsOperation`
-   under the policies in force, and not the second alone.
+   under the policies in force, and not the second alone. The first part
+   is done: the context, "consistent", the completed context, "within",
+   "lies in", "in force", and the check in a context for each operation,
+   for a list and for a message that names no entity
+   (`Directory.AllowsOperationIn`, `Directory.visibleIn`,
+   `Directory.AllowsMessageIn`). Proved with it: ownership never grants
+   (`Directory.AllowsEntityIn.applies`), and statements 1, 2, 3, 5 and 6
+   of contexts.md section 6, of which statement 6 needs two conditions
+   more than the paper gives. The pinned policy with statement 4, bounds,
+   the refusal of a system value of a kind, and writes with statement 7
+   are the parts that follow.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from
