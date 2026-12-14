@@ -39,7 +39,8 @@ names no marked key (`Policy.allowsMessage_iff_allows_of_message_keys`).
 A policy answers the call. It merges the permissions the actor holds, and
 takes exclusions away. Which permissions an actor holds is worked out
 before the policy is asked: a policy has no actor in it, and looks nothing
-up.
+up. [Actors and reach](#actors-and-reach) says whose policies a user
+holds, and the one policy that they make.
 
 | Concept    | Lean                 | Whose     | Meaning                                                  |
 | ---------- | -------------------- | --------- | -------------------------------------------------------- |
@@ -855,8 +856,10 @@ true (`StoredPolicy.holds_of_build`, `BuildError.Holds`), and some error
 is true exactly when nothing is built
 (`StoredPolicy.exists_holds_iff_not_built`). Where more than one error is
 true, the specification does not fix which is reported. The id is an
-argument of `StoredPolicy.build`. Who the acting user is, and that the id
-is that of the actor which the check is given, are not stated here.
+argument of `StoredPolicy.build`. The policy that applies to a user builds
+each stored policy with the id of that user ([Actors and
+reach](#actors-and-reach)). That this user is the one whose record a check
+is given is not stated here.
 
 Filling changes no key (`StoredPolicy.keys_patterns_policy`). So whether
 a stored policy can be defined does not depend on the user, and nor does
@@ -871,6 +874,113 @@ implementation makes it is not fixed here.
 `SenecaAccess/StoredExamples.lean` builds one stored policy for two users,
 leaves a value open in an exclusion, and shows the stored policies that
 are not built.
+
+## Actors and reach
+
+The sections above call whoever sends a message the actor, and a check is
+passed that actor's record under the name `actor`. This section uses the
+word more widely. An actor is anything that can own a policy: a user, an
+organisation, a project, a role, a group. It is a kind and an id
+(`Actor`, in `SenecaAccess/Reach.lean`). The one who sends a message is
+the acting user, an actor of the kind `user`.
+
+A directory holds what the application's records say of the actors
+(`Directory`): the scope of each actor that has a record, and the
+memberships. A membership is a pair, a member and the actor that it is a
+member of. A role is an actor, so "alice holds the role" is a membership,
+and so is "the role is one of the organisation's".
+
+The reach of a user is the user and every actor that a chain of
+memberships leads to from the user, in any number of steps
+(`Directory.Reaches`). Every actor of a reach has a record, and so has
+every actor on the chain that leads to it
+(`Directory.HandsOn.isSome`). So a user with no record has an empty reach
+(`Directory.not_handsOn_of_no_record`), and a membership of an actor with
+no record leads nowhere.
+
+Membership says whose policies a user holds. Scope says where each one
+holds. A scope gives some kinds an id (`Scope`), and the reach lists each
+actor with a scope that it is held in (`Directory.HeldIn`):
+
+- The user is held in its own scope.
+- An actor with a scope of its own is held in that scope, however it was
+  reached.
+- An actor with the empty scope is held where the actor that led to it is
+  held.
+- The user hands on the empty scope, and not its own. So a group that the
+  user is a member of directly is held in the empty scope.
+- An actor that two chains lead to can be held in two scopes.
+
+`Directory.reach` gives the reach as a list, and ends whatever cycles the
+memberships hold. A pair is in the list exactly when the actor is held in
+the scope (`Directory.mem_reach`), and each pair is in it once
+(`Directory.nodup_reach`). With the same records and more memberships, an
+actor that was held in a scope is still held in it
+(`Directory.HeldIn.mono`, `Directory.HeldIn.addMembership`).
+
+The scope of an actor comes from its own record (`Kinds.scope`,
+`Directory.ofRecords`). The configuration gives each kind of actor a sort
+(`KindSort`): carried, where entities carry an ownership field for the
+kind, chosen, or plain. A scope gives the actor's own kind the actor's id,
+where that kind is carried or chosen, and gives each other carried kind
+the value of its ownership field on the record. It gives each kind one id
+at most, where the configuration names each kind once
+(`Kinds.nodup_kinds_scope`).
+
+Three actors have no scope, and so are in no reach, and nothing is reached
+through them: an actor with no record, an actor of a kind that the
+configuration does not name, and an actor whose record lacks an ownership
+field that the configuration says its kind must carry (`Kind.requires`).
+A role that has lost its `org_id` is then held nowhere, and not
+everywhere.
+
+This says who is reached, and in which scope. It does not say what a scope
+means for a request: where an entity or a message lies, and which policies
+are in force for it. Nothing here reads a scope.
+
+### The policy that applies
+
+Each actor owns one policy (`SenecaAccess/Applies.lean`). It is the
+actor's stored policy, as it is built for the acting user
+(`Policy.ownedBy`). An actor with no stored policy owns the policy that
+grants nothing (`Policy.nothing`), and so does an actor whose stored
+policy is not built. So a stored policy that cannot be built takes away
+only what it would have granted, and what an actor owns can always be
+defined (`Policy.definable_ownedBy`).
+
+The policy that applies to a user is the merge of the policies that the
+actors of the user's reach own (`Directory.applies`). It allows what the
+policy of some actor of the reach allows: by the rule, for an entity, and
+for a message that names no entity (`Directory.allows_applies`,
+`Directory.allowsEntity_applies`, `Directory.allowsMessage_applies`). From
+what is stored, each actor's policy is built for the id of the user whose
+reach it is, so that id is what fills an open value
+(`Directory.appliesStored`, `Directory.allows_appliesStored`).
+
+No scope is read here. The policy that applies counts the policy of every
+actor of the reach, wherever that actor is held. So it is the most that
+the user can be allowed, and it is not by itself the answer to a request.
+Each policy holds only in a scope that its actor is held in, and that rule
+is not stated yet.
+
+- The order in which the actors are found, and an actor found twice,
+  change no answer (`Policy.allows_ofActors_congr`,
+  `Policy.allowsEntity_ofActors_congr`,
+  `Policy.allowsMessage_ofActors_congr`,
+  `Policy.allowsOperation_ofActors_congr`,
+  `Policy.visible_ofActors_congr`).
+- A new membership never takes access away
+  (`Directory.allows_applies_mono`, `Directory.allowsEntity_applies_mono`,
+  `Directory.allowsMessage_applies_mono`,
+  `Directory.allowsOperation_applies_mono`,
+  `Directory.mem_visible_applies_mono`).
+- The policy that applies can be defined where each owned policy can
+  (`Directory.definable_applies`), and so whatever is stored
+  (`Directory.definable_appliesStored`).
+
+`SenecaAccess/ReachExamples.lean` gives two organisations their roles and
+groups, and shows the reach of two users, a role whose record has lost a
+field, and what the policy that applies allows each user.
 
 ## The plain check and faster methods
 
@@ -902,9 +1012,9 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-One faster method is stated here, the prepared policy, which follows. A
-plan for the others, and for the actors, contexts and ownership fields
-they rest on, is in
+Two faster methods are stated here, and both follow: the prepared policy,
+and a kept copy of a user's reach. A plan for the others, and for the
+contexts and ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
@@ -971,6 +1081,31 @@ stand.
 grant, prepares one stored policy for two notes, and prepares an exclusion
 without a key that was left out. It ends with two policies that cannot be
 defined, for which a router answers otherwise than the rule.
+
+### A kept copy of the reach
+
+Walking the memberships at each request costs a read for each step. A copy
+that is kept for the user saves the walk. The copy lists the memberships
+of the actors that the memberships lead to from the user, and nothing of
+any record (`Directory.Faithful`). The records, and so the scopes, are
+read as they are at the request.
+
+A faithful copy gives the reach that all the memberships give: an actor is
+held in a scope by the one exactly when it is by the other
+(`Directory.heldIn_withMemberships`,
+`Directory.mem_reach_withMemberships`). So the policy that applies answers
+the same, for the rule, an entity, a message that names no entity, an
+operation and a list (`Directory.allows_applies_withMemberships`,
+`Directory.allowsEntity_applies_withMemberships`,
+`Directory.allowsMessage_applies_withMemberships`,
+`Directory.allowsOperation_applies_withMemberships`,
+`Directory.visible_applies_withMemberships`). `Directory.keptCopy` gives
+the faithful copy from the memberships (`Directory.faithful_keptCopy`), so
+a copy that is kept can be compared with it.
+
+The specification says what a faithful copy is, and that it loses nothing.
+It does not say how a copy is kept faithful as memberships change. A copy
+that is no longer faithful can allow what the memberships no longer allow.
 
 ## What is proved
 
@@ -1069,6 +1204,16 @@ defined, for which a router answers otherwise than the rule.
 | One router holds patterns that share data. Where each pattern gives each key once and has no empty key, `collect` gives a mark exactly when a pattern that was given with it matches | `mem_collect_indexRouter`, `indexRouter_valid` |
 | A policy that can be defined is asked of one router. `collect` names the clauses that grant, and the policy allows a query exactly when one of them does not exclude it, for the rule and for an entity | `Policy.mem_collect_grantRouter`, `Policy.allows_iff_collect`, `Policy.allowsEntity_iff_collect` |
 | A stored policy is prepared once for every user. What is built for a user allows a query exactly when `collect` gives a place whose open keys each have the user's id, and the clause at that place, filled for the user, does not exclude the query | `StoredPolicy.exists_collect_grantRouter_iff`, `StoredPolicy.allows_iff_collect_of_build`, `StoredPolicy.allowsEntity_iff_collect_of_build`, `StoredPattern.matches_fill_iff_of` |
+| The reach of a user is a finite list, whatever cycles the memberships hold: an actor is listed with a scope exactly when it is held in that scope, and each pair is listed once | `Directory.mem_reach`, `Directory.nodup_reach`, `Directory.mem_handsOn`, `Directory.mem_actors` |
+| Every actor of a reach has a record, and a user with no record reaches nothing | `Directory.HandsOn.isSome`, `Directory.not_handsOn_of_no_record` |
+| More memberships never take an actor out of a reach, nor out of a scope that it is held in | `Directory.HeldIn.mono`, `Directory.Reaches.mono`, `Directory.HeldIn.addMembership` |
+| A scope from a record names only kinds of the configuration, and gives each kind one id at most where the configuration names each kind once | `Kinds.mem_names_of_mem_scope`, `Kinds.nodup_kinds_scope` |
+| What an actor owns can be defined, whatever is stored. An actor with no stored policy, or with one that is not built, owns the policy that grants nothing | `Policy.definable_ownedBy`, `Policy.ownedBy_of_none`, `Policy.ownedBy_of_build`, `Policy.ownedBy_of_error`, `Policy.not_allows_nothing`, `Policy.not_allowsEntity_nothing` |
+| The policy that applies to a user allows what the policy of some actor of the reach allows: by the rule, for an entity, and for a message that names no entity | `Directory.allows_applies`, `Directory.allowsEntity_applies`, `Directory.allowsMessage_applies`, `Directory.allows_appliesStored`, `Policy.allows_ofActors`, `Policy.allowsEntity_ofActors`, `Policy.allowsMessage_ofActors`, `Policy.allowsEntity_merge` |
+| The order in which the actors of a reach are found, and an actor found twice, change no answer | `Policy.allows_ofActors_congr`, `Policy.allowsEntity_ofActors_congr`, `Policy.allowsMessage_ofActors_congr`, `Policy.allowsOperation_ofActors_congr`, `Policy.visible_ofActors_congr` |
+| A new membership never takes access away | `Directory.allows_applies_mono`, `Directory.allowsEntity_applies_mono`, `Directory.allowsMessage_applies_mono`, `Directory.allowsOperation_applies_mono`, `Directory.mem_visible_applies_mono`, `Policy.Allows.ofActors_mono`, `Policy.AllowsEntity.ofActors_mono` |
+| The policy that applies can be defined where each owned policy can, and so whatever is stored | `Policy.definable_ofActors`, `Directory.definable_applies`, `Directory.definable_appliesStored` |
+| A faithful kept copy of a user's reach gives the same reach, and so the same answers: for the rule, an entity, a message that names no entity, an operation and a list. The copy that `Directory.keptCopy` gives is faithful | `Directory.heldIn_withMemberships`, `Directory.mem_reach_withMemberships`, `Directory.mem_actors_withMemberships`, `Directory.allows_applies_withMemberships`, `Directory.allowsEntity_applies_withMemberships`, `Directory.allowsMessage_applies_withMemberships`, `Directory.allowsOperation_applies_withMemberships`, `Directory.visible_applies_withMemberships`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1162,16 +1307,21 @@ anything beyond Lean's three standard axioms: `propext`,
   them that has it. A derived value is read from the facts about the
   entity alone.
 - Permissions on individual fields are not covered.
-- Which permissions an actor holds, from roles, groups or anything else, is
-  worked out before the policy is asked, and is outside this spec.
+- Whose policies a user holds is stated: the reach of the user, and the
+  policy that applies. Where each of those policies holds is not stated
+  yet. A scope is given to each actor of a reach, and nothing here reads
+  one: the context of a request, the ownership fields of an entity and
+  the policies in force for it are to come. So the policy that applies is
+  the most that a user can be allowed, and is not the answer to a request.
+  How a kept copy of a reach is kept faithful as memberships change is not
+  stated either.
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
   out, where it is kept and how its versions follow each other are outside
-  this spec. Four things are not stated here: who the acting user is, that
-  a policy is built with the id of the actor which the check is given, who
-  may write a stored policy, and what becomes of the actor whose stored
-  policy is not built.
+  this spec. Two things are not stated here: that the user whose id fills
+  an open value is the one whose record a check is given, and who may
+  write a stored policy.
 - A prepared policy is stated as routers and as what is asked of them. The
   routers are those of patrun's definition, which are given no globs and
   no intervals. How long an implementation keeps a prepared policy, under
@@ -1325,4 +1475,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

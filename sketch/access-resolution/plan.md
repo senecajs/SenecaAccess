@@ -858,9 +858,13 @@ names no entity was defined as statement 27 rules it
    `Policy.allowsEntity_iff_find`), one router for all the clauses
    (`Policy.allows_iff_collect`), and one router for a stored policy,
    prepared once for every user
-   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach follow.
-   The refusal of a pattern that names a system value of a kind is in
-   step 2.
+   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach are done
+   as well, and they end the step: the reach of a user with the scope that
+   each actor is held in (`Directory.HeldIn`, `Directory.reach`), the
+   policy that applies (`Directory.applies`) with the three theorems of
+   section 3, and a kept copy of a reach
+   (`Directory.heldIn_withMemberships`). The refusal of a pattern that
+   names a system value of a kind is in step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in
