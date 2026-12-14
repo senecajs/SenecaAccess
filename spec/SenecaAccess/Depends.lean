@@ -7,12 +7,13 @@ The rule reads a query only at the keys that the policy names
 (`Policy.allows_congr_keys`).
 
 The entity check reads one thing more. It leaves a pair out of an exclusion
-where the query has no value for the pair's key, and for a field of a named
-record it does so only where that record was passed. So two queries get the
-same answer from the entity check where they agree on every key that the
-policy names, and leave each of those keys out alike
-(`Policy.allows_asked_congr`). Two queries leave a key out alike where they
-agree on the key, and on whether its record was passed (`leftOut_congr`).
+where the pair's key was left out (`leftOut`): the query has no value for
+it, and the key is a derived value, a system value, or a field of a named
+record that was not passed. So two queries get the same answer from the
+entity check where they agree on every key that the policy names, and leave
+each of those keys out alike (`Policy.allows_asked_congr`). Two queries
+leave a key out alike where they agree on the key, and on whether its
+record was passed (`leftOut_congr`).
 -/
 
 namespace SenecaAccess

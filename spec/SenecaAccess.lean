@@ -5,9 +5,9 @@ import SenecaAccess.Found
 import SenecaAccess.Examples
 import SenecaAccess.Key
 import SenecaAccess.Join
-import SenecaAccess.Both
 import SenecaAccess.Entity
 import SenecaAccess.Message
+import SenecaAccess.Both
 import SenecaAccess.Stored
 import SenecaAccess.Prepared
 import SenecaAccess.Reach
@@ -75,11 +75,11 @@ The modules, in reading order:
 * `SenecaAccess.Key`: the keys of an access pattern, the source each reads, the marks the
   core writes, and the policy that can be defined.
 * `SenecaAccess.Join`: two patterns as one, which gives each key once where the first does.
-* `SenecaAccess.Both`: what two policies both allow, as one policy.
 * `SenecaAccess.Entity`: the gathered query, what a check reads of what it is passed, a
   derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Message`: the check of a message that names no entity, which is the rule
   itself, and where it parts from the entity check.
+* `SenecaAccess.Both`: what two policies both allow, as one policy.
 * `SenecaAccess.Stored`: a policy as it is stored, a value left open for the acting user's
   id, and the policy that is built for a user.
 * `SenecaAccess.Prepared`: a policy kept in patrun routers, for the rule, for an entity and

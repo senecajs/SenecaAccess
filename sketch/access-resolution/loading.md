@@ -241,8 +241,11 @@ A stored policy becomes a policy of the specification in three moves.
    each form, that the pinned policy allows a request exactly when the
    request lies in the scope and the policy allows it
    (`Policy.allowsEntity_pinnedEntity`,
-   `Policy.allowsMessage_pinnedMessage`). It proves that for a scope which
-   gives no kind the id `*`.
+   `Policy.allowsMessage_pinnedMessage`). It proves that under the
+   conditions that contexts.md section 6 names: the system values say
+   where the request is, the facts about the request state no ownership
+   field, the scope gives no kind the id `*`, and for a message the scope
+   names only kinds of the configuration.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it

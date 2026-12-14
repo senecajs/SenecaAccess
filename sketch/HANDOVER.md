@@ -47,8 +47,9 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   come. The prepared policy is the first faster method that the
   specification states, a kept copy of a user's reach is the second, and
   the pinned policy of a reach is the third. The other seven steps are
-  not started. Two lemmas of the third step, on what an answer reads of a
-  query, are written, since the pinned policy uses them.
+  not started. Three theorems of the third step, on what an answer reads
+  of a query, are written, since the theorems on where a request is use
+  them.
 - **The maintainer ruled on 47 of the plan's 64 questions, on 2026-12-11,
   2026-12-12 and 2026-12-14**, the five that shape the rest among them, and
   those that the first five steps of the Lean waited on. Three rulings went
@@ -598,10 +599,14 @@ CI, and in CI after it.
   names a pinned field keeps it once, or is left out where the two
   differ. Proved of it: a policy that names no system value of a kind
   answers alike wherever the request is, a pinned policy can be defined
-  where the policy can, and the rule for a request in a context is what
-  the check of one policy answers for the pinned policy of the reach.
-  The last is statement 4 of contexts.md section 6, and makes the pinned
-  policy the third faster method that the specification states. Bounds,
+  where the policy can, in a configuration that is well named, and the
+  rule for a request in a context is what the check of one policy
+  answers for the pinned policy of the reach, under the conditions that
+  [section 7](#7-what-is-not-verified-and-what-is-least-settled) lists.
+  With its guard, the pinned policy answers as the rule does whatever
+  the scopes of the reach hold. The theorem on the rule is statement 4
+  of contexts.md section 6, and makes the pinned policy the third faster
+  method that the specification states. Bounds,
   with the two lists of the configuration and the system's own messages,
   and writes are the parts that follow:
   [#40](https://github.com/senecajs/SenecaAccess/pull/40).
@@ -1487,8 +1492,8 @@ From [dynamodb.md section
   `Kinds.pinsEntity`, `pinsMessage`, `Policy.pinnedEntity`,
   `Policy.pinnedMessage`). It proves statement 4 of contexts.md section 6
   for every context, consistent or not, beside "within" for an entity and
-  beside the condition on a message's own ids for a message. Ten points
-  go further.
+  beside the condition on a message's own ids for a message. Thirteen
+  points go further.
   - **Which system values say where a request is.** The ruling has the
     core write, from the completed context, a system value named for each
     kind. The Lean reads it so: for each kind that the configuration
@@ -1502,14 +1507,16 @@ From [dynamodb.md section
     what `Kinds.placeValues` writes does. That the core writes them so,
     and how the context reaches the core, is not stated.
   - **`$user` for a request on an entity is not fixed.** For a message
-    the completed context has the acting user where the context names
-    none, and `$user` is then the acting user. For an entity the
-    completed context gains no user. The entity form reads the system
-    values of the chosen kinds alone (`Kinds.PlacedChosen`), so either
-    value of `$user` serves it, and the values that are written for a
-    message serve an entity as well. That is proved where the kind `user`
-    is not a chosen kind
-    (`Directory.placedChosen_of_placed_completedFor`). Nothing refuses a
+    the completed context gains the acting user where it gives no user,
+    and `$user` is then the acting user. It gives a user where the
+    context names one, or where the record of an actor that the context
+    names carries one. For an entity the completed context gains no
+    user. The entity form reads the system values of the chosen kinds
+    alone (`Kinds.PlacedChosen`), so either value of `$user` serves it,
+    and the values that are written for a message serve an entity as
+    well. That is proved where the kind `user` is not a chosen kind
+    (`Kinds.UserNotChosen`,
+    `Directory.placedChosen_of_placed_completedFor`). Nothing refuses a
     configuration in which it is one.
   - **A granted pattern that asks a pinned key with the star.** The
     ruling speaks of a value that agrees with the pin, and of one that
@@ -1529,25 +1536,61 @@ From [dynamodb.md section
   - **A scope that gives a kind the id `*`.** A pin with that id is read
     as the star, and matches every id, where the rule compares the id as
     a value. So the theorems ask that no scope which an actor of the
-    reach is held in gives a kind that id. By statement 32 of plan.md a
-    policy with an open value is not built for a user whose id is that
-    text. Nothing is ruled for the record of an organisation or a project
-    that carries it as an id. Until it is, the plain check answers there,
-    and the pinned policy is not built. It is not asked yet.
+    reach is held in gives a kind that id (`Directory.NoStarId`). The id
+    may be one that a record carries, the acting user's own, or the own
+    id of an actor of a chosen kind. By statement 32 of plan.md a policy
+    with an open value is not built for a user whose id is that text.
+    That does not reach a policy with no open value, which is built as
+    for any user. Its pin on the user's own scope then matches every
+    user, and `PinnedExamples.lean` has the case. Nothing is ruled for
+    an id that is that text, in any of the three places. Until it is,
+    the rule itself answers there. It is not asked yet.
+  - **The pinned policy has a guard, which no ruling gives.** Whether a
+    scope of the reach gives a kind the id `*`, and whether each names
+    only kinds, are read from the reach and can be computed. The Lean
+    states the method with its guard: the pinned policy where both hold,
+    and the rule itself where they do not
+    (`Directory.AllowsEntityPinned`, `Directory.AllowsMessagePinned`).
+    With its guard it answers as the rule does whatever the scopes hold
+    (`Directory.allowsEntityPinned_iff`,
+    `Directory.allowsMessagePinned_iff`). If an id that is the text `*`
+    is ruled out, that half of the guard falls away.
   - **A scope that names what is not a kind.** The message form pins
     every pair of a scope, and the system values say only what the kinds
     are given. So the theorem for a message asks that each scope which an
-    actor is held in names only kinds of the configuration. The scopes
-    that records give do (`Directory.names_of_heldIn_ofRecords`). A
-    directory that is written by hand need not.
+    actor is held in names only kinds of the configuration
+    (`Directory.NamesKinds`). The scopes that records give do
+    (`Directory.namesKinds_ofRecords`). A directory that is written by
+    hand need not. That the pinned policy of a reach can be defined, for
+    a message, is proved under the same condition
+    (`Directory.definable_pinnedMessage`).
+  - **The facts about the request state no ownership field.** The
+    theorem for an entity asks it (`Kinds.StatesNoField`), and no ruling
+    gives it. The entity check reads a field of the entity from the
+    facts about the request first, so a fact under the key of an
+    ownership field would be read in place of the entity's own. What the
+    core writes states none, in a configuration that is well named
+    (`Kinds.statesNoField_requestFacts`).
+  - **What "defined" means for a pinned policy.** Statement 20 has a
+    policy that names a system value of a kind refused when it is
+    defined, and has the pairs that test one added only when a policy is
+    built. A pinned policy names such values by construction. So it is
+    never put to `Policy.defineIn`, which would refuse it. The pages say
+    that it can be defined in the sense of `Policy.Definable`: it is well
+    formed, and gives each key once. The refusal is of a policy as it is
+    stored, or as it is written by hand.
   - **A stored policy that names a system value of a kind leaves its
     actor with no policy** (`Policy.ownedByIn`). Statement 20 of plan.md
     has such a policy refused when it is defined, and statement 33 has
     the actor of a stored policy that cannot be defined hold none. The
     Lean reads the two together, and no answer said so in one sentence.
-    Nothing ties `Policy.ownedByIn` to the rule for a request in a
-    context yet. That rule takes the policy of each actor as an argument,
-    and the theorems ask of it what `Policy.ownedByIn` gives.
+    The rule for a request in a context takes the policy of each actor
+    as an argument, and the theorems ask of it what `Policy.ownedByIn`
+    gives. Four corollaries say so for the policies that it builds
+    (`Directory.allowsEntityIn_ownedByIn_congr_placed`,
+    `Directory.allowsMessageIn_ownedByIn_congr_placed`,
+    `Directory.definable_pinnedEntity_ownedByIn`,
+    `Directory.definable_pinnedMessage_ownedByIn`).
   - **A configuration that is well named is a condition.** The pins are
     under keys that a policy may name where the name of each kind is a
     name by the grammar of keys, and each ownership field is a field name
@@ -1608,8 +1651,8 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Done, as four pull requests: the refusal of a key given twice, stored policies with open values, the prepared policy, and actors and reach |
-| 2. The operation context and the policies in force, with bounds | Begun: the context, the policies in force, the system values of a context and the pinned policy are stated. No numbered question for the rest. Two points that the Lean raised are to be asked first (section 7): what a message's own ids are compared with, and what becomes of a record that carries the text `*` as an id. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
-| 3. What an answer depends on | Nothing. Two of its lemmas are written, for the pinned policy (`SenecaAccess/Depends.lean`) |
+| 2. The operation context and the policies in force, with bounds | Begun: the context, the policies in force, the system values of a context and the pinned policy are stated. No numbered question for the rest. Two points that the Lean raised are to be asked first (section 7): what a message's own ids are compared with, and what becomes of an id that is the text `*`: one that a record carries, the acting user's own, or the own id of an actor of a chosen kind. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
+| 3. What an answer depends on | Nothing. Three of its theorems are written, for the theorems on where a request is (`SenecaAccess/Depends.lean`) |
 | 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |
 | 5. The policy's condition | Nothing: plan 24 was ruled on 2026-12-14 |
 | 6. Declared conditions and helper fields | DynamoDB 8. Plan 17 and 18 and DynamoDB 7 were ruled on 2026-12-14 |

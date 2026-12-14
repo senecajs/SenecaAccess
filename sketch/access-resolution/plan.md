@@ -334,7 +334,11 @@ answer questions of this plan and of dynamodb.md.
   pinned policy of a reach (`Directory.allowsEntityIn_iff_pinnedEntity`,
   `Directory.allowsOperationIn_iff_pinnedEntity`,
   `Directory.visibleIn_eq_pinnedEntity`,
-  `Directory.allowsMessageIn_iff_pinnedMessage`). It is the third faster
+  `Directory.allowsMessageIn_iff_pinnedMessage`), under the conditions
+  that contexts.md section 6 names. With its guard it answers as the rule
+  does whatever the scopes of the reach hold
+  (`Directory.allowsEntityPinned_iff`,
+  `Directory.allowsMessagePinned_iff`). It is the third faster
   method that the specification states, and the second part of the second
   step of section 8.
 
@@ -919,7 +923,8 @@ names no entity was defined as statement 27 rules it
    contexts.md section 6, for every context and not for a consistent one
    alone (`Directory.allowsEntityIn_iff_pinnedEntity`,
    `Directory.allowsMessageIn_iff_pinnedMessage`). It asks three things
-   that the paper does not give, and contexts.md section 6 names them.
+   that the paper does not give, and a fourth for a message, and
+   contexts.md section 6 names them.
    Bounds, the two lists of the configuration, the system's own messages,
    and writes with statement 7 are the parts that follow.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only

@@ -88,8 +88,9 @@ What is proved of them:
   `Directory.not_allowsMessageIn_of_no_record`).
 
 This module states the rule. It does not state a bound, which a request
-must also be allowed by, nor the policy that is built with the ids of a
-scope, which gives the same answers from one merge.
+must also be allowed by. The policy that is built with the ids of a scope,
+which gives the same answers from one merge, is in
+`SenecaAccess/Pinned.lean`.
 -/
 
 namespace SenecaAccess

@@ -494,7 +494,8 @@ every context: where a context is not consistent, the completed context
 is the user alone, and the pins read that. The rule is what the check of
 one policy answers for the merge of the pinned policies, beside "within"
 for an entity and beside the condition on a message's own ids for a
-message. Three conditions are asked that the statement does not give.
+message. Three conditions are asked that the statement does not give,
+and a fourth for a message.
 
 - The system values say where the request is: for each kind of actor, the
   system value with the kind's name holds the id that the completed
@@ -503,11 +504,21 @@ message. Three conditions are asked that the statement does not give.
 - The facts about the request state no ownership field of the kind of
   entity. The entity check reads a field of the entity from those facts
   first, so one that they stated would be read in place of the entity's
-  own. What the core writes states none.
+  own. What the core writes states none, in a configuration that is well
+  named. The condition is for an entity alone.
 - No scope that an actor of the reach is held in gives a kind the id `*`.
   A pin with that id is read as the star, and matches every id, while the
-  rule compares the id as a value. What becomes of a record that carries
-  that text as an id is not asked yet.
+  rule compares the id as a value. The id may be one that a record
+  carries, the acting user's own, or the own id of an actor of a chosen
+  kind. What becomes of an id that is that text is not asked yet.
+- For a message, each scope that an actor of the reach is held in names
+  only kinds of the configuration. The scopes that records give do.
+
+The last two are read from the reach. The specification also states the
+pinned policy with its guard: it is used where they hold, and the rule
+itself answers where they do not. With its guard it answers as the rule
+does whatever the scopes of the reach hold
+(`Directory.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_iff`).
 
 1. Every request that is allowed is allowed by the policy of an actor the
    user reaches. So ownership never grants, and a context cannot bring in a

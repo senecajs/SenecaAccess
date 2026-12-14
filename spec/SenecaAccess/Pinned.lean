@@ -21,20 +21,25 @@ A request is placed in two ways, so there are two forms.
   the kind of entity carries it, which is `id` where the entity is the
   record of an actor of that kind. A chosen kind is pinned on the system
   value with its name. Where the kind of entity does not carry a kind of
-  the scope, or the scope names a plain kind, there are no pins and the
-  pinned policy grants nothing: no entity of the kind lies in such a scope
+  the scope, or the scope names a plain kind or what is no kind of the
+  configuration, there are no pins and the pinned policy grants nothing:
+  no entity of the kind lies in such a scope
   (`Kinds.not_liesIn_of_pinsEntity_eq_none`).
 - **For a message that names no entity** (`pinsMessage`,
   `Policy.pinnedMessage`). Each kind of the scope is pinned on the system
   value with its name.
 
 A granted pattern may name a key that is also pinned. `Policy.both` puts
-the two together. The key is kept once, with the pin's value, where the two
-agree, and the pattern is left out where they differ. So no pattern of a
-pinned policy gives a key twice, and the pinned policy can be defined where
-the policy can (`Policy.Definable.pinnedEntity`,
-`Policy.Definable.pinnedMessage`), in a configuration that is well named
-(`Kinds.WellNamed`).
+the two together. The key is kept once, with the pin's value, where the
+pattern's value agrees with the pin or is the star, and the pattern is left
+out where the two differ. So no pattern of a pinned policy gives a key
+twice, and the pinned policy can be defined where the policy can
+(`Policy.Definable.pinnedEntity`, `Policy.Definable.pinnedMessage`), in a
+configuration that is well named (`Kinds.WellNamed`), and for a message
+where the scope names only kinds of the configuration. "Can be defined" is
+`Policy.Definable`. A pinned policy names system values of kinds, so
+`Policy.defineIn` would refuse it, and it is never put to it: that refusal
+is of a policy as it is stored or written by hand, before any pin.
 
 **The rule as one policy.** The pinned policy of a reach is the merge, over
 the reach, of the policy of each actor with the ids of a scope that the
@@ -51,15 +56,34 @@ specification's own check answers for it:
 - for a message, beside the condition on the message's own ids
   (`Directory.allowsMessageIn_iff_pinnedMessage`).
 
-Three things are asked. The system values say where the request is
-(`Kinds.Placed`), and for an entity it is enough that they say which chosen
-kinds the context gives (`Kinds.PlacedChosen`). The facts about the request
-state no ownership field (`Kinds.StatesNoField`), which holds for what the
-core writes in a configuration that is well named
-(`Kinds.statesNoField_requestFacts`). And no scope that an actor is held in
-gives a kind the id `*`, which a pin would read as "any value". For a
-message, each such scope names only kinds of the configuration, which holds
-for the scopes that records give (`Directory.names_of_heldIn_ofRecords`).
+Each of the four asks three things, and the last of them a fourth.
+
+- The system values say where the request is (`Kinds.Placed`), and for an
+  entity it is enough that they say which chosen kinds the context gives
+  (`Kinds.PlacedChosen`).
+- For an entity, the facts about the request state no ownership field
+  (`Kinds.StatesNoField`), which holds for what the core writes in a
+  configuration that is well named (`Kinds.statesNoField_requestFacts`).
+- No scope that an actor of the reach is held in gives a kind the id `*`,
+  which a pin would read as "any value" (`Directory.NoStarId`). The id may
+  be one that a record carries, or an actor's own: the acting user's, or
+  that of an actor of a chosen kind.
+- For a message, each such scope names only kinds of the configuration
+  (`Directory.NamesKinds`), which holds for the scopes that records give
+  (`Directory.namesKinds_ofRecords`).
+
+The last two are read from the reach, and can be computed. **With its
+guard**, the pinned policy is used where they hold, and the rule itself
+where they do not (`Directory.AllowsEntityPinned`,
+`Directory.AllowsMessagePinned`). It then answers as the rule does whatever
+ids the reach holds (`Directory.allowsEntityPinned_iff`,
+`Directory.allowsMessagePinned_iff`).
+
+The policies that are built from stored policies (`Policy.ownedByIn`) can
+each be defined, so the pinned policy of a reach can be defined for them
+with nothing asked of what is stored
+(`Directory.definable_pinnedEntity_ownedByIn`,
+`Directory.definable_pinnedMessage_ownedByIn`).
 -/
 
 namespace SenecaAccess
@@ -146,6 +170,32 @@ it.
 -/
 def StatesNoField (kinds : Kinds) (entityKind : EntityKind) (acting : Query) : Prop :=
   ∀ name field, kinds.fieldOf entityKind name = some field → acting (markField field) = none
+
+/-- The facts state no ownership field exactly when they state none for a
+kind that the configuration names. No other name has such a field. -/
+theorem statesNoField_iff :
+    kinds.StatesNoField entityKind acting ↔
+      ∀ kind ∈ kinds, ((kinds.fieldOf entityKind kind.name).bind fun field =>
+        acting (markField field)) = none := by
+  constructor
+  · intro h kind _
+    cases hfield : kinds.fieldOf entityKind kind.name with
+    | none => rfl
+    | some field => exact h kind.name field hfield
+  · intro h name field hfield
+    cases hkind : kinds.kind name with
+    | none => simp [fieldOf, hkind] at hfield
+    | some kind =>
+      obtain ⟨hmem, hname⟩ := mem_of_kind hkind
+      have hnone := h kind hmem
+      rw [hname, hfield] at hnone
+      exact hnone
+
+/-- Whether the facts about a request state an ownership field can be
+computed. -/
+instance decidableStatesNoField (kinds : Kinds) (entityKind : EntityKind) (acting : Query) :
+    Decidable (kinds.StatesNoField entityKind acting) :=
+  decidable_of_iff _ statesNoField_iff.symm
 
 /--
 **What the core writes states no ownership field**, where the configuration
@@ -415,9 +465,9 @@ theorem Definable.both_grant (hpolicy : policy.Definable) {pins : Pattern}
 **A policy with the ids of a scope, for a request on an entity of a kind.**
 Each granted pattern gains the pins of the scope, and an exclusion gains
 none. A granted pattern that names a key which is also pinned keeps it
-once: with the pin's value where the two agree, and the pattern is left out
-where they differ. Where the scope has no pins for the kind of entity, it
-is the policy that grants nothing.
+once, with the pin's value, where its own value agrees with the pin or is
+the star. The pattern is left out where the two differ. Where the scope has
+no pins for the kind of entity, it is the policy that grants nothing.
 -/
 def pinnedEntity (kinds : Kinds) (entityKind : EntityKind) (scope : Scope) (policy : Policy) :
     Policy :=
@@ -548,6 +598,48 @@ variable {message acting load entity : Query} {entities : List Query}
 variable {operation : EntityOperation}
 
 /--
+**No scope of the reach gives a kind the id `*`**: no scope that an actor of
+the user's reach is held in. A pin with that id would be read as the star,
+which matches every id, while the rule compares the id as a value. The id
+may be one that a record carries, or the own id of an actor.
+-/
+def NoStarId (dir : Directory) (user : Actor) : Prop :=
+  ∀ held ∈ dir.reach user, ∀ pair ∈ held.2, pair.2 ≠ star
+
+/-- Whether a scope of the reach gives a kind the id `*` can be computed. -/
+instance decidableNoStarId (dir : Directory) (user : Actor) : Decidable (dir.NoStarId user) := by
+  unfold NoStarId
+  infer_instance
+
+/-- The condition, in the words in which the theorems ask it. -/
+theorem noStarId_iff :
+    dir.NoStarId user ↔
+      ∀ actor scope, HeldIn dir user actor scope → ∀ pair ∈ scope, pair.2 ≠ star :=
+  ⟨fun h actor scope hheld => h (actor, scope) (mem_reach.mpr hheld),
+    fun h held hmem => h held.1 held.2 (mem_reach.mp hmem)⟩
+
+/--
+**Each scope of the reach names only kinds of the configuration**: each
+scope that an actor of the user's reach is held in.
+-/
+def NamesKinds (dir : Directory) (kinds : Kinds) (user : Actor) : Prop :=
+  ∀ held ∈ dir.reach user, ∀ pair ∈ held.2, pair.1 ∈ kinds.map (·.name)
+
+/-- Whether each scope of the reach names only kinds can be computed. -/
+instance decidableNamesKinds (dir : Directory) (kinds : Kinds) (user : Actor) :
+    Decidable (dir.NamesKinds kinds user) := by
+  unfold NamesKinds
+  infer_instance
+
+/-- The condition, in the words in which the theorems ask it. -/
+theorem namesKinds_iff :
+    dir.NamesKinds kinds user ↔
+      ∀ actor scope, HeldIn dir user actor scope →
+        ∀ pair ∈ scope, pair.1 ∈ kinds.map (·.name) :=
+  ⟨fun h actor scope hheld => h (actor, scope) (mem_reach.mpr hheld),
+    fun h held hmem => h held.1 held.2 (mem_reach.mp hmem)⟩
+
+/--
 **The pinned policy of a reach, for a kind of entity**: the merge, over the
 reach, of the policy of each actor with the ids of a scope that the actor
 is held in. An actor that is held in two scopes gives two. It is the same
@@ -590,7 +682,9 @@ theorem allowsEntityIn_iff_pinnedEntity
 /--
 **For an operation, the rule is what the check of the operation answers for
 the merge of the pinned policies**, beside "within" for each entity of the
-operation.
+operation. The system values say which chosen kinds the context gives, the
+facts about the request state no ownership field, and no scope that an
+actor is held in gives a kind the id `*`.
 -/
 theorem allowsOperationIn_iff_pinnedEntity
     (hplaced : kinds.PlacedChosen (dir.completed context) acting)
@@ -617,7 +711,10 @@ theorem allowsOperationIn_iff_pinnedEntity
 
 /--
 **For a list, the rule shows what the merge of the pinned policies shows,
-of the entities that are within the context.**
+of the entities that are within the context.** The system values say which
+chosen kinds the context gives, the facts about the request state no
+ownership field, and no scope that an actor is held in gives a kind the id
+`*`.
 -/
 theorem visibleIn_eq_pinnedEntity
     (hplaced : kinds.PlacedChosen (dir.completed context) acting)
@@ -698,6 +795,105 @@ theorem definable_pinnedMessage (hall : ∀ actor, (owned actor).Definable)
   obtain ⟨pair, hpair, rfl⟩ := List.mem_map.mp hmem
   exact (hall pair.1).pinnedMessage hwell (hkinds pair.1 pair.2 (mem_reach.mp hpair))
 
+/-! ### The pinned policy with its guard -/
+
+/--
+**The answer by the pinned policy, with its guard, for an entity.** Where
+no scope of the reach gives a kind the id `*`, it is "within" and the
+entity check of the pinned policy of the reach. Where one does, the pinned
+policy is not used, and it is the rule itself.
+-/
+def AllowsEntityPinned (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (user : Actor)
+    (context : Scope) (entityKind : EntityKind) (message acting entity : Query) : Prop :=
+  if dir.NoStarId user then
+    kinds.Within (dir.withinContext context) entityKind entity ∧
+      (dir.pinnedEntity kinds owned user entityKind).AllowsEntity message acting entity
+  else dir.AllowsEntityIn kinds owned user context entityKind message acting entity
+
+/-- Whether the pinned policy with its guard allows an entity can be
+computed. -/
+instance decidableAllowsEntityPinned (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
+    (user : Actor) (context : Scope) (entityKind : EntityKind) (message acting entity : Query) :
+    Decidable
+      (dir.AllowsEntityPinned kinds owned user context entityKind message acting entity) := by
+  unfold AllowsEntityPinned
+  infer_instance
+
+/--
+**With its guard, the pinned policy answers as the rule does for an entity,
+whatever ids the reach holds.** The system values say which chosen kinds
+the context gives, and the facts about the request state no ownership
+field.
+-/
+theorem allowsEntityPinned_iff
+    (hplaced : kinds.PlacedChosen (dir.completed context) acting)
+    (hfields : kinds.StatesNoField entityKind acting) :
+    dir.AllowsEntityPinned kinds owned user context entityKind message acting entity ↔
+      dir.AllowsEntityIn kinds owned user context entityKind message acting entity := by
+  unfold AllowsEntityPinned
+  split
+  · rename_i hstar
+    exact (allowsEntityIn_iff_pinnedEntity hplaced hfields (noStarId_iff.mp hstar)).symm
+  · exact Iff.rfl
+
+/--
+**The answer by the pinned policy, with its guard, for a message that
+names no entity.** Where no scope of the reach gives a kind the id `*`, and
+each names only kinds of the configuration, it is the condition on the
+message's own ids and the message check of the pinned policy of the reach.
+Otherwise the pinned policy is not used, and it is the rule itself.
+-/
+def AllowsMessagePinned (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
+    (user : Actor) (context : Scope) (message acting : Query) : Prop :=
+  if dir.NoStarId user ∧ dir.NamesKinds kinds user then
+    kinds.Repeats (dir.completedFor user context) message ∧
+      (dir.pinnedMessage owned user).AllowsMessage message acting
+  else dir.AllowsMessageIn kinds owned user context message acting
+
+/-- Whether the pinned policy with its guard allows a message can be
+computed. -/
+instance decidableAllowsMessagePinned (dir : Directory) (kinds : Kinds)
+    (owned : Actor → Policy) (user : Actor) (context : Scope) (message acting : Query) :
+    Decidable (dir.AllowsMessagePinned kinds owned user context message acting) := by
+  unfold AllowsMessagePinned
+  infer_instance
+
+/--
+**With its guard, the pinned policy answers as the rule does for a message,
+whatever the scopes of the reach hold.** The system values say where the
+request is.
+-/
+theorem allowsMessagePinned_iff
+    (hplaced : kinds.Placed (dir.completedFor user context) acting) :
+    dir.AllowsMessagePinned kinds owned user context message acting ↔
+      dir.AllowsMessageIn kinds owned user context message acting := by
+  unfold AllowsMessagePinned
+  split
+  · rename_i hguard
+    exact (allowsMessageIn_iff_pinnedMessage hplaced (namesKinds_iff.mp hguard.2)
+      (noStarId_iff.mp hguard.1)).symm
+  · exact Iff.rfl
+
+/-! ### The policies that are built from stored policies -/
+
+/-- **The pinned policy of a reach can be defined for the policies that are
+built from stored policies** (`Policy.ownedByIn`), in a configuration that
+is well named. Nothing is asked of the stored policies: one that cannot be
+defined, or that names a system value of a kind, gives the policy that
+grants nothing. -/
+theorem definable_pinnedEntity_ownedByIn {stored : Actor → Option StoredPolicy} {id : Value}
+    (hwell : kinds.WellNamed) :
+    (dir.pinnedEntity kinds (Policy.ownedByIn kinds stored id) user entityKind).Definable :=
+  definable_pinnedEntity (fun _ => Policy.definable_ownedByIn) hwell
+
+/-- **So can the pinned policy of a reach for a message**, in a
+configuration that is well named, where each scope of the reach names only
+kinds of the configuration. -/
+theorem definable_pinnedMessage_ownedByIn {stored : Actor → Option StoredPolicy} {id : Value}
+    (hwell : kinds.WellNamed) (hkinds : dir.NamesKinds kinds user) :
+    (dir.pinnedMessage (Policy.ownedByIn kinds stored id) user).Definable :=
+  definable_pinnedMessage (fun _ => Policy.definable_ownedByIn) hwell (namesKinds_iff.mp hkinds)
+
 /-! ### The scopes that records give -/
 
 variable {records : Actor → Option (List (String × Value))}
@@ -743,6 +939,12 @@ theorem names_of_heldIn_ofRecords
     split at hmem
     · exact names_of_handsOn_ofRecords hhands pair hmem
     · exact names_of_scope_ofRecords hown pair hmem
+
+/-- **Each scope of a reach names only kinds of the configuration, among
+the scopes that records give.** -/
+theorem namesKinds_ofRecords :
+    (Directory.ofRecords kinds records memberships).NamesKinds kinds user :=
+  namesKinds_iff.mpr fun _ _ hheld => names_of_heldIn_ofRecords hheld
 
 end Directory
 

@@ -17,10 +17,12 @@ a kind writes nothing.
 A request on an entity is placed by the system values of the chosen kinds
 alone (`Kinds.PlacedChosen`). So the values that are written for a message,
 where the completed context has the acting user, serve a request on an
-entity as well (`Directory.placedChosen_of_placed_completedFor`).
+entity as well, where the kind `user` is not a chosen kind
+(`Kinds.UserNotChosen`, `Directory.placedChosen_of_placed_completedFor`).
 
-**No stored pattern tests the context.** A policy names no system value of
-a kind (`Policy.NamesNoKind`). One that does is refused when it is defined
+**No stored pattern tests the context.** A policy as it is stored, or as
+it is written by hand and defined, names no system value of a kind
+(`Policy.NamesNoKind`). One that does is refused when it is defined
 (`Policy.defineIn`, with the error `Policy.KindError.kind`), and the actor
 of a stored policy that names one owns the policy that grants nothing
 (`Policy.ownedByIn`). Whether a stored policy names one does not depend on
@@ -32,14 +34,20 @@ kinds (`Kinds.SameApart`) get the same answer: from the entity check and
 the message check of one policy (`Policy.allowsEntity_congr_placed`,
 `Policy.allowsMessage_congr_placed`), and from a check in a context
 (`Directory.allowsEntityIn_congr_placed`,
-`Directory.allowsMessageIn_congr_placed`). A context then changes an answer
-only through "within", through the condition on a message's own ids, and
-through which policies are in force. Naming more in a context never allows
-an entity that was refused, whatever the core writes for either context
-(`Directory.AllowsEntityIn.of_more_placed`).
+`Directory.allowsMessageIn_congr_placed`). The policies that
+`Policy.ownedByIn` builds are such policies, so both hold of them with no
+condition on the policies (`Directory.allowsEntityIn_ownedByIn_congr_placed`,
+`Directory.allowsMessageIn_ownedByIn_congr_placed`). A context then changes
+an answer only through "within", through the condition on a message's own
+ids, and through which policies are in force. Where the context that names
+more is consistent, and gives a chosen kind no more, naming more never
+allows an entity that was refused, whatever the core writes for either
+context (`Directory.AllowsEntityIn.of_more_placed`).
 
 The pins that read these values are added when a policy is built for a
-scope. They are in `SenecaAccess/Pinned.lean`.
+scope. They are in `SenecaAccess/Pinned.lean`. A pinned policy names system
+values of kinds by construction, so it is never put to `Policy.defineIn`.
+It can be defined in the sense of `Policy.Definable`.
 -/
 
 namespace SenecaAccess
@@ -130,6 +138,17 @@ no other system value.
 def PlacedChosen (kinds : Kinds) (completed : Scope) (acting : Query) : Prop :=
   ∀ name ∈ kinds.map (·.name), (kinds.kind name).map Kind.sort = some .chosen →
     acting (markSystem name) = completed.lookup name
+
+/-- **The kind `user` is not a chosen kind**: the configuration gives it
+another sort, or does not name it. The completed context of a message gains
+the acting user, and that then changes what no chosen kind is given. -/
+def UserNotChosen (kinds : Kinds) : Prop :=
+  (kinds.kind userKind).map Kind.sort ≠ some .chosen
+
+/-- Whether the kind `user` is a chosen kind can be computed. -/
+instance decidableUserNotChosen (kinds : Kinds) : Decidable kinds.UserNotChosen := by
+  unfold UserNotChosen
+  infer_instance
 
 /-- Whether the system values say which chosen kinds a context gives can be
 computed. -/
@@ -436,8 +455,7 @@ entity as well**, where the kind `user` is not a chosen kind. For a message
 the completed context gains the acting user where it names no user, and
 that changes what no chosen kind is given.
 -/
-theorem placedChosen_of_placed_completedFor
-    (huser : (kinds.kind userKind).map Kind.sort ≠ some .chosen)
+theorem placedChosen_of_placed_completedFor (huser : kinds.UserNotChosen)
     (hplaced : kinds.Placed (dir.completedFor user context) acting) :
     kinds.PlacedChosen (dir.completed context) acting := by
   intro name hname hsort
@@ -476,6 +494,29 @@ theorem allowsMessageIn_congr_placed (hnames : ∀ actor, (owned actor).NamesNoK
   unfold AllowsMessageIn
   exact and_congr Iff.rfl (exists_congr fun actor =>
     and_congr Iff.rfl (Policy.allowsMessage_congr_placed (hnames actor) hsame))
+
+/--
+**The policies that are built from stored policies do not read where the
+request is.** For a request on an entity in a context, under the policies
+that `Policy.ownedByIn` builds for a user, two sets of facts about the
+request that differ only in the system values of the kinds get the same
+answer. Nothing is asked of the stored policies: one that names such a
+value gives the policy that grants nothing.
+-/
+theorem allowsEntityIn_ownedByIn_congr_placed {stored : Actor → Option StoredPolicy}
+    {id : Value} (hsame : kinds.SameApart acting other) :
+    dir.AllowsEntityIn kinds (Policy.ownedByIn kinds stored id) user context entityKind
+        message acting entity ↔
+      dir.AllowsEntityIn kinds (Policy.ownedByIn kinds stored id) user context entityKind
+        message other entity :=
+  allowsEntityIn_congr_placed (fun _ => Policy.namesNoKind_ownedByIn) hsame
+
+/-- **Nor do they for a message that names no entity**, in a context. -/
+theorem allowsMessageIn_ownedByIn_congr_placed {stored : Actor → Option StoredPolicy}
+    {id : Value} (hsame : kinds.SameApart acting other) :
+    dir.AllowsMessageIn kinds (Policy.ownedByIn kinds stored id) user context message acting ↔
+      dir.AllowsMessageIn kinds (Policy.ownedByIn kinds stored id) user context message other :=
+  allowsMessageIn_congr_placed (fun _ => Policy.namesNoKind_ownedByIn) hsame
 
 /--
 **Naming more never allows, whatever the core writes for where the request
