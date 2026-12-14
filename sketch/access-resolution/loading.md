@@ -19,8 +19,10 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11.** The maintainer ruled on five of this page's
-questions, and [section 9](#9-questions-this-raises) marks them.
+**Rulings of 2026-12-11 and 2026-12-14.** The maintainer ruled on five of
+this page's questions on 2026-12-11, and [section
+9](#9-questions-this-raises) marks them. A ruling of 2026-12-14 adds to the
+third point.
 
 - The gateway stamps each request with two numbers, the version of the
   user's reach and one policy number (question 2).
@@ -30,7 +32,8 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   again after a minute whatever the numbers say (question 3).
 - A stored pattern may leave a value open for the acting user's id, and for
   that id alone. Building fills it (question 4). A policy that has an open
-  value is not built for a user whose id is the text `*`.
+  value is not built for a user whose id is the text `*`. Ruled on
+  2026-12-14: an exclusion may leave a value open, as a grant may.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
 - The kept copy of a reach holds memberships alone. The scope and the
@@ -264,6 +267,8 @@ shares the result. Two forms rest on the specification.
   (`Permission.find_toRouter_isSome_iff`), where no pattern has an empty key
   and each gives each key once (`Permission.WellKeyed`). The patterns of a
   policy that was defined are such (`Policy.Definable.wellKeyed_patterns`).
+  The specification states the form (`Policy.allows_iff_find`,
+  `Policy.allowsEntity_iff_find`).
 - **One router for all clauses.** Every granted pattern goes in one router.
   A router keeps one data value for a pattern (`Router.get_add_same`), and
   two clauses can grant the same pattern. So the data of a pattern is the
@@ -271,7 +276,8 @@ shares the result. Two forms rest on the specification.
   every pattern that matches (`Patrun.Router.collect_spec`). The clauses so
   named are the ones that grant, and each is then tested against its own
   exclusion. This asks one router where the first form asks one for each
-  clause. Its theorem is new, and short.
+  clause. The specification has its theorem (`Policy.allows_iff_collect`,
+  `Policy.allowsEntity_iff_collect`).
 
 In both forms, for a request on an entity, an exclusion is asked as the
 specification asks it: a pair whose fact was left out counts as met
@@ -326,7 +332,8 @@ pattern holds values, and cannot compare a field with another fact
   acting user's id". Building fills it. The policy that is asked holds a
   plain value, as now. One stored policy serves every user.
 - **A derived value.** The application works out `%assignee`, and declares
-  the condition that goes with it for a list, as plan.md section 6 proposes.
+  the condition that goes with it for a list, as plan.md section 6 has it.
+  That an application may declare such a condition was ruled on 2026-12-14.
   This is what [queries.md](queries.md) does. Nothing changes in how a
   policy is stored.
 
@@ -337,15 +344,25 @@ are either a value or the mark, and a function that fills it
 (`StoredValue`, `StoredPattern.fill`). An id is still a value, and never
 part of a key.
 
-Ruled on the same day: a policy that has an open value is not built for a
-user whose id is the text `*`. A pattern reads that text as the star, which
-takes any value. Filled with it, "an issue assigned to the acting user"
-would be a grant on every issue that is assigned to anyone. So building
-gives an error for that user, and the actor holds no policy for that user,
-as section 7 has it for a policy that cannot be defined. A policy with no
-open value is built as for any user. For every other id, the filled pattern
-matches exactly where the rest of the pattern matches and each open key
-holds the user's id (`StoredPattern.matches_fill_iff`,
+Ruled on 2026-12-14: a value may be left open in an exclusion, as in a
+grant. "Any expense but the acting user's own" is then written once for
+every user. One hazard is recorded with the ruling. Where a policy is built
+with the id as a number and the entities hold it as a text, the exclusion
+does not apply, and more is allowed. So the calling code builds a policy
+with the id in the form in which the entities hold it. The other choices
+were that building refuses a stored policy whose exclusion leaves a value
+open, and that building refuses an id which is not a text wherever a value
+is left open.
+
+Ruled on 2026-12-11 as well: a policy that has an open value is not built
+for a user whose id is the text `*`. A pattern reads that text as the star,
+which takes any value. Filled with it, "an issue assigned to the acting
+user" would be a grant on every issue that is assigned to anyone. So
+building gives an error for that user, and the actor holds no policy for
+that user, as section 7 has it for a policy that cannot be defined. A policy
+with no open value is built as for any user. For every other id, the filled
+pattern matches exactly where the rest of the pattern matches and each open
+key holds the user's id (`StoredPattern.matches_fill_iff`,
 `StoredPolicy.build`).
 
 contexts.md leans on the open value. By the ruling on its question 2, an
@@ -356,8 +373,12 @@ that field.
 A prepared policy can still be shared. The pattern goes in the router
 without its open pair, and its data holds the open pairs beside the number
 of the clause. `collect` returns every pattern that matches, and each open
-pair is then tested against the user's id. To prove: that this is the filled
-pattern's answer.
+pair is then tested against the user's id. The specification proves that
+this is the filled pattern's answer
+(`StoredPolicy.exists_collect_grantRouter_iff`,
+`StoredPolicy.allows_iff_collect_of_build`). The data there holds the keys
+that were left open, since the acting user's id is the one value that can
+be.
 
 ## 5. What is kept, and how it is known to be current
 
@@ -589,7 +610,9 @@ stored policy that cannot be defined, and of a bound that cannot be.
 Proposed. These fill in steps 1, 2 and 8 of plan.md section 8. The first two
 items are its step 1. Of step 1, the refusal of a pattern that gives one key
 twice is done (`Policy.KeyedOnce`, `Policy.Definable`). So is the first
-item but for its prepared form (`Policy.ofClauses`, `StoredPolicy.build`).
+item, its prepared form included (`Policy.ofClauses`,
+`StoredPolicy.build`, `Policy.allows_iff_collect`,
+`StoredPolicy.allows_iff_collect_of_build`).
 
 1. **Stored policies.** A stored policy as a list of clauses; building it;
    the theorem that the built policy allows what its clauses allow; an open

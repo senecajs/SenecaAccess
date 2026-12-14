@@ -8,10 +8,11 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
-**Rulings of 2026-12-11 and 2026-12-12.** The maintainer has ruled on all
-fourteen of this page's questions, and [section
+**Rulings of 2026-12-11, 2026-12-12 and 2026-12-14.** The maintainer has
+ruled on all fourteen of this page's questions, and [section
 9](#9-questions-this-raises) marks them. What was still to settle of
-questions 7 and 14 was ruled later on 2026-12-12.
+questions 7 and 14 was ruled later on 2026-12-12, but for one part of
+question 14, which was ruled on 2026-12-14.
 
 - The rule of section 3 is the rule for contexts (question 1).
 - A context is checked for consistency alone. One that fails is answered as
@@ -58,6 +59,9 @@ questions 7 and 14 was ruled later on 2026-12-12.
   that is held everywhere is in force. The record of an organisation, a
   project or a user is created from above, as its policy and its bound are
   named from above (question 14, later on 2026-12-12).
+- The policy, and the bound, that the record of an organisation, a project
+  or a user names carry only the ownership fields that the record's other
+  fields give (question 14, the part that was still proposed, 2026-12-14).
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -322,9 +326,8 @@ is checked for consistency and not against membership, and an entity that
 an organisation owns does not carry the kind `user`. Three were ruled on
 2026-12-12, and are the points on writing: a membership, a stored policy,
 and the record of an organisation, a project or a user. One part of the
-last is proposed with it, and is not in the words of the ruling: which
-fields the policy that such a record names may carry. The other points are
-proposed.
+last was ruled on 2026-12-14: which fields the policy that such a record
+names may carry. The other points are proposed.
 
 - **Building.** When a stored policy is built for an actor in a user's
   reach, each granted pattern gains the ids of a scope that the actor is
@@ -384,11 +387,12 @@ proposed.
   policy of `o1`. Otherwise an administrator of `o1` would decide what the
   members of `o0` may do in `o0`. The next point narrows this for the record
   of an organisation, a project or a user, where the id of the record itself
-  does not count. That narrowing is proposed, and is not in the words of
-  the ruling. The plugin tests this on every write of an actor's record,
-  a move among them, and again when it reads the record. A record that names
-  a policy which its fields do not give holds no policy. One that names such
-  a bound refuses every request that the bound would apply to.
+  does not count. That narrowing was ruled on 2026-12-14. The rest of this
+  point is proposed. The plugin tests this on every write of an actor's
+  record, a move among them, and again when it reads the record. A record
+  that names a policy which its fields do not give holds no policy. One
+  that names such a bound refuses every request that the bound would apply
+  to.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
@@ -409,19 +413,19 @@ proposed.
   bound. A user who may edit the user's own record names a policy that
   grants everything, and that policy is in force for the user's messages in
   every context that names no other user. And a role that may only rename a
-  project names an administrator's policy as the project's own. Proposed
-  with it, and not in the words of the ruling: the stored policy that
-  either field names carries only ownership fields that those other fields
-  give. So the policy of `p0` may carry `org_id: o0`, and the policy of
-  `o0` or of a user carries no field. Whoever may not change the field then
-  may not rewrite the policy behind it. The own policy of an organisation
-  is then one that the installation wrote. An organisation that wants a
-  policy of its own for all its members gives it to a role, which is its
-  own to write. The words of the ruling allow more where they are read
-  alone: the record of an actor may name a policy whose fields its own
-  scope gives, and the scope of `o0` gives `org_id: o0`. The record of `o0`
-  could then name, as its bound, a policy that an administrator of `o0` may
-  rewrite. Which of the two holds is for the maintainer.
+  project names an administrator's policy as the project's own. Ruled on
+  2026-12-14: the stored policy that either field names carries only
+  ownership fields that those other fields give. So the policy of `p0` may
+  carry `org_id: o0`, and the policy of `o0` or of a user carries no field.
+  Whoever may not change the field then may not rewrite the policy behind
+  it. The own policy of an organisation is then one that the installation
+  wrote. An organisation that wants a policy of its own for all its members
+  gives it to a role, which is its own to write. The words of the ruling of
+  2026-12-12 allowed more where they were read alone: the record of an actor
+  may name a policy whose fields its own scope gives, and the scope of `o0`
+  gives `org_id: o0`. The record of `o0` could then name, as its bound, a
+  policy that an administrator of `o0` may rewrite. The ruling of 2026-12-14
+  closes that.
 - **The kind `user` is a dimension of its own.** Ruled on 2026-12-11
   (question 2), but for the report that ends this point, which stays
   proposed. A user lies in no organisation. So a user's own policy is in
@@ -615,7 +619,8 @@ is the bound of a user.
 These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
 [README.md](README.md). All fourteen are ruled: 8, 11, 14 and the rest of
 13 on 2026-12-12, and the others on 2026-12-11. What was still to settle
-of questions 7 and 14 was ruled on 2026-12-12 as well.
+of questions 7 and 14 was ruled on 2026-12-12 as well, but for one part of
+question 14, which was ruled on 2026-12-14.
 
 1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
    with the application sending a request for each project and organisation,
@@ -715,14 +720,18 @@ of questions 7 and 14 was ruled on 2026-12-12 as well.
     checked with the record placed by its other ownership fields alone. The
     answer names the policy and the bound. That the record is created from
     above as well, and how those writes are checked, were confirmed later
-    that day. Proposed with it, and neither in the words of the answer nor
-    confirmed: the policy named carries only fields that those other fields
-    give, so that the own policy of an organisation is one that the
-    installation wrote. Section 5 says what the words of the answer allow
-    without it. The other choices were that the installation alone writes
-    stored policies, and that these writes are left to the application.
-    Ruled later on 2026-12-12: a list in the configuration names the
-    messages for which only a policy that is held everywhere is in force.
-    That keeps an organisation's roles from a message whose action is not
-    confined to the context. The other choices were the organisation's
-    bound, and no guard in the plugin.
+    that day. Ruled on 2026-12-14: the policy named carries only fields
+    that those other fields give. No administrator of an organisation can
+    then rewrite the policy behind its bound, and an organisation that
+    wants one policy for all its members gives it to a role. This page
+    draws from the ruling that the own policy of an organisation is one
+    that the installation wrote. The other choices then were the record's
+    own scope, as the first answer was worded, and the own policy by that
+    scope with the bound from above. Section 5 says what the words of the
+    first answer allowed. The other choices on 2026-12-12 were that the
+    installation alone writes stored policies, and that these writes are
+    left to the application. Ruled later on 2026-12-12: a list in the
+    configuration names the messages for which only a policy that is held
+    everywhere is in force. That keeps an organisation's roles from a
+    message whose action is not confined to the context. The other choices
+    were the organisation's bound, and no guard in the plugin.

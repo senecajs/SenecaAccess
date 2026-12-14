@@ -8,9 +8,11 @@ import SenecaAccess.Join
 import SenecaAccess.Entity
 import SenecaAccess.Message
 import SenecaAccess.Stored
+import SenecaAccess.Prepared
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
+import SenecaAccess.PreparedExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -68,10 +70,14 @@ The modules, in reading order:
   itself, and where it parts from the entity check.
 * `SenecaAccess.Stored`: a policy as it is stored, a value left open for the acting user's
   id, and the policy that is built for a user.
+* `SenecaAccess.Prepared`: a policy kept in patrun routers, for the rule, for an entity and
+  for a stored policy, and why each form answers as the rule does.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
 * `SenecaAccess.StoredExamples`: a stored policy, built for one user and for another.
+* `SenecaAccess.PreparedExamples`: one router for a policy and for a stored policy, asked
+  for two notes.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

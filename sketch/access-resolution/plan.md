@@ -6,16 +6,16 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11 and 2026-12-12 on sixteen of this plan's
-questions, two of them in part, on eleven that the working papers add, and
-on one point that the first step of the Lean raised. [Section
-1](#1-what-was-set-out) gives the rulings as statements 15 to 46. What a
-statement rules is adopted, and this page says "ruled" with the statement's
-number where it is brought in line. Where a passage still says "proposed"
-of something that a statement rules, the statement stands. Two rulings went
-against what this page proposed: the core is not changed (statement 16),
-and a message that names no entity is asked by the rule itself (statement
-27).
+The maintainer ruled on 2026-12-11, 2026-12-12 and 2026-12-14 on twenty-one
+of this plan's questions, two of them in part, on twenty-six that the
+working papers add, and on two points that the first step of the Lean
+raised. [Section 1](#1-what-was-set-out) gives the rulings as statements 15
+to 54. What a statement rules is adopted, and this page says "ruled" with
+the statement's number where it is brought in line. Where a passage still
+says "proposed" of something that a statement rules, the statement stands.
+Two rulings went against what this page proposed: the core is not changed
+(statement 16), and a message that names no entity is asked by the rule
+itself (statement 27).
 
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
@@ -239,6 +239,52 @@ three readings.
     setting that fills `user_id` from the acting user is for the kinds of
     entity that a user alone owns (statement 39).
 
+Eight more followed on 2026-12-14, each the choice that was put forward
+with its question. Two settle points that earlier rulings had left, and six
+answer questions of this plan and of dynamodb.md.
+
+47. **An exclusion may leave a value open**, as a grant may (statement 30).
+    "Any expense but the acting user's own" is then written once for every
+    user. One hazard is recorded with it. Where a policy is built with the
+    id as a number and the entities hold it as a text, the exclusion does
+    not apply, and more is allowed. So the calling code builds with the id
+    in the form in which the entities hold it.
+48. **Which policy the record of an organisation, a project or a user may
+    name.** The policy, and the bound, that such a record names carry only
+    the ownership fields that the record's other fields give (statement
+    42). The bound of the organisation `o0` carries no field, and that of
+    the project `p0` may carry `org_id: o0`. An organisation that wants one
+    policy for all its members gives it to a role.
+49. **Each store declares what it can test**: "one of", "or" and "not". For
+    a store that cannot make a test, the condition is made weaker, which is
+    still sound, and the plain check runs on what is read. A store that
+    reads by key declares its keys and indexes, with the attributes that
+    each requires, and may refuse a request that none of them serves.
+50. **Parity is stated for a store in which every entity is well named.**
+    The plugin checks the names of an entity on every save. An entity that
+    was written before the plugin was installed, or behind its back, is
+    outside what is proved.
+51. **A filtered read is allowed within the budget of the request**, on a
+    store that reads by key. The budget is a number of read units and a
+    largest number of Queries, both set in the configuration. A filter that
+    reads much gives short pages, and a list whose page spends a whole
+    budget and cannot move its place on is refused.
+52. **A record passed once for a whole list.** The application may pass a
+    record once for the request, where it would pass that same record with
+    every entity of the list. The theorem takes that as a hypothesis. A
+    pair on the record then counts as known before the store is read.
+53. **Helper fields are written where the configuration declares them**,
+    for a kind of entity, under names that the plugin reserves. On DynamoDB
+    a helper is one string or number with an index of its own. A helper
+    serves no list until every stored entity has been checked to carry it,
+    and helpers stand for the patterns of grants alone.
+54. **A declared condition for a derived value.** The application may
+    declare a condition that holds whenever a derived value has a given
+    value, and may say "exactly when". The theorem takes the declaration as
+    a hypothesis, and the application's tests carry it. The final check
+    still runs on every entity that is read. A count that is taken in the
+    store rests on the declaration alone.
+
 ## 2. What the specification has today
 
 - A policy grants permissions, merges and excludes (`Policy.grant`,
@@ -259,6 +305,12 @@ three readings.
   clauses that may leave the acting user's id open, and it is built for a
   user (`StoredPolicy`, `StoredPolicy.build`), as statements 30 and 32
   rule. Both are parts of the first step of section 8.
+- A policy that can be defined is asked of patrun routers, and answers as
+  the rule and the entity check do (`Policy.allows_iff_find`,
+  `Policy.allows_iff_collect`,
+  `StoredPolicy.allows_iff_collect_of_build`). It is the first faster
+  method of section 6 that the specification states, and a part of the
+  first step of section 8.
 
 Four things are absent, and this plan adds them.
 
@@ -537,7 +589,9 @@ implemented. The methods are grouped by what they save.
   entity an exclusion is asked as it is written (statement 27), and a
   router of the exclusion as written is right. An exclusion stays inside the
   policy it was written in. loading.md section 3 adds a second form, one
-  router for all the clauses of a policy.
+  router for all the clauses of a policy. The specification states both
+  forms, and a third for a stored policy that is prepared once for every
+  user (`SenecaAccess/Prepared.lean`).
 - **Kept policies and kept memberships.** A prepared policy and an actor
   context are kept between requests. The theorem is conditional: where what
   is kept equals what a fresh read would give, the answers are the same.
@@ -597,24 +651,25 @@ that is sound but not exact costs time and changes no answer.
   of entity carries, the ownership field equals the context's id. Sound and
   exact for the "within" half of the check.
 - **The policy's condition.** Before the store is read, the message, the
-  system values and the actor's record are known. Proposed: so is a record
-  that the application passes once for the whole request, such as the record
-  of the project that the context names, on the condition that it passes
-  that same record with every entity of the list. The message is the load of
-  each entity for a list, as the specification defines, and the remove for a
-  remove of every match. A granted pattern whose known pairs fail can never
-  match, and is dropped. Each pattern that is left gives a condition from
-  its pairs on the entity's own fields: `@state: 'open'` gives "`state`
-  equals `open`", and a star gives "is present". Its pairs on a derived
-  value, or on a record that hangs off the entity, give no condition. The
-  condition of the policy is the "or" over the patterns left, and the "or"
-  over the parts of a merge. Under contexts.md each part of the merge that
-  comes from a scoped actor begins with the ids of the scope that the actor
-  is held in. Each pattern of an exclusion whose every pair is known, or is
-  on the entity's own fields, takes out the entities it matches. A pattern
-  of an exclusion with any other pair takes out nothing, and is left to the
-  final check. A known pair of an exclusion is judged as the specification
-  asks it: one whose fact was left out counts as met (`Policy.asked`).
+  system values and the actor's record are known. Ruled (statement 52): so
+  is a record that the application passes once for the whole request, such
+  as the record of the project that the context names, on the condition
+  that it passes that same record with every entity of the list. The message
+  is the load of each entity for a list, as the specification defines, and
+  the remove for a remove of every match. A granted pattern whose known
+  pairs fail can never match, and is dropped. Each pattern that is left
+  gives a condition from its pairs on the entity's own fields: `@state:
+  'open'` gives "`state` equals `open`", and a star gives "is present". Its
+  pairs on a derived value, or on a record that hangs off the entity, give
+  no condition. The condition of the policy is the "or" over the patterns
+  left, and the "or" over the parts of a merge. Under contexts.md each part
+  of the merge that comes from a scoped actor begins with the ids of the
+  scope that the actor is held in. Each pattern of an exclusion whose every
+  pair is known, or is on the entity's own fields, takes out the entities it
+  matches. A pattern of an exclusion with any other pair takes out nothing,
+  and is left to the final check. A known pair of an exclusion is judged as
+  the specification asks it: one whose fact was left out counts as met
+  (`Policy.asked`).
 - **Three outcomes.** The condition may be settled before the store is read.
   Where no pattern is left, no entity can pass: the list is empty, and the
   store is not read. Where a pattern is left that has no pair on the
@@ -639,27 +694,32 @@ that is sound but not exact costs time and changes no answer.
   superset" of statement 5.
 - **Conditions the application declares.** A derived value such as "the
   actor is the assignee" is worked out by the application, and the
-  specification does not say how. Proposed: the application may declare a
-  condition that holds whenever a derived value has a given value, such as
-  "`assignee_id` equals the actor's id". The theorem takes that as a
+  specification does not say how. Ruled (statement 54): the application may
+  declare a condition that holds whenever a derived value has a given value,
+  such as "`assignee_id` equals the actor's id". The theorem takes that as a
   hypothesis. The application vouches for it, and tests it. A declaration
   that holds one way only can never make a condition exact. So a declaration
   may also say "exactly when", and its pair is then as good as a pair on a
-  stored field. A declared condition may ask that a list the entity holds
-  contains a value, as in "`watcher_ids` contains the actor's id", where the
-  store can test that. A pattern cannot test a list, and a derived value
-  with such a declaration stands in for it.
-- **Helper fields.** The plugin writes extra fields on an entity when it is
-  saved, worked out from the entity's own fields and from nothing else. The
-  patterns of the policies test a few sets of fields together. For each set,
-  the entity holds one token: a hash of the set's field names and the
-  entity's typed values for them. A pattern left after the known pairs then
-  asks for one token. There are two forms. Where a store can index a list,
-  the tokens are one list, and the policy's condition is "the tokens hold
-  one of these". DynamoDB cannot index a list, and
-  [dynamodb.md](dynamodb.md) section 6 gives the form that works there: a
-  helper attribute of its own for each set of fields, with its own index. A
-  pair that only asks that a field is present needs a token of its own. A
+  stored field. Proposed, and not part of the ruling: a declared condition
+  may ask that a list the entity holds contains a value, as in
+  "`watcher_ids` contains the actor's id", where the store can test that. A
+  pattern cannot test a list, and a derived value with such a declaration
+  stands in for it.
+- **Helper fields.** Ruled (statement 53), where the configuration declares
+  one for a kind of entity: the plugin writes extra fields on an entity when
+  it is saved, worked out from the entity's own fields and from nothing
+  else. The ruling also has it that a helper serves no list until every
+  stored entity has been checked to carry it, and that helpers stand for
+  the patterns of grants alone. What a helper holds is proposed, and so is
+  the rest of this point. The patterns of the policies test a few sets of
+  fields together. For each set, the entity holds one token: a hash of the
+  set's field names and the entity's typed values for them. A pattern left
+  after the known pairs then asks for one token. There are two forms. Where
+  a store can index a list, the tokens are one list, and the policy's
+  condition is "the tokens hold one of these". DynamoDB cannot index a list,
+  and [dynamodb.md](dynamodb.md) section 6 gives the form that works there:
+  a helper attribute of its own for each set of fields, with its own index.
+  A pair that only asks that a field is present needs a token of its own. A
   token says nothing about any actor, so a change of membership rewrites no
   entity. A bit for each fact that patterns test often is smaller, but few
   stores can use an index for a test of bits, so bits serve only once an
@@ -688,17 +748,21 @@ that is sound but not exact costs time and changes no answer.
   how far the store has read, so that a long run which the filter drops is
   passed. It can mark an entity that was refused, so it is sealed. Statement
   17 rules the budget, the short page, the reply with no cursor and the
-  refusal of a number of rows to skip, for a store that reads by key. The
-  meaning of a limit and the rest of this point are proposed.
+  refusal of a number of rows to skip, for a store that reads by key.
+  Statement 51 rules that a read there may be filtered within the budget,
+  and that the budget is set in the configuration. The meaning of a limit
+  and the rest of this point are proposed.
 
 ### Errors
 
 The check of an entity can end in an error, where a name it is passed is
 broken. A method that does not read an entity cannot give the error that the
-plain check would give for it. Proposed: parity is stated for a store in
-which every entity is well named. The plugin keeps the store so by checking
-the names of an entity when it is saved. An entity with a broken name that
-was written round the plugin gives its error only where a method reads it.
+plain check would give for it. Ruled (statement 50): parity is stated for a
+store in which every entity is well named. The plugin keeps the store so by
+checking the names of an entity when it is saved. An entity that was
+written before the plugin was installed, or behind its back, is outside
+what is proved. Such an entity gives its error only where a method reads
+it, and no ruling says more of it.
 
 ### What cannot change an answer
 
@@ -738,11 +802,14 @@ count is too high and its limit gives short pages. The store applies the
 order, the limit and the count only where it makes each test exactly as the
 specification does.
 
-A condition the store cannot express is made weaker before it is sent. A
-store with no "or" is sent one query for each part, or only the pairs that
-all parts share, or "one of" where the parts differ in one field alone. A
-store with no "not" is sent the condition without its exclusions. Each
-weaker condition is still sound, and the specification proves that once.
+Ruled (statement 49): each store declares whether it can test "one of",
+"or" and "not". A condition the store cannot express is made weaker before
+it is sent, which is still sound, and the plain check runs on what is read.
+How a condition is made weaker is proposed. A store with no "or" is sent
+one query for each part, or only the pairs that all parts share, or "one
+of" where the parts differ in one field alone. A store with no "not" is
+sent the condition without its exclusions. The specification is to prove
+once that each weaker condition is sound.
 
 A weaker condition reads more. On a store that reads by key and charges for
 every item read, that is a cost, and at the far end it is a scan of a table.
@@ -785,8 +852,15 @@ names no entity was defined as statement 27 rules it
    Stored policies with open values are done as well: a policy as a list of
    clauses (`Policy.ofClauses`), the acting user's id left open
    (`StoredValue.actingUser`), and the policy that is built for a user
-   (`StoredPolicy.build`). The prepared policy follows. The refusal of a
-   pattern that names a system value of a kind is in step 2.
+   (`StoredPolicy.build`). The prepared policy is done too, in three
+   forms that are each proved to answer as the rule and the entity check
+   do: a router for each clause (`Policy.allows_iff_find`,
+   `Policy.allowsEntity_iff_find`), one router for all the clauses
+   (`Policy.allows_iff_collect`), and one router for a stored policy,
+   prepared once for every user
+   (`StoredPolicy.allows_iff_collect_of_build`). Actors and reach follow.
+   The refusal of a pattern that names a system value of a kind is in
+   step 2.
 2. **The operation context and the policies in force.** The request and its
    identification, the context, "consistent", the completed context, the
    ownership fields, "within", "lies in", "in force", the pinned policy in
@@ -920,7 +994,8 @@ names no entity was defined as statement 27 rules it
   could clear its bound or name another policy as the place's own, and a
   user could name the user's own policy. contexts.md section 5 has those
   writes, and the creation of the record, checked from above. That the
-  policy and the bound are named from above is ruled (statement 42).
+  policy and the bound are named from above is ruled (statement 42), and so
+  is which policy such a record may name (statement 48).
 - **A bounded credential that gets free of its bound.** A request that the
   bound allows may write a credential, write the stored policy that the
   bound names, or leave work that is sent later without the credential.

@@ -1,10 +1,10 @@
 # Handover
 
-Where the work on SenecaAccess stands after the rulings of 2026-12-11 and
-2026-12-12, for whoever takes it up. It is a working paper, as everything
-under `sketch/` is. It adopts nothing of its own: it records what the
-maintainer has ruled. Where it differs from a page it cites, the cited page
-is right.
+Where the work on SenecaAccess stands after the rulings of 2026-12-11,
+2026-12-12 and 2026-12-14, for whoever takes it up. It is a working paper,
+as everything under `sketch/` is. It adopts nothing of its own: it records
+what the maintainer has ruled. Where it differs from a page it cites, the
+cited page is right.
 
 The specification began on 2026-11-26. Its first five pull requests came
 before [the
@@ -38,32 +38,32 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   working papers on waiting for a policy, contexts that add policies,
   loading and building policies, and DynamoDB. What the maintainer has ruled
   of them is adopted. The rest is proposed. Of the Lean that they call for,
-  the check of a message that names no entity is written, and so are two
-  parts of the plan's first step: the refusal of a key given twice, and
-  stored policies with the acting user's id left open. The rest of the
-  first step is not started, and nor are the other eight.
-- **The maintainer ruled on 40 of the plan's 64 questions, on 2026-12-11 and
-  2026-12-12**, the five that shape the rest among them, and those that the
-  first step of the Lean waited on. Three rulings went against what the
-  papers proposed: Seneca's core is not changed, all three sorts of bound
-  are wanted, and a message that names no entity is checked by the rule
-  itself. One more ruling answers a point that the first step of the Lean
-  raised: a user whose id is the text `*`. [Section
-  3](#3-what-the-maintainer-has-ruled) has the rulings.
-- **24 questions wait on the maintainer**, with the rest of the plan's
+  the check of a message that names no entity is written, and so are three
+  parts of the plan's first step: the refusal of a key given twice, stored
+  policies with the acting user's id left open, and the prepared policy,
+  which is the first faster method that the specification states. The last
+  part of the first step, actors and reach, is not started, and nor are
+  the other eight.
+- **The maintainer ruled on 47 of the plan's 64 questions, on 2026-12-11,
+  2026-12-12 and 2026-12-14**, the five that shape the rest among them, and
+  those that the first five steps of the Lean waited on. Three rulings went
+  against what the papers proposed: Seneca's core is not changed, all three
+  sorts of bound are wanted, and a message that names no entity is checked
+  by the rule itself. Two more rulings answer points that the first step of
+  the Lean raised: a user whose id is the text `*`, and an exclusion that
+  leaves a value open. [Section 3](#3-what-the-maintainer-has-ruled) has
+  the rulings.
+- **17 questions wait on the maintainer**, with the rest of the plan's
   question 12, which is ruled in part. [Section 6](#6-the-questions) lists
-  every question, ruled or open. Two points wait beside them, and [section
-  7](#7-what-is-not-verified-and-what-is-least-settled) has both: whether
-  an exclusion may leave a value open, and which policy the record of an
-  organisation, a project or a user may name.
+  every question, ruled or open.
 - **The plugin is not written.**
 
 ## 2. Where everything is
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean` and `StoredExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, the plain check, the prepared policy, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean` and `PreparedExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -419,6 +419,75 @@ that was put forward with the question.
   the acting user is for the kinds of entity that a user alone owns
   ([section 7](#7-what-is-not-verified-and-what-is-least-settled)).
 
+**2026-12-14**
+
+Eight answers, in two dialogs. Each was the choice that was put forward
+with the question. Six answer questions of [section 6](#6-the-questions).
+Two answer points that the earlier rulings had left: where an open value
+may stand, and which policy the record of an organisation, a project or a
+user may name.
+
+- **An exclusion may leave a value open, as a grant may.** "Any expense but
+  the acting user's own" is then written once for every user. One hazard is
+  recorded with it. Where a policy is built with the id as a number and the
+  entities hold it as a text, the exclusion does not apply, and more is
+  allowed. The calling code builds with the id in the form in which the
+  entities hold it. An exclusion that is written by hand on an id has the
+  same hazard. The other choices were that building refuses a stored
+  policy whose exclusion leaves a value open, and that building refuses an
+  id which is not a text wherever a value is left open. The Lean for
+  stored policies allowed such an exclusion already, and the specification
+  says why the hazard is there: it compares an id as a value, and a number
+  is not a text ([Stored policies](../spec/README.md#stored-policies)).
+- **The record of an organisation, a project or a user names only a policy
+  whose fields come from above.** The policy, and the bound, that such a
+  record names carry only the ownership fields that the record's other
+  fields give. The bound of the organisation `o0` then carries no field,
+  and that of the project `p0` may carry `org_id: o0`. So no administrator
+  of `o0` can rewrite the policy behind the bound of `o0`. An organisation
+  that wants one policy for all its members gives it to a role
+  ([contexts.md](access-resolution/contexts.md) section 5). The answer of
+  2026-12-12 had left this open, and
+  [section 7](#7-what-is-not-verified-and-what-is-least-settled) says how.
+- **Each store declares what it can test.** A store declares whether it
+  can test "one of", "or" and "not". For a store that cannot, the condition
+  is made weaker, which is still sound, and the plain check runs on what is
+  read. A store that reads by key declares its keys and indexes, with the
+  attributes that each requires, and may refuse a request that none of
+  them serves (plan question 16;
+  [plan.md](access-resolution/plan.md) section 7).
+- **Parity is stated for a store in which every entity is well named.**
+  The plugin checks the names of an entity on every save. An entity that
+  was written before the plugin was installed, or behind its back, is
+  outside what is proved (plan question 23; plan.md section 6).
+- **A filtered read is allowed, within the budget of the request.** On a
+  store that reads by key, a keyed Query may read more than it returns. The
+  budget bounds the cost: a number of read units and a largest number of
+  Queries, both set in the configuration. The plugin cannot tell a cheap
+  filter from a dear one before the read, so a dear one gives short pages.
+  A list whose page spends a whole budget and cannot move its place on is
+  refused (DynamoDB question 2;
+  [dynamodb.md](access-resolution/dynamodb.md) sections 4 and 5).
+- **The application may pass a record once for a whole list**, where it
+  would pass that same record with every entity of the list. The theorem
+  takes that as a hypothesis, and the application vouches for it. A pair on
+  the record then counts as known before the store is read (plan question
+  24; plan.md section 6).
+- **The plugin writes helper fields where the configuration declares
+  them.** A helper is declared for a kind of entity, under a name that the
+  plugin reserves. On DynamoDB a helper is one string or number with an
+  index of its own. A helper serves no list until every stored entity has
+  been checked to carry it, and helpers stand for the patterns of grants
+  alone (plan question 17 and DynamoDB question 7).
+- **The application may declare a condition for a derived value.** The
+  condition holds whenever the derived value has a given value, and a
+  declaration may say "exactly when". The theorem takes the declaration as
+  a hypothesis: the application vouches for it, and its tests carry it. The
+  final check still runs on every entity that is read. So a wrong
+  declaration can drop an entity from a list, and can never add one. A
+  count that is taken in the store rests on the declaration alone (plan
+  question 18; plan.md section 6).
+
 ## 4. What is done
 
 In SenecaAccess, [#1](https://github.com/senecajs/SenecaAccess/pull/1) to
@@ -461,11 +530,12 @@ CI, and in CI after it.
 - **The plain check as the reference, and the plan**:
   [#31](https://github.com/senecajs/SenecaAccess/pull/31). The four working
   papers: [#32](https://github.com/senecajs/SenecaAccess/pull/32).
-- **The rulings of 2026-12-11 and 2026-12-12**, recorded here and in the
-  working papers: [#33](https://github.com/senecajs/SenecaAccess/pull/33),
-  and those that followed with
-  [#34](https://github.com/senecajs/SenecaAccess/pull/34) and
-  [#36](https://github.com/senecajs/SenecaAccess/pull/36).
+- **The rulings of 2026-12-11, 2026-12-12 and 2026-12-14**, recorded here
+  and in the working papers:
+  [#33](https://github.com/senecajs/SenecaAccess/pull/33), and those that
+  followed with [#34](https://github.com/senecajs/SenecaAccess/pull/34),
+  [#36](https://github.com/senecajs/SenecaAccess/pull/36) and
+  [#37](https://github.com/senecajs/SenecaAccess/pull/37).
 - **The check of a message that names no entity**, as ruled:
   [#34](https://github.com/senecajs/SenecaAccess/pull/34).
 - **A pattern gives each key once**, as ruled, and two patterns are put
@@ -479,6 +549,13 @@ CI, and in CI after it.
   loading.md proposes, and it is not ruled (section 7). It is the second
   part of the first step:
   [#36](https://github.com/senecajs/SenecaAccess/pull/36).
+- **The prepared policy**, the first faster method that the specification
+  states. A policy that can be defined is asked of patrun routers, in
+  three forms: a router for each clause, one router for all the clauses,
+  and one router for a stored policy, which is prepared once for every
+  user. Each is proved to give the answers of the rule and of the entity
+  check. It is the third part of the first step:
+  [#37](https://github.com/senecajs/SenecaAccess/pull/37).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -568,25 +645,26 @@ question that is ruled says so, with the ruling in short, and [section
 that is open says what is proposed for it. The page linked has the argument
 and the other choices.
 
-**40 are ruled**, on 2026-12-11 and 2026-12-12:
+**47 are ruled**, on 2026-12-11, 2026-12-12 and 2026-12-14:
 
-- of the plan's own, 1 to 7, 10, 11, 13, 20, 21, 25 and 26, with 8 and 12
-  in part;
+- of the plan's own, 1 to 7, 10, 11, 13, 16 to 18, 20, 21 and 23 to 26,
+  with 8 and 12 in part;
 - on waiting, 1, 2 and 4;
 - on contexts, all fourteen;
 - on loading, 2 to 5 and 8;
-- on DynamoDB, 1 and 3.
+- on DynamoDB, 1 to 3 and 7.
 
-**24 are open**, with the rest of the plan's question 12:
+**17 are open**, with the rest of the plan's question 12:
 
-- of the plan's own, 9, 14 to 19 and 22 to 24;
+- of the plan's own, 9, 14, 15, 19 and 22;
 - on waiting, 3, 5, 6 and 7, which are also the open part of the plan's
   question 8;
 - on loading, 1, 6 and 7;
-- on DynamoDB, 2 and 4 to 9.
+- on DynamoDB, 4 to 6, 8 and 9.
 
-One ruling answers a point that is not among the 64: a policy with an open
-value is not built for a user whose id is the text `*`.
+Two rulings answer points that are not among the 64: a policy with an open
+value is not built for a user whose id is the text `*`, and an exclusion
+may leave a value open as a grant may.
 
 The five questions that shape the rest are all ruled: the rule for contexts
 (plan question 1), the change to the core (plan question 8), lists by key
@@ -668,16 +746,23 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
 14. **The store's own driver and language.** Proposed: refused, unless a
     permission grants that message by name.
 15. **A refused load by id.** Proposed: it answers as if nothing was found.
-16. **What may the plugin ask of a store?** Proposed: each store declares
-    whether it can test "one of", "or" and "not", and the condition is made
-    weaker for one that cannot. A store that reads by key declares its keys
-    and indexes, and may refuse a request that none of them serves.
-17. **May the plugin write helper fields on entities?** Proposed: yes, where
-    the configuration asks for it, under names the plugin reserves. On
-    DynamoDB a helper is one string or number with an index of its own.
+16. **What may the plugin ask of a store?** Ruled, on 2026-12-14: each
+    store declares whether it can test "one of", "or" and "not". The
+    condition is made weaker for one that cannot, which is still sound, and
+    the plain check runs on what is read. A store that reads by key
+    declares its keys and indexes, with the attributes that each requires,
+    and may refuse a request that none of them serves.
+17. **May the plugin write helper fields on entities?** Ruled, on
+    2026-12-14: yes, where the configuration declares one for a kind of
+    entity, under names the plugin reserves. On DynamoDB a helper is one
+    string or number with an index of its own. A helper serves no list
+    until every stored entity has been checked to carry it, and helpers
+    stand for the patterns of grants alone.
 18. **May the application declare a condition for a derived value?**
-    Proposed: yes. The theorem takes it as a hypothesis, and the
-    application's tests carry it.
+    Ruled, on 2026-12-14: yes, and a declaration may say "exactly when".
+    The theorem takes it as a hypothesis, and the application's tests
+    carry it. The final check still runs on every entity that is read. A
+    count that is taken in the store rests on the declaration alone.
 19. **Does SenecaAccess replace seneca-owner and seneca-perm?** Proposed:
     yes.
 20. **May a pattern give one key twice?** Ruled: no. A policy with such a
@@ -693,10 +778,14 @@ maintainer](access-resolution/README.md#questions-for-the-maintainer).
 22. **What does a remove of every match do where some are refused?**
     Proposed: it removes those that pass and leaves the rest.
 23. **What becomes of a broken name in an entity that is never read?**
-    Proposed: parity is stated for a store in which every entity is well
-    named, and the plugin checks the names on every save.
-24. **May the application pass a record once for a whole list?** Proposed:
-    yes, where it would pass that same record with every entity.
+    Ruled, on 2026-12-14: parity is stated for a store in which every
+    entity is well named, and the plugin checks the names on every save.
+    An entity that was written before the plugin was installed, or behind
+    its back, is outside what is proved.
+24. **May the application pass a record once for a whole list?** Ruled, on
+    2026-12-14: yes, where it would pass that same record with every
+    entity. The theorem takes that as a hypothesis, and a pair on the
+    record counts as known before the store is read.
 25. **Are nine Lean steps, each its own pull request, the right size and
     order?** Ruled: yes, the nine steps in the plan's order. A large step
     may be split into several pull requests, each with its own independent
@@ -812,10 +901,10 @@ From [contexts.md section
     that day: the record itself is created from above, and a list in the
     configuration names the messages for which only a policy that is held
     everywhere is in force. That keeps an organisation's roles from a
-    message whose action is not confined to the context. Proposed with it,
-    and not confirmed: which fields the policy that such a record names
-    may carry
-    ([section 7](#7-what-is-not-verified-and-what-is-least-settled)).
+    message whose action is not confined to the context. Ruled on
+    2026-12-14: the policy, and the bound, that the record of an
+    organisation, a project or a user names carry only the ownership
+    fields that the record's other fields give.
 
 ### 6.4 Loading: eight
 
@@ -855,11 +944,11 @@ From [dynamodb.md section
 1. **Is a list that cannot be keyed refused?** Ruled: yes, before the store
    is read. The caller is told that the list cannot be answered, and the
    operator which index it lacks.
-2. **Is a filtered read allowed, and within what budget?** Proposed: yes,
-   within a budget of read units and a largest number of Queries for each
-   request, both set in the configuration. The ruling on question 3 has each
-   request read within a budget. Whether a read may be filtered, and how the
-   budget is set, are open.
+2. **Is a filtered read allowed, and within what budget?** Ruled, on
+   2026-12-14: yes, within a budget of read units and a largest number of
+   Queries for each request, both set in the configuration. A filter that
+   reads much gives short pages, and a list whose page spends a whole
+   budget and cannot move its place on is refused.
 3. **May a page be short?** Ruled: yes. Each request reads within a budget
    and returns a cursor, so a page may be short or empty without being the
    end. The end of a list is a reply with no cursor, and a number of rows to
@@ -871,8 +960,9 @@ From [dynamodb.md section
    a new interface for planned reads, which that store then implements.
 6. **One table for each kind of entity, or one for all?** Proposed: one for
    each kind, as now.
-7. **Does the plugin write helper attributes?** Proposed: yes, where the
-   configuration declares one for a kind of entity.
+7. **Does the plugin write helper attributes?** Ruled, on 2026-12-14, with
+   the plan's question 17: yes, where the configuration declares one for a
+   kind of entity.
 8. **May the plugin require an attribute on every entity of a kind?**
    Proposed: yes, where an index sorts by it.
 9. **Is the cursor sealed?** Proposed: yes. It can hold the key of an entity
@@ -950,11 +1040,12 @@ From [dynamodb.md section
   refused as well, and is not answered in some other place. The answer
   does not say so in those words. The maintainer confirmed the reading on
   2026-12-12, and the second step of the Lean states it.
-- **How two rulings of 2026-12-12 are read.** Each answer was the choice
+- **How two rulings of 2026-12-12 were read.** Each answer was the choice
   that the papers proposed, and section 3 records each in the words of the
-  answer. Three points go by the paper where the answer's words are
-  shorter. The maintainer confirmed the first two later that day, and the
-  second step of the Lean states them. The third is not confirmed.
+  answer. Three points went by the paper where the answer's words were
+  shorter. The maintainer confirmed the first two later that day, and
+  ruled for the third on 2026-12-14. The second step of the Lean states
+  all three.
   - **The record of an organisation, a project or a user is created from
     above as well.** The answer says that the policy and the bound of such
     an actor are named from above, and that it is what contexts.md
@@ -968,18 +1059,16 @@ From [dynamodb.md section
     that an organisation owns does not carry the kind `user`. So the
     setting is read as one for the kinds of entity that a user alone owns,
     such as a profile or a token.
-  - **Which policy such a record may name is not confirmed.** contexts.md
-    proposes that the policy, and the bound, which the record of an
-    organisation, a project or a user names carry only the ownership
-    fields that the record's other fields give. The bound of `o0` then
-    carries no field, and no administrator of `o0` can rewrite it. The
-    answer does not say so. Its words are that the record of an actor may
-    name a policy whose fields its own scope gives, and the scope of `o0`
-    gives `org_id: o0`. By those words alone the record of `o0` could
-    name, as its bound, a policy that `o0` itself may write. The papers
-    keep the narrower rule, as proposed. It is for the maintainer, and the
-    second step of the Lean does not state which policy a record may name
-    until it is ruled.
+  - **Which policy such a record may name.** contexts.md proposed that
+    the policy, and the bound, which the record of an organisation, a
+    project or a user names carry only the ownership fields that the
+    record's other fields give. The bound of `o0` then carries no field,
+    and no administrator of `o0` can rewrite it. The answer of 2026-12-12
+    did not say so. Its words were that the record of an actor may name a
+    policy whose fields its own scope gives, and the scope of `o0` gives
+    `org_id: o0`. By those words alone the record of `o0` could name, as
+    its bound, a policy that `o0` itself may write. The maintainer ruled
+    for the narrower rule on 2026-12-14.
 - **What refusing a key given twice changed, beyond the words of the
   ruling.** The maintainer ruled on none of these by itself.
   - **The join is in the specification proper.** Two patterns are put
@@ -1058,7 +1147,8 @@ From [dynamodb.md section
   first three (`StoredValue.actingUser`, `StoredPolicy.policy`,
   `StoredPolicy.build`), and it builds no stored policy that cannot be
   defined. What the actor then holds is stated with actors, in the last
-  part of the step. Eight points go further, or are left open.
+  part of the step. Eight points went further, or were left open. One of
+  them is ruled since: a value that is left open in an exclusion.
   - **The flat list of clauses is the form that loading.md proposes**
     (section 1), and that proposal is not ruled. The Lean defines the form
     and proves that it loses nothing
@@ -1067,16 +1157,19 @@ From [dynamodb.md section
     says that the form is its own. The ids, versions and heads of
     loading.md are not in the Lean.
   - **A value can be left open in an excluded pattern**, as in a granted
-    one. The ruling speaks of a stored pattern, and its example is a
-    grant. An exclusion with an open value can fail open, in one way. The
-    id is compared as a value, so a number is not a text. Built for the
-    number 7, "any note but the acting user's own" lets that user save a
-    note that holds its owner as the text `7`. A grant with an open value
-    fails closed there. Where the fact that the exclusion tests was left
-    out, the pair counts as met and every user is refused, as for any
-    exclusion (`StoredPolicy.allowsEntity_policy_iff`). The specification
-    says both, and `StoredExamples.lean` shows them. Whether an exclusion
-    may leave a value open is for the maintainer.
+    one. The ruling of 2026-12-11 speaks of a stored pattern, and its
+    example is a grant. The maintainer ruled on 2026-12-14 that an
+    exclusion may leave a value open as a grant may, with one hazard
+    recorded. An exclusion with an open value can fail open, in one way.
+    The id is compared as a value, so a number is not a text. Built for
+    the number 7, "any note but the acting user's own" lets that user save
+    a note that holds its owner as the text `7`. A grant with an open
+    value fails closed there. So the calling code builds with the id in
+    the form in which the entities hold it. Where the fact that the
+    exclusion tests was left out, the pair counts as met and every user is
+    refused, as for any exclusion
+    (`StoredPolicy.allowsEntity_policy_iff`). The specification says both,
+    and `StoredExamples.lean` shows them.
   - **The refusal for the id `*` covers every open value**, one in an
     exclusion among them. The ruling's reason is that the filled pattern
     would grant what every user owns. A filled exclusion would take more
@@ -1116,6 +1209,43 @@ From [dynamodb.md section
     `StoredPolicy.build` reports the id `*` first, and then what
     `Policy.define` reports. Any error that is true is a right one
     (`BuildError.Holds`, `StoredPolicy.holds_of_build`).
+- **What the prepared policy states, and what it leaves.** No ruling
+  names the forms of a prepared policy. They are what plan.md section 6
+  and loading.md sections 3 and 4 propose. The Lean states each with its
+  theorem, as a faster method is stated before it is implemented. Seven
+  points are left.
+  - **The answers are proved, and the speed is not.** That a router finds
+    a match without reading every pattern is patrun's part, and nothing
+    here states it.
+  - **The forms with one router name the clauses that grant**, and each
+    clause that is named is then asked whether it excludes. How that is
+    asked is not fixed. The form with a router for each clause gives one
+    way.
+  - **For an entity, an exclusion is prepared for a set of keys that was
+    left out** (`Policy.allowsEntity_iff_find`). How many such routers an
+    implementation keeps, and when it builds each, is not fixed.
+  - **An exclusion of a stored policy has no prepared form of its own.**
+    The exclusion of a clause is filled for the user, and is then asked as
+    any exclusion is.
+  - **The order in which `collect` gives its data is not used.** The
+    theorems speak of what is among the data, and of nothing else.
+  - **No policy is prepared that cannot be defined.** With a pattern that
+    gives a key twice, or that has an empty key, a router can answer
+    otherwise than the rule, and `PreparedExamples.lean` shows both. The
+    plain check answers for any policy, so the forms are no substitute for
+    it there. `Policy.define` refuses such a policy, and a stored policy
+    that cannot be defined is not built.
+  - **The conditions are enough, and are not the least.** The proofs use
+    of `Policy.Definable` only that each pattern gives each key once and
+    has no empty key. The forms with one router need that of the granted
+    patterns alone. `Policy.allowsEntity_iff_find` asks that its list of
+    keys agree with what was left out on every key of the policy, where
+    the keys of the excluded patterns would do. And
+    `StoredPolicy.exists_collect_grantRouter_iff` asks that the user's id
+    is not the text `*` where any value is open, where the open values of
+    the granted patterns would do. A reviewer proved the weaker form of
+    the first three, and the proof of the fourth uses no more. The
+    theorems keep the conditions that building a policy gives.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
@@ -1141,10 +1271,10 @@ From [dynamodb.md section
    Each adds its rows to "What is proved" in
    [spec/README.md](../spec/README.md#what-is-proved). The table below says
    which open questions each step waits on. The check of a message that
-   names no entity came before the first step, and is done. So are two
-   parts of step 1: the refusal of a key given twice, and stored policies
-   with open values. The prepared policy is next, and then actors and
-   reach.
+   names no entity came before the first step, and is done. So are three
+   parts of step 1: the refusal of a key given twice, stored policies with
+   open values, and the prepared policy. Actors and reach are next, and
+   they end the step.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -1161,12 +1291,12 @@ The open questions that each Lean step waits on, by the numbers of [section
 
 | Step | Waits on |
 |---|---|
-| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is next |
-| 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. Three of the readings that section 7 gives are confirmed. One is not, and the step leaves it out until it is ruled: which policy the record of an organisation, a project or a user may name |
+| 1. Stored policies, actors and reach | Nothing: contexts 2, 3, 6 and 12 and loading 4, 5 and 8 are ruled. It is done as three pull requests: stored policies, the prepared policy, and actors and reach. The first of them came as two, and both are done: the refusal of a key given twice, and stored policies with open values. The prepared policy is done as well. Actors and reach are next |
+| 2. The operation context and the policies in force, with bounds | No question. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing |
-| 4. The store and conditions | Plan 16 and 23. DynamoDB 2 |
-| 5. The policy's condition | Plan 24 |
-| 6. Declared conditions and helper fields | Plan 17 and 18. DynamoDB 7 and 8 |
+| 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |
+| 5. The policy's condition | Nothing: plan 24 was ruled on 2026-12-14 |
+| 6. Declared conditions and helper fields | DynamoDB 8. Plan 17 and 18 and DynamoDB 7 were ruled on 2026-12-14 |
 | 7. Limits, order and counts | The rest of plan 12. Plan 22. DynamoDB 9 |
 | 8. Kept policies, memberships, entities and answers | Loading 1, 6 and 7. DynamoDB 4 |
 | 9. A worked example | Nothing |
@@ -1205,5 +1335,6 @@ specification.
   definition, the coverage analyses, the rulings, the plan, the working
   papers and this handover as it first
   stood](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The rulings of 2026-12-11, and the work that follows
+- [The rulings of 2026-12-11, 2026-12-12 and 2026-12-14, and the work
+  that follows
   them](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

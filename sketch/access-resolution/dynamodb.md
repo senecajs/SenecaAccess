@@ -5,8 +5,9 @@ on it. It adds detail to [plan.md](plan.md) sections 6 and 7, on a point the
 maintainer raised: the plan has to run on DynamoDB, with every list answered
 from keys and indexes, and no scan of a table. It writes no Lean.
 
-**Rulings of 2026-12-11.** The maintainer ruled on two of this page's
-questions, and [section 14](#14-questions-this-raises) marks them.
+**Rulings of 2026-12-11 and 2026-12-14.** The maintainer ruled on four of
+this page's questions, and [section 14](#14-questions-this-raises) marks
+them.
 
 - A list that cannot be planned as Queries on declared keys is refused
   before anything is read. The caller is told that it cannot be answered,
@@ -14,6 +15,17 @@ questions, and [section 14](#14-questions-this-raises) marks them.
 - Each request reads within a budget and returns a cursor, so a page may be
   short or empty without being the end. The end of a list is a reply with no
   cursor, and a number of rows to skip is refused (question 3).
+- A filtered read is allowed, within the budget of the request: a number of
+  read units and a largest number of Queries, both set in the configuration
+  (question 2, 2026-12-14).
+- The plugin writes a helper attribute where the configuration declares one
+  for a kind of entity (question 7, 2026-12-14).
+
+Three rulings of 2026-12-14 on the plan's own questions bear on this page
+as well. A store that reads by key declares its keys and indexes, with the
+attributes that each requires, and may refuse a request that none of them
+serves. Helper fields are written where the configuration declares them.
+And the application may declare a condition for a derived value.
 
 The scope rule of [contexts.md](contexts.md), which supplies most of the
 keys, is ruled as well. So is the point that an entity which an organisation
@@ -135,7 +147,8 @@ It has to speak of what a Query reads.
 A filtered Query is cheap where its key range is small, and DynamoDB keeps
 no figures that would say so. So the plugin cannot tell a cheap filter from
 a dear one before the read. A budget for each request is what bounds the
-cost.
+cost. Ruled on 2026-12-14 (question 2): a filtered read is allowed, within
+that budget.
 
 ## 5. The planning rule
 
@@ -222,16 +235,17 @@ query matches, within the context, where some clause allows it.
      tests of an earlier one, so it is given once, from the first Query that
      holds it.
 9. **A budget.** A request has a budget of read units, counted as the store
-   reports them, and a largest number of Queries. Both are configuration. A
-   list reads until it has the number asked for, or its key ranges end, or
-   the budget is spent. It then returns what it has, with a cursor. A page
-   that gives nothing can still move the place on, as step 10 says. A list
-   whose page has a whole budget and cannot move the place on is refused,
-   since the next page would do the same. The end of a list is a reply with
-   no cursor. Each call sets `Limit`, since a call reads up to 1 MB without
-   one. `Limit` counts the items read, so it is the number still wanted with
-   a margin for what the filter and the check will drop. A number of rows to
-   skip is refused, since DynamoDB has no offset.
+   reports them, and a largest number of Queries. Both are configuration, as
+   ruled on 2026-12-14 (question 2). A list reads until it has the number
+   asked for, or its key ranges end, or the budget is spent. It then returns
+   what it has, with a cursor. A page that gives nothing can still move the
+   place on, as step 10 says. A list whose page has a whole budget and
+   cannot move the place on is refused, since the next page would do the
+   same. The end of a list is a reply with no cursor. Each call sets
+   `Limit`, since a call reads up to 1 MB without one. `Limit` counts the
+   items read, so it is the number still wanted with a margin for what the
+   filter and the check will drop. A number of rows to skip is refused,
+   since DynamoDB has no offset.
 10. **The cursor.** It holds the place in the list after which the next page
     begins. Everything before the place has been dealt with: given, refused
     by the check, dropped as a duplicate, or dropped by the store's filter.
@@ -653,17 +667,20 @@ not apply IAM, so this was not run.
 
 ## 14. Questions this raises
 
-These add to the questions of [README.md](README.md). Two are ruled, on
-2026-12-11: 1 and 3. The other seven are open.
+These add to the questions of [README.md](README.md). Four are ruled: 1
+and 3 on 2026-12-11, and 2 and 7 on 2026-12-14. The other five are open.
 
 1. **Is a list that cannot be keyed refused?** Ruled: yes, before the store
    is read. The caller is told that the list cannot be answered, and the
    operator which index it lacks.
-2. **Is a filtered read allowed, and within what budget?** Proposed: yes,
-   within a budget of read units and a largest number of Queries for each
-   request, both set in the configuration. The ruling on question 3 has each
-   request read within a budget. Whether a read may be filtered, and how the
-   budget is set, are open.
+2. **Is a filtered read allowed, and within what budget?** Ruled, on
+   2026-12-14: yes, within a budget of read units and a largest number of
+   Queries for each request, both set in the configuration. A filter that
+   reads much gives short pages, and a list whose page spends a whole
+   budget and cannot move its place on is refused. The other choices were
+   to allow only a read that returns every item it reads, and to allow a
+   filtered read only for the kinds of entity that the configuration
+   names.
 3. **May a page be short?** Ruled: yes. Each request reads within a budget
    and returns a cursor, so a page may be short or empty without being the
    end. The end of a list is a reply with no cursor, and a number of rows to
@@ -674,9 +691,10 @@ These add to the questions of [README.md](README.md). Two are ruled, on
    a new interface for planned reads, which that store then implements.
 6. **One table for each kind of entity, or one for all?** Proposed: one for
    each kind, as now. Each kind then has 20 indexes of its own.
-7. **Does the plugin write helper attributes?** Proposed: yes, where the
-   configuration declares one for a kind of entity. Each costs an index, and
-   the writes to it on each save that changes it.
+7. **Does the plugin write helper attributes?** Ruled, on 2026-12-14, with
+   the plan's question 17: yes, where the configuration declares one for a
+   kind of entity. Each costs an index, and the writes to it on each save
+   that changes it.
 8. **May the plugin require an attribute on every entity of a kind?**
    Proposed: yes, where an index sorts by it. Otherwise that index cannot
    serve a list soundly. The attribute counts for a plan once every stored
