@@ -30,7 +30,8 @@ questions, and [section 9](#9-questions-this-raises) marks them.
   again after a minute whatever the numbers say (question 3).
 - A stored pattern may leave a value open for the acting user's id, and for
   that id alone. Building fills it (question 4). A policy that has an open
-  value is not built for a user whose id is the text `*`.
+  value is not built for a user whose id is the text `*`. Ruled on
+  2026-12-14: an exclusion may leave a value open, as a grant may.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
 - The kept copy of a reach holds memberships alone. The scope and the
@@ -339,6 +340,12 @@ an organisation or a project. The Lean defines a stored pattern whose values
 are either a value or the mark, and a function that fills it
 (`StoredValue`, `StoredPattern.fill`). An id is still a value, and never
 part of a key.
+
+Ruled on 2026-12-14: a value may be left open in an exclusion, as in a
+grant. "Any expense but the acting user's own" is then written once for
+every user. The id is compared as a value, so the calling code builds a
+policy with the id in the form in which the entities hold it: where the
+two differ, such an exclusion does not apply.
 
 Ruled on the same day: a policy that has an open value is not built for a
 user whose id is the text `*`. A pattern reads that text as the star, which

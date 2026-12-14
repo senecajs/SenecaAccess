@@ -1,16 +1,17 @@
 # Resolving access quickly, and keeping to the specification
 
-Working papers. The maintainer ruled on 40 of their 64 questions, on
-2026-12-11 and 2026-12-12, and each question says whether it is ruled. What
-is ruled is adopted. The rest is proposed, and nothing of it is adopted. The
-specification under [spec/](../../spec/README.md) takes four things from
-these papers. One is the principle that they serve, [The plain check and
-faster methods](../../spec/README.md#the-plain-check-and-faster-methods).
-The other three are rulings, each stated there as it was ruled: the check
-of a message that names no entity ([Messages that name no
-entity](../../spec/README.md#messages-that-name-no-entity)), the refusal
-of a pattern that gives one key twice ([Keys](../../spec/README.md#keys)),
-and a stored policy that leaves the acting user's id open ([Stored
+Working papers. The maintainer ruled on 47 of their 64 questions, on
+2026-12-11, 2026-12-12 and 2026-12-14, and each question says whether it is
+ruled. What is ruled is adopted. The rest is proposed, and nothing of it is
+adopted. The specification under [spec/](../../spec/README.md) takes four
+things from these papers. One is the principle that they serve, [The plain
+check and faster
+methods](../../spec/README.md#the-plain-check-and-faster-methods). The other
+three are rulings, each stated there as it was ruled: the check of a message
+that names no entity ([Messages that name no
+entity](../../spec/README.md#messages-that-name-no-entity)), the refusal of
+a pattern that gives one key twice ([Keys](../../spec/README.md#keys)), and
+a stored policy that leaves the acting user's id open ([Stored
 policies](../../spec/README.md#stored-policies)).
 
 The maintainer's request of 2026-12-10 set out how access is to be resolved:
@@ -26,7 +27,8 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
-On 2026-12-11 and 2026-12-12 the maintainer ruled on 40 of the questions.
+On 2026-12-11, 2026-12-12 and 2026-12-14 the maintainer ruled on 47 of the
+questions.
 Three rulings went against what these papers proposed: Seneca's core is not
 changed, all three sorts of bound are wanted, and a message that names no
 entity is checked by the rule itself. Each page opens with the rulings that
@@ -108,9 +110,9 @@ the prepared policy (`Policy.allows_iff_collect`).
 
 Each says whether it is ruled. A question that is ruled gives the ruling, of
 2026-12-11 unless it says otherwise, and one that is open gives what the
-plan proposes. Sixteen are ruled: 1 to 7, 10, 11, 13, 20, 21, 25 and 26,
-with 8 and 12 in part. The other ten are open, and each can wait for the
-Lean step it belongs to. [The
+plan proposes. Twenty-one are ruled: 1 to 7, 10, 11, 13, 16 to 18, 20, 21
+and 23 to 26, with 8 and 12 in part. The other five are open, and each can
+wait for the Lean step it belongs to. [The
 handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has each ruling in
 full. [The questions that the reply of 2026-12-10
 adds](#questions-added-by-the-reply) follow the list.
@@ -217,18 +219,29 @@ adds](#questions-added-by-the-reply) follow the list.
     permission grants that message by name.
 15. **A refused load by id.** Proposed: it answers as if nothing was found,
     so that a refusal does not tell that the entity exists.
-16. **What may the plugin ask of a store?** Proposed: each store declares
-    whether it can test "one of", "or" and "not". The condition is made
-    weaker for a store that cannot. A store that reads by key declares its
-    keys and indexes, with the attributes that each requires, and may refuse
-    a request that none of them serves.
-17. **May the plugin write helper fields on entities?** Proposed: yes, where
-    the configuration asks for it for a kind of entity, under names the
-    plugin reserves. On DynamoDB a helper is one string or number with an
-    index of its own, and not a list.
+16. **What may the plugin ask of a store?** Ruled, on 2026-12-14: each
+    store declares whether it can test "one of", "or" and "not". The
+    condition is made weaker for a store that cannot, which is still sound,
+    and the plain check runs on what is read. A store that reads by key
+    declares its keys and indexes, with the attributes that each requires,
+    and may refuse a request that none of them serves. The other choices
+    were to send only pairs of a field and a value, and to narrow a list
+    only where the store tests the whole condition exactly.
+17. **May the plugin write helper fields on entities?** Ruled, on
+    2026-12-14: yes, where the configuration declares one for a kind of
+    entity, under names the plugin reserves. On DynamoDB a helper is one
+    string or number with an index of its own, and not a list. A helper
+    serves no list until every stored entity has been checked to carry it,
+    and helpers stand for the patterns of grants alone. The other choices
+    were no helper fields, and helpers for every kind with no declaration.
 18. **May the application declare a condition for a derived value?**
-    Proposed: yes. The theorem takes it as a hypothesis, and the
-    application's tests carry it.
+    Ruled, on 2026-12-14: yes, and a declaration may say "exactly when".
+    The theorem takes it as a hypothesis, and the application's tests carry
+    it. The final check still runs on every entity that is read, so a wrong
+    declaration can drop an entity from a list and can never add one. A
+    count that is taken in the store rests on the declaration alone. The
+    other choices were no declarations, and a declaration that the plugin
+    also compares with the derived value of each entity it reads.
 19. **Does SenecaAccess replace seneca-owner and seneca-perm?** Proposed:
     yes. In seneca-owner without its role system, a matching ownership field
     is the whole permission, which the request forbids. seneca-perm keeps
@@ -260,12 +273,18 @@ adds](#questions-added-by-the-reply) follow the list.
     refuses the whole remove.
 23. **What becomes of a broken name in an entity that is never read?** The
     plain check gives an error for it, and a faster method that does not
-    read the entity cannot. Proposed: parity is stated for a store in which
-    every entity is well named, and the plugin checks the names on every
-    save.
-24. **May the application pass a record once for a whole list?** Proposed:
-    yes, where it would pass that same record with every entity. A pair on
-    it is then settled before the store is read.
+    read the entity cannot. Ruled, on 2026-12-14: parity is stated for a
+    store in which every entity is well named, and the plugin checks the
+    names on every save. An entity that was written before the plugin was
+    installed, or behind its back, is outside what is proved. The other
+    choices were that no faster method may pass over an entity, and that a
+    list leaves out an entity with a broken name.
+24. **May the application pass a record once for a whole list?** Ruled, on
+    2026-12-14: yes, where it would pass that same record with every
+    entity. The theorem takes that as a hypothesis, and the application
+    vouches for it. A pair on the record is then settled before the store
+    is read. The other choices were a record with each entity only, and
+    only the record of an actor that the completed context names.
 25. **Are nine Lean steps, each its own pull request, the right size and
     order?** Ruled: yes, the nine steps of
     [plan.md](plan.md#8-the-lean-in-order) in their order. A large step may
@@ -285,7 +304,7 @@ adds](#questions-added-by-the-reply) follow the list.
 ## Questions added by the reply
 
 Each page ends with its own questions. Each question there says whether it
-is ruled, and gives the ruling or what the page proposes. Twenty-four of
+is ruled, and gives the ruling or what the page proposes. Twenty-six of
 the 38 are ruled. In short, by each page's own numbers:
 
 - **[interception.md](interception.md#9-questions-this-raises), seven.**
@@ -296,18 +315,18 @@ the 38 are ruled. In short, by each page's own numbers:
   `fatal$`? (6) May the outward list wait as well? (7) Does a task that
   fails with any value refuse the message?
 - **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Ruled:
-  all fourteen, of which 8, 11 and 14 on 2026-12-12. (1) Which rule? (2) Is
-  the user's own policy scoped to the user? (3) Is a group with no scope
-  held where the actor that led to it is held? (4) Is the context checked
-  for consistency alone, and what becomes of one that fails? (5) Does a key
-  of a message that is named as an ownership field have to repeat the
-  completed context? (6) Are there chosen kinds? (7) Are there bounds? (8)
-  Who fills an ownership field on a create? (9) Does a context that names a
-  project also name its organisation? (10) Is the acting user the user of
-  the context, where the context names none? (11) Who may write a
-  membership? (12) Does an entity carry every kind of where it lies? (13)
-  May a stored pattern name a system value of a kind? (14) Who may write a
-  stored policy, and which may an actor own?
+  all fourteen, of which 8, 11 and 14 on 2026-12-12, and what that left of
+  14 on 2026-12-14. (1) Which rule? (2) Is the user's own policy scoped to
+  the user? (3) Is a group with no scope held where the actor that led to it
+  is held? (4) Is the context checked for consistency alone, and what
+  becomes of one that fails? (5) Does a key of a message that is named as an
+  ownership field have to repeat the completed context? (6) Are there chosen
+  kinds? (7) Are there bounds? (8) Who fills an ownership field on a create?
+  (9) Does a context that names a project also name its organisation? (10)
+  Is the acting user the user of the context, where the context names none?
+  (11) Who may write a membership? (12) Does an entity carry every kind of
+  where it lies? (13) May a stored pattern name a system value of a kind?
+  (14) Who may write a stored policy, and which may an actor own?
 - **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 to
   5 and 8. (1) Is a version of a stored policy fixed once written? (2) Does
   the gateway stamp each request with the two numbers? (3) Does a change
@@ -317,12 +336,13 @@ the 38 are ruled. In short, by each page's own numbers:
   the kept copy of a reach? (7) Is the policy number one number? (8) Does
   the reach copy what an actor's record holds?
 - **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Ruled: 1
-  and 3. (1) Is a list that cannot be keyed refused? (2) Is a filtered read
-  allowed, and within what budget? (3) May a page be short? (4) May a list
-  be as out of date as an index? (5) Is seneca-dynamo-store changed, or is a
-  new store written? (6) One table for each kind of entity, or one for all?
-  (7) Does the plugin write helper attributes? (8) May the plugin require an
-  attribute on every entity of a kind? (9) Is the cursor sealed?
+  and 3, and 2 and 7 on 2026-12-14. (1) Is a list that cannot be keyed
+  refused? (2) Is a filtered read allowed, and within what budget? (3) May a
+  page be short? (4) May a list be as out of date as an index? (5) Is
+  seneca-dynamo-store changed, or is a new store written? (6) One table for
+  each kind of entity, or one for all? (7) Does the plugin write helper
+  attributes? (8) May the plugin require an attribute on every entity of a
+  kind? (9) Is the cursor sealed?
 
 ## Sessions
 
