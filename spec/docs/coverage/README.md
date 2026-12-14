@@ -290,10 +290,12 @@ list is there to be checked.
 ## What the analyses share
 
 [`SenecaAccess/Coverage/Basic.lean`](../../SenecaAccess/Coverage/Basic.lean)
-has what more than one analysis uses. It adds nothing to the rule.
+and [`SenecaAccess/Both.lean`](../../SenecaAccess/Both.lean)
+have what more than one analysis uses. Neither adds to the rule.
 
-- **Both.** A token may do only what its own grants and its owner's both
-  allow. A policy has no constructor for that, and needs none:
+- **Both**, which is in the second of them. A token may do only what its
+  own grants and its owner's both allow. A policy has no constructor for
+  that, and needs none:
   `Policy.both` builds the policy from the three constructors there are
   (`Policy.allows_both_iff`). In the entity check it allows an entity
   exactly when both do, with a fact that was left out counted as met in

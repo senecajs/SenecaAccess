@@ -324,17 +324,33 @@ answer questions of this plan and of dynamodb.md.
   `Directory.visibleIn`, `Directory.AllowsMessageIn`), as statements 15,
   21, 22, 25, 29 and 38 rule. It is the first part of the second step of
   section 8.
+- Where a request is, is written as system values, one for each kind of
+  actor (`Kinds.Placed`, `Kinds.placeValues`), and no stored pattern tests
+  one: a policy that names one is refused when it is defined
+  (`Policy.defineIn`), as statement 20 rules. The pinned policy is stated
+  in its two forms (`Policy.pinnedEntity`, `Policy.pinnedMessage`), with a
+  pinned field as statement 40 rules, and the rule for a request in a
+  context is proved to be what the check of one policy answers for the
+  pinned policy of a reach (`Directory.allowsEntityIn_iff_pinnedEntity`,
+  `Directory.allowsOperationIn_iff_pinnedEntity`,
+  `Directory.visibleIn_eq_pinnedEntity`,
+  `Directory.allowsMessageIn_iff_pinnedMessage`). It is the third faster
+  method that the specification states, and the second part of the second
+  step of section 8.
 
 Three things are absent, and this plan adds them.
 
-- There is no bound, no pinned policy and no rule for a write. An entity
-  is read as it is given: nothing completes its ownership fields.
+- There is no bound and no rule for a write. An entity is read as it is
+  given: nothing completes its ownership fields.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
-- No theorem says, in terms of keys, that an answer depends only on the keys
-  a policy names and on which records were passed. The nearest are stated in
-  terms of patterns (`Policy.allows_congr`, `matches_congr`). Caches and
-  partial reads rest on it.
+- No theorem says, in terms of an entity's fields, that an answer depends
+  only on the fields a policy names and on which records were passed.
+  The first theorems of the kind are stated for a query: the rule reads
+  it only at the keys that the policy names, and the entity check there
+  and at whether each of those keys was left out
+  (`Policy.allows_congr_keys`, `Policy.allows_asked_congr`). Caches and
+  partial reads rest on the rest, which is step 3 of section 8.
 
 ## 3. The model to add
 
@@ -896,13 +912,24 @@ names no entity was defined as statement 27 rules it
    needs two conditions more than the paper gives. Its last sentence is
    false of the rule as it is ruled: contexts.md section 6 says why. What
    it is to conform is restated for a request in a context, as far as the
-   specification states the answer yet. The pinned policy with statement
-   4, bounds, the refusal of a system value of a kind, and writes with
-   statement 7 are the parts that follow.
+   specification states the answer yet. The second part is done as
+   well: the system values that say where a request is (`Kinds.Placed`),
+   the refusal of a pattern that names one (`Policy.defineIn`), and the
+   pinned policy in its two forms. Proved with it: statement 4 of
+   contexts.md section 6, for every context and not for a consistent one
+   alone (`Directory.allowsEntityIn_iff_pinnedEntity`,
+   `Directory.allowsMessageIn_iff_pinnedMessage`). It asks three things
+   that the paper does not give, and contexts.md section 6 names them.
+   Bounds, the two lists of the configuration, the system's own messages,
+   and writes with statement 7 are the parts that follow.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from
-   `matches_congr`, `Policy.allows_congr` and `gather_congr_facts`.
+   `matches_congr`, `Policy.allows_congr` and `gather_congr_facts`. Its
+   first theorems are stated with the second part of step 2, which needs
+   them (`SenecaAccess/Depends.lean`): what the rule and the entity check
+   read of a query. What the entity check reads of an entity and of the
+   records is still to state.
 4. **The store and conditions.** The store, a condition and what it is for
    an entity to satisfy one, sound and exact, weaker conditions, and the
    theorem that a sound condition changes no list. For a store that reads by

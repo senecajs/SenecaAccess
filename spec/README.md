@@ -419,8 +419,8 @@ once where the first pattern does, whatever the second repeats
 The keys of the one pattern begin with the keys of the first, in their
 order (`keys_joinPattern`), so a first pattern that gives a key twice keeps
 it twice. The one pattern names no key that the two do not name
-(`keys_joinPattern_subset`). `Policy.both` is built on it: see
-[Coverage](#coverage).
+(`keys_joinPattern_subset`). `Policy.both` is built on it, in
+`SenecaAccess/Both.lean`: see [Coverage](#coverage).
 
 The entity check, and `Policy.check`, are defined for every policy,
 whether it can be defined or not, and say what one that cannot would
@@ -458,9 +458,11 @@ A system value is read from what the core filled, and from nowhere else
 the calling code passes and whatever the message holds
 (`gather_of_system_eq_none`).
 
-This specification names no system value. Which there are, and which
-values each takes, is for Seneca to define. In the Lean the system values
-are an argument of the check, which stands for what the core fills
+This specification names one system value for each kind of actor that
+the configuration names, and no other: see [The system values of a
+context](#the-system-values-of-a-context). Which others there are, and
+which values each takes, is for Seneca to define. In the Lean the system
+values are an argument of the check, which stands for what the core fills
 (`Policy.check`, `systemFacts`, `requestFacts`). The facts about the
 actor that `gather` takes are the system values and the actor's record
 together.
@@ -1200,15 +1202,177 @@ organisations, their projects and roles, a duty that the context switches
 on, and two users. No stored policy there names an organisation or a
 project: each holds where its actor is held.
 
-This section states the rule for a request in a context. Four things that
-bear on a request are not stated yet.
+### The system values of a context
+
+The core writes where a request is as system values. For each kind of
+actor that the configuration names, it writes the system value with the
+kind's name, such as `$org` or `$project`: the id that the completed
+context gives the kind. Where the completed context gives the kind no id,
+that system value has no value. The system values then say where the
+request is (`Kinds.Placed`). `Kinds.placeValues` is what the core writes,
+and what it writes says where the request is, whatever other system
+values the core fills (`Kinds.placed_requestFacts`). A name of a context
+that is not the name of a kind writes nothing, so a context sets no other
+system value.
+
+For a message that names no entity, the completed context has the acting
+user where the context names none, and `$user` is then the acting user. A
+request on an entity is placed by the system values of the chosen kinds
+alone (`Kinds.PlacedChosen`), since a carried kind is read from the
+entity. So the values that are written for a message serve a request on
+an entity as well, where the kind `user` is not a chosen kind
+(`Directory.placedChosen_of_placed_completedFor`).
+
+**No stored pattern tests the context.** A policy names no system value
+of a kind (`Policy.NamesNoKind`). The reason is in the last examples of
+`SenecaAccess/PinnedExamples.lean`. A grant on `$project` would hold only
+where the context names the project, so naming one more kind would allow
+what was refused. An exclusion on `$project` would be escaped, for a
+message, by a context that names no project.
+
+- A policy that names such a value is refused when it is defined.
+  `Policy.defineIn` is `Policy.define` where the configuration names
+  kinds. It gives the policy exactly when the policy can be defined and
+  names no system value of a kind (`Policy.defineIn_eq_ok_iff`).
+  Otherwise it gives an error that is true (`Policy.holds_of_defineIn`,
+  `Policy.KindError.Holds`), and some error is true exactly when the
+  policy is not defined (`Policy.exists_holds_iff_not_defined`). The
+  error `kind` gives the name of the kind.
+- A stored policy that names such a value leaves its actor with no
+  policy, as a stored policy that is not built does
+  (`Policy.ownedByIn`). So the policy that an actor owns names none, and
+  can be defined (`Policy.namesNoKind_ownedByIn`,
+  `Policy.definable_ownedByIn`).
+- Whether a stored policy names such a value does not depend on the user
+  that it is built for (`StoredPolicy.namesNoKind_policy_congr`).
+
+A policy that names no system value of a kind answers alike wherever the
+request is. Two sets of facts about a request that differ only in the
+system values of the kinds (`Kinds.SameApart`) get the same answer: from
+the entity check and the message check of one policy
+(`Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`),
+and from a request in a context (`Directory.allowsEntityIn_congr_placed`,
+`Directory.allowsMessageIn_congr_placed`). A context then changes an
+answer in three ways only: through "within", through the condition on a
+message's own ids, and through which policies are in force. And naming
+more in a context never allows an entity that was refused, whatever the
+core writes for either context (`Directory.AllowsEntityIn.of_more_placed`).
+
+These rest on what an answer reads of a query
+(`SenecaAccess/Depends.lean`). The rule reads a query only at the keys
+that the policy names (`Policy.allows_congr_keys`). The entity check reads
+it there, and at whether each of those keys was left out
+(`Policy.allows_asked_congr`, `leftOut_congr`).
+
+### The pinned policy
+
+The rule asks two things of each actor of the reach: whether the request
+lies in a scope that the actor is held in, and whether the actor's policy
+allows the request. A **pinned policy** puts the first question into the
+policy. It is a policy with the ids of a scope: each granted pattern
+gains a pin for each kind of the scope, and an exclusion gains none. It
+allows a request exactly when the request lies in the scope and the
+policy allows it (`Policy.allowsEntity_pinnedEntity`,
+`Policy.allowsMessage_pinnedMessage`).
+
+A request is placed in two ways, so a pinned policy has two forms.
+
+- **For a request on an entity of a kind** (`Kinds.pinsEntity`,
+  `Policy.pinnedEntity`). A carried kind is pinned on the field by which
+  the kind of entity carries it: the ownership field, or `id` where the
+  entity is the record of an actor of that kind. A chosen kind is pinned
+  on the system value with its name. Where the kind of entity does not
+  carry a kind of the scope, or the scope names a plain kind, the scope
+  has no pins and the pinned policy grants nothing. No entity of the kind
+  lies in such a scope (`Kinds.not_liesIn_of_pinsEntity_eq_none`).
+- **For a message that names no entity** (`pinsMessage`,
+  `Policy.pinnedMessage`). Each kind of the scope is pinned on the system
+  value with its name.
+
+Take a role that is held in the organisation `acme` and the project
+`website`, and whose policy grants `cmd: save`. Its pinned policy grants:
+
+- for an issue, `cmd: save`, `@org_id: acme`, `@project_id: website`;
+- for the record of a project, `cmd: save`, `@org_id: acme`,
+  `@id: website`;
+- for the settings of an organisation, which carry no project, nothing;
+- for a message that names no entity, `cmd: save`, `$org: acme`,
+  `$project: website`.
+
+**A pinned field.** A granted pattern may name a key that is also pinned.
+The two are put together as `Policy.both` puts two patterns together.
+Where the pattern's value agrees with the pin, or is the star, the key is
+kept once with the pin's value. Where the two differ, the pattern is left
+out of that form: it can match nothing that lies in the scope. So no
+pattern of a pinned policy gives a key twice, and a pinned policy can be
+defined where the policy can (`Policy.Definable.pinnedEntity`,
+`Policy.Definable.pinnedMessage`). That asks that the configuration is
+well named: the name of each kind is a name by the grammar of keys, and
+the ownership field of each carried kind is a field name
+(`Kinds.WellNamed`). The pins are then under keys that a policy may name.
+
+**The rule as one policy.** The pinned policy of a reach is the merge,
+over the reach, of the policy of each actor with the ids of a scope that
+the actor is held in (`Directory.pinnedEntity`, `Directory.pinnedMessage`).
+An actor that is held in two scopes gives two. It depends on the user
+and, for an entity, on the kind of entity. It does not depend on the
+context, on the entity or on the message. The rule for a request in a
+context is what the check of one policy answers for it:
+
+- for an entity, the entity is within the context and the entity check
+  allows it (`Directory.allowsEntityIn_iff_pinnedEntity`);
+- for an operation, each entity of the operation is within the context
+  and the check of the operation allows it
+  (`Directory.allowsOperationIn_iff_pinnedEntity`,
+  `Kinds.WithinOperation`);
+- for a list, it shows what the pinned policy shows, of the entities that
+  are within the context (`Directory.visibleIn_eq_pinnedEntity`);
+- for a message that names no entity, the message's own ids repeat the
+  completed context and the message check allows it
+  (`Directory.allowsMessageIn_iff_pinnedMessage`).
+
+So the plain check of one policy, and every faster method that is stated
+for one policy, answers a request in a context. The pinned policy of a
+reach can be defined where the policy of each actor can
+(`Directory.definable_pinnedEntity`, `Directory.definable_pinnedMessage`),
+so it can be prepared ([The prepared policy](#the-prepared-policy)).
+"Within", and the condition on a message's own ids, stay outside the
+policy: they read the context, and the pinned policy does not.
+
+The theorems ask three things.
+
+- **The system values say where the request is** (`Kinds.Placed`). For an
+  entity it is enough that they say which chosen kinds the context gives
+  (`Kinds.PlacedChosen`).
+- **The facts about the request state no ownership field**
+  (`Kinds.StatesNoField`). The entity check reads a field of the entity
+  from the facts about the request first, so a fact under the key of an
+  ownership field would be read in place of the entity's own. What the
+  core writes states none, where the configuration is well named
+  (`Kinds.statesNoField_requestFacts`): it writes the record of the
+  acting user under `@actor.`, and never under the key of a field of the
+  entity.
+- **No scope that an actor of the reach is held in gives a kind the id
+  `*`.** A pin with that id would be read as the star, and would match
+  every id. The rule compares the id as a value. So where the record of
+  an actor carries the text `*` as an id, the pinned policy is not the
+  rule, and the theorems say nothing of it.
+
+For a message, each scope that an actor is held in also names only kinds
+of the configuration. That holds for the scopes that records give
+(`Directory.names_of_heldIn_ofRecords`).
+
+`SenecaAccess/PinnedExamples.lean` pins the policies of
+`SenecaAccess/ContextExamples.lean`, and shows the pinned policy of each
+user's reach, for an issue, for a profile and for a message.
+
+This section states the rule for a request in a context. Three things
+that bear on a request are not stated yet.
 
 - No bound is stated. A request must be allowed by each bound that
   applies to it as well.
 - The messages for which only a policy that is held everywhere is in
   force are not stated.
-- The policy that is built with the ids of a scope is not stated. It
-  gives the same answers from one merge.
 - Nothing keeps an entity true to where it lies. Here an entity is read
   as it is given, and nothing completes its ownership fields or fills
   them from the context.
@@ -1251,9 +1415,12 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-Two faster methods are stated here, and both follow: the prepared policy,
-and a kept copy of a user's reach. A plan for the others, and for the
-contexts and ownership fields they rest on, is in
+Three faster methods are stated here. The pinned policy of a reach is
+under [The pinned policy](#the-pinned-policy), beside the rule that it
+answers for: it merges the policies of a reach once, where the plain
+check finds the policies in force for each entity in its turn. The other
+two follow: the prepared policy, and a kept copy of a user's reach. A plan
+for the others, and for the ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
@@ -1386,7 +1553,7 @@ organisation that the memberships give her.
 | Property                                      | Where                                                  |
 | --------------------------------------------- | ------------------------------------------------------ |
 | A key has one value in a query                | by construction: a query is a function                 |
-| Binary: the answer can be computed            | the `Decidable` instances for `Permission.Permits`, `Policy.Allows`, `Policy.AllowsMessage`, `Policy.AllowsEntity` and `Policy.AllowsOperation`, and for `Directory.AllowsEntityIn`, `Directory.AllowsOperationIn` and `Directory.AllowsMessageIn` |
+| Binary: the answer can be computed            | the `Decidable` instances for `Permission.Permits`, `Policy.Allows`, `Policy.AllowsMessage`, `Policy.AllowsEntity` and `Policy.AllowsOperation`, and for `Directory.AllowsEntityIn`, `Directory.AllowsOperationIn` and `Directory.AllowsMessageIn`. Whether the system values say where a request is, whether a policy names no system value of a kind, and whether a configuration is well named, can each be computed: the `Decidable` instances for `Kinds.Placed`, `Kinds.PlacedChosen`, `Policy.NamesNoKind` and `Kinds.WellNamed` |
 | Default deny                                  | `Permission.not_permits_nil`, `Policy.not_allows_of_grants_eq_nil` |
 | Grants only add, none takes away              | `Permission.Permits.mono`, `Policy.Allows.grant_mono`, `Policy.Allows.union_left` |
 | A permission is a set                         | `Permission.permits_congr`, `Permission.permits_append` |
@@ -1502,6 +1669,17 @@ organisation that the memberships give her.
 | Naming more in a context never allows an entity that was refused, where the context that names more is consistent and gives a chosen kind no more. Naming one more actor of a carried kind is such a change, where the scopes come from records and the configuration names each kind once | `Directory.AllowsEntityIn.of_more`, `Directory.AllowsEntityIn.of_more_carried`, `Directory.Consistent.of_subset`, `Directory.mem_completed_of_subset`, `Kinds.eq_own_of_mem_scope_of_chosen` |
 | Where the context gives every kind of a scope, an entity that is within the context and carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
 | A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
+| What the core writes for a context says where the request is, whatever other system values it fills. The values that are written for a message serve a request on an entity as well, where the kind `user` is not a chosen kind | `Kinds.placed_requestFacts`, `Kinds.Placed.chosen`, `Directory.placedChosen_of_placed_completedFor`, `Kinds.Placed.eq_some_iff`, `Kinds.PlacedChosen.eq_some_iff` |
+| The rule reads a query only at the keys that the policy names. The entity check reads it there, and at whether each of those keys was left out | `Policy.allows_congr_keys`, `Policy.allows_asked_congr`, `leftOut_congr` |
+| Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
+| What an actor owns names no system value of a kind and can be defined, whatever is stored. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
+| A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `gather_congr_acting` |
+| Naming more in a context never allows an entity that was refused, whatever the core writes for either context | `Directory.AllowsEntityIn.of_more_placed` |
+| A pinned policy allows a request exactly when the request lies in the scope and the policy allows it. No entity of a kind lies in a scope that has no pins for the kind | `Policy.allowsEntity_pinnedEntity`, `Policy.allowsMessage_pinnedMessage`, `Kinds.matches_pinsEntity`, `Kinds.matches_pinEntity`, `Policy.matches_pinsMessage`, `Kinds.not_liesIn_of_pinsEntity_eq_none`, `Kinds.mem_pinsEntity` |
+| A pinned policy can be defined where the policy can, in a configuration that is well named, whatever key the policy names that is also pinned | `Policy.Definable.pinnedEntity`, `Policy.Definable.pinnedMessage`, `Policy.Definable.both_grant`, `Policy.KeyedOnce.both_grant`, `Kinds.isPolicyKey_of_pinEntity`, `Kinds.WellNamed.isNameChars`, `Kinds.WellNamed.isFieldName` |
+| The rule for a request in a context is what the check of one policy answers for the pinned policy of the reach: for an entity, an operation and a list beside "within", and for a message beside the condition on its own ids | `Directory.allowsEntityIn_iff_pinnedEntity`, `Directory.allowsOperationIn_iff_pinnedEntity`, `Directory.visibleIn_eq_pinnedEntity`, `Directory.allowsMessageIn_iff_pinnedMessage` |
+| The pinned policy of a reach can be defined where the policy of each actor can | `Directory.definable_pinnedEntity`, `Directory.definable_pinnedMessage` |
+| What the core writes states no ownership field. A scope that an actor is held in, among the scopes that records give, names only kinds of the configuration | `Kinds.statesNoField_requestFacts`, `Directory.names_of_heldIn_ofRecords`, `Directory.names_of_handsOn_ofRecords`, `Directory.names_of_scope_ofRecords`, `Kinds.mem_names_of_kind`, `Kinds.mem_names_of_sort`, `Kinds.mem_of_kind` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1576,9 +1754,10 @@ anything beyond Lean's three standard axioms: `propext`,
   works out each derived value, for each check, and the check takes the
   value it is given. What a derived value means, and that it is worked out
   rightly, is outside this spec.
-- This specification names no system value. Which values Seneca
+- This specification names one system value for each kind of actor, which
+  says where a request is, and no other. Which other values Seneca
   establishes about a request, under which `$` keys, and that the core
-  fills them rightly, is outside this spec.
+  fills each of them rightly, is outside this spec.
 - The facts about the actor are the system values, under `$`, and the
   fields of the actor's record, under `@actor.`. The facts about the
   entity are its own fields, the fields of each record it is passed with,
@@ -1604,12 +1783,20 @@ anything beyond Lean's three standard axioms: `propext`,
   stated, nor the messages for which only a policy that is held
   everywhere is in force. An entity is read as it is given: nothing
   completes its ownership fields, fills them from the context, or says
-  that an entity carries the whole of where it lies. How the context
-  reaches a check is not stated. Nor is it stated that the facts about
-  the actor which a check is passed are those of the user whose reach is
-  read. How a kept copy of a reach is kept as memberships and records
-  change is not stated either, and a configuration of kinds is not
-  checked.
+  that an entity carries the whole of where it lies. The context reaches
+  a check of one policy as system values, and that is stated as a
+  condition (`Kinds.Placed`): that the core writes them so, and how the
+  context reaches the core, is not stated. Nor is it stated that the
+  facts about the actor which a check is passed are those of the user
+  whose reach is read. How a kept copy of a reach is kept as memberships
+  and records change is not stated either. A configuration of kinds is
+  not checked: that it is well named (`Kinds.WellNamed`) is a condition
+  of the theorems that need it.
+- The pinned policy is proved to be the rule only where no scope that an
+  actor of the reach is held in gives a kind the id `*`. What becomes of
+  a record that carries that text as an id is not stated. Until it is,
+  the plain check is the answer there, and the pinned policy is not
+  built.
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
@@ -1677,15 +1864,16 @@ rules, builds it with the rule as it stands, and says what share of the
 rules a policy decides. The examples are proofs, under
 `SenecaAccess/Coverage/`.
 
-`SenecaAccess/Coverage/Basic.lean` has what the analyses share. A policy
-that allows what two policies both allow can be built from the three
+The analyses share two modules. `SenecaAccess/Both.lean` has the policy
+that allows what two policies both allow. It can be built from the three
 constructors there are (`Policy.both`, `Policy.allows_both_iff`), and the
 same holds for an entity and for a message that names no entity
 (`Policy.allowsEntity_both_iff`, `Policy.allowsMessage_both_iff`). It puts
 each pattern that the one grants with each pattern that the other grants,
 as one pattern (`joinPattern`), and keeps the exclusions of both as they
 are written. So it can be defined where the two policies can
-(`Policy.Definable.both`). It also states limits that the analyses meet:
+(`Policy.Definable.both`). The pinned policy is built with it too.
+`SenecaAccess/Coverage/Basic.lean` states limits that the analyses meet:
 
 | Limit | Where |
 | ----- | ----- |
@@ -1716,6 +1904,9 @@ are written. So it can be defined where the two policies can
   may not name, or one that a pattern gives twice.
   `StoredPolicy.build` gives `Except BuildError Policy`: the policy built
   for the user, or the reason that none is built.
+  `Policy.defineIn` gives `Except Policy.KindError Policy`: the policy
+  given back, or `.error error`, which is an error of `Policy.define` or
+  names a kind whose system value the policy names.
 - `open Patrun` near the top of each file lets it use patrun's names
   without the prefix: there `Matches` is `Patrun.Matches`.
 - A `Query` is a function. `query key` is the value the query gives the
@@ -1743,18 +1934,20 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/StoredExamples.lean` is proved `by decide`, which runs the
   decision procedure and accepts the answer only if it is the one stated.
   So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
-  `collect`, and each one in `SenecaAccess/ReachExamples.lean` and
-  `SenecaAccess/ContextExamples.lean` that walks no memberships.
+  `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
+  `SenecaAccess/ContextExamples.lean` and
+  `SenecaAccess/PinnedExamples.lean` that walks no memberships.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
   within its depth of recursion. An example that asks `collect` of a
   router is proved in the same way: `collect` sorts what it gives, and
   `decide` does not unfold the sort. So is an example of
-  `SenecaAccess/ReachExamples.lean` or `SenecaAccess/ContextExamples.lean`
-  that walks the memberships, which is more than `decide` unfolds within
-  that depth. Three examples of the first file and two of the second
-  apply a theorem instead.
+  `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`
+  or `SenecaAccess/PinnedExamples.lean` that walks the memberships, which
+  is more than `decide` unfolds within that depth. Three examples of the
+  first file, two of the second and two of the third apply a theorem
+  instead.
 
 ## Checking the spec
 
@@ -1781,4 +1974,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

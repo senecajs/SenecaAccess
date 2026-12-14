@@ -225,8 +225,9 @@ A stored policy becomes a policy of the specification in three moves.
    that a policy may not name is refused with an error, and so is one with
    a pattern that gives one key twice, as ruled on 2026-12-11
    (`Policy.define_eq_ok_iff`, `Policy.Definable`). One more refusal is
-   ruled, and is not yet in the Lean: a pattern that names a system value
-   of a kind.
+   ruled: a pattern that names a system value of a kind. The specification
+   states it where the configuration names kinds (`Policy.defineIn`,
+   `Policy.defineIn_eq_ok_iff`).
 3. Each granted pattern is given the ids of a scope that the actor is held
    in, once for each such scope. A granted pattern may already name a field
    that this move pins. Where the values agree, nothing is added. Where they
@@ -236,9 +237,12 @@ A stored policy becomes a policy of the specification in three moves.
    message that names no entity, pinned on the system values of the
    completed context. The other is for a request on an entity. It is built
    for the kind of entity, and pinned on the fields by which that kind of
-   entity carries each kind of the scope. To prove, for each form: the
-   pinned policy allows a request exactly when the request lies in the scope
-   and the policy as stored allows it.
+   entity carries each kind of the scope. The specification proves, for
+   each form, that the pinned policy allows a request exactly when the
+   request lies in the scope and the policy allows it
+   (`Policy.allowsEntity_pinnedEntity`,
+   `Policy.allowsMessage_pinnedMessage`). It proves that for a scope which
+   gives no kind the id `*`.
 
 The first two moves are also made when a policy is written to the store, so
 a policy that cannot be defined is never stored. They are made again when it
