@@ -1497,10 +1497,12 @@ goes on with the others. A bound takes away, so leaving it out would
 allow more.
 
 **Where the bound of a place applies.** It applies to a request that lies
-in the scope of the place, as the ruling has it. An entity that names a
-place lies in that scope only where it carries every kind that the scope
-gives. Three sorts of entity name a place and lie outside its scope, and
-the bound of the place does not apply to them.
+in the scope of the place. An entity that names a place lies in that scope
+only where it carries every kind that the scope gives. Three sorts of
+entity name a place and lie outside its scope, and the bound of the place
+does not apply to them. A later ruling has the bound of every place that
+an entity names apply, and [Scope](#scope) says that this page does not
+state it yet.
 
 - An entity of a kind that carries the project and not the organisation,
   where the scope of the project gives the organisation.
@@ -2095,6 +2097,26 @@ anything beyond Lean's three standard axioms: `propext`,
   Until it is, the rule itself is the answer there, and the pinned policy
   with its guard is not built for such a reach
   (`Directory.AllowsEntityPinned`, `Directory.AllowsMessagePinned`).
+- Four rulings of the maintainer are not stated here yet, and this page
+  states an earlier reading in the place of each.
+  [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
+  them as its statements 55, 56, 58 and 63.
+  - A message's own ids are to be compared with the context as it was
+    sent. This page compares them with the completed context
+    (`Kinds.Repeats`).
+  - An actor whose id is the text `*`, or whose record gives a kind that
+    text as its id, is to count as having no record, and such a user is
+    to be allowed nothing. This page refuses to build a policy that has
+    an open value for such a user (`StoredPolicy.build`), builds one
+    that has none, and guards the pinned policy
+    (`Directory.NoStarId`).
+  - A context that names a kind which is neither carried nor chosen is to
+    be not consistent. This page completes such a context from the
+    record of the actor that it names (`Directory.Consistent`).
+  - The bound of every place that an entity names is to apply, with the
+    bound of every place that the records of those places give. This
+    page applies the bound of a place to what lies in its scope
+    (`Directory.entityBounds`).
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
