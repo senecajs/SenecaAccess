@@ -318,6 +318,9 @@ structure EntityKind where
   /-- The kind of actor that an entity of this kind is the record of, where
   it is the record of an actor. -/
   recordOf : Option String := none
+  /-- Whether the kind is on the configuration's list of the kinds of entity
+  that no request made with a bounded credential may write. -/
+  closed : Bool := false
   deriving DecidableEq, Repr
 
 namespace Kinds
