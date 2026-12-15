@@ -121,19 +121,25 @@ What is proved of them:
   is consistent and gives a chosen kind no more
   (`Directory.AllowsEntityBounded.of_more`).
 
-This module does not state writes. Nothing here completes the ownership
-fields of an entity, and a write that names a policy or a bound is checked
-as any other write is. Two things follow until writes are stated.
+This module does not state saves. `SenecaAccess/Saves.lean` does. Nothing
+here completes the ownership fields of an entity, and a write that names a
+policy or a bound is checked here as any other write is. Two things follow
+for the rule of this module alone.
 
 - The record of an organisation or a project names its own place, by its
   `id`. So the create of such a record is refused here, whoever asks with
-  an identification: the place has no record yet. The part on writes
-  places such a create by the record's other ownership fields alone.
+  an identification: the place has no record yet. A save places such a
+  create by the record's other ownership fields alone
+  (`EntityKind.placedFor`).
 - The bound of a place applies where the request lies in the scope of the
   place. An entity that names a place, and does not carry every kind that
   the scope of the place gives, lies outside that scope, and the bound of
-  the place does not apply to it. The part on writes refuses the save of
-  such an entity.
+  the place does not apply to it. A save refuses an entity that names such a
+  place by an ownership field (`Directory.Complete`,
+  `Directory.Complete.liesIn_owner`). For a record that is placed by its own
+  `id` as well, that holds where the kind which the entity is the record of
+  is carried by no ownership field
+  (`Directory.Complete.liesIn_owner_placed`).
 -/
 
 namespace SenecaAccess

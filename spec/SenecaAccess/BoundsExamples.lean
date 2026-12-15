@@ -133,8 +133,9 @@ def scratchShut : Limits :=
 the place.** The record of the project `scratch` names a user, so the scope
 of the project gives that user. An issue of `scratch` carries no user, and
 lies outside that scope. The project is a place of the issue, and its bound
-does not apply: bob saves the issue, though the project is shut. Nothing in
-this part keeps such an issue out of the store. The part on writes does. -/
+does not apply: bob saves the issue, though the project is shut. The rule
+with bounds keeps no such issue out of the store. A save does: the issue is
+not complete (`SenecaAccess/SavesExamples.lean`). -/
 example : kinds.places issue scratchIssue = [acme, scratch] := by decide
 example : dir.entityBounds kinds scratchShut asBob [] issue scratchIssue = [] := by decide
 example : dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
@@ -177,8 +178,8 @@ def websiteRecord := queryOf [("@id", "website"), ("@org_id", "acme")]
 record names its own place by its `id`, and a new project has no record
 yet. So the create is allowed by the rule and refused with bounds, though
 no record names a bound. The update of the record of a project that has
-one is allowed. The part on writes places such a create by the record's
-other ownership fields alone. -/
+one is allowed. A save places such a create by the record's other ownership
+fields alone (`EntityKind.placedFor`). -/
 example : kinds.places projectRecord newProject = [acme, ⟨"project", "fresh"⟩] := by decide
 example : dir.AllowsOperationIn kinds administrators bob [] projectRecord saving facts
     (.create newProject) := by decide +kernel

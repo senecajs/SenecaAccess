@@ -435,7 +435,8 @@ names may carry. The other points are proposed.
   memberships there adds a member to `p0`, and a user's own policy, where
   it grants that save, adds a member to the user. The other choices were
   that such a membership carries only what lies above the actor, and that
-  the membership of a user alone does.
+  the membership of a user alone does. The Lean has it so
+  (`Directory.CarriesScopeOf`).
 - **A stored policy is an entity, and its write is checked where it lies.**
   It carries the ownership fields of the organisation that wrote it, or none
   where the installation offers it to every organisation. So an
@@ -457,8 +458,8 @@ names may carry. The other points are proposed.
   with it: a record may name only a policy that is stored when the record
   is saved, and a save that names one which is not stored is refused. A
   name that leads nowhere could come to lead somewhere later, when someone
-  else stores a policy under that id. The Lean states neither yet: the
-  refusal of the save comes with its part on writes.
+  else stores a policy under that id. The Lean refuses the save
+  (`Kinds.NamedFromAbove`), and does not state the test at a read yet.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
@@ -468,15 +469,18 @@ names may carry. The other points are proposed.
   policy and the bound of such a record are named from above, and the record
   is created from above. So a write that creates such a record, or that
   changes either field, is checked with the record placed by its other
-  ownership fields alone. That holds for the policies in force and
-  for the bounds that apply. For that check no kind is pinned on `id`, and
-  the policy of an actor is left out for every scope it is held in that
-  gives the record's own kind. So a role of the organisation creates a
-  project, names its policy and sets its bound, and no role of the project
-  changes either. Only a policy that is held everywhere creates an
-  organisation or a user, or names the policy or the bound of one. Without
-  this rule, the administrator of a suspended organisation clears its
-  bound. A user who may edit the user's own record names a policy that
+  ownership fields alone. That holds for the policies in force and for the
+  bounds that apply. For that check no kind is pinned on `id`, and the
+  policy of an actor is left out for every scope it is held in that gives
+  the record's own kind. So a role of the organisation creates a project,
+  names its policy and sets its bound, and no role of the project changes
+  either by such a write. Only a policy that is held everywhere creates an
+  organisation or a user, or names the policy or the bound of one. The
+  ruling names those writes. Two more are checked in the same way, by the
+  rulings of 2026-12-15 that end this point: the remove of such a record,
+  and an update that changes an ownership field of it, which moves it.
+  Without this rule, the administrator of a suspended organisation clears
+  its bound. A user who may edit the user's own record names a policy that
   grants everything, and that policy is in force for the user's messages in
   every context that names no other user. And a role that may only rename a
   project names an administrator's policy as the project's own. Ruled on
@@ -494,13 +498,25 @@ names may carry. The other points are proposed.
   closes that. Ruled on 2026-12-15: the remove of such a record is checked
   from above as well, as its create is, since a remove takes the record's
   bound away with the record. So a role of the organisation removes a
-  project, and no user's own policy removes the user's record. And an
-  update that changes an ownership field of the record of a project or a
-  user, which moves it, is checked from above where the record lies and
-  where it will lie. Checked as any update is, a user with a role of a
-  project and a role of a second organisation could move the project
-  there, name its policy, and move it back, with nothing held above the
-  project.
+  project, and no user's own policy removes the user's record. And an update
+  that changes an ownership field of the record of a project or a user,
+  which moves it, is checked from above where the record lies and where it
+  will lie. Checked as any update is, a user with a role of a project and a
+  role of a second organisation could move the project there, name its
+  policy, and move it back, with nothing held above the project. The Lean
+  places both so (`EntityKind.placedFor`, `Kinds.Moves`). What it proves is
+  that the policy which allows such a write is held in a scope of the kinds
+  that the record carries by its other ownership fields, and of chosen kinds
+  (`Kinds.CarriedOrChosen`). For the record of a project that is a policy of
+  its organisation, or one that is held everywhere, and for the record of an
+  organisation or a user it is one that is held everywhere, under two
+  conditions. The configuration has no chosen kind: with one, a policy that
+  is held in a scope of that kind alone makes the same writes, where the
+  context gives the scope. And each record carries no more than those words
+  take it to carry: the record of a project the organisation alone, and the
+  record of an organisation or a user no other ownership field. Where a
+  configuration has the record of a project carry a user as well, against
+  the next point, the user's own policy makes them.
 - **The kind `user` is a dimension of its own.** Ruled on 2026-12-11
   (question 2), but for the report that ends this point, which stays
   proposed. A user lies in no organisation. So a user's own policy is in
@@ -617,9 +633,13 @@ does whatever the scopes of the reach hold
 7. Take a write that creates the record of an organisation, a project or a
    user, or that changes the field which names its policy. It is allowed
    only by the policy of an actor held in a scope that does not give the
-   record's own kind. So no role of a place names the policy of that place,
-   and no user's own policy lets the user choose it. Where bounds are
-   adopted, the same holds of a field that names a bound.
+   record's own kind. So no role of a place names the policy of that place
+   by such a write, and no user's own policy lets the user choose it. Where
+   bounds are adopted, the same holds of a field that names a bound. The
+   statement is of one write. For it to hold of what a user can bring about
+   in several writes, the write that moves such a record, and the write that
+   removes it, are made from above as well, as was ruled on 2026-12-15. The
+   Lean places them so.
 
 **With the guard list and the bounds.** The third part of the second step
 of the Lean adds them (`SenecaAccess/Bounds.lean`). For a request that
@@ -643,7 +663,32 @@ carries an identification they only take away.
   the reach, with the bounds that apply, answers as the rule does with
   them (`Directory.allowsEntityBounded_iff_pinnedEntity`,
   `Directory.allowsMessageBounded_iff_pinnedMessage`).
-- Statement 7 is for the part on writes.
+- Statement 7 is proved in the fourth part, on saves
+  (`SenecaAccess/Saves.lean`). A create, and an update that changes a
+  field which names a policy or a bound, is checked with the record
+  placed by its other ownership fields alone. Where such a save is
+  allowed, the policy of an actor that the user's reach holds in a scope
+  which does not give the record's own kind allows it
+  (`Directory.AllowsSave.heldIn_above_of_create`,
+  `Directory.AllowsSave.heldIn_above_of_renames`). The theorems ask that
+  the kind of entity carries the record's own kind by no ownership
+  field, and that the kind is not chosen. The actor is not the user,
+  where the user's own scope gives the kind
+  (`Directory.ne_user_of_heldIn_of_not_gives`). The configuration lists
+  the fields that name a policy or a bound together, so the statement
+  holds of a field that names a bound as it holds of one that names a
+  policy. No other update names one. An update that is allowed stores an
+  entity with the `id` of the stored one (`Directory.SameEntity`), and it
+  either keeps each naming field and each ownership field or is allowed from
+  above (`Directory.AllowsSave.kept_or_above`). The rule on the `id` is the
+  specification's own: without it, a role in each of two places stores the
+  record of one under the `id` of the other. A remove, and an update that
+  changes an ownership field, are placed from above as a create is, as was
+  ruled on 2026-12-15
+  (`Directory.AllowsOperationPlaced.heldIn_above_of_remove`,
+  `Directory.AllowsSave.heldIn_above_of_moves`): without that, the three
+  writes of section 5 end where the one update is refused. Each theorem is
+  of one write, and nothing is proved of a sequence of writes.
 
 ## 7. Bounds
 

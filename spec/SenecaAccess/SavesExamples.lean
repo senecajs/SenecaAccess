@@ -1,0 +1,633 @@
+import SenecaAccess.Saves
+import SenecaAccess.BoundsExamples
+
+/-!
+# Worked examples: saves
+
+The organisations, projects, roles and users of the examples for a request
+in a context (`SenecaAccess.ContextExamples`), with the bounds of
+`SenecaAccess.BoundsExamples`, and the saves that they make. The build
+checks every example, so it fails if any of them is false. An example that
+walks the memberships is proved by `decide +kernel`, a few apply a theorem,
+and the others are proved by `decide`.
+-/
+
+namespace SenecaAccess.SavesExamples
+
+open Patrun ContextExamples BoundsExamples
+
+/-! ## An entity carries every kind of where it lies -/
+
+/-- An issue as a client may send it, with the project alone. -/
+def bareIssue := queryOf [("@id", "i5"), ("@project_id", "website")]
+
+/-- **The ownership fields are filled from the records.** The issue names
+the project `website`, whose record gives the organisation `acme`. As it is
+sent the issue is not complete, and as it is filled it is. -/
+example : dir.completion kinds issue bareIssue "@org_id" = some "acme" := by decide
+example : dir.completion kinds issue bareIssue "@project_id" = some "website" := by decide
+example : ¬ dir.Complete kinds issue bareIssue := by decide
+example : dir.Complete kinds issue (dir.completion kinds issue bareIssue) := by decide
+
+/-- A complete entity is filled with nothing. -/
+example : dir.Complete kinds issue websiteIssue := by decide
+example : dir.completion kinds issue websiteIssue = websiteIssue :=
+  Directory.completion_of_complete (by decide)
+
+/-- **The fields disagree with the records.** The issue names the project
+`website` and the organisation `initech`, and the record of the project
+gives `acme`. The value that was sent is kept, and the issue is not
+complete. -/
+example : dir.completion kinds issue crossedIssue "@org_id" = some "initech" := by decide
+example : ¬ dir.Complete kinds issue (dir.completion kinds issue crossedIssue) := by decide
+
+/-- **An actor that the fields name has no record.** No record is kept for
+the project `intranet`. -/
+example : ¬ dir.Complete kinds issue initechIssue :=
+  Directory.not_complete_of_no_record (owner := ⟨"project", "intranet"⟩) (by decide)
+    (by decide)
+
+/-- **The kind of entity has no field for a kind that the records give.**
+The record of the project `scratch` names a user, and an issue carries no
+user. A note carries the project and not the organisation, and the record
+of `website` gives the organisation. -/
+example : ¬ dir.Complete kinds issue scratchIssue := by decide
+example : ¬ dir.Complete kinds note websiteNote := by decide
+
+/-- A kind of entity that carries the organisation, the project and a
+user. -/
+def task : EntityKind := { carries := ["org", "project", "user"] }
+
+/-- A task as a client may send it, with the project `scratch` alone. -/
+def bareTask := queryOf [("@id", "t1"), ("@project_id", "scratch")]
+
+/-- A task of `scratch` is filled with the organisation and with the user
+that the record of the project names, and is then complete. -/
+example : dir.completion kinds task bareTask "@org_id" = some "acme" := by decide
+example : dir.completion kinds task bareTask "@user_id" = some "bob" := by decide
+example : dir.Complete kinds task (dir.completion kinds task bareTask) := by decide
+
+/-! ### The records are read once -/
+
+/-- A user whose record names the project `website`, and not the
+organisation of that project. -/
+def dave : Actor := ⟨"user", "dave"⟩
+
+/-- The directory with that user. -/
+def withDave : Directory :=
+  Directory.ofRecords kinds
+    (fun actor => if actor = dave then some [("project_id", "website")] else records actor)
+    memberships
+
+/-- A task as a client may send it, with the user `dave` alone. -/
+def daveTask := queryOf [("@id", "t2"), ("@user_id", "dave")]
+
+/-- **The records are read once.** The record of `dave` gives the project,
+and the task is filled with it. The record of the project gives the
+organisation, and that record is not read: the task as filled names the
+project and no organisation, and is not complete. So such a save is
+refused, and is not stored half filled. -/
+example : withDave.completion kinds task daveTask "@project_id" = some "website" := by decide
+example : withDave.completion kinds task daveTask "@org_id" = none := by decide
+example : ¬ withDave.Complete kinds task (withDave.completion kinds task daveTask) := by
+  decide
+
+/-! ## The stored policies, and the fields that name one -/
+
+/-- The ownership fields that each stored policy carries. One policy
+carries none, one is of the organisation `acme`, one is of the project
+`website`, and one is of the organisation `initech`. -/
+def policyFields (id : Value) : Option Scope :=
+  ([("p-open", []),
+    ("p-acme", [("org", "acme")]),
+    ("p-website", [("org", "acme"), ("project", "website")]),
+    ("p-initech", [("org", "initech")])] : List (Value × Scope)).lookup id
+
+/-! ## A create is filled, and then checked -/
+
+/-- A new issue as a client may send it, with no ownership field. -/
+def newIssue := queryOf [("@id", "i6")]
+
+/-- The context of the project `website`. -/
+def inWebsite : Scope := [("org", "acme"), ("project", "website")]
+
+/-- **A create is filled from the completed context.** In the context of
+the project `website`, a new issue is stored with the organisation and the
+project. -/
+example : dir.toStore kinds alice inWebsite issue (.create newIssue) "@org_id" = some "acme" := by
+  decide
+example : dir.toStore kinds alice inWebsite issue (.create newIssue) "@project_id" =
+    some "website" := by decide
+
+/-- **The entity as it will be stored is the one checked.** The policy of
+the developers of `website` grants a save, and alice is one of them. The
+issue as it is sent carries neither the organisation nor the project, so it
+is not within the context, and the request is refused. As it is filled it
+lies in the project, and the save is allowed. -/
+example : ¬ dir.AllowsOperationBounded kinds forAlice noLimits asAlice inWebsite issue saving
+    facts (.create newIssue) := by decide +kernel
+example : dir.AllowsSave kinds forAlice noLimits policyFields asAlice inWebsite issue saving
+    facts (.create newIssue) := by decide +kernel
+
+/-- The project `website` is frozen in the limits of the examples for
+bounds, and the bound of a place binds a save as it binds any request. -/
+example : ¬ dir.AllowsSave kinds forAlice limits policyFields asAlice inWebsite issue saving
+    facts (.create newIssue) := by decide +kernel
+
+/-- A new issue that the client sends with the project `api`. -/
+def newApiIssue := queryOf [("@id", "i7"), ("@project_id", "api")]
+
+/-- **A value that the client gives is kept, and must still lie within the
+context.** The issue keeps the project `api`, which is not the project of
+the context, and the save is refused. -/
+example : dir.toStore kinds alice inWebsite issue (.create newApiIssue) "@project_id" =
+    some "api" := by decide
+example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice inWebsite issue saving
+    facts (.create newApiIssue) :=
+  Directory.not_allowsSave_create_of_differs (pair := ("project", "website"))
+    (field := "project_id") (id := "api") (by decide) (by decide) (by decide) (by decide)
+
+/-- **With no context nothing is filled.** The new issue carries nothing.
+Alice holds no policy everywhere, so her save is refused. Bob is one of the
+administrators, a group with no scope whose policy grants everything, and
+his save is allowed. -/
+example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] issue saving facts
+    (.create newIssue) := by decide +kernel
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] issue saving
+    facts (.create newIssue) := by decide +kernel
+
+/-! ### The acting user -/
+
+/-- A kind of entity that a user alone owns, configured to be filled from
+the acting user. -/
+def ownProfile : EntityKind := { carries := ["user"], fillsUser := true }
+
+/-- A new profile as a client may send it. -/
+def newProfile := queryOf [("@id", "pr1")]
+
+/-- **`user_id` is filled from the acting user only where the kind of
+entity says so.** With the setting, alice's new profile is stored with her
+id, and her own policy allows the save. Without it nothing is filled, the
+profile carries no user, and her own policy is not in force for it. -/
+example : dir.toStore kinds alice [] ownProfile (.create newProfile) "@user_id" =
+    some "alice" := by decide
+example : dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] ownProfile saving
+    facts (.create newProfile) := by decide +kernel
+example : dir.toStore kinds alice [] profile (.create newProfile) "@user_id" = none := by
+  decide
+example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] profile saving
+    facts (.create newProfile) := by decide +kernel
+
+/-! ## A save that is not complete is refused -/
+
+/-- **What the part on bounds left open.** An issue of the project
+`scratch` carries no user, though the record of the project names one. With
+bounds alone bob saved it while the project was shut. As a save it is
+refused: it is not complete. -/
+example : dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
+    facts (.create scratchIssue) := by decide +kernel
+example : ¬ dir.AllowsSave kinds administrators scratchShut policyFields asBob [] issue saving
+    facts (.create scratchIssue) := by decide +kernel
+
+/-- The same for a note of `website`, which carries no organisation, and
+for an issue that names the project `website` and another organisation. -/
+example : ¬ dir.AllowsSave kinds administrators bothShut policyFields asBob [] note saving
+    facts (.create websiteNote) := by decide +kernel
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] issue saving
+    facts (.create crossedIssue) := by decide +kernel
+
+/-- **The bound of each place binds a complete entity.** A task of
+`scratch` is filled with all that the record of the project gives. Bob
+saves it where no bound is laid, and not where the project is shut. -/
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] task saving facts
+    (.create bareTask) := by decide +kernel
+example : ¬ dir.AllowsSave kinds administrators scratchShut policyFields asBob [] task saving
+    facts (.create bareTask) := by decide +kernel
+
+/-! ## The record of an organisation, a project or a user -/
+
+/-- The record of a project, with the fields that name its policy and its
+bound. -/
+def namedProject : EntityKind :=
+  { carries := ["org"], recordOf := some "project", names := ["policy_id", "bound_id"] }
+
+/-- A policy for the members of `acme` that grants a save. The role is held
+in the organisation. -/
+def orgWriters (actor : Actor) : Policy :=
+  if actor = acmeMembers then .grant [[("cmd", "save")]] else Policy.nothing
+
+/-- A policy for the developers of `website` that grants everything. The
+role is held in the project. -/
+def projectWriters (actor : Actor) : Policy :=
+  if actor = websiteDevelopers then .grant [[]] else Policy.nothing
+
+/-- The context of the organisation `acme`. -/
+def inAcme : Scope := [("org", "acme")]
+
+/-- The record of a new project, as a client may send it. -/
+def freshProject := queryOf [("@id", "fresh")]
+
+/-- **The record of a project is created from above.** The part on bounds
+refused the create of `BoundsExamples.newProject`, since a new project has
+no record yet. A create is placed by the record's other ownership fields
+alone, and the save is allowed. -/
+example : ¬ dir.AllowsOperationBounded kinds administrators noLimits asBob [] projectRecord
+    saving facts (.create newProject) := by decide +kernel
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] projectRecord
+    saving facts (.create newProject) := by decide +kernel
+
+/-- A role of the organisation creates the record of a new project of the
+organisation. In the context of `acme` the record is filled with the
+organisation. -/
+example : dir.toStore kinds alice inAcme namedProject (.create freshProject) "@org_id" =
+    some "acme" := by decide
+example : dir.AllowsSave kinds orgWriters noLimits policyFields asAlice inAcme namedProject
+    saving facts (.create freshProject) := by decide +kernel
+
+/-- **No role of a project creates the record of a project.** The policy of
+the developers of `website` grants everything, and it is held in a scope
+that gives the project. The record of a new project lies in no such scope,
+whatever the context. -/
+example : ¬ dir.AllowsSave kinds projectWriters noLimits policyFields asAlice inWebsite
+    namedProject saving facts (.create freshProject) := by decide +kernel
+example : ¬ dir.AllowsSave kinds projectWriters noLimits policyFields asAlice inAcme
+    namedProject saving facts (.create freshProject) := by decide +kernel
+
+/-- The record of `website` with a title, with a policy of `acme`, with a
+policy of its own project, and with a policy that is not stored. -/
+def titledWebsite := queryOf [("@id", "website"), ("@org_id", "acme"), ("@title", "Web")]
+def websiteWithAcme :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@policy_id", "p-acme")]
+def websiteWithOwn :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@policy_id", "p-website")]
+def websiteWithNone :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@policy_id", "p-missing")]
+
+/-- **An update that names no policy is placed as the record itself.** A
+developer of `website` changes the title of the project's record. -/
+example : ¬ namedProject.Renames websiteRecord titledWebsite := by decide
+example : dir.AllowsSave kinds projectWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord titledWebsite) := by decide +kernel
+
+/-- **No role of a place names the policy of that place.** The same
+developer may not give the record a policy: the update changes a field that
+names one, so the record is placed from above, where the role is not held.
+A role of the organisation may. -/
+example : namedProject.Renames websiteRecord websiteWithAcme := by decide
+example : ¬ dir.AllowsSave kinds projectWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord websiteWithAcme) := by decide +kernel
+example : dir.AllowsSave kinds orgWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord websiteWithAcme) := by decide +kernel
+
+/-- **A record names only a policy that lies above it.** The record of the
+project `website` may name a policy of `acme`, or one that carries no
+field. It may not name a policy of its own project, nor one of another
+organisation, nor one that is not stored. -/
+example : kinds.NamedFromAbove namedProject policyFields websiteWithAcme := by decide
+example : kinds.NamedFromAbove namedProject policyFields
+    (queryOf [("@id", "website"), ("@org_id", "acme"), ("@bound_id", "p-open")]) := by decide
+example : ¬ kinds.NamedFromAbove namedProject policyFields websiteWithOwn := by decide
+example : ¬ kinds.NamedFromAbove namedProject policyFields
+    (queryOf [("@id", "website"), ("@org_id", "acme"), ("@bound_id", "p-initech")]) := by
+  decide
+example : ¬ kinds.NamedFromAbove namedProject policyFields websiteWithNone := by decide
+
+/-- So a role of the organisation, which may name the policy of the
+project, is refused where it names one of those. -/
+example : ¬ dir.AllowsSave kinds orgWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord websiteWithOwn) := by decide +kernel
+example : ¬ dir.AllowsSave kinds orgWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord websiteWithNone) := by decide +kernel
+
+/-- The record of an organisation, with the fields that name its policy
+and its bound. It has no other ownership field. -/
+def namedOrg : EntityKind :=
+  { carries := [], recordOf := some "org", names := ["policy_id", "bound_id"] }
+
+/-- **The bound of an organisation carries no field.** The record of
+`acme` may name the policy that carries none, and not a policy of `acme`
+itself. -/
+example : kinds.NamedFromAbove namedOrg policyFields
+    (queryOf [("@id", "acme"), ("@bound_id", "p-open")]) := by decide
+example : ¬ kinds.NamedFromAbove namedOrg policyFields
+    (queryOf [("@id", "acme"), ("@bound_id", "p-acme")]) := by decide
+
+/-- **Only a policy that is held everywhere creates an organisation.** The
+record of a new organisation carries nothing but its own `id`. Bob, an
+administrator, creates it. Alice's own policy grants everything here, and
+it is held in her own scope: she does not. -/
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedOrg saving
+    facts (.create (queryOf [("@id", "newco")])) := by decide +kernel
+example : ¬ dir.AllowsSave kinds ownEverything noLimits policyFields asAlice [] namedOrg
+    saving facts (.create (queryOf [("@id", "newco")])) := by decide +kernel
+
+/-- A policy for the members of `acme` and for the guests of `initech`
+that grants a save. Each role is held in its organisation, and neither is
+held everywhere. -/
+def twoOrgs (actor : Actor) : Policy :=
+  if actor = acmeMembers ∨ actor = initechGuests then .grant [[("cmd", "save")]]
+  else Policy.nothing
+
+/-- The record of `initech` that names a bound, the same with none, and the
+record of `acme`, which names none. -/
+def initechBound := queryOf [("@id", "initech"), ("@bound_id", "p-open")]
+def initechBare := queryOf [("@id", "initech")]
+def acmeBare := queryOf [("@id", "acme")]
+
+/-- **An update is of the stored entity.** Alice holds a role in each
+organisation. She may not lift the bound that the record of `initech`
+names: that update changes a naming field, so the record is placed from
+above. Nor may she store the record of `acme`, which names no bound, under
+the `id` of `initech`. That update changes no naming field, and it is
+refused because the entity as it will be stored has another `id` than the
+stored one. -/
+example : ¬ dir.AllowsSave kinds twoOrgs noLimits policyFields asAlice [] namedOrg saving
+    facts (.update initechBound initechBare) := by decide +kernel
+example : ¬ namedOrg.Renames acmeBare initechBare := by decide
+example : ¬ dir.SameEntity kinds alice [] namedOrg (.update acmeBare initechBare) := by decide
+example : ¬ dir.AllowsSave kinds twoOrgs noLimits policyFields asAlice [] namedOrg saving
+    facts (.update acmeBare initechBare) :=
+  Directory.not_allowsSave_update_of_id_differs (id := "initech") (by decide) (by decide)
+
+/-- A policy for the developers of `website` and for the guests of
+`initech` that grants everything. Neither role is held above the project. -/
+def movers (actor : Actor) : Policy :=
+  if actor = websiteDevelopers ∨ actor = initechGuests then .grant [[]] else Policy.nothing
+
+/-- The record of `website`, moved to the organisation `initech`. -/
+def movedWebsite := queryOf [("@id", "website"), ("@org_id", "initech")]
+
+/-- **An update that changes an ownership field moves the entity.** The
+ownership fields are those of the kinds that entities carry. A title is not
+one, and neither is a field that names a policy. -/
+example : kinds.ownershipFields = ["org_id", "project_id", "user_id"] := by decide
+example : kinds.Moves websiteRecord movedWebsite := by decide
+example : ¬ kinds.Moves websiteRecord titledWebsite := by decide
+example : ¬ kinds.Moves websiteRecord websiteWithAcme := by decide
+
+/-- **An update that moves a record is placed from above, at both ends.**
+It changes an ownership field and no naming field. Alice holds a role of
+the project and a role of `initech`. Each has a policy here that grants
+everything, and neither is held above the project in `acme`, so the move is
+refused. Placed as the record itself, the same update would be allowed. -/
+example : ¬ namedProject.Renames websiteRecord movedWebsite := by decide
+example : ¬ dir.AllowsSave kinds movers noLimits policyFields asAlice [] namedProject saving
+    facts (.update websiteRecord movedWebsite) := by decide +kernel
+example : dir.AllowsOperationBounded kinds movers noLimits asAlice [] namedProject saving
+    facts (.update websiteRecord movedWebsite) := by decide +kernel
+
+/-- A role of each organisation moves the record: alice then holds a policy
+above the project where it lies, and one above it where it will lie. The
+record as it will be stored is complete: its other ownership field names
+`initech`, which has a record. -/
+example : dir.AllowsSave kinds twoOrgs noLimits policyFields asAlice [] namedProject saving
+    facts (.update websiteRecord movedWebsite) := by decide +kernel
+example : dir.Complete kinds namedProject movedWebsite := by decide
+
+/-- A bound of the organisation `acme` that takes saves and removes away. -/
+def acmeFrozen : Limits :=
+  { bound := fun actor => if actor = acme then some noWrites else none }
+
+/-- **The bound of a project does not bind the move of its record, and the
+bound of its organisation does.** Placed from above, the record lies
+outside the scope of its own project. So the freeze of `website` applies
+to the record as itself, and not to the record as the move places it. A
+freeze of `acme` refuses the move. -/
+example : dir.entityBounds kinds frozen asAlice [] namedProject websiteRecord = [noWrites] := by
+  decide
+example : dir.entityBounds kinds frozen asAlice [] namedProject.above websiteRecord = [] := by
+  decide
+example : dir.AllowsSave kinds twoOrgs frozen policyFields asAlice [] namedProject saving
+    facts (.update websiteRecord movedWebsite) := by decide +kernel
+example : ¬ dir.AllowsSave kinds twoOrgs acmeFrozen policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord movedWebsite) := by decide +kernel
+
+/-- The record of `website` with a user. -/
+def websiteOfAlice :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@user_id", "alice")]
+
+/-- **A field that the directory reads is an ownership field of a record,
+whether or not the kind of entity carries its kind.** The record of a
+project carries the organisation alone here. The directory still reads a
+`user_id` from it, and gives the project a scope with that user. So an
+update that gives the record a `user_id` is a move, and the developer of
+`website` may not make it. -/
+example : kinds.scope website [("org_id", "acme"), ("user_id", "alice")] =
+    some ([("org", "acme"), ("project", "website"), ("user", "alice")] : Scope) := by decide
+example : kinds.Moves websiteRecord websiteOfAlice := by decide
+example : ¬ dir.AllowsSave kinds projectWriters noLimits policyFields asAlice [] namedProject
+    saving facts (.update websiteRecord websiteOfAlice) := by decide +kernel
+
+/-- A policy for the members of `acme` that grants a remove. The role is
+held in the organisation. -/
+def orgRemovers (actor : Actor) : Policy :=
+  if actor = acmeMembers then .grant [[("cmd", "remove")]] else Policy.nothing
+
+/-- **The record of a project is removed from above.** The policy of the
+developers of `website` grants everything in the project, and does not
+remove the record of the project. A role of the organisation that may
+remove does. The developer still loads the record. -/
+example : ¬ dir.AllowsOperationPlaced kinds projectWriters noLimits asAlice [] namedProject
+    removing facts (.remove websiteRecord) := by decide +kernel
+example : dir.AllowsOperationPlaced kinds orgRemovers noLimits asAlice [] namedProject
+    removing facts (.remove websiteRecord) := by decide +kernel
+example : dir.AllowsOperationPlaced kinds projectWriters noLimits asAlice [] namedProject
+    loading facts (.load websiteRecord) := by decide +kernel
+
+/-- The record of a user, with the field that names the user's policy. -/
+def namedUser : EntityKind := { carries := [], recordOf := some "user", names := ["policy_id"] }
+
+/-- Alice's record, the same with a title, and the same with a policy. -/
+def aliceRecord := queryOf [("@id", "alice")]
+def titledAlice := queryOf [("@id", "alice"), ("@title", "Dr")]
+def aliceWithPolicy := queryOf [("@id", "alice"), ("@policy_id", "p-open")]
+
+/-- **No user's own policy lets the user choose it.** Alice's own policy
+grants a save, and it is in force for her own record. So she changes the
+title. An update that names her policy places the record from above, where
+it carries nothing: her own policy is not in force, and the save is
+refused. An administrator, held everywhere, names it. -/
+example : dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] namedUser saving
+    facts (.update aliceRecord titledAlice) := by decide +kernel
+example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] namedUser saving
+    facts (.update aliceRecord aliceWithPolicy) := by decide +kernel
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedUser saving
+    facts (.update aliceRecord aliceWithPolicy) := by decide +kernel
+
+/-- Alice's record with an organisation. -/
+def aliceInAcme := queryOf [("@id", "alice"), ("@org_id", "acme")]
+
+/-- **No user's own policy moves the user's record, or removes it.** The
+record of a user carries nothing but its own `id`. An update that gives it
+an `org_id` is a move, and a remove is placed from above as well. Alice's
+own policy is not in force there. An administrator, held everywhere, may do
+both. -/
+example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] namedUser saving
+    facts (.update aliceRecord aliceInAcme) := by decide +kernel
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedUser saving
+    facts (.update aliceRecord aliceInAcme) := by decide +kernel
+example : ¬ dir.AllowsOperationPlaced kinds ownEverything noLimits asAlice [] namedUser
+    removing facts (.remove aliceRecord) := by decide +kernel
+example : dir.AllowsOperationPlaced kinds administrators noLimits asBob [] namedUser removing
+    facts (.remove aliceRecord) := by decide +kernel
+
+/-! ### A record that carries a user beside its organisation -/
+
+/-- The record of a project that carries a user as well as its
+organisation. -/
+def ownedProject : EntityKind :=
+  { carries := ["org", "user"], recordOf := some "project", names := ["policy_id", "bound_id"] }
+
+/-- Bob's own policy grants everything, and no other actor's policy grants
+anything. He holds it in his own scope. -/
+def bobsOwn (actor : Actor) : Policy := if actor = bob then .grant [[]] else Policy.nothing
+
+/-- A new project of `acme` with bob's id, the record of `scratch`, and
+that record moved to `initech`. -/
+def bobsProject := queryOf [("@id", "bobs"), ("@org_id", "acme"), ("@user_id", "bob")]
+def scratchRecord := queryOf [("@id", "scratch"), ("@org_id", "acme"), ("@user_id", "bob")]
+def scratchInInitech :=
+  queryOf [("@id", "scratch"), ("@org_id", "initech"), ("@user_id", "bob")]
+
+/-- **A scope that does not give the record's own kind need not be a scope
+of the organisation.** Bob's reach holds no actor of `acme`: he is a guest
+of `initech` and one of the administrators, and here only his own policy
+grants anything. His own scope gives no project, so his own policy is held
+above a project record that carries his id: it creates one in `acme`, moves
+`scratch` to `initech`, and removes it. Where the record of a project
+carries the organisation alone, the same policy creates nothing in `acme`.
+-/
+example : dir.reach bob = ([(bob, [("user", "bob")]), (initechGuests, [("org", "initech")]),
+    (admins, [])] : List (Actor × Scope)) := by decide +kernel
+example : dir.AllowsSave kinds bobsOwn noLimits policyFields asBob [] ownedProject saving
+    facts (.create bobsProject) := by decide +kernel
+example : dir.AllowsSave kinds bobsOwn noLimits policyFields asBob [] ownedProject saving
+    facts (.update scratchRecord scratchInInitech) := by decide +kernel
+example : dir.AllowsOperationPlaced kinds bobsOwn noLimits asBob [] ownedProject removing
+    facts (.remove scratchRecord) := by decide +kernel
+example : ¬ dir.AllowsSave kinds bobsOwn noLimits policyFields asBob [] namedProject saving
+    facts (.create (queryOf [("@id", "bobs"), ("@org_id", "acme")])) := by decide +kernel
+
+/-! ### With a chosen kind -/
+
+/-- The configuration with a chosen kind `region`. The region `eu` has a
+record that gives no ownership field, and alice is a member of it. Its
+policy grants everything, and no other actor's policy grants anything. -/
+def withRegion : Kinds := kinds ++ [{ name := "region", sort := .chosen }]
+def eu : Actor := ⟨"region", "eu"⟩
+def regionRecords (actor : Actor) : Option (List (String × Value)) :=
+  if actor = eu then some [] else records actor
+def inRegions : Directory :=
+  Directory.ofRecords withRegion regionRecords ((alice, eu) :: memberships)
+def ofEu (actor : Actor) : Policy := if actor = eu then .grant [[]] else Policy.nothing
+
+/-- **With a chosen kind, a policy that is held in a scope of that kind
+alone removes the record of an organisation, and creates one.** Placed from
+above, the record of an organisation carries nothing, and a scope of chosen
+kinds that the context gives holds it. So "only a policy that is held
+everywhere" is of a configuration with no chosen kind. -/
+example : inRegions.scope eu = some ([("region", "eu")] : Scope) := by decide
+example : inRegions.AllowsOperationPlaced withRegion ofEu noLimits asAlice [("region", "eu")]
+    namedOrg removing facts (.remove acmeBare) := by decide +kernel
+example : inRegions.AllowsSave withRegion ofEu noLimits policyFields asAlice [("region", "eu")]
+    namedOrg saving facts (.create (queryOf [("@id", "newco")])) := by decide +kernel
+
+/-- **The same policy removes the record of a project, and moves it.** The
+record of `website` carries the organisation alone. The policy of the
+region is held in no organisation, and the context gives its scope. -/
+example : inRegions.AllowsOperationPlaced withRegion ofEu noLimits asAlice [("region", "eu")]
+    namedProject removing facts (.remove websiteRecord) := by decide +kernel
+example : inRegions.AllowsSave withRegion ofEu noLimits policyFields asAlice [("region", "eu")]
+    namedProject saving facts (.update websiteRecord movedWebsite) := by decide +kernel
+
+/-! ## Memberships -/
+
+/-- A membership: an entity with the ownership fields of the actor that
+gains the member. -/
+def membership : EntityKind := { carries := ["org", "project"] }
+
+/-- A membership of the developers of `website`, one of the members of
+`acme`, and one of the administrators. -/
+def joinsDevelopers :=
+  queryOf [("@id", "m1"), ("@org_id", "acme"), ("@project_id", "website")]
+def joinsMembers := queryOf [("@id", "m2"), ("@org_id", "acme")]
+def joinsAdmins := queryOf [("@id", "m3")]
+
+/-- **A membership carries the ownership fields of the actor that gains
+the member**, and no other. The administrators have no scope, so a
+membership of theirs carries nothing. The duty `acme-on-call` is of a
+chosen kind, which no entity carries, so a membership of the duty carries
+the organisation alone. -/
+example : dir.CarriesScopeOf kinds membership joinsDevelopers websiteDevelopers := by decide
+example : dir.CarriesScopeOf kinds membership joinsMembers acmeMembers := by decide
+example : dir.CarriesScopeOf kinds membership joinsAdmins admins := by decide
+example : dir.CarriesScopeOf kinds membership joinsMembers acmeOnCall := by decide
+example : ¬ dir.CarriesScopeOf kinds membership joinsDevelopers acmeMembers := by decide
+example : ¬ dir.CarriesScopeOf kinds membership joinsMembers admins := by decide
+example : ¬ dir.CarriesScopeOf kinds membership joinsMembers websiteDevelopers := by decide
+
+/-- **The membership of an organisation or a project carries that actor's
+own kind too.** The scope of `acme` gives the organisation by the record's
+own `id`, and the record has no other ownership field. A membership of
+`acme` carries the organisation, and one that carries nothing is not a
+membership of `acme`. A membership of the project `website` carries the
+organisation and the project. -/
+example : records acme = some [] := by decide
+example : dir.CarriesScopeOf kinds membership joinsMembers acme := by decide
+example : ¬ dir.CarriesScopeOf kinds membership joinsAdmins acme := by decide
+example : dir.CarriesScopeOf kinds membership joinsDevelopers website := by decide
+example : ¬ dir.CarriesScopeOf kinds membership joinsMembers website := by decide
+
+/-- A new membership, as a client may send it. -/
+def newMembership := queryOf [("@id", "m4")]
+
+/-- **The write of a membership is checked where the joined actor lies.**
+In the context of `website`, a developer of the project adds a member to
+the developers: the membership is filled with the organisation and the
+project, and the policy of the role is in force there. -/
+example : dir.AllowsMembershipSave kinds forAlice noLimits policyFields asAlice inWebsite
+    membership saving facts (.create newMembership) websiteDevelopers := by decide +kernel
+
+/-- **No role of a project adds to a role of the organisation.** In the
+context of the project, the membership is filled with the project. As the
+save of an entity it is allowed, and as the membership of the members of
+`acme` it is refused: that role does not carry the project. In the context
+of the organisation the membership carries the organisation alone, and the
+policy of the developers is not in force there. A role of the organisation
+that grants the save adds the member. -/
+example : dir.AllowsSave kinds projectWriters noLimits policyFields asAlice inWebsite
+    membership saving facts (.create newMembership) := by decide +kernel
+example : ¬ dir.AllowsMembershipSave kinds projectWriters noLimits policyFields asAlice
+    inWebsite membership saving facts (.create newMembership) acmeMembers := by
+  decide +kernel
+example : ¬ dir.AllowsMembershipSave kinds projectWriters noLimits policyFields asAlice inAcme
+    membership saving facts (.create newMembership) acmeMembers := by decide +kernel
+example : dir.AllowsMembershipSave kinds orgWriters noLimits policyFields asAlice inAcme
+    membership saving facts (.create newMembership) acmeMembers := by decide +kernel
+
+/-- So a role of an organisation that grants the save adds a member to the
+organisation itself, and a role of a project to the project. -/
+example : dir.AllowsMembershipSave kinds orgWriters noLimits policyFields asAlice inAcme
+    membership saving facts (.create newMembership) acme := by decide +kernel
+example : dir.AllowsMembershipSave kinds projectWriters noLimits policyFields asAlice inWebsite
+    membership saving facts (.create newMembership) website := by decide +kernel
+
+/-- **A group with no scope carries nothing, so only a policy that is held
+everywhere adds to it.** Bob is one of the administrators, and adds a
+member to them. Alice's own policy grants everything here, and it is held
+in her own scope: it does not add a member to the administrators. -/
+example : dir.AllowsMembershipSave kinds administrators noLimits policyFields asBob []
+    membership saving facts (.create newMembership) admins := by decide +kernel
+example : ¬ dir.AllowsMembershipSave kinds ownEverything noLimits policyFields asAlice []
+    membership saving facts (.create newMembership) admins := by decide +kernel
+
+/-! ## A bounded credential -/
+
+/-- **No request made with a bounded credential saves a kind of entity on
+the configuration's list.** The credential's bound grants everything, and
+so does alice's own policy. -/
+example : ¬ dir.AllowsSave kinds ownEverything noLimits policyFields wide [] apiToken saving
+    facts (.create newToken) :=
+  Directory.not_allowsSave_of_barred (by decide)
+
+end SenecaAccess.SavesExamples

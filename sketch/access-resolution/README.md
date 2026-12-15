@@ -62,11 +62,11 @@ that gives one key twice, a stored policy is built for an acting user,
 whose id it may leave open (`StoredPolicy.build`), a policy is asked of
 patrun routers, which is the prepared policy
 (`Policy.allows_iff_collect`), and the reach of a user gives the policy
-that applies (`Directory.reach`, `Directory.applies`). Three parts of the
-second step are done as well: the operation context with the policies in
-force, the pinned policy, and bounds. Four rulings of 2026-12-15 change
-what those parts state, and the Lean does not have them yet: plan.md
-section 8 names them.
+that applies (`Directory.reach`, `Directory.applies`). The second step is
+done as well, in four parts: the operation context with the policies in
+force, the pinned policy, bounds, and saves. Six rulings of 2026-12-15 are
+not in the Lean yet. Four change what the first three parts state, and two
+are of writes: plan.md section 8 names them.
 
 ## The plan in short
 
