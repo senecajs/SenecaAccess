@@ -430,7 +430,27 @@ names may carry. The other points are proposed.
   message may then hold ids that do not hold together, under the user's own
   policy and the policies that are held everywhere alone. The other choices
   were to leave the comparison with the completed context, and to refuse
-  every such key. The Lean still compares with the completed context.
+  every such key. The Lean has the comparison so (`sentFor`,
+  `Kinds.Repeats`), and compares with what was sent in a context that does
+  not hold together as well, which is its own reading. For a user who
+  holds nothing in what the context names, it proves that the rule's
+  answer is that of what was sent and of the policies in force of the
+  context that names its user alone, under three conditions
+  (`Directory.allowsMessageIn_iff_userAlone`). It also shows three cases
+  in which an answer still shows something of a record, and they need not
+  be the only ones. So the ruling's sentence on that holds of the
+  comparison and not of every answer. None of the three has been put to
+  the maintainer. Where the record of a project gives a user, the acting
+  user's own policy is out of force in a context that holds together, by
+  the ruling on such a record. It is in force in one that does not, where
+  the context names no user and the user's own scope is the user alone. So
+  the answers to a message that the policy alone grants show which
+  organisation the project lies in. The bound of a place applies to a
+  message by the completed context, so the answer in the context of a
+  project alone depends on how the organisation that its record gives is
+  bound. And the bound of a credential applies by the completed context,
+  so the answer shows whether a project lies in the organisation of the
+  credential.
 - **Writing a membership, or an actor's record, is checked where the actor
   lies.** A membership is an entity. It carries the ownership fields of the
   actor that gains the member. Then only a user with a policy in force in

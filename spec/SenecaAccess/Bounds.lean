@@ -472,7 +472,7 @@ theorem allowsEntityIn_guarded_iff :
 theorem allowsMessageIn_guarded_iff :
     dir.AllowsMessageIn kinds (dir.guarded guard owned user message) user context message
         acting ↔
-      kinds.Repeats (dir.completedFor user context) message ∧
+      kinds.Repeats (sentFor user context) message ∧
         ∃ actor, dir.InForceMessage user context actor ∧
           (guard.Permits message → HeldIn dir user actor []) ∧
           (owned actor).AllowsMessage message acting := by
@@ -482,13 +482,13 @@ theorem allowsMessageIn_guarded_iff :
 /--
 **Only a policy that is held everywhere is in force for a message on the
 guard list.** Such a message is allowed exactly when its own ids repeat the
-completed context, and the policy of an actor that the user's reach holds
-in the empty scope allows it.
+context as it was sent, and the policy of an actor that the user's reach
+holds in the empty scope allows it.
 -/
 theorem allowsMessageIn_guarded_of_permits (hpermits : guard.Permits message) :
     dir.AllowsMessageIn kinds (dir.guarded guard owned user message) user context message
         acting ↔
-      kinds.Repeats (dir.completedFor user context) message ∧
+      kinds.Repeats (sentFor user context) message ∧
         ∃ actor, HeldIn dir user actor [] ∧ (owned actor).AllowsMessage message acting := by
   rw [allowsMessageIn_guarded_iff]
   constructor
@@ -1218,7 +1218,7 @@ apply (`Policy.bounded`).
 -/
 theorem allowsMessageBounded_iff_bounded :
     dir.AllowsMessageBounded kinds owned limits who context message acting ↔
-      kinds.Repeats (dir.completedFor who.user context) message ∧
+      kinds.Repeats (sentFor who.user context) message ∧
         ((dir.policyInForceMessage (dir.guarded limits.guard owned who.user message) who.user
           context).bounded (dir.messageBounds kinds limits who context)).AllowsMessage
             message acting := by
@@ -1346,7 +1346,7 @@ theorem allowsMessageBounded_iff_pinnedMessage
       ∀ pair ∈ scope, pair.1 ∈ kinds.map (·.name))
     (hstar : ∀ actor scope, HeldIn dir who.user actor scope → ∀ pair ∈ scope, pair.2 ≠ star) :
     dir.AllowsMessageBounded kinds owned limits who context message acting ↔
-      kinds.Repeats (dir.completedFor who.user context) message ∧
+      kinds.Repeats (sentFor who.user context) message ∧
         ((dir.pinnedMessage (dir.guarded limits.guard owned who.user message) who.user).bounded
           (dir.messageBounds kinds limits who context)).AllowsMessage message acting := by
   unfold AllowsMessageBounded
@@ -1615,12 +1615,10 @@ theorem AllowsMessageBounded.mono (hscope : wider.scope = dir.scope)
     wider.AllowsMessageBounded kinds owned limits who context message acting := by
   obtain ⟨hin, hbounds⟩ := h
   obtain ⟨hrepeats, actor, hforce, himp, hallows⟩ := allowsMessageIn_guarded_iff.mp hin
-  refine ⟨allowsMessageIn_guarded_iff.mpr ⟨?_, actor, hforce.mono hscope hmore,
+  refine ⟨allowsMessageIn_guarded_iff.mpr ⟨hrepeats, actor, hforce.mono hscope hmore,
     fun hpermits => (himp hpermits).mono hscope hmore, hallows⟩, ?_⟩
-  · rw [eq_withMemberships hscope]
-    exact hrepeats
-  · rw [eq_withMemberships hscope]
-    exact hbounds
+  rw [eq_withMemberships hscope]
+  exact hbounds
 
 /-- The same for an operation. -/
 theorem AllowsOperationBounded.mono (hscope : wider.scope = dir.scope)

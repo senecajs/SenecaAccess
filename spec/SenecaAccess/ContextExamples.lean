@@ -367,38 +367,83 @@ example : dir.inForceMessage alice [("org", "initech"), ("project", "website")] 
 example : dir.inForceMessage bob [("org", "acme"), ("user", "alice")] = [admins] := by
   decide +kernel
 
-/-- **A message's own ids repeat the context.** A key that is named as an
-ownership field must hold the id that the completed context gives. -/
+/-- **A message's own ids repeat the context as it was sent.** A key that
+is named as an ownership field must hold the id that the context names for
+the kind of that field. -/
 example : dir.AllowsMessageIn kinds forAlice alice [("org", "acme")]
     (queryOf [("cmd", "report"), ("org_id", "acme")]) facts := by decide +kernel
 example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme")]
     (queryOf [("cmd", "report"), ("org_id", "initech")]) facts := by decide +kernel
 
-/-- A key for a kind that the completed context does not give is
-refused. -/
+/-- A key for a kind that the context does not name is refused. -/
 example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme")]
     (queryOf [("cmd", "report"), ("project_id", "website")]) facts := by decide +kernel
 
-/-- The completed context gives what the records give. In the context of
-the project `website` alone, a message may hold the id of `acme`, where the
-project lies, and the id of no other organisation. Bob holds no role in
-`acme`, and his own policy lets him greet. So the answer tells him where
-the project lies. -/
-example : dir.AllowsMessageIn kinds forBob bob [("project", "website")]
+/-- No record is read for the comparison. The project `website` lies in
+`acme`, and the context of the project alone names no organisation. So a
+greeting that holds the id of an organisation is refused there, whichever
+organisation it is, and bob does not learn from it where the project lies.
+A greeting that holds the id of the project repeats what was sent. -/
+example : ¬ dir.AllowsMessageIn kinds forBob bob [("project", "website")]
     (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
 example : ¬ dir.AllowsMessageIn kinds forBob bob [("project", "website")]
     (queryOf [("cmd", "greet"), ("org_id", "initech")]) facts := by decide +kernel
+example : dir.AllowsMessageIn kinds forBob bob [("project", "website")]
+    (queryOf [("cmd", "greet"), ("project_id", "website")]) facts := by decide +kernel
+
+/-- The user's field is compared with the acting user where the context
+names no user, and with the user that the context names where it names
+one. -/
+example : sentFor alice [] = ([("user", "alice")] : Scope) := by decide
+example : sentFor alice [("org", "acme"), ("user", "bob")] =
+    ([("org", "acme"), ("user", "bob")] : Scope) := by decide
+example : dir.AllowsMessageIn kinds forAlice alice []
+    (queryOf [("cmd", "greet"), ("user_id", "alice")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forAlice alice []
+    (queryOf [("cmd", "greet"), ("user_id", "bob")]) facts := by decide +kernel
+example : dir.AllowsMessageIn kinds forAlice alice [("org", "acme"), ("user", "bob")]
+    (queryOf [("cmd", "report"), ("user_id", "bob")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme"), ("user", "bob")]
+    (queryOf [("cmd", "report"), ("user_id", "alice")]) facts := by decide +kernel
+
+/-- A key for a kind that the context names with two ids is refused,
+whichever of the two it holds. A message that holds no ownership field
+repeats every context. -/
+example : ¬ kinds.Repeats (sentFor alice [("org", "acme"), ("org", "initech")])
+    (queryOf [("cmd", "greet"), ("org_id", "acme")]) := by decide
+example : ¬ kinds.Repeats (sentFor alice [("org", "acme"), ("org", "initech")])
+    (queryOf [("cmd", "greet"), ("org_id", "initech")]) := by decide
+example : kinds.Repeats (sentFor alice [("org", "acme"), ("org", "initech")]) greeting := by
+  decide
+
+/-- So a greeting that holds either id is refused in that context. The
+context is not consistent, and alice's own policy is in force in it: the
+greeting that holds no ownership field is allowed. -/
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme"), ("org", "initech")]
+    (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("org", "acme"), ("org", "initech")]
+    (queryOf [("cmd", "greet"), ("org_id", "initech")]) facts := by decide +kernel
+example : dir.AllowsMessageIn kinds forAlice alice [("org", "acme"), ("org", "initech")]
+    greeting facts := by decide +kernel
+
+/-- In a context that is not consistent, a message may hold ids that do
+not hold together: they repeat what was sent. The project `website` lies
+in `acme`. Alice's own policy is in force in the context that names it
+beside `initech`, and lets her greet. -/
+example : dir.AllowsMessageIn kinds forAlice alice [("org", "initech"), ("project", "website")]
+    (queryOf [("cmd", "greet"), ("org_id", "initech"), ("project_id", "website")]) facts := by
+  decide +kernel
 
 /-! ## A request in a context that names a plain kind -/
 
-/-- **A message in a context that names a role** is answered with the
-policies in force of the context that names its user alone (statement 58
-of `sketch/access-resolution/plan.md`, section 1). The members of `acme`
-may ask for a report in the organisation, and alice is one of them. The
-context that names their role is not completed with the organisation, so
-the report is refused there. A duty is of a chosen kind: the context that
-names alice's duty is completed with the organisation, and the report is
-allowed. -/
+/-- **A message in a context that names a role.** Such a context is not
+consistent (statement 58 of `sketch/access-resolution/plan.md`,
+section 1), so it is answered with the policies in force of the context
+that names its user alone. The members of `acme` may ask for a report in
+the organisation, and alice is one of them. The context that names their
+role is not completed with the organisation, so the report is refused
+there. A duty is of a chosen kind: the context that names alice's duty is
+completed with the organisation, and the report is allowed. -/
 example : ¬ dir.AllowsMessageIn kinds forAlice alice [("role", "acme-members")] reporting
     facts := by decide +kernel
 example : dir.AllowsMessageIn kinds forAlice alice [("duty", "acme-on-call")] reporting
@@ -465,16 +510,32 @@ example : dir.inForceMessage bob [("org", "acme"), ("project", "intranet")] = [b
   decide +kernel
 example : dir.inForceMessage bob [] = [bob, admins] := by decide +kernel
 
-/-- The answer can still differ. A greeting that holds the id of `acme`
-repeats the context where the context is consistent. Where it is not, the
-completed context is bob alone and gives no organisation, so the greeting
-is refused. The policies in force are the same in both. -/
+/-- The answer is the same as well. A greeting that holds the id of `acme`
+repeats the context as it was sent, whether or not the context is
+consistent, and the policies in force are the same in both. -/
 example : dir.inForceMessage bob [("org", "acme"), ("project", "website")] = [bob, admins] := by
   decide +kernel
 example : dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "website")]
     (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
-example : ¬ dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "intranet")]
+example : dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "intranet")]
     (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
+
+/-- So bob is answered by what he sent and by the policies in force of the
+context that names its user alone, which here is the empty context. Three
+things are asked: that his record gives him alone, that no record of what
+the context names gives a user, and that nothing else in his reach is held
+in what the context and those records give. -/
+example : dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "intranet")]
+      (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts ↔
+    kinds.Repeats (sentFor bob [("org", "acme"), ("project", "intranet")])
+        (queryOf [("cmd", "greet"), ("org_id", "acme")]) ∧
+      ∃ actor, dir.InForceMessage bob [] actor ∧
+        (forBob actor).AllowsMessage (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts :=
+  Directory.allowsMessageIn_iff_userAlone (by decide) (by decide +kernel)
+    (fun other scope hheld hne pair hmem =>
+      (by decide +kernel : ∀ entry ∈ dir.reach bob, entry.1 ≠ bob → ∀ pair ∈ entry.2,
+          pair ∉ dir.together [("org", "acme"), ("project", "intranet")])
+        (other, scope) (Directory.mem_reach.mpr hheld) hne pair hmem)
 
 /-- The record of the project `scratch` carries a user, so the completed
 context gives that user, and the acting user is not added. Alice's own
@@ -482,6 +543,57 @@ policy is then out of force, as in a context that names another user. -/
 example : dir.completedFor alice [("project", "scratch")] =
     ([("project", "scratch"), ("org", "acme"), ("user", "bob")] : Scope) := by decide
 example : dir.inForceMessage alice [("project", "scratch")] = [acmeMembers] := by decide +kernel
+
+/-- The message's own ids are still compared with what was sent. The
+context names no user, so the user's field must hold alice's id, and not
+the id that the record gives. -/
+example : sentFor alice [("project", "scratch")] =
+    ([("project", "scratch"), ("user", "alice")] : Scope) := by decide
+example : dir.AllowsMessageIn kinds forAlice alice [("project", "scratch")]
+    (queryOf [("cmd", "report"), ("user_id", "alice")]) facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("project", "scratch")]
+    (queryOf [("cmd", "report"), ("user_id", "bob")]) facts := by decide +kernel
+
+/-- The policies in force still read the records. Alice's own policy lets
+her greet. It is in force in the context of the project `website`, whose
+record gives no user, and out of force in the context of `scratch`, whose
+record gives bob. So the answer shows her that the record of `scratch`
+gives another user. -/
+example : dir.AllowsMessageIn kinds forAlice alice [("project", "website")] greeting
+    facts := by decide +kernel
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("project", "scratch")] greeting
+    facts := by decide +kernel
+
+/-- A project of `acme` that is alice's own. -/
+def notes : Actor := ⟨"project", "notes"⟩
+
+/-- The records, with the record of that project. -/
+def recordsWithNotes (actor : Actor) : Option (List (String × Value)) :=
+  if actor = notes then some [("org_id", "acme"), ("user_id", "alice")] else records actor
+
+/-- What those records and the same memberships give. -/
+def withNotes : Directory := Directory.ofRecords kinds recordsWithNotes memberships
+
+/-- **The answers show which organisation such a project lies in.** Bob
+holds nothing in `acme`, and his own policy lets him greet. With no record
+of `notes`, the context that names the project beside `acme` is not
+consistent. It is answered with the policies in force of the context that
+names its user alone, where bob's own policy is in force, and the greeting
+is allowed. With the record, the same context is consistent and is
+completed with alice. Bob's own policy is out of force, and the same
+greeting is refused. Beside `initech` the context is not consistent, and
+the greeting is allowed. -/
+example : dir.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "notes")]
+    greeting facts := by decide +kernel
+example : withNotes.completedFor bob [("org", "acme"), ("project", "notes")] =
+    ([("org", "acme"), ("project", "notes"), ("user", "alice")] : Scope) := by decide
+example : withNotes.inForceMessage bob [("org", "acme"), ("project", "notes")] = [admins] := by
+  decide +kernel
+example : ¬ withNotes.AllowsMessageIn kinds forBob bob [("org", "acme"), ("project", "notes")]
+    greeting facts := by decide +kernel
+example : ¬ withNotes.Consistent [("org", "initech"), ("project", "notes")] := by decide
+example : withNotes.AllowsMessageIn kinds forBob bob [("org", "initech"), ("project", "notes")]
+    greeting facts := by decide +kernel
 
 /-! ## Ownership never grants -/
 

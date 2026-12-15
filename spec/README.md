@@ -1175,13 +1175,29 @@ the context that names nothing (`Kinds.within_nil`).
 - A list is checked one entity at a time, each with the policies in force
   for that entity (`Directory.visibleIn`, `Directory.mem_visibleIn`).
 - A message that names no entity is allowed when its own ids repeat the
-  completed context, and a policy in force allows it by the message check
-  (`Directory.AllowsMessageIn`, `Directory.allowsMessageIn_iff`). Its own
-  ids repeat the context when each key of the message that the
-  configuration names as an ownership field holds the id that the
-  completed context gives the kind of that field (`Kinds.Repeats`,
-  `Kinds.repeats_iff`). A key for a kind that the completed context does
-  not give is refused, and so is a key that holds another id.
+  context as it was sent, and a policy in force allows it by the message
+  check (`Directory.AllowsMessageIn`, `Directory.allowsMessageIn_iff`). The
+  context as it was sent is the context, with the acting user's id for the
+  kind `user` where the context names no user (`sentFor`). No record is read
+  for it. A message's own ids repeat it when each key of the message that
+  the configuration names as an ownership field holds the id that it names
+  for the kind of that field (`Kinds.Repeats`, `Kinds.repeats_iff`). So a
+  message that is allowed holds, in each ownership field, the id that the
+  context names for the kind, and the acting user's id in the user's field
+  where the context names no user (`Directory.AllowsMessageIn.eq_of_mem`,
+  `Directory.AllowsMessageIn.eq_user_of_lookup_eq_none`). A key for a kind
+  that the context does not name is refused
+  (`Directory.not_allowsMessageIn_of_not_named`). A ruling has it so. A key
+  for a kind that the context names with two ids is refused as well,
+  whichever of the two it holds. That is this specification's own reading:
+  the ruling does not word that case. The ids are compared with what was
+  sent whether or not the context is consistent. That is this
+  specification's reading as well, of how the ruling meets the one that
+  answers a context which is not consistent as the context that names its
+  user alone. Were the ids compared with that smaller context, a key for
+  an organisation would be refused wherever the context is not consistent,
+  and the answer could show that it is not. A message that holds no
+  ownership field repeats every context (`Kinds.repeats_of_no_field`).
 
 Each of these can be computed. What follows from the definitions:
 
@@ -1221,10 +1237,11 @@ In a context that is not consistent, no policy that is held in an
 organisation or a project is in force for a message. An actor whose policy
 is in force is held in a scope that names the kind `user` alone, or in the
 empty scope (`Directory.InForceMessage.user_alone`). Such a message is
-answered as in the context that names its user alone
-(`Directory.allowsMessageIn_of_not_consistent`). A request on an entity is
-allowed exactly when the entity is within the context as it was sent, and
-the request is allowed in the context that names its user alone
+allowed exactly when its own ids repeat the context as it was sent, and a
+policy that is in force in the context which names its user alone allows
+it (`Directory.allowsMessageIn_of_not_consistent`). A request on an entity
+is allowed exactly when the entity is within the context as it was sent,
+and the request is allowed in the context that names its user alone
 (`Directory.allowsEntityIn_of_not_consistent`). Both theorems ask that
 the record of the user which the context names gives that user and
 nothing else.
@@ -1268,27 +1285,66 @@ names.
   is the user alone. No other actor of the reach is held in a scope that
   gives an id which the context and the records of the actors that it
   names give together. And where the context names no user, those records
-  give none.
+  give none. The first two say that the user holds nothing in what the
+  context names. A user holds something there with, for example, a record
+  of the user's own that carries an organisation, or a role there. The
+  policy that is held there is in force where the completed context lies
+  there, so the answers to such a user follow the records. That is the
+  rule itself.
 
-The third condition matters. Where the record of a project carries a user,
-a context that names the project is completed with that user, and the
-acting user is not added. The acting user's own policy is then out of
-force for a message, as it is in a context that names another user.
+The answer of the rule says no more than the actors in force do. A message
+is also asked whether its own ids repeat the context, and that is the
+context as it was sent, which is read from no record. Two directories in
+which the same actors are in force for a message answer it alike, with the
+same policy for each actor and the same facts about the request
+(`Directory.allowsMessageIn_congr_inForceMessage`). The core writes where
+the request is among those facts, from the completed context, and the
+policies that are built from stored policies answer alike whatever is
+written there (`Directory.allowsMessageIn_ownedByIn_congr_placed`). So,
+under the same three conditions, the rule answers such a user by what was
+sent and by the policies in force of the context that names its user alone
+(`Directory.allowsMessageIn_iff_userAlone`).
 
-The third statement is about the policies in force, and not about the
-answer. A message is also asked whether its own ids repeat the completed
-context, and the completed context holds what the records give. So an
-answer can show what the policies in force do not.
+- In the context of a project alone, a message that holds the id of an
+  organisation is refused, whichever organisation it is.
+- A message that holds the id of the one organisation which the context
+  names, and no other ownership field, repeats the context, whether or not
+  the context is consistent.
 
-- In the context of a project alone, a message may hold the id of the
-  organisation that the project lies in, and the id of no other.
-- A message that holds the id of an organisation is refused where the
-  context is not consistent, since the completed context then gives the
-  user alone. The same message may be allowed where the context is
-  consistent.
+So, by the rule and under those conditions, such a user does not learn
+from the answers where a project lies. A ruling has the comparison so, for
+that reason. The same ruling says that no answer then shows what a record
+holds. That is proved of the comparison, and of the rule's answer under
+those conditions. It does not hold of every answer. The Lean shows three
+cases in which an answer still shows what a record holds, and they need
+not be the only ones. None of the three has been put to the maintainer.
 
-So a user whose own policy grants a message, or who holds a policy that is
-held everywhere, can learn from the answers where a project lies.
+- **Where the record of a project carries a user**, the third condition
+  fails. A context that names the project is completed with that user, and
+  the acting user is not added. The acting user's own policy is then out
+  of force for a message, as it is in a context that names another user. A
+  ruling has both. That is so where the context is consistent. A context
+  that is not consistent is answered as the context that names its user
+  alone, by another ruling. In that context the acting user's own policy
+  is in force, where the context names no user and the user's own scope
+  is the user alone. So a message that the user's own policy alone grants
+  is then refused in the context that names the project beside its own
+  organisation, and allowed in the context that names it beside another.
+  The answers show which organisation such a project lies in, to a user
+  who holds nothing there.
+- **The bound of a place** applies to a message by the completed context.
+  So the answer of the bounded check to a message in the context of a
+  project alone depends on what the record of the project holds. The same
+  message in the same context can be refused where the record gives an
+  organisation whose bound refuses it, and allowed where the record gives
+  an organisation with no bound.
+- **The bound of a credential** applies to a message by the completed
+  context as well. So, with a credential that is limited to an
+  organisation, the answer shows whether the project lies in that
+  organisation.
+
+`SenecaAccess/ContextExamples.lean` has the first case, and
+`SenecaAccess/BoundsExamples.lean` the other two ([Bounds](#bounds)).
 
 `SenecaAccess/ContextExamples.lean` works these through for two
 organisations, their projects and roles, a duty that the context switches
@@ -1441,7 +1497,7 @@ context is what the check of one policy answers for it:
 - for a list, it shows what the pinned policy shows, of the entities that
   are within the context (`Directory.visibleIn_eq_pinnedEntity`);
 - for a message that names no entity, the message's own ids repeat the
-  completed context and the message check allows it
+  context as it was sent and the message check allows it
   (`Directory.allowsMessageIn_iff_pinnedMessage`).
 
 So the plain check of one policy, and every faster method that is stated
@@ -1556,8 +1612,8 @@ and a message is on it when one of them matches the message.
 For a message on the list, an actor that the user's reach does not hold
 in the empty scope is asked as an actor with no policy
 (`Directory.guarded`). So such a message is allowed exactly when its own
-ids repeat the completed context, and the policy of an actor that is held
-in the empty scope allows it
+ids repeat the context as it was sent, and the policy of an actor that is
+held in the empty scope allows it
 (`Directory.allowsMessageIn_guarded_of_permits`). What a policy that is
 held only in a scope says of the message changes nothing
 (`Directory.allowsMessageIn_guarded_congr`). The list changes nothing for
@@ -1626,6 +1682,21 @@ state it yet.
 Each is untrue to where it lies. The rule with bounds keeps no such
 entity out of the store. A save does: an entity is saved only where it
 carries every kind of where it lies ([Saves](#saves)).
+
+**What a bound shows of a record.** The bound of a place and the bound of
+a credential place a message by the completed context, which is read from
+the records. Take a message in the context of a project alone. The bounded
+check refuses it where the bound of the project's organisation refuses it.
+With a credential that is limited to an organisation, the bounded check
+allows it only where the project lies in that organisation. So the answer
+depends on what the record of the project holds, for a sender who holds
+nothing in the organisation that the record gives.
+`SenecaAccess/BoundsExamples.lean` has both, each for one context and two
+sets of records. A ruling compares a message's
+own ids with the context as it was sent, and says that no answer then
+shows what a record holds
+([What a context names](#what-a-context-names)). That does not hold of
+the bounded check. This has not been put to the maintainer.
 
 **The record of a new organisation or project.** Such a record names its
 own place, by its `id`. A new one has no record yet, so the rule with
@@ -1757,8 +1828,8 @@ can be defined where the policy and each bound can
 when the entity is within the context and the policy in force, with the
 bounds that apply, allows it (`Directory.allowsEntityBounded_iff_bounded`,
 `Directory.definable_bounded_policyInForce`). A message is allowed
-exactly when its own ids repeat the completed context and the policy in
-force, with the bounds that apply, allows it
+exactly when its own ids repeat the context as it was sent and the policy
+in force, with the bounds that apply, allows it
 (`Directory.allowsMessageBounded_iff_bounded`,
 `Directory.definable_bounded_policyInForceMessage`). The pinned policy of
 the reach answers in the place of the policy in force, under the
@@ -2145,8 +2216,8 @@ memberships for the reach of the user, and merges the policies in force:
 for the entity of an operation, for each entity of a list in its turn, or
 for the message (`Directory.AllowsOperationIn`, `Directory.visibleIn`,
 `Directory.AllowsMessageIn`). An entity must also be within the context,
-and the own ids of a message must repeat the completed context. It then
-finds the bounds that apply, and asks each of them in its turn: for a
+and the own ids of a message must repeat the context as it was sent. It
+then finds the bounds that apply, and asks each of them in its turn: for a
 list, those of the places that each entity names
 (`Directory.AllowsOperationBounded`, `Directory.visibleBounded`,
 `Directory.AllowsMessageBounded`).
@@ -3048,12 +3119,13 @@ condition, folded.
 | The policy of an actor that is held in the empty scope is in force for every request. An actor that is held only in scopes which contradict the completed context is in force for no entity within the context, and for no message in it | `Directory.inForce_of_heldIn_nil`, `Directory.inForceMessage_of_heldIn_nil`, `Directory.not_inForce_of_contradicts`, `Directory.not_inForceMessage_of_contradicts` |
 | A new membership never takes access away in a context | `Directory.InForce.mono`, `Directory.AllowsEntityIn.mono`, `Directory.AllowsOperationIn.mono`, `Directory.mem_visibleIn_mono`, `Directory.InForceMessage.mono`, `Directory.AllowsMessageIn.mono` |
 | A kept copy that covers the reach changes no answer in a context | `Directory.inForce_withMemberships`, `Directory.allowsEntityIn_withMemberships`, `Directory.allowsOperationIn_withMemberships`, `Directory.visibleIn_withMemberships`, `Directory.inForceMessage_withMemberships`, `Directory.allowsMessageIn_withMemberships`, `Directory.completed_withMemberships`, `Directory.withinContext_withMemberships`, `Directory.completedFor_withMemberships` |
-| A context that is not consistent is answered as the context that names its user alone, where the record of that user gives the user and nothing else: for a message, and for an entity with "within" read from what was sent | `Directory.InForceMessage.user_alone`, `Directory.allowsMessageIn_of_not_consistent`, `Directory.allowsEntityIn_of_not_consistent`, `Directory.withinContext_of_not_consistent`, `Directory.completed_userAlone`, `Directory.completed_nil` |
+| A context that is not consistent is answered with the policies in force of the context that names its user alone, where the record of that user gives the user and nothing else. A message's own ids still have to repeat the context as it was sent, and an entity still has to be within it | `Directory.InForceMessage.user_alone`, `Directory.allowsMessageIn_of_not_consistent`, `Directory.allowsEntityIn_of_not_consistent`, `Directory.withinContext_of_not_consistent`, `Directory.completed_userAlone`, `Directory.completed_nil` |
 | A user with no record is allowed nothing, in any context | `Directory.not_allowsEntityIn_of_no_record`, `Directory.not_allowsMessageIn_of_no_record` |
 | A user whose id is the text `*` is allowed nothing, in any context, in a directory with no actor of that id: no entity, no operation and no message, and a list is empty. There a context that names an actor of that id is not consistent, and no completed context gives a kind other than `user` that id | `Directory.StarFree.not_allowsEntityIn_of_user_star`, `Directory.StarFree.not_allowsOperationIn_of_user_star`, `Directory.StarFree.visibleIn_eq_nil_of_user_star`, `Directory.StarFree.not_allowsMessageIn_of_user_star`, `Directory.StarFree.not_consistent_of_names_star`, `Directory.StarFree.ne_star_of_mem_completed` |
 | Naming more in a context never allows an entity that was refused, where the context that names more is consistent and gives a chosen kind no more. Naming one more actor of a carried kind is such a change, where the scopes come from records and the configuration names each kind once | `Directory.AllowsEntityIn.of_more`, `Directory.AllowsEntityIn.of_more_carried`, `Directory.Consistent.of_subset`, `Directory.mem_completed_of_subset`, `Kinds.eq_own_of_mem_scope_of_chosen` |
 | Where the context gives every kind of a scope, an entity that is within the context and carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
-| A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
+| A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone, and the rule answers by what was sent and by those policies. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.allowsMessageIn_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
+| A message that is allowed in a context holds, in each ownership field, the id that the context names for the kind of the field as it was sent, and the acting user's id in the user's field where the context names no user. A key for a kind other than `user` that the context does not name is refused. Two directories in which the same actors are in force for a message answer it alike, with the same policy for each actor and the same facts about the request | `Directory.AllowsMessageIn.eq_of_mem`, `Directory.AllowsMessageIn.eq_user_of_lookup_eq_none`, `Directory.not_allowsMessageIn_of_not_named`, `Directory.allowsMessageIn_congr_inForceMessage`, `Kinds.repeats_iff`, `Kinds.repeats_iff_of_oneEach`, `Kinds.Repeats.eq_of_mem`, `Kinds.Repeats.eq_user_of_lookup_eq_none`, `Kinds.not_repeats_of_not_named`, `Kinds.repeats_of_no_field`, `mem_sentFor` |
 | What the core writes for a context says where the request is, whatever other system values it fills. The values that are written for a message serve a request on an entity as well, where the kind `user` is not a chosen kind | `Kinds.placed_requestFacts`, `Kinds.Placed.chosen`, `Directory.placedChosen_of_placed_completedFor`, `Kinds.Placed.eq_some_iff`, `Kinds.PlacedChosen.eq_some_iff` |
 | The rule reads a query only at the keys that the policy names. The entity check reads it there, and at whether each key of an exclusion was left out, which two queries that agree on the key do alike where they agree on whether its record was passed | `Policy.allows_congr_keys`, `Policy.allows_asked_congr`, `Policy.allows_asked_congr_exclusions`, `leftOut_congr`, `leftOut_congr_passed` |
 | The entity check reads an entity at the fields of stored records and the derived values that the policy names, and at whether each record that an exclusion names was passed. It reads the message at the keys that the policy names. It reads the actor's facts at the fields of stored records and the system values that the policy names, and at whether they state the mark of each record that an exclusion names. The check of a message that names no entity reads the same keys of the two | `gather_congr`, `Policy.allowsEntity_congr`, `Policy.allowsEntity_congr_entity`, `Policy.allowsEntity_congr_actor`, `Policy.allowsEntity_congr_message_keys`, `Policy.allowsMessage_congr` |
@@ -3330,14 +3402,28 @@ anything beyond Lean's three standard axioms: `propext`,
   kinds. There a context is consistent where the scope of each actor that
   it names gives the actor itself, and together they give each kind one
   id at most, whatever the kinds are.
-- Four rulings of the maintainer are not stated here yet. This page states
-  an earlier reading in the place of each of the first three, and nothing
+- A message's own ids are compared with the context as it was sent, as a
+  ruling has it. Two points are this specification's own reading, which
+  the ruling does not word. A key for a kind that the context names with
+  two ids is refused. And the ids are compared with what was sent in a
+  context that is not consistent as well, where another ruling answers as
+  the context that names its user alone: a message there may hold ids
+  that do not hold together.
+- The same ruling says that no answer then shows what a record holds.
+  That is proved of the comparison, and of the answer of the rule under
+  three conditions: the user's own scope is the user alone, the user holds
+  nothing else in what the context names, and where the context names no
+  user the records of what it names give none. It does not hold of every
+  answer. The Lean shows three cases, which need not be the only ones:
+  where the record of a project gives a user, the bound of a place, and
+  the bound of a credential
+  ([What a context names](#what-a-context-names)). None of the three has
+  been put to the maintainer.
+- Three rulings of the maintainer are not stated here yet. This page states
+  an earlier reading in the place of each of the first two, and nothing
   in the place of the last.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 55, 63, 65 and 66.
-  - A message's own ids are to be compared with the context as it was
-    sent. This page compares them with the completed context
-    (`Kinds.Repeats`).
+  them as its statements 63, 65 and 66.
   - The bound of every place that an entity names is to apply, with the
     bound of every place that the records of those places give. This
     page applies the bound of a place to what lies in its scope
@@ -3375,7 +3461,7 @@ anything beyond Lean's three standard axioms: `propext`,
   an operation, `Directory.visibleIn` for a list and
   `Directory.AllowsMessageIn` for a message that names no entity: an
   entity is also within the context, and the own ids of a message also
-  repeat the completed context.
+  repeat the context as it was sent.
   That holds for every method it answers by, as
   [The plain check and faster methods](#the-plain-check-and-faster-methods)
   says.
@@ -3511,7 +3597,7 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`,
   `SenecaAccess/SavesExamples.lean` or `SenecaAccess/ReadsExamples.lean`
   that walks the memberships, which is more than `decide` unfolds within
-  that depth. Seven examples of the first file, five of the second, ten
+  that depth. Seven examples of the first file, six of the second, ten
   of the third, eight of the fourth, thirteen of the fifth and six of the
   sixth apply a theorem instead, or are proved in full.
 
