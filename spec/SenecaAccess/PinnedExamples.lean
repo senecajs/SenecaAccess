@@ -356,13 +356,17 @@ example : kinds.Within (dir.withinContext []) issue initechIssue ∧
     (dir.pinnedEntity kinds forAlice alice issue).AllowsEntity reporting statesOrg
       initechIssue := by decide +kernel
 
-/-- **No id `*`.** A user whose own id is the text `*`, with a policy that
-leaves no value open. The user's own scope gives the kind `user` that id,
-and the pin on it is read as the star. -/
+/-- **No id `*`.** A directory that is written by hand gives a record to a
+user whose own id is the text `*`. No directory that is read from records
+does (statement 56 of `sketch/access-resolution/plan.md`, section 1). The
+user's own scope gives the kind `user` that id, and the pin on it is read
+as the star. The policy of the user leaves no value open. -/
 def starUser : Actor := ⟨"user", "*"⟩
-def starRecords (actor : Actor) : Option (List (String × Value)) :=
-  ([(starUser, []), (bob, [])] : List (Actor × List (String × Value))).lookup actor
-def starDir : Directory := Directory.ofRecords kinds starRecords []
+def starDir : Directory :=
+  { scope := fun actor =>
+      if actor = starUser then some [("user", "*")]
+      else if actor = bob then some [("user", "bob")] else none,
+    memberships := [] }
 def starStored (actor : Actor) : Option StoredPolicy :=
   if actor = starUser then some [([[("cmd", "load")]], [])] else none
 def starOwned : Actor → Policy := Policy.ownedByIn kinds starStored starUser.id
@@ -372,6 +376,7 @@ def bobProfile : Query := queryOf [("@user_id", "bob")]
 def starFacts : Query :=
   queryOf (requestFacts (kinds.placeValues (starDir.completedFor starUser [("user", "bob")])) [])
 
+example : ¬ starDir.StarFree := fun hfree => (hfree starUser [("user", "*")] rfl).1 rfl
 example : ¬ starDir.NoStarId starUser := by decide +kernel
 example : (starDir.pinnedEntity kinds starOwned starUser profile).grants =
     ([[("cmd", "load"), ("@user_id", "*")]] : Permission) := by decide +kernel
@@ -390,6 +395,31 @@ example : kinds.Within (starDir.withinContext [("user", "bob")]) profile bobProf
 /-- With its guard the pinned policy is not used for that user, and the
 answer is the rule's. -/
 example : ¬ starDir.AllowsEntityPinned kinds starOwned starUser [("user", "bob")] profile
+    loading starFacts bobProfile := by decide +kernel
+
+/-- **Read from records, that user is no actor.** The same two users, each
+with a record, in a directory that is read from the records. The user whose
+id is the text `*` counts as having no record. Its reach is empty, the
+condition holds, and its pinned policy grants nothing. -/
+def starRecords (actor : Actor) : Option (List (String × Value)) :=
+  ([(starUser, []), (bob, [])] : List (Actor × List (String × Value))).lookup actor
+def recordsDir : Directory := Directory.ofRecords kinds starRecords []
+
+example : recordsDir.scope starUser = none := by decide
+example : recordsDir.scope bob = some ([("user", "bob")] : Scope) := by decide
+example : recordsDir.reach starUser = [] := by decide
+example : recordsDir.NoStarId starUser := Directory.noStarId_ofRecords
+example : (recordsDir.pinnedEntity kinds starOwned starUser profile).grants = [] := by
+  decide +kernel
+
+/-- The rule refuses the load, and so does the pinned policy, with its
+guard and without it. -/
+example : ¬ recordsDir.AllowsEntityIn kinds starOwned starUser [("user", "bob")] profile
+    loading starFacts bobProfile :=
+  Directory.starFree_ofRecords.not_allowsEntityIn_of_user_star rfl
+example : ¬ (recordsDir.pinnedEntity kinds starOwned starUser profile).AllowsEntity loading
+    starFacts bobProfile := by decide +kernel
+example : ¬ recordsDir.AllowsEntityPinned kinds starOwned starUser [("user", "bob")] profile
     loading starFacts bobProfile := by decide +kernel
 
 /-- **Scopes that name only kinds.** A directory that is written by hand

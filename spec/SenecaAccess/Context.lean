@@ -86,6 +86,13 @@ What is proved of them:
 - **A user with no record is allowed nothing**
   (`Directory.not_allowsEntityIn_of_no_record`,
   `Directory.not_allowsMessageIn_of_no_record`).
+- **A user whose id is the text `*` is allowed nothing**, in a directory
+  with no actor of that id: no entity, no operation, no list and no message
+  (`Directory.StarFree.not_allowsEntityIn_of_user_star` and the three
+  theorems after it). A directory that is read from records is one
+  (`Directory.starFree_ofRecords`). A context that names an actor of that
+  id is not consistent there
+  (`Directory.StarFree.not_consistent_of_names_star`).
 
 This module states the rule. It does not state a bound, which a request
 must also be allowed by. The policy that is built with the ids of a scope,
@@ -1143,6 +1150,64 @@ theorem not_allowsEntityIn_of_no_record (hnone : dir.scope user = none) :
 theorem not_allowsMessageIn_of_no_record (hnone : dir.scope user = none) :
     ¬ dir.AllowsMessageIn kinds owned user context message acting :=
   fun ⟨_, _, hforce, _⟩ => not_reaches_of_no_record hnone hforce.reaches
+
+/-! ## A user whose id is the text `*` -/
+
+/-- **A user whose id is the text `*` is allowed no entity, in any
+context** (statement 56 of `sketch/access-resolution/plan.md`, section 1),
+in a directory with no actor of that id. -/
+theorem StarFree.not_allowsEntityIn_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) :
+    ¬ dir.AllowsEntityIn kinds owned user context entityKind message acting entity :=
+  not_allowsEntityIn_of_no_record (hfree.scope_eq_none hid)
+
+/-- **Such a user is allowed no operation**, in such a directory. -/
+theorem StarFree.not_allowsOperationIn_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) :
+    ¬ dir.AllowsOperationIn kinds owned user context entityKind message acting operation := by
+  cases operation with
+  | load stored => exact hfree.not_allowsEntityIn_of_user_star hid
+  | remove stored => exact hfree.not_allowsEntityIn_of_user_star hid
+  | create created => exact hfree.not_allowsEntityIn_of_user_star hid
+  | update stored updated => exact fun h => hfree.not_allowsEntityIn_of_user_star hid h.1
+
+/-- **A list is empty for such a user**, in such a directory. -/
+theorem StarFree.visibleIn_eq_nil_of_user_star (hfree : dir.StarFree) (hid : user.id = star) :
+    dir.visibleIn kinds owned user context entityKind load acting entities = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun _ hmem =>
+    hfree.not_allowsEntityIn_of_user_star hid (mem_visibleIn.mp hmem).2
+
+/-- **Such a user is allowed no message that names no entity**, in such a
+directory. -/
+theorem StarFree.not_allowsMessageIn_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) :
+    ¬ dir.AllowsMessageIn kinds owned user context message acting :=
+  not_allowsMessageIn_of_no_record (hfree.scope_eq_none hid)
+
+/-! ## A context that names an actor whose id is the text `*` -/
+
+/-- **A context that names an actor whose id is the text `*` is not
+consistent** (statement 56), in a directory with no actor of that id: the
+actor counts as having no record. -/
+theorem StarFree.not_consistent_of_names_star (hfree : dir.StarFree) {pair : String × Value}
+    (hmem : pair ∈ context) (hid : pair.2 = star) : ¬ dir.Consistent context := by
+  intro hconsistent
+  have hsome := hconsistent.1 pair hmem
+  rw [hfree.scope_eq_none (actor := ⟨pair.1, pair.2⟩) hid] at hsome
+  cases hsome
+
+/-- **No completed context gives a kind other than `user` the id `*`**, in
+such a directory. A context that is not consistent is completed with the
+kind `user` alone, with the id that the context names for it, which may be
+that text. -/
+theorem StarFree.ne_star_of_mem_completed (hfree : dir.StarFree) {pair : String × Value}
+    (hmem : pair ∈ dir.completed context) (hkind : pair.1 ≠ userKind) : pair.2 ≠ star := by
+  by_cases hconsistent : dir.Consistent context
+  · rcases mem_together.mp ((mem_completed_of_consistent hconsistent).mp hmem) with
+      hin | ⟨named, _, own, hown, hpair⟩
+    · exact fun hid => hfree.not_consistent_of_names_star hin hid hconsistent
+    · exact (hfree ⟨named.1, named.2⟩ own hown).2 pair hpair
+  · exact absurd (fst_of_mem_completed hconsistent hmem) hkind
 
 end Directory
 

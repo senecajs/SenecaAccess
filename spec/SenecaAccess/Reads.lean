@@ -619,7 +619,7 @@ theorem allowsSave_update_onlyKeys
       · rw [hkey]
         exact hfields (by rw [hrecord]; rfl) field hfield
   unfold AllowsSave
-  refine and_congr_right fun _ => and_congr_right fun _ => and_congr ?_ ?_
+  refine and_congr_right fun _ => and_congr_right fun _ => and_congr ?_ (and_congr ?_ Iff.rfl)
   · show dir.AllowsOperationBounded kinds owned limits who context
         (entityKind.placedFor kinds (.update (onlyKeys keys stored)
           (dir.toStore kinds who.user context entityKind (.update stored sent))))

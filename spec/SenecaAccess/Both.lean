@@ -13,10 +13,11 @@ that names no entity (`Policy.allowsEntity_both_iff`,
 
 Each pattern that the one grants is put with each pattern that the other
 grants, as one pattern (`joinPattern`), which gives each key once where the
-first of the two does. Where the two ask one key for two values, no query
-matches both, and the pair gives no pattern. The exclusions of both are
-kept as they are. So what `Policy.both` builds can be defined where the two
-policies can (`Policy.Definable.both`).
+first of the two does. Where the two ask one key for two different values,
+neither of them the star, no query matches both, and the pair gives no
+pattern. The exclusions of both are kept as they are. So what
+`Policy.both` builds can be defined where the two policies can
+(`Policy.Definable.both`).
 
 With a grant that asks, with the star, that a system value has a value,
 `Policy.both` holds a whole policy to messages for which the core filled
@@ -33,9 +34,9 @@ namespace Permission
 The permission that permits what two permissions both permit: every pattern
 of the first put with every pattern of the second, as one pattern
 (`joinPattern`). Where a pattern of the second asks a key for one value and
-the pattern that it is put with asks it for another, no query matches both,
-and the two give no pattern. A pattern of the first that gives a key twice
-keeps it twice (`keys_joinPattern`).
+the pattern that it is put with asks it for another, neither of them the
+star, no query matches both, and the two give no pattern. A pattern of the
+first that gives a key twice keeps it twice (`keys_joinPattern`).
 -/
 def both (first second : Permission) : Permission :=
   first.flatMap fun left => second.filterMap fun right => joinPattern left right

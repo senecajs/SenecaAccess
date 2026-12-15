@@ -67,7 +67,10 @@ Each of the four asks three things, and the last of them a fourth.
 - No scope that an actor of the reach is held in gives a kind the id `*`,
   which a pin would read as "any value" (`Directory.NoStarId`). The id may
   be one that a record carries, or an actor's own: the acting user's, or
-  that of an actor of a chosen kind.
+  that of an actor of a chosen kind. An actor of that id is no actor
+  (statement 56 of `sketch/access-resolution/plan.md`, section 1), so this
+  holds in a directory with no such actor (`Directory.StarFree.noStarId`),
+  and for the scopes that records give (`Directory.noStarId_ofRecords`).
 - For a message, each such scope names only kinds of the configuration
   (`Directory.NamesKinds`), which holds for the scopes that records give
   (`Directory.namesKinds_ofRecords`).
@@ -77,7 +80,11 @@ guard**, the pinned policy is used where they hold, and the rule itself
 where they do not (`Directory.AllowsEntityPinned`,
 `Directory.AllowsMessagePinned`). It then answers as the rule does whatever
 ids the reach holds (`Directory.allowsEntityPinned_iff`,
-`Directory.allowsMessagePinned_iff`).
+`Directory.allowsMessagePinned_iff`). Among the scopes that records give
+both hold, so the guard is never used there, and the answer is the pinned
+policy's (`Directory.StarFree.allowsEntityPinned_iff`,
+`Directory.allowsMessagePinned_ofRecords_iff`). The guard is for a
+directory that is written by hand.
 
 The policies that are built from stored policies (`Policy.ownedByIn`) can
 each be defined, so the pinned policy of a reach can be defined for them
@@ -618,6 +625,12 @@ theorem noStarId_iff :
   ⟨fun h actor scope hheld => h (actor, scope) (mem_reach.mpr hheld),
     fun h held hmem => h held.1 held.2 (mem_reach.mp hmem)⟩
 
+/-- **In a directory with no actor whose id is the text `*`, no scope of a
+reach gives a kind that id** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). -/
+theorem StarFree.noStarId (hfree : dir.StarFree) : dir.NoStarId user :=
+  noStarId_iff.mpr fun _ _ hheld => hfree.ne_star_of_heldIn hheld
+
 /--
 **Each scope of the reach names only kinds of the configuration**: each
 scope that an actor of the user's reach is held in.
@@ -837,6 +850,35 @@ theorem allowsEntityPinned_iff
   · exact Iff.rfl
 
 /--
+**In a directory with no actor whose id is the text `*`, the pinned policy
+needs no guard for an entity** (statement 56). With its guard, the answer
+is "within" and the entity check of the pinned policy of the reach.
+-/
+theorem StarFree.allowsEntityPinned_iff (hfree : dir.StarFree) :
+    dir.AllowsEntityPinned kinds owned user context entityKind message acting entity ↔
+      kinds.Within (dir.withinContext context) entityKind entity ∧
+        (dir.pinnedEntity kinds owned user entityKind).AllowsEntity message acting entity := by
+  unfold AllowsEntityPinned
+  simp only [hfree.noStarId (user := user), ↓reduceIte]
+
+/-- **The pinned policy of the reach of a user whose id is the text `*`
+is the policy that grants nothing**, in a directory with no actor of that
+id: the reach is empty. -/
+theorem StarFree.pinnedEntity_eq_nothing_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) :
+    dir.pinnedEntity kinds owned user entityKind = Policy.nothing := by
+  unfold pinnedEntity
+  rw [hfree.reach_eq_nil_of_user_star hid]
+  rfl
+
+/-- The same for a message that names no entity. -/
+theorem StarFree.pinnedMessage_eq_nothing_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) : dir.pinnedMessage owned user = Policy.nothing := by
+  unfold pinnedMessage
+  rw [hfree.reach_eq_nil_of_user_star hid]
+  rfl
+
+/--
 **The answer by the pinned policy, with its guard, for a message that
 names no entity.** Where no scope of the reach gives a kind the id `*`, and
 each names only kinds of the configuration, it is the condition on the
@@ -945,6 +987,29 @@ the scopes that records give.** -/
 theorem namesKinds_ofRecords :
     (Directory.ofRecords kinds records memberships).NamesKinds kinds user :=
   namesKinds_iff.mpr fun _ _ hheld => names_of_heldIn_ofRecords hheld
+
+/-- **No scope of a reach gives a kind the id `*`, among the scopes that
+records give** (statement 56). -/
+theorem noStarId_ofRecords :
+    (Directory.ofRecords kinds records memberships).NoStarId user :=
+  Directory.starFree_ofRecords.noStarId
+
+/--
+**Among the scopes that records give, the pinned policy needs no guard for
+a message** (statement 56). With its guard, the answer is the condition on
+the message's own ids and the message check of the pinned policy of the
+reach.
+-/
+theorem allowsMessagePinned_ofRecords_iff :
+    (Directory.ofRecords kinds records memberships).AllowsMessagePinned kinds owned user
+        context message acting ↔
+      kinds.Repeats ((Directory.ofRecords kinds records memberships).completedFor user context)
+          message ∧
+        ((Directory.ofRecords kinds records memberships).pinnedMessage owned user).AllowsMessage
+          message acting := by
+  unfold AllowsMessagePinned
+  simp only [noStarId_ofRecords (user := user), namesKinds_ofRecords (user := user), and_self,
+    ↓reduceIte]
 
 end Directory
 

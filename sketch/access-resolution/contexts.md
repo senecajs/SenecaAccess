@@ -590,8 +590,10 @@ and a fourth for a message.
   rule compares the id as a value. The id may be one that a record
   carries, the acting user's own, or the own id of an actor of a chosen
   kind. Ruled on 2026-12-15: an actor whose id is that text, or whose
-  record gives a kind that text as its id, counts as having no record. The
-  Lean does not state that yet, and keeps the condition.
+  record gives a kind that text as its id, counts as having no record. So
+  the condition holds for the scopes that records give
+  (`Directory.noStarId_ofRecords`). It is still asked of a directory that
+  is written by hand.
 - For a message, each scope that an actor of the reach is held in names
   only kinds of the configuration. The scopes that records give do.
 
@@ -600,6 +602,9 @@ pinned policy with its guard: it is used where they hold, and the rule
 itself answers where they do not. With its guard it answers as the rule
 does whatever the scopes of the reach hold
 (`Directory.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_iff`).
+Among the scopes that records give both hold, so the guard is never used
+there (`Directory.StarFree.allowsEntityPinned_iff`,
+`Directory.allowsMessagePinned_ofRecords_iff`).
 
 1. Every request that is allowed is allowed by the policy of an actor the
    user reaches. So ownership never grants, and a context cannot bring in a

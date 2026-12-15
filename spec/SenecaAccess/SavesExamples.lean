@@ -630,4 +630,86 @@ example : ¬ dir.AllowsSave kinds ownEverything noLimits policyFields wide [] ap
     facts (.create newToken) :=
   Directory.not_allowsSave_of_barred (by decide)
 
+/-! ## The record of no actor -/
+
+/-- **No record is saved with the text `*` as its `id`** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). Bob, an administrator,
+creates the record of an organisation with another id, and not the record
+of one with that id. Nothing else refuses that save: the record is
+complete, it names no policy, and the operation is allowed. -/
+def starOrg := queryOf [("@id", "*")]
+example : kinds.StarRecord namedOrg starOrg := by decide
+example : ¬ kinds.StarRecord namedOrg (queryOf [("@id", "newco")]) := by decide
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedOrg saving
+    facts (.create starOrg) :=
+  Directory.not_allowsSave_of_id_star (by decide) (by decide)
+example : dir.Complete kinds namedOrg (dir.toStore kinds bob [] namedOrg (.create starOrg)) ∧
+    kinds.NamedFromAbove namedOrg policyFields
+      (dir.toStore kinds bob [] namedOrg (.create starOrg)) ∧
+    dir.AllowsOperationPlaced kinds administrators noLimits asBob [] namedOrg saving facts
+      (dir.operation kinds bob [] namedOrg (.create starOrg)) := by decide +kernel
+
+/-- An update that would store a record under that id is refused as
+well. -/
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedOrg saving
+    facts (.update starOrg (queryOf [("@id", "*"), ("@title", "Any")])) :=
+  Directory.not_allowsSave_of_id_star (by decide) (by decide)
+
+/-- **Nor is a record that gives a kind that text as its id.** The record
+of a project whose `org_id` is the text names an organisation that is no
+actor, so the record is not complete either. -/
+def starProject := queryOf [("@id", "fresh"), ("@org_id", "*")]
+example : kinds.StarRecord namedProject starProject := by decide
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedProject
+    saving facts (.create starProject) :=
+  Directory.not_allowsSave_of_field_star (name := "project") (field := "org_id") rfl
+    (by decide) (by decide)
+example : ¬ dir.Complete kinds namedProject starProject :=
+  Directory.starFree_ofRecords.not_complete_of_owner_star (owner := ⟨"org", "*"⟩) (by decide)
+    rfl
+
+/-- **Every ownership field of a record counts**, as it does where a
+directory reads the record. The record of an organisation carries no
+project. One that holds the text as its `project_id` is refused, and a
+directory that is read from the records would give its organisation no
+scope. -/
+def strayOrg := queryOf [("@id", "newco"), ("@project_id", "*")]
+example : kinds.StarRecord namedOrg strayOrg := by decide
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedOrg saving
+    facts (.create strayOrg) :=
+  Directory.not_allowsSave_of_field_star (name := "org") (field := "project_id") rfl
+    (by decide) (by decide)
+example : kinds.scope ⟨"org", "newco"⟩ [("project_id", "*")] = none := by decide
+
+/-- **The field of the record's own kind is not read.** The kind `org` is
+given the organisation's own `id`, so the record of an organisation that
+holds the text as its `org_id` is the record of an actor, and its save is
+allowed. -/
+def ownFieldOrg := queryOf [("@id", "newco"), ("@org_id", "*")]
+example : ¬ kinds.StarRecord namedOrg ownFieldOrg := by decide
+example : kinds.scope ⟨"org", "newco"⟩ [("org_id", "*")] =
+    some ([("org", "newco")] : Scope) := by decide
+example : dir.AllowsSave kinds administrators noLimits policyFields asBob [] namedOrg saving
+    facts (.create ownFieldOrg) := by decide +kernel
+
+/-- **An entity that is not the record of an actor** is never the record
+of no actor. An issue may have the text as its `id`. An issue that names a
+project of that id is not complete, since no such project has a record. -/
+example : ¬ kinds.StarRecord issue (queryOf [("@id", "*"), ("@project_id", "website")]) := by
+  decide
+example : ¬ dir.Complete kinds issue (queryOf [("@id", "i9"), ("@project_id", "*")]) :=
+  Directory.starFree_ofRecords.not_complete_of_owner_star (owner := ⟨"project", "*"⟩)
+    (by decide) rfl
+
+/-- **A user whose id is that text saves nothing**, whatever the policy of
+each actor grants. -/
+example : ¬ dir.AllowsSave kinds grantsAll noLimits policyFields asStar [] issue saving facts
+    (.create websiteIssue) :=
+  Directory.starFree_ofRecords.not_allowsSave_of_user_star rfl
+
+/-- **No membership is saved in an actor of that id.** -/
+example : ¬ dir.AllowsMembershipSave kinds administrators noLimits policyFields asBob []
+    membership saving facts (.create newMembership) ⟨"group", "*"⟩ :=
+  Directory.starFree_ofRecords.not_allowsMembershipSave_of_joined_star rfl
+
 end SenecaAccess.SavesExamples

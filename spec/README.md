@@ -838,6 +838,22 @@ has one policy for every user
 (`StoredPolicy.policy_eq_of_hasOpen_eq_false`), and is built for that user
 as for any other.
 
+A later ruling says more of that id: an actor whose id is the text `*` is
+no actor ([Actors and reach](#actors-and-reach)). It takes the place of
+the ruling that the last paragraph states. In a directory that is read
+from records, such a user has no record and an empty reach. The rule then
+asks no policy for that user, and the policy that applies to it grants
+nothing (`Directory.StarFree.applies_eq_nothing_of_user_star`). That is
+how this specification states the ruling. `StoredPolicy.build` itself is
+as the last paragraph has it: for that id it still refuses a stored policy
+that has an open value, and still builds one that has none as for any
+other user. Keeping both is this specification's own choice. The refusal
+is not idle. The policy of each actor, and each bound, is an argument of
+the rule, and the id that a stored policy is built for is an argument of
+the build. So the refusal keeps a value that was filled with that text out
+of every policy that is built, whatever directory and whatever id it is
+built for.
+
 A value may be left open in an exclusion, as in a grant: "any note but
 the acting user's own". The filled exclusion is read as every exclusion
 is (`StoredPolicy.allowsEntity_policy_iff`). So in the check of an entity,
@@ -941,7 +957,7 @@ the value of its ownership field on the record. It gives each kind one id
 at most, where the configuration names each kind once
 (`Kinds.nodup_kinds_scope`).
 
-Four actors have no scope, and so are in no reach, and nothing is reached
+Five actors have no scope, and so are in no reach, and nothing is reached
 through them.
 
 - An actor with no record.
@@ -953,6 +969,47 @@ through them.
   can give. A record gives an id to a carried kind alone. So no actor has
   a scope where its kind requires a plain kind, a chosen kind that is not
   its own, or a kind that the configuration does not name.
+- An actor that is no actor (`Kinds.NoActor`): one whose id is the text
+  `*`, or whose record gives a kind that text as its id.
+
+**An actor whose id is the text `*` is no actor.** A pattern reads that
+text as the star, which takes any value, so a policy that is filled or
+pinned with such an id would match every id. A ruling counts such an
+actor as having no record, whatever its record holds
+(`Kinds.scope_eq_none_of_id_star`). It counts an actor in the same way
+where the record of the actor gives a kind that text as its id
+(`Kinds.scope_eq_none_of_gives_star`). A record gives a kind an id by the
+ownership field of that kind, for each carried kind other than the
+actor's own. So the record of a project with `org_id: *` gives the
+project no scope. The ownership field of the actor's own kind is not
+read: that kind is given the actor's own id where it is carried or
+chosen, and no id where it is plain. So the record of an organisation
+that holds the text as its own `org_id` is the record of an actor. That
+is this specification's reading of "gives a kind that text as its id".
+The text is compared as a value, so an organisation whose id is `a*` is
+an actor as any other.
+
+An actor has a scope exactly when it is an actor, and its record gives
+it that scope (`Kinds.recordScope`, `Kinds.scope_eq_some_iff`). So no
+actor whose id is that text has a scope, and no scope from a record gives
+a kind that id (`Kinds.id_ne_star_of_scope`,
+`Kinds.ne_star_of_mem_scope`). A directory of which both hold has no
+actor of that id (`Directory.StarFree`), and a directory that is read
+from records is one (`Directory.starFree_ofRecords`). In such a
+directory:
+
+- an actor of that id is in no reach, and nothing is reached through it
+  (`Directory.StarFree.not_reaches_of_star`,
+  `Directory.StarFree.not_handsOn_of_star`);
+- a user of that id reaches nothing, not even itself, and its reach is
+  the empty list (`Directory.StarFree.not_reaches_of_user_star`,
+  `Directory.StarFree.reach_eq_nil_of_user_star`);
+- no scope that an actor is held in gives a kind that id
+  (`Directory.StarFree.ne_star_of_heldIn`).
+
+A directory that is written by hand may hold such an actor. A
+`Directory` is any scopes and any memberships, and nothing refuses one. A
+theorem that needs a directory with no actor of that id says so.
 
 The configuration is not checked here. Nothing refuses one that names a
 kind twice, or one that requires what no record can give, and
@@ -1003,11 +1060,18 @@ that rule.
 - The policy that applies can be defined where each owned policy can
   (`Directory.definable_applies`), and so whatever is stored
   (`Directory.definable_appliesStored`).
+- No policy is asked for a user whose id is the text `*`, in a directory
+  with no actor of that id. The reach of such a user holds no actor, so
+  the policy that applies to it is the policy that grants nothing,
+  whatever each actor owns
+  (`Directory.StarFree.applies_eq_nothing_of_user_star`).
 
 `SenecaAccess/ReachExamples.lean` gives two organisations their roles and
 groups. It shows the reach of two users, a role whose record has lost a
 field, memberships that lead back to a user, two kept copies of a reach,
-and what the policy that applies allows each user.
+and what the policy that applies allows each user. It also shows a group
+and a user whose id is the text `*`, and a project whose record holds
+that text as its `org_id`.
 
 ## The operation context
 
@@ -1123,6 +1187,14 @@ Each of these can be computed. What follows from the definitions:
 - A user with no record is allowed nothing, in any context
   (`Directory.not_allowsEntityIn_of_no_record`,
   `Directory.not_allowsMessageIn_of_no_record`).
+- A user whose id is the text `*` is allowed nothing, in any context, in
+  a directory with no actor of that id
+  ([Actors and reach](#actors-and-reach)): no entity, no operation and no
+  message, and a list is empty
+  (`Directory.StarFree.not_allowsEntityIn_of_user_star`,
+  `Directory.StarFree.not_allowsOperationIn_of_user_star`,
+  `Directory.StarFree.visibleIn_eq_nil_of_user_star`,
+  `Directory.StarFree.not_allowsMessageIn_of_user_star`).
 
 In a context that is not consistent, no policy that is held in an
 organisation or a project is in force for a message. An actor whose policy
@@ -1382,15 +1454,21 @@ The theorems ask three things, and for a message a fourth.
   `*`** (`Directory.NoStarId`). A pin with that id would be read as the
   star, and would match every id. The rule compares the id as a value.
   The id may be one that a record carries, the acting user's own, or the
-  own id of an actor of a chosen kind. A policy with no open value is
-  built for a user whose id is that text as for any user, and the pin on
-  that user's own scope then matches every user.
+  own id of an actor of a chosen kind. An actor of that id is no actor
+  ([Actors and reach](#actors-and-reach)). So the condition holds in a
+  directory with no actor of that id, and for the scopes that records
+  give (`Directory.StarFree.noStarId`, `Directory.noStarId_ofRecords`). It
+  can fail only in a directory that is written by hand. There a policy
+  with no open value is built for a user whose id is that text as for any
+  user, and the pin on that user's own scope then matches every user.
 - **For a message, each scope that an actor of the reach is held in names
   only kinds of the configuration** (`Directory.NamesKinds`). That holds
   for the scopes that records give (`Directory.namesKinds_ofRecords`).
 
 Each is needed. `SenecaAccess/PinnedExamples.lean` has a case for each, in
-which the pinned policy answers otherwise than the rule.
+which the pinned policy answers otherwise than the rule. The case for the
+third is a directory that is written by hand. Read from records, the same
+user has no scope, and the rule and the pinned policy both refuse.
 
 **With its guard.** The last two conditions are read from the reach, and
 can be computed. With its guard, the pinned policy is used where they
@@ -1399,6 +1477,17 @@ hold, and the rule itself answers where they do not
 then answers as the rule does, whatever the scopes of the reach hold
 (`Directory.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_iff`).
 The first two conditions are on what the core writes, and they stay.
+
+Among the scopes that records give, both of the last two conditions hold.
+The guard is never used there, and the answer is the pinned policy's: for
+an entity in any directory with no actor whose id is the text `*`
+(`Directory.StarFree.allowsEntityPinned_iff`), and for a message among the
+scopes that records give (`Directory.allowsMessagePinned_ofRecords_iff`).
+So the guard is for a directory that is written by hand. The pinned
+policy of the reach of a user whose id is that text grants nothing, in a
+directory with no actor of that id
+(`Directory.StarFree.pinnedEntity_eq_nothing_of_user_star`,
+`Directory.StarFree.pinnedMessage_eq_nothing_of_user_star`).
 
 `SenecaAccess/PinnedExamples.lean` pins the policies of
 `SenecaAccess/ContextExamples.lean`. It shows the pinned policy of
@@ -1585,6 +1674,23 @@ Each of these can be computed. What follows from the definitions:
   of staff acts and the credential carries no bound. The answer is then
   the rule's exactly where each place that the entity names has a record
   (`Directory.allowsEntityBounded_iff_of_no_bound`).
+- **An actor whose id is the text `*` is no actor**
+  ([Actors and reach](#actors-and-reach)). In a directory with no actor of
+  that id, a user of that id is allowed nothing, with the guard list and
+  the bounds as without them
+  (`Directory.StarFree.not_allowsEntityBounded_of_user_star`,
+  `Directory.StarFree.not_allowsOperationBounded_of_user_star`,
+  `Directory.StarFree.visibleBounded_eq_nil_of_user_star`,
+  `Directory.StarFree.not_allowsMessageBounded_of_user_star`). A member of
+  staff of that id acts as no user
+  (`Directory.StarFree.not_allowsEntityBounded_of_staff_star`,
+  `Directory.StarFree.not_allowsMessageBounded_of_staff_star`). An entity
+  that names a place of that id is refused, whoever acts
+  (`Directory.StarFree.not_allowsEntityBounded_of_place_star`). No
+  completed context gives a place of that id: a context that names an
+  actor of that id is not consistent
+  (`Directory.StarFree.ne_star_of_mem_placesOf`,
+  `Directory.StarFree.not_consistent_of_names_star`).
 - **A message on the guard list is granted only by a policy that is held
   everywhere** (`Directory.AllowsMessageBounded.heldIn_nil_of_permits`,
   `Directory.AllowsEntityBounded.heldIn_nil_of_permits`).
@@ -1649,7 +1755,8 @@ places are found for each entity, so a list has no one policy with them.
 feature, a user who may only load, a token that is scoped to one
 organisation, a member of staff who acts as a user, a guard list, and the
 system's own load. It also shows an entity that names a place and lies
-outside its scope, and the create of the record of a new project.
+outside its scope, the create of the record of a new project, and a user,
+a member of staff and a place whose id is the text `*`.
 
 ## Saves
 
@@ -1673,7 +1780,9 @@ that record. So a save is refused in three cases.
 
 - A field differs from what a record gives
   (`Directory.not_complete_of_differs`).
-- An owner has no record (`Directory.not_complete_of_no_record`).
+- An owner has no record (`Directory.not_complete_of_no_record`). An
+  owner whose id is the text `*` has none, in a directory with no actor of
+  that id (`Directory.StarFree.not_complete_of_owner_star`).
 - The kind of entity has no field for a kind that a record gives
   (`Directory.not_complete_of_no_field`).
 
@@ -1871,7 +1980,7 @@ it. Whether that policy grants either write is for the policy.
 ### Allowed
 
 A save is a create or an update (`Save`). It is allowed
-(`Directory.AllowsSave`) when four things hold of the entity as it will
+(`Directory.AllowsSave`) when five things hold of the entity as it will
 be stored.
 
 - It is complete.
@@ -1882,6 +1991,7 @@ be stored.
   (`Directory.AllowsOperationPlaced`).
 - Where the save is an update, it has the `id` of the stored entity
   (`Directory.SameEntity`).
+- It is not the record of no actor (`Kinds.StarRecord`).
 
 A save only takes away. One that is allowed is allowed, on the entity as
 it will be stored, by the policy that applies
@@ -1890,6 +2000,33 @@ credential saves a kind of entity on the configuration's list
 (`Directory.not_allowsSave_of_barred`). A new membership never takes a
 save away (`Directory.AllowsSave.mono`), and a kept copy that covers the
 reach gives the same answer (`Directory.allowsSave_withMemberships`).
+
+**No record of no actor is saved** (`Directory.AllowsSave.not_starRecord`).
+An actor whose id is the text `*`, or whose record gives a kind that text
+as its id, is no actor ([Actors and reach](#actors-and-reach)), and a
+ruling has the plugin refuse to save such a record. The record of no
+actor is an entity that is the record of an actor, and holds that text as
+its `id`, or in the ownership field of a kind other than the actor's own.
+The ownership field of the record's own kind is not read, as it is not
+read for a scope: that is this specification's reading of the ruling, and
+an example saves the record of an organisation that holds the text as its
+own `org_id`. An entity that is not the record of an actor is never the
+record of no actor (`Kinds.not_starRecord_of_not_record`).
+
+- A save is refused where the client gives the record of an actor that
+  text as its `id`, or in the ownership field of another kind
+  (`Directory.not_allowsSave_of_id_star`,
+  `Directory.not_allowsSave_of_field_star`). The condition reads the
+  entity as it will be stored. So an update that leaves such a value in a
+  record is refused as well.
+- The condition is the one by which a directory reads a record. Take a
+  record that holds each ownership field as the entity does. The entity is
+  the record of no actor exactly where the actor of its kind and `id`,
+  with that record, is no actor (`Kinds.starRecord_iff_noActor`). So a
+  record that is saved is the record of an actor
+  (`Directory.AllowsSave.not_noActor`).
+- In a directory with no actor of that id, a user of that id saves
+  nothing (`Directory.StarFree.not_allowsSave_of_user_star`).
 
 ### Memberships
 
@@ -1901,6 +2038,15 @@ The save of a membership is allowed when the membership as it will be
 stored carries those fields, and the save is allowed as the save of any
 entity is (`Directory.AllowsMembershipSave`). How a membership names the
 actor that gains the member is not stated, so that actor is an argument.
+No membership is saved in an actor whose id is the text `*`, in a
+directory with no actor of that id: the actor that would gain the member
+has no record
+(`Directory.StarFree.not_allowsMembershipSave_of_joined_star`). The member
+of a membership is not stated here, so nothing refuses a member of that
+id as such. Where the membership carries the member's kind by an
+ownership field, it names an owner of that id, and is not complete in
+such a directory. Such a member reaches nothing as a user there, and
+nothing is reached through it ([Actors and reach](#actors-and-reach)).
 
 So the write of a membership is checked where the joined actor lies. Such
 an entity lies in a scope exactly where each pair of the scope is of a
@@ -1945,6 +2091,9 @@ project, a record that names a policy, an update that gives a record the
 of its record, a user who may not name her own policy or move her own
 record, and the memberships of a role of a project, of a role of an
 organisation, of an organisation, of a project and of a group with no scope.
+It also shows the records of no actor that are refused, a record that holds
+the text `*` in the field of its own kind, and a membership in a group of
+that id.
 
 Some of what bears on a save is not stated. The system's own saves are not.
 A remove is not a save, and neither is a load: each is checked as the
@@ -2670,7 +2819,9 @@ operation is allowed exactly when each of its entities is within the context
 compare the condition with the rule ask what the pinned policy asks: the
 system values say which chosen kinds the context gives, the facts about the
 request state no ownership field, and no scope that an actor is held in
-gives a kind the id `*`.
+gives a kind the id `*`. The last holds in a directory with no actor of that
+id, as a directory that is read from records is
+(`Directory.StarFree.ne_star_of_heldIn`).
 
 With the guard list and the bounds, the condition is that of the policies
 that are asked with the guard list, and it changes no list
@@ -2856,6 +3007,7 @@ condition, folded.
 | A stored policy is prepared once for every user. What is built for a user allows a query exactly when `collect` gives a place whose open keys each have the user's id, and the clause at that place, filled for the user, does not exclude the query | `StoredPolicy.exists_collect_grantRouter_iff`, `StoredPolicy.allows_iff_collect_of_build`, `StoredPolicy.allowsEntity_iff_collect_of_build`, `StoredPattern.matches_fill_iff_of` |
 | The reach of a user is a finite list, whatever cycles the memberships hold: an actor is listed with a scope exactly when it is held in that scope, and each pair is listed once | `Directory.mem_reach`, `Directory.nodup_reach`, `Directory.mem_handsOn`, `Directory.mem_actors`, `Directory.reaches_iff_handsOn` |
 | Every actor of a reach has a record, and so has every actor on a chain. A user with no record reaches nothing, and its reach is the empty list | `Directory.Reaches.isSome`, `Directory.HeldIn.isSome`, `Directory.HandsOn.isSome`, `Directory.not_reaches_of_no_record`, `Directory.reach_eq_nil_of_no_record`, `Directory.not_handsOn_of_no_record` |
+| An actor whose id is the text `*`, or whose record gives a kind that text as its id, has no scope, whatever its record holds. An actor has a scope exactly when it is an actor and its record gives that scope, so no scope from a record gives a kind that id. A directory that is read from records has no actor of that id. In a directory with none, such an actor is in no reach and nothing is reached through it, a user of that id reaches nothing, and no scope that an actor is held in gives a kind that id | `Kinds.scope_eq_none_of_noActor`, `Kinds.scope_eq_none_of_id_star`, `Kinds.scope_eq_none_of_gives_star`, `Kinds.scope_eq_some_iff`, `Kinds.scope_eq_recordScope`, `Kinds.noActor_iff_of_recordScope`, `Kinds.id_ne_star_of_scope`, `Kinds.ne_star_of_mem_scope`, `Directory.starFree_ofRecords`, `Directory.StarFree.scope_eq_none`, `Directory.StarFree.not_reaches_of_star`, `Directory.StarFree.not_handsOn_of_star`, `Directory.StarFree.not_reaches_of_user_star`, `Directory.StarFree.reach_eq_nil_of_user_star`, `Directory.StarFree.ne_star_of_handsOn`, `Directory.StarFree.ne_star_of_heldIn` |
 | The user is held in its own scope and in no other, and hands on the empty scope and no other | `Directory.heldIn_user_iff`, `Directory.HandsOn.eq_nil_of_user` |
 | More memberships never take an actor out of a reach, nor out of a scope that it is held in | `Directory.HeldIn.mono`, `Directory.Reaches.mono`, `Directory.HeldIn.addMembership` |
 | A scope from a record names only kinds of the configuration, and gives each kind one id at most where the configuration names each kind once | `Kinds.mem_names_of_mem_scope`, `Kinds.nodup_kinds_scope` |
@@ -2863,6 +3015,7 @@ condition, folded.
 | The policy that applies to a user allows what the policy of some actor of the reach allows: by the rule, for an entity, and for a message that names no entity | `Directory.allows_applies`, `Directory.allowsEntity_applies`, `Directory.allowsMessage_applies`, `Directory.allows_appliesStored`, `Policy.allows_ofActors`, `Policy.allowsEntity_ofActors`, `Policy.allowsMessage_ofActors`, `Policy.allowsEntity_merge` |
 | The order in which the actors of a reach are found, and an actor found twice, change no answer | `Policy.allows_ofActors_congr`, `Policy.allowsEntity_ofActors_congr`, `Policy.allowsMessage_ofActors_congr`, `Policy.allowsOperation_ofActors_congr`, `Policy.visible_ofActors_congr` |
 | A new membership never takes access away | `Directory.allows_applies_mono`, `Directory.allowsEntity_applies_mono`, `Directory.allowsMessage_applies_mono`, `Directory.allowsOperation_applies_mono`, `Directory.mem_visible_applies_mono`, `Policy.Allows.ofActors_mono`, `Policy.AllowsEntity.ofActors_mono` |
+| No policy is asked for a user whose id is the text `*`, in a directory with no actor of that id: the policy that applies to that user is the policy that grants nothing | `Directory.StarFree.applies_eq_nothing_of_user_star` |
 | The policy that applies can be defined where each owned policy can, and so whatever is stored | `Policy.definable_ofActors`, `Directory.definable_applies`, `Directory.definable_appliesStored` |
 | A kept copy that covers a user's reach gives the same reach, and so the same answers: for the rule, an entity, a message that names no entity, an operation and a list | `Directory.heldIn_withMemberships`, `Directory.mem_reach_withMemberships`, `Directory.mem_actors_withMemberships`, `Directory.allows_applies_withMemberships`, `Directory.allowsEntity_applies_withMemberships`, `Directory.allowsMessage_applies_withMemberships`, `Directory.allowsOperation_applies_withMemberships`, `Directory.visible_applies_withMemberships` |
 | A faithful copy covers the reach, whatever the records are, and the copy that `Directory.keptCopy` gives is faithful | `Directory.Faithful.covers`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff`, `Directory.Reaches.leads`, `Directory.HandsOn.leads` |
@@ -2875,6 +3028,7 @@ condition, folded.
 | A kept copy that covers the reach changes no answer in a context | `Directory.inForce_withMemberships`, `Directory.allowsEntityIn_withMemberships`, `Directory.allowsOperationIn_withMemberships`, `Directory.visibleIn_withMemberships`, `Directory.inForceMessage_withMemberships`, `Directory.allowsMessageIn_withMemberships`, `Directory.completed_withMemberships`, `Directory.withinContext_withMemberships`, `Directory.completedFor_withMemberships` |
 | A context that is not consistent is answered as the context that names its user alone, where the record of that user gives the user and nothing else: for a message, and for an entity with "within" read from what was sent | `Directory.InForceMessage.user_alone`, `Directory.allowsMessageIn_of_not_consistent`, `Directory.allowsEntityIn_of_not_consistent`, `Directory.withinContext_of_not_consistent`, `Directory.completed_userAlone`, `Directory.completed_nil` |
 | A user with no record is allowed nothing, in any context | `Directory.not_allowsEntityIn_of_no_record`, `Directory.not_allowsMessageIn_of_no_record` |
+| A user whose id is the text `*` is allowed nothing, in any context, in a directory with no actor of that id: no entity, no operation and no message, and a list is empty. There a context that names an actor of that id is not consistent, and no completed context gives a kind other than `user` that id | `Directory.StarFree.not_allowsEntityIn_of_user_star`, `Directory.StarFree.not_allowsOperationIn_of_user_star`, `Directory.StarFree.visibleIn_eq_nil_of_user_star`, `Directory.StarFree.not_allowsMessageIn_of_user_star`, `Directory.StarFree.not_consistent_of_names_star`, `Directory.StarFree.ne_star_of_mem_completed` |
 | Naming more in a context never allows an entity that was refused, where the context that names more is consistent and gives a chosen kind no more. Naming one more actor of a carried kind is such a change, where the scopes come from records and the configuration names each kind once | `Directory.AllowsEntityIn.of_more`, `Directory.AllowsEntityIn.of_more_carried`, `Directory.Consistent.of_subset`, `Directory.mem_completed_of_subset`, `Kinds.eq_own_of_mem_scope_of_chosen` |
 | Where the context gives every kind of a scope, an entity that is within the context and carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
 | A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
@@ -2928,6 +3082,7 @@ condition, folded.
 | A pinned policy can be defined where the policy can, in a configuration that is well named, whatever key the policy names that is also pinned. For a message the scope names only kinds of the configuration | `Policy.Definable.pinnedEntity`, `Policy.Definable.pinnedMessage`, `Policy.Definable.both_grant`, `Policy.KeyedOnce.both_grant`, `Kinds.isPolicyKey_of_pinEntity`, `Kinds.WellNamed.isNameChars`, `Kinds.WellNamed.isFieldName` |
 | The rule for a request in a context is what the check of one policy answers for the pinned policy of the reach: for an entity, an operation and a list beside "within", and for a message beside the condition on its own ids. The system values say where the request is, and no scope of the reach gives a kind the id `*`. For an entity the facts about the request state no ownership field, and for a message each scope of the reach names only kinds of the configuration | `Directory.allowsEntityIn_iff_pinnedEntity`, `Directory.allowsOperationIn_iff_pinnedEntity`, `Directory.visibleIn_eq_pinnedEntity`, `Directory.allowsMessageIn_iff_pinnedMessage` |
 | With its guard, the pinned policy answers as the rule does whatever the scopes of the reach hold. It is used where no scope of the reach gives a kind the id `*`, and for a message where each also names only kinds of the configuration, and the rule itself answers otherwise. The system values say where the request is, and for an entity the facts about the request state no ownership field | `Directory.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_iff`, `Directory.noStarId_iff`, `Directory.namesKinds_iff` |
+| In a directory with no actor whose id is the text `*`, no scope of a reach gives a kind that id, so the pinned policy needs no guard for an entity. Among the scopes that records give it needs none for a message either. The pinned policy of the reach of a user of that id is the policy that grants nothing | `Directory.StarFree.noStarId`, `Directory.noStarId_ofRecords`, `Directory.StarFree.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_ofRecords_iff`, `Directory.StarFree.pinnedEntity_eq_nothing_of_user_star`, `Directory.StarFree.pinnedMessage_eq_nothing_of_user_star` |
 | The pinned policy of a reach can be defined where the policy of each actor can, in a configuration that is well named, and for a message where each scope of the reach names only kinds of the configuration. It can be defined for the policies that are built from stored policies, whatever is stored | `Directory.definable_pinnedEntity`, `Directory.definable_pinnedMessage`, `Directory.definable_pinnedEntity_ownedByIn`, `Directory.definable_pinnedMessage_ownedByIn` |
 | What the core writes states no ownership field, in a configuration that is well named. Each scope of a reach, among the scopes that records give, names only kinds of the configuration | `Kinds.statesNoField_requestFacts`, `Kinds.statesNoField_iff`, `Directory.namesKinds_ofRecords`, `Directory.names_of_heldIn_ofRecords`, `Directory.names_of_handsOn_ofRecords`, `Directory.names_of_scope_ofRecords`, `Kinds.mem_names_of_kind`, `Kinds.mem_names_of_sort`, `Kinds.mem_of_kind` |
 | The guard list and the bounds only take away: what is allowed with them is allowed by the rule in the context | `Directory.AllowsEntityBounded.allowsEntityIn`, `Directory.AllowsOperationBounded.allowsOperationIn`, `Directory.AllowsMessageBounded.allowsMessageIn`, `Directory.mem_visibleIn_of_mem_visibleBounded`, `Directory.AllowsEntityIn.of_guarded`, `Directory.AllowsMessageIn.of_guarded` |
@@ -2935,6 +3090,7 @@ condition, folded.
 | The rule with the guard list and the bounds, in full, for an entity and for a message | `Directory.allowsEntityBounded_iff`, `Directory.allowsMessageBounded_iff`, `Directory.forall_boundsFor_iff`, `Directory.forall_placeBound_iff`, `Directory.forall_staffBounds_iff`, `Directory.allowsEntity_credentialBound`, `Directory.allowsMessage_credentialBound`, `Kinds.mem_places`, `Kinds.mem_placesOf`, `Directory.mem_visibleBounded`, `Directory.allowsOperationBounded_iff_of_not_barred` |
 | Each bound binds: that of each place whose scope the request lies in, that of the acting user, that of the member of staff, and a part of the credential's bound | `Directory.AllowsEntityBounded.placeAllows`, `Directory.AllowsEntityBounded.userAllows`, `Directory.AllowsEntityBounded.staffAllows`, `Directory.AllowsEntityBounded.credentialAllows`, `Directory.AllowsMessageBounded.placeAllows`, `Directory.AllowsMessageBounded.userAllows`, `Directory.AllowsMessageBounded.staffAllows`, `Directory.AllowsMessageBounded.credentialAllows` |
 | A place with no record refuses, and so does a bound that cannot be built: as the bound of a user for every request, and as the bound of a place for every request that lies in the scope of the place. For a message that is not on the guard list, where no record names a bound, no member of staff acts and the credential carries no bound, the answer is the rule's exactly where each place has a record | `Directory.not_allowsEntityBounded_of_no_record`, `Directory.not_allowsMessageBounded_of_no_record`, `Directory.not_allowsEntityBounded_of_place_nothing`, `Directory.not_allowsEntityBounded_of_user_nothing`, `Policy.boundByIn_of_error`, `Policy.boundByIn_of_not_namesNoKind`, `Policy.boundByIn_of_none`, `Policy.definable_boundByIn`, `Directory.allowsEntityBounded_iff_of_no_bound` |
+| In a directory with no actor whose id is the text `*`, a user of that id is allowed nothing with the guard list and the bounds, a member of staff of that id acts as no user, an entity that names a place of that id is refused whoever acts, and no completed context gives a place of that id | `Directory.StarFree.not_allowsEntityBounded_of_user_star`, `Directory.StarFree.not_allowsOperationBounded_of_user_star`, `Directory.StarFree.visibleBounded_eq_nil_of_user_star`, `Directory.StarFree.not_allowsMessageBounded_of_user_star`, `Directory.StarFree.not_allowsEntityBounded_of_staff_star`, `Directory.StarFree.not_allowsMessageBounded_of_staff_star`, `Directory.StarFree.not_allowsEntityBounded_of_place_star`, `Directory.StarFree.ne_star_of_mem_placesOf` |
 | A credential whose every part is scoped to one place reads nothing outside that place, and a bound with no part refuses. No request made with a bounded credential writes a kind of entity on the configuration's list | `Directory.AllowsEntityBounded.carries_of_credential`, `Directory.not_allowsEntityBounded_of_no_part`, `Directory.not_allowsOperationBounded_of_barred` |
 | In a context that is not consistent, no bound of a place applies to a message | `Directory.placesOf_completedFor_of_not_consistent`, `Directory.allowsMessageBounded_iff_of_not_consistent` |
 | The system's own request is checked against the system's policy and against no bound. A request with no identification that arrived from outside is refused | `Directory.allowsOperationFrom_system`, `Directory.allowsMessageFrom_system`, `Directory.not_allowsOperationFrom_outside`, `Directory.not_allowsMessageFrom_outside` |
@@ -2945,6 +3101,7 @@ condition, folded.
 | An entity is saved only where it carries every kind of where it lies: a field that differs from what a record gives, an owner with no record, or a kind with no field refuses. A complete entity is filled with nothing, and the records leave no choice: a complete entity that keeps the values of another agrees with the completion of the other wherever that has a value | `Directory.AllowsSave.complete`, `Directory.complete_iff`, `Directory.not_complete_of_differs`, `Directory.not_complete_of_no_record`, `Directory.not_complete_of_no_field`, `Directory.completion_of_complete`, `Directory.Complete.agrees`, `Kinds.fill_source` |
 | A save keeps each value that the client gives. A new entity that is filled lies within a consistent context exactly where each ownership field that the client gave agrees with the context, where the carried kinds have a field each. A create is refused where one differs | `Directory.toStore_of_isSome`, `Directory.completion_of_isSome`, `Directory.within_fill_iff`, `Directory.within_completion`, `Directory.not_allowsSave_create_of_differs` |
 | A save only takes away: one that is allowed is allowed by the policy that applies, on the entity as it will be stored. No request made with a bounded credential saves a kind of entity on the configuration's list | `Directory.AllowsSave.applies`, `Directory.not_allowsSave_of_barred` |
+| No record of no actor is saved: a save is refused where what would be stored is the record of an actor and holds the text `*` as its `id`, or in the ownership field of a kind other than the actor's own. That is exactly the record of an actor that is no actor, so a record that is saved is the record of an actor. An entity that is not the record of an actor is never refused so. In a directory with no actor of that id, an entity that names such an actor by an ownership field is not complete, a user of that id saves nothing, and no membership is saved in an actor of that id | `Directory.AllowsSave.not_starRecord`, `Directory.not_allowsSave_of_id_star`, `Directory.not_allowsSave_of_field_star`, `Kinds.starRecord_iff_noActor`, `Directory.AllowsSave.not_noActor`, `Kinds.not_starRecord_of_not_record`, `Kinds.mem_otherFields`, `Directory.StarFree.not_complete_of_owner_star`, `Directory.StarFree.not_allowsSave_of_user_star`, `Directory.StarFree.not_allowsMembershipSave_of_joined_star` |
 | A complete entity lies in the scope of each of its owners, and the bound of each place that an ownership field of it names binds it: placed by its other ownership fields alone, and placed as itself where the kind that it is the record of is carried by no ownership field | `Directory.Complete.liesIn_owner`, `Directory.AllowsEntityBounded.placeAllows_of_complete`, `Directory.Complete.liesIn_owner_placed`, `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`, `Kinds.carriedId_above_of_ne`, `Kinds.ne_recordOf_of_carriedId_above` |
 | A create, a remove, an update that changes a field which names a policy or a bound, and an update that changes an ownership field, is allowed only by the policy of an actor that is held in a scope which does not give the record's own kind: a kind that the kind of entity carries by no ownership field, and that is not chosen. Such an actor is not the user, where the user's own scope gives the kind | `Kinds.not_liesIn_above_of_not_mem`, `Directory.AllowsEntityBounded.heldIn_above`, `Directory.AllowsSave.heldIn_above_of_create`, `Directory.AllowsSave.heldIn_above_of_renames`, `Directory.AllowsSave.heldIn_above_of_moves`, `Directory.AllowsOperationPlaced.heldIn_above_of_remove`, `Directory.ne_user_of_heldIn_of_not_gives` |
 | Each pair of that scope is of a kind that the record carries by another ownership field, with the id that the record has in that field, or is of a chosen kind and given by the completed context. For a move that holds of two scopes: one of the stored record, and one of the record as it will be stored. In a configuration with no chosen kind, each pair is of a kind that the record carries | `Kinds.CarriedOrChosen`, `Kinds.LiesIn.carriedOrChosen`, `Kinds.CarriedOrChosen.carries`, `Directory.AllowsEntityBounded.heldIn_carriedOrChosen`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_create`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_renames`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_moves`, `Directory.AllowsOperationPlaced.heldIn_carriedOrChosen_of_remove` |
@@ -3106,27 +3263,47 @@ anything beyond Lean's three standard axioms: `propext`,
   system's own request. A condition that no entity satisfies does not always
   fold to `never`. A condition that the application declares for a derived
   value, and a helper field, are not stated.
-- The pinned policy is proved to be the rule only where no scope that an
-  actor of the reach is held in gives a kind the id `*`: an id that a
-  record carries, the acting user's own, or the own id of an actor of a
-  chosen kind. What becomes of an id that is that text is not stated.
-  Until it is, the rule itself is the answer there, and the pinned policy
-  with its guard is not built for such a reach
-  (`Directory.AllowsEntityPinned`, `Directory.AllowsMessagePinned`).
-- Six rulings of the maintainer are not stated here yet. This page states
-  an earlier reading in the place of each of the first five, and nothing
+- An actor whose id is the text `*` is no actor in a directory that is
+  read from records (`Directory.ofRecords`). Each theorem on how such an
+  actor fares in a directory is of a directory with no actor of that id
+  (`Directory.StarFree`): in a reach, by the rule, with the bounds, and
+  as the owner that a saved entity names. A `Directory` that is written
+  by hand may hold one, and nothing refuses it. There the rule compares
+  the id as a value, and the pinned policy is proved to be the rule only
+  where no scope of the reach gives a kind that id. With its guard, the
+  rule itself answers for such a reach (`Directory.AllowsEntityPinned`,
+  `Directory.AllowsMessagePinned`).
+  - `StoredPolicy.build` is as it was before the ruling on such an
+    actor. For a user of that id it refuses a stored policy that has an
+    open value, and builds one that has none as for any other user. The
+    ruling takes the place of the one which asked that. This
+    specification states it as an empty reach, in a directory with no
+    actor of that id, and does not make the build refuse every stored
+    policy for that id. That is its own choice, and it has not been put
+    to the maintainer.
+  - The refusal to save the record of no actor is stated of a save that
+    carries an identification, as every save here is. Nothing is said of
+    a record that was stored before the plugin was installed, or behind
+    its back. A directory that is read from the records counts the actor
+    of such a record as having no record. Nothing is asked of the `id`
+    that a store gives a new record.
+  - The member of a membership is not stated. So nothing refuses the
+    save of a membership because its member has that id. Where the
+    membership carries the member's kind by an ownership field, it is
+    not complete in a directory with no actor of that id.
+  - The ruling is on an actor's id and on what its record gives. The
+    scope of a part of a credential, the scope that a stored policy
+    carries and the context as it was sent are none of these, and the
+    rule compares each as a value. The pinned form of a credential's
+    bound is proved where no part's scope gives a kind that id.
+- Five rulings of the maintainer are not stated here yet. This page states
+  an earlier reading in the place of each of the first four, and nothing
   in the place of the last.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 55, 56, 58, 63, 65 and 66.
+  them as its statements 55, 58, 63, 65 and 66.
   - A message's own ids are to be compared with the context as it was
     sent. This page compares them with the completed context
     (`Kinds.Repeats`).
-  - An actor whose id is the text `*`, or whose record gives a kind that
-    text as its id, is to count as having no record, and such a user is
-    to be allowed nothing. This page refuses to build a policy that has
-    an open value for such a user (`StoredPolicy.build`), builds one
-    that has none, and guards the pinned policy
-    (`Directory.NoStarId`).
   - A context that names a kind which is neither carried nor chosen is to
     be not consistent. This page completes such a context from the
     record of the actor that it names (`Directory.Consistent`).
@@ -3282,8 +3459,9 @@ are written. So it can be defined where the two policies can
   `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
   `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`,
   `SenecaAccess/BoundsExamples.lean`, `SenecaAccess/SavesExamples.lean`
-  and `SenecaAccess/ReadsExamples.lean` that walks no memberships. So is
-  each one in `SenecaAccess/ConditionExamples.lean` and
+  and `SenecaAccess/ReadsExamples.lean` that walks no memberships and
+  applies no theorem. So is each one in
+  `SenecaAccess/ConditionExamples.lean` and
   `SenecaAccess/KeyedExamples.lean`, apart from fourteen of the first and
   four of the second. Twelve of the first and the four of the second apply
   a theorem, and the other two show from one entity that a store does not
@@ -3302,9 +3480,9 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`,
   `SenecaAccess/SavesExamples.lean` or `SenecaAccess/ReadsExamples.lean`
   that walks the memberships, which is more than `decide` unfolds within
-  that depth. Three examples of the first file, two of the second, seven
-  of the third, two of the fourth, five of the fifth and four of the sixth
-  apply a theorem instead.
+  that depth. Seven examples of the first file, three of the second, ten
+  of the third, eight of the fourth, thirteen of the fifth and six of the
+  sixth apply a theorem instead, or are proved in full.
 
 ## Checking the spec
 
@@ -3331,4 +3509,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

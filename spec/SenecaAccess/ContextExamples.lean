@@ -147,6 +147,15 @@ example : dir.completed [("org", "initech"), ("project", "website"), ("user", "b
 /-- A context that names an actor with no record is not consistent. -/
 example : ¬ dir.Consistent [("project", "intranet")] := by decide
 
+/-- Neither is a context that names an actor whose id is the text `*`,
+whatever the records hold: such an actor counts as having no record
+(statement 56 of `sketch/access-resolution/plan.md`, section 1). -/
+example : ¬ dir.Consistent [("org", "*")] :=
+  Directory.starFree_ofRecords.not_consistent_of_names_star (pair := ("org", "*"))
+    (by decide) rfl
+example : dir.completed [("org", "*"), ("user", "bob")] = ([("user", "bob")] : Scope) := by
+  decide
+
 /-- For a message that names no entity, where the context names no user,
 the completed context also gives the acting user. -/
 example : dir.completedFor alice [("org", "acme")] =

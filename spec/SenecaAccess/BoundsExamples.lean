@@ -419,4 +419,56 @@ example : ¬ dir.AllowsOperationFrom kinds forAlice limits [] issue loading fact
 example : ¬ dir.AllowsMessageFrom kinds forAlice limits [] greeting facts .outside := by
   decide
 
+/-! ## An actor whose id is the text `*` -/
+
+/-- A user whose id is the text `*`. No directory that is read from records
+gives such a user a record (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). -/
+def asStar : Identification := { user := ⟨"user", "*"⟩ }
+
+/-- A policy that grants everything, for every actor. -/
+def grantsAll (_ : Actor) : Policy := .grant [[]]
+
+/-- **Such a user is allowed nothing**, whatever the policy of each actor
+grants: no entity, no operation, no list and no message. -/
+example : ¬ dir.AllowsEntityBounded kinds grantsAll noLimits asStar [] issue loading facts
+    websiteIssue :=
+  Directory.starFree_ofRecords.not_allowsEntityBounded_of_user_star rfl
+example : ¬ dir.AllowsOperationBounded kinds grantsAll noLimits asStar [] issue saving facts
+    (.create websiteIssue) :=
+  Directory.starFree_ofRecords.not_allowsOperationBounded_of_user_star rfl
+example : dir.visibleBounded kinds grantsAll noLimits asStar [] issue loading facts
+    [websiteIssue, apiIssue] = [] :=
+  Directory.starFree_ofRecords.visibleBounded_eq_nil_of_user_star rfl
+example : ¬ dir.AllowsMessageBounded kinds grantsAll noLimits asStar [] greeting facts :=
+  Directory.starFree_ofRecords.not_allowsMessageBounded_of_user_star rfl
+
+/-- Any other user is allowed each of them by that policy. -/
+example : dir.AllowsEntityBounded kinds grantsAll noLimits asBob [] issue loading facts
+    websiteIssue := by decide +kernel
+example : dir.AllowsOperationBounded kinds grantsAll noLimits asBob [] issue saving facts
+    (.create websiteIssue) := by decide +kernel
+example : ids (dir.visibleBounded kinds grantsAll noLimits asBob [] issue loading facts
+    [websiteIssue, apiIssue]) = ids [websiteIssue, apiIssue] := by decide +kernel
+example : dir.AllowsMessageBounded kinds grantsAll noLimits asBob [] greeting facts := by
+  decide +kernel
+
+/-- **A member of staff whose id is that text acts as no user.** -/
+example : ¬ dir.AllowsEntityBounded kinds forAlice noLimits
+    { user := alice, staff := some ⟨"user", "*"⟩ } [] profile loading facts aliceProfile :=
+  Directory.starFree_ofRecords.not_allowsEntityBounded_of_staff_star rfl rfl
+
+/-- An issue of the project `website` whose `org_id` is the text `*`. -/
+def starIssue := queryOf [("@id", "i9"), ("@org_id", "*"), ("@project_id", "website")]
+
+/-- **An entity that names a place whose id is that text is refused,
+whoever acts.** Bob, an administrator, loads an issue of the project
+`website`, and does not load that one. -/
+example : dir.AllowsEntityBounded kinds administrators noLimits asBob [] issue loading facts
+    websiteIssue := by decide +kernel
+example : ¬ dir.AllowsEntityBounded kinds administrators noLimits asBob [] issue loading facts
+    starIssue :=
+  Directory.starFree_ofRecords.not_allowsEntityBounded_of_place_star
+    (place := ⟨"org", "*"⟩) (by decide) rfl
+
 end SenecaAccess.BoundsExamples

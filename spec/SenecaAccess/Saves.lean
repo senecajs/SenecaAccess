@@ -61,11 +61,23 @@ id of another record. Its actor would then have the policy and the bound
 that the first record names, and nothing would be held above. Nothing is
 asked of the `id` of a new entity.
 
-**Allowed.** A save is allowed (`Directory.AllowsSave`) when four things
+**No record of no actor is saved** (statement 56). An actor whose id is
+the text `*`, or whose record gives a kind that text as its id, is no
+actor (`Kinds.NoActor`). The record of no actor is an entity that is the
+record of an actor, and holds that text as its `id`, or in the ownership
+field of a kind other than the actor's own (`Kinds.StarRecord`). It is the
+record of an actor that is no actor, and of no other, where the record is
+read from the stored entity field by field
+(`Kinds.starRecord_iff_noActor`). The field of the record's own kind is not
+read, as it is not read for a scope. That is how this specification reads
+"gives a kind that text as its id".
+
+**Allowed.** A save is allowed (`Directory.AllowsSave`) when five things
 hold. The entity as it will be stored is complete. Each of its naming
 fields names a policy that lies above it. The operation that the save is,
 placed as above, is allowed with the guard list and the bounds
-(`Directory.AllowsOperationPlaced`). And an update is of the stored entity.
+(`Directory.AllowsOperationPlaced`). An update is of the stored entity. And
+the entity as it will be stored is not the record of no actor.
 
 **A membership** is an entity that carries the ownership fields of the
 actor which gains the member, and no other (`Directory.CarriesScopeOf`). A
@@ -156,6 +168,19 @@ actor is not stated: the actor is given.
 - A kept copy that covers the reach gives the same answer for a save
   (`Directory.allowsSave_withMemberships`), and a new membership never
   takes a save away (`Directory.AllowsSave.mono`).
+- No record of no actor is saved (`Directory.AllowsSave.not_starRecord`).
+  A save is refused where the client gives the record of an actor the text
+  `*` as its `id`, or in the ownership field of another kind
+  (`Directory.not_allowsSave_of_id_star`,
+  `Directory.not_allowsSave_of_field_star`). So a record that is saved is
+  the record of an actor (`Directory.AllowsSave.not_noActor`). In a
+  directory with no actor of that id, as a directory that is read from
+  records is, three more things hold. An entity that names such an actor by
+  an ownership field is not complete, so it is not saved
+  (`Directory.StarFree.not_complete_of_owner_star`). A user of that id
+  saves nothing (`Directory.StarFree.not_allowsSave_of_user_star`). And no
+  membership is saved in an actor of that id
+  (`Directory.StarFree.not_allowsMembershipSave_of_joined_star`).
 -/
 
 namespace SenecaAccess
@@ -689,6 +714,14 @@ theorem not_complete_of_no_record (howner : owner ∈ kinds.owners entityKind en
   rw [hnone] at hsome
   cases hsome
 
+/-- **An entity that names an actor whose id is the text `*` is not
+complete** (statement 56), in a directory with no actor of that id. So no
+entity is saved that names one by an ownership field. -/
+theorem StarFree.not_complete_of_owner_star (hfree : dir.StarFree)
+    (howner : owner ∈ kinds.owners entityKind entity) (hid : owner.id = star) :
+    ¬ dir.Complete kinds entityKind entity :=
+  not_complete_of_no_record howner (hfree.scope_eq_none hid)
+
 /-- **An entity is not complete where it differs from what the record of
 an owner gives**: it does not carry a pair of the record's scope. -/
 theorem not_complete_of_differs {pair : String × Value}
@@ -859,12 +892,116 @@ theorem scope_congr {actor : Actor} {first second : List (String × Value)}
       simp only [List.filterMap_cons]
       rw [hid kind (hrest kind List.mem_cons_self),
         ih fun other hother => hrest other (List.mem_cons_of_mem _ hother)]
+  have hgiven : kinds.recordScope actor first = kinds.recordScope actor second := by
+    unfold recordScope
+    cases kinds.kind actor.kind with
+    | none => rfl
+    | some own =>
+      simp only [hrequired]
+      rw [hpairs kinds fun _ hkind => hkind]
+  have hnone : kinds.NoActor actor first ↔ kinds.NoActor actor second := by
+    unfold NoActor
+    refine or_congr Iff.rfl ?_
+    constructor
+    · rintro ⟨kind, hkind, hstar⟩
+      exact ⟨kind, hkind, by rw [← hid kind hkind]; exact hstar⟩
+    · rintro ⟨kind, hkind, hstar⟩
+      exact ⟨kind, hkind, by rw [hid kind hkind]; exact hstar⟩
   unfold scope
-  cases kinds.kind actor.kind with
-  | none => rfl
-  | some own =>
-    simp only [hrequired]
-    rw [hpairs kinds fun _ hkind => hkind]
+  rw [hgiven]
+  by_cases hfirst : kinds.NoActor actor first
+  · simp [hfirst, hnone.mp hfirst]
+  · have hsecond : ¬ kinds.NoActor actor second := fun hsecond => hfirst (hnone.mpr hsecond)
+    simp [hfirst, hsecond]
+
+/-! ### The record of no actor -/
+
+/-- The ownership fields of the kinds other than one: the fields by which
+the record of an actor of that kind gives the other kinds an id. -/
+def otherFields (kinds : Kinds) (name : String) : List String :=
+  Kinds.ownershipFields (kinds.filter fun kind => decide (kind.name ≠ name))
+
+/-- A field is one of them exactly where it is the field of a carried kind
+of another name. -/
+theorem mem_otherFields {name field : String} :
+    field ∈ kinds.otherFields name ↔
+      ∃ kind ∈ kinds, kind.name ≠ name ∧ kind.sort = .carried field := by
+  unfold otherFields
+  rw [mem_ownershipFields]
+  constructor
+  · rintro ⟨kind, hkind, hsort⟩
+    obtain ⟨hmem, hne⟩ := List.mem_filter.mp hkind
+    exact ⟨kind, hmem, by simpa using hne, hsort⟩
+  · rintro ⟨kind, hkind, hne, hsort⟩
+    exact ⟨kind, List.mem_filter.mpr ⟨hkind, by simpa using hne⟩, hsort⟩
+
+/--
+**The record of no actor** (statement 56). An entity that is the record of
+an actor holds the text `*` as its `id`, or in the ownership field of a
+kind other than the actor's own. A directory that is read from the records
+counts the actor of such a record as no actor, and of no other
+(`Kinds.starRecord_iff_noActor`). An entity that is not the record of an
+actor is never one.
+-/
+def StarRecord (kinds : Kinds) (entityKind : EntityKind) (entity : Query) : Prop :=
+  match entityKind.recordOf with
+  | none => False
+  | some name =>
+    entity (markField "id") = some star ∨
+      ∃ field ∈ kinds.otherFields name, entity (markField field) = some star
+
+/-- Whether an entity is the record of no actor can be computed. -/
+instance decidableStarRecord (kinds : Kinds) (entityKind : EntityKind) (entity : Query) :
+    Decidable (kinds.StarRecord entityKind entity) := by
+  unfold StarRecord
+  split <;> infer_instance
+
+/-- An entity that is not the record of an actor is not the record of no
+actor. -/
+theorem not_starRecord_of_not_record {entityKind : EntityKind} {entity : Query}
+    (hnone : entityKind.recordOf = none) : ¬ kinds.StarRecord entityKind entity := by
+  unfold StarRecord
+  simp [hnone]
+
+/--
+**The record of no actor is the record of an actor that is no actor.** Take
+an entity that is the record of an actor of a kind, with an `id`, and a
+record that holds each ownership field of the configuration as the entity
+does. The entity is the record of no actor exactly where the actor of that
+kind with that id, with that record, is no actor (`Kinds.NoActor`).
+-/
+theorem starRecord_iff_noActor {entityKind : EntityKind} {entity : Query} {name : String}
+    {id : Value} {record : List (String × Value)}
+    (hrecord : entityKind.recordOf = some name) (hid : entity (markField "id") = some id)
+    (hfields : ∀ field ∈ kinds.ownershipFields,
+      record.lookup field = entity (markField field)) :
+    kinds.StarRecord entityKind entity ↔ kinds.NoActor ⟨name, id⟩ record := by
+  unfold StarRecord NoActor
+  simp only [hrecord]
+  constructor
+  · rintro (hstar | ⟨field, hfield, hstar⟩)
+    · rw [hid] at hstar
+      exact .inl (Option.some.inj hstar)
+    · obtain ⟨kind, hkind, hne, hsort⟩ := mem_otherFields.mp hfield
+      refine .inr ⟨kind, hkind, ?_⟩
+      unfold idOf
+      simp only [hne, ↓reduceIte, hsort]
+      rw [hfields field (mem_ownershipFields.mpr ⟨kind, hkind, hsort⟩)]
+      exact hstar
+  · rintro (hstar | ⟨kind, hkind, hgives⟩)
+    · exact .inl (by rw [hid]; exact congrArg some hstar)
+    · unfold idOf at hgives
+      split at hgives
+      · split at hgives
+        · cases hgives
+        · exact .inl (by rw [hid]; exact hgives)
+      · rename_i hne
+        split at hgives
+        · rename_i field hsort
+          refine .inr ⟨field, mem_otherFields.mpr ⟨kind, hkind, hne, hsort⟩, ?_⟩
+          rw [← hfields field (mem_ownershipFields.mpr ⟨kind, hkind, hsort⟩)]
+          exact hgives
+        · cases hgives
 
 end Kinds
 
@@ -1112,11 +1249,12 @@ instance decidableSameEntity (dir : Directory) (kinds : Kinds) (user : Actor)
     infer_instance
 
 /--
-**A save is allowed** where four things hold. The entity as it will be
+**A save is allowed** where five things hold. The entity as it will be
 stored carries every kind of where it lies (statement 37). The policy and
 the bound that it names lie above it (statements 42 and 48). The operation
-is allowed on it, with a record's writes set from above. And an update is
-of the stored entity.
+is allowed on it, with a record's writes set from above. An update is of
+the stored entity. And the entity as it will be stored is not the record of
+no actor (statement 56).
 -/
 def AllowsSave (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (limits : Limits)
     (policies : Value → Option Scope) (who : Identification) (context : Scope)
@@ -1126,7 +1264,8 @@ def AllowsSave (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (lim
       (dir.toStore kinds who.user context entityKind save) ∧
     dir.AllowsOperationPlaced kinds owned limits who context entityKind message acting
       (dir.operation kinds who.user context entityKind save) ∧
-    dir.SameEntity kinds who.user context entityKind save
+    dir.SameEntity kinds who.user context entityKind save ∧
+    ¬ kinds.StarRecord entityKind (dir.toStore kinds who.user context entityKind save)
 
 /-- Whether a save is allowed can be computed. -/
 instance decidableAllowsSave (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
@@ -1165,7 +1304,73 @@ theorem AllowsSave.sameEntity
       (.update stored sent)) :
     dir.toStore kinds who.user context entityKind (.update stored sent) (markField "id") =
       stored (markField "id") :=
-  h.2.2.2
+  h.2.2.2.1
+
+/-- **No record of no actor is saved** (statement 56). What a save that is
+allowed stores is not the record of no actor. -/
+theorem AllowsSave.not_starRecord
+    (h : dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      save) :
+    ¬ kinds.StarRecord entityKind (dir.toStore kinds who.user context entityKind save) :=
+  h.2.2.2.2
+
+/--
+**A record that is saved is the record of an actor.** Take a save that is
+allowed, of an entity that is the record of an actor of a kind, and that is
+stored with an `id`. Take a record that holds each ownership field of the
+configuration as the stored entity does. The actor of that kind with that
+id, with that record, is an actor. So its scope is what the record gives it
+(`Kinds.scope_eq_recordScope`).
+-/
+theorem AllowsSave.not_noActor {name : String} {id : Value} {record : List (String × Value)}
+    (h : dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      save)
+    (hrecord : entityKind.recordOf = some name)
+    (hid : dir.toStore kinds who.user context entityKind save (markField "id") = some id)
+    (hfields : ∀ field ∈ kinds.ownershipFields,
+      record.lookup field =
+        dir.toStore kinds who.user context entityKind save (markField field)) :
+    ¬ kinds.NoActor ⟨name, id⟩ record :=
+  fun hnone => h.not_starRecord ((Kinds.starRecord_iff_noActor hrecord hid hfields).mpr hnone)
+
+/-- **No record is saved with the text `*` as its `id`** (statement 56). A
+save of an entity that is the record of an actor is refused where the
+client gives it that `id`. -/
+theorem not_allowsSave_of_id_star (hrecord : entityKind.recordOf.isSome)
+    (hid : save.sent (markField "id") = some star) :
+    ¬ dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      save := by
+  intro h
+  apply h.not_starRecord
+  obtain ⟨name, hname⟩ := Option.isSome_iff_exists.mp hrecord
+  unfold Kinds.StarRecord
+  simp only [hname]
+  left
+  rw [toStore_of_isSome (by rw [hid]; rfl), hid]
+
+/-- **No record is saved that gives a kind the text `*` as its id**
+(statement 56). A save of an entity that is the record of an actor is
+refused where the client gives it that text in the ownership field of a
+kind other than the actor's own. -/
+theorem not_allowsSave_of_field_star {name field : String}
+    (hrecord : entityKind.recordOf = some name) (hfield : field ∈ kinds.otherFields name)
+    (hstar : save.sent (markField field) = some star) :
+    ¬ dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      save := by
+  intro h
+  apply h.not_starRecord
+  unfold Kinds.StarRecord
+  simp only [hrecord]
+  right
+  exact ⟨field, hfield, by rw [toStore_of_isSome (by rw [hstar]; rfl), hstar]⟩
+
+/-- **A user whose id is the text `*` saves nothing** (statement 56), in a
+directory with no actor of that id. -/
+theorem StarFree.not_allowsSave_of_user_star (hfree : dir.StarFree)
+    (hid : who.user.id = star) :
+    ¬ dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      save :=
+  fun h => hfree.not_allowsOperationBounded_of_user_star hid h.2.2.1
 
 /-- **No update stores an entity under the id of another.** An update is
 refused where the client gives the entity an `id` that the stored entity
@@ -1239,7 +1444,7 @@ theorem AllowsSave.mono (hscope : wider.scope = dir.scope)
       save) :
     wider.AllowsSave kinds owned limits policies who context entityKind message acting
       save := by
-  obtain ⟨hcomplete, hnamed, hplaced, hsame⟩ := h
+  obtain ⟨hcomplete, hnamed, hplaced, hsame, hactor⟩ := h
   have hstore : wider.toStore kinds who.user context entityKind save =
       dir.toStore kinds who.user context entityKind save :=
     (congrArg (fun other => other.toStore kinds who.user context entityKind save)
@@ -1252,7 +1457,7 @@ theorem AllowsSave.mono (hscope : wider.scope = dir.scope)
       dir.SameEntity kinds who.user context entityKind save :=
     (congrArg (fun other => other.SameEntity kinds who.user context entityKind save)
       (eq_withMemberships hscope)).trans sameEntity_withMemberships
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [hstore]
     exact hcomplete.of_scope_eq hscope
   · rw [hstore]
@@ -1262,6 +1467,8 @@ theorem AllowsSave.mono (hscope : wider.scope = dir.scope)
     exact AllowsOperationBounded.mono hscope hmore hplaced
   · rw [hentity]
     exact hsame
+  · rw [hstore]
+    exact hactor
 
 /-! ### A new entity, and the context -/
 
@@ -1913,6 +2120,18 @@ instance decidableAllowsMembershipSave (dir : Directory) (kinds : Kinds)
       message acting save joined) := by
   unfold AllowsMembershipSave
   infer_instance
+
+/-- **No membership is saved in an actor whose id is the text `*`**
+(statement 56), in a directory with no actor of that id: the actor that
+would gain the member has no record. -/
+theorem StarFree.not_allowsMembershipSave_of_joined_star {joined : Actor}
+    (hfree : dir.StarFree) (hid : joined.id = star) :
+    ¬ dir.AllowsMembershipSave kinds owned limits policies who context entityKind message
+      acting save joined := by
+  rintro ⟨hcarries, -⟩
+  obtain ⟨scope, hscope, -⟩ := carriesScopeOf_iff.mp hcarries
+  rw [hfree.scope_eq_none hid] at hscope
+  cases hscope
 
 /--
 **A membership is saved by a policy that is held where the joined actor
