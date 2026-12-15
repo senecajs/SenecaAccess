@@ -19,6 +19,7 @@ import SenecaAccess.Placed
 import SenecaAccess.Pinned
 import SenecaAccess.Bounds
 import SenecaAccess.Saves
+import SenecaAccess.Reads
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -28,6 +29,7 @@ import SenecaAccess.ContextExamples
 import SenecaAccess.PinnedExamples
 import SenecaAccess.BoundsExamples
 import SenecaAccess.SavesExamples
+import SenecaAccess.ReadsExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -95,7 +97,8 @@ The modules, in reading order:
 * `SenecaAccess.Context`: the operation context, where an entity or a message lies, and the
   policies in force for a request.
 * `SenecaAccess.Naming`: what a context names, and what naming more changes.
-* `SenecaAccess.Depends`: what an answer reads of a query.
+* `SenecaAccess.Depends`: what an answer reads of a query, what the entity check reads of a
+  message, of the actor's facts and of an entity, and the check that is passed shorter lists.
 * `SenecaAccess.Placed`: where a request is, as the core writes it, and why no stored pattern
   tests it.
 * `SenecaAccess.Pinned`: a policy with the ids of a scope, and the rule as one policy.
@@ -103,6 +106,9 @@ The modules, in reading order:
   place, a user and a credential, and the system's own messages.
 * `SenecaAccess.Saves`: what a save stores, the record of an actor set from above, the
   policy that a record may name, and memberships.
+* `SenecaAccess.Reads`: what a request in a context reads of an entity, with the guard list
+  and the bounds, the entity cut down to those keys for an entity, an operation and a list,
+  and what the check of an update reads of the stored entity.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -119,6 +125,8 @@ The modules, in reading order:
   member of staff who acts as a user, and a guard list.
 * `SenecaAccess.SavesExamples`: the same organisations, with saves that are filled, records
   that name a policy, and memberships.
+* `SenecaAccess.ReadsExamples`: a policy that names a field and a record, issues cut down to
+  the keys that it reads, shorter lists, and the stored record of an update cut down.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

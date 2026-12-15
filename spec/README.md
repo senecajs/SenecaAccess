@@ -1271,6 +1271,8 @@ These rest on what an answer reads of a query
 that the policy names (`Policy.allows_congr_keys`). The entity check reads
 it there, and at whether each of those keys was left out
 (`Policy.allows_asked_congr`, `leftOut_congr`).
+[Reading only the fields that a check asks](#reading-only-the-fields-that-a-check-asks)
+says what that is of an entity.
 
 ### The pinned policy
 
@@ -1999,13 +2001,14 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-Three faster methods are stated here. The pinned policy of a reach is
+Four faster methods are stated here. The pinned policy of a reach is
 under [The pinned policy](#the-pinned-policy), beside the rule that it
 answers for: it merges the policies of a reach once, where the plain
 check finds the policies in force for each entity in its turn. The bound
-of a credential is pinned and merged in the same way. The other two
-follow: the prepared policy, and a kept copy of a user's reach. A plan
-for the others, and for the ownership fields they rest on, is in
+of a credential is pinned and merged in the same way. The other three
+follow: the prepared policy, a kept copy of a user's reach, and an entity
+that is read at the fields which a check asks. A plan for the others, and
+for the ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
@@ -2133,6 +2136,161 @@ reaches an organisation that the memberships no longer give her. By the
 copy that the change of a record left short, she does not reach an
 organisation that the memberships give her.
 
+### Reading only the fields that a check asks
+
+The plain check is passed the whole entity. A store can often give part of
+an entity for less, and a list pays that for every entity that it reads.
+So an implementation may ask the store for some fields alone, where the
+check reads no other (`SenecaAccess/Depends.lean`,
+`SenecaAccess/Reads.lean`).
+
+The entity check of one policy reads an entity at each field of a stored
+record and each derived value that the policy names, and at the mark of
+each record that one of its exclusions names (`Policy.reads`). The mark
+says whether the record was passed. Two entities that agree there get the
+same answer (`Policy.allowsEntity_congr_entity`). So an entity that is cut
+down to those keys, or to those and more (`onlyKeys`), gets the answer
+that the whole entity gets (`Policy.allowsEntity_onlyKeys`,
+`Policy.allowsOperation_onlyKeys`), and a list of entities that are cut
+down so is the list of the whole entities, cut down
+(`Policy.visible_onlyKeys`).
+
+Of the message, the check reads the keys that the policy names
+(`Policy.allowsEntity_congr_message_keys`). Of the actor's facts, it reads
+each field of a stored record and each system value that the policy names,
+and whether the facts state the mark of each record that an exclusion
+names (`Policy.allowsEntity_congr_actor`). The check of a message that
+names no entity reads the same keys of the two, and no mark
+(`Policy.allowsMessage_congr`).
+
+A request in a context reads the ownership fields too
+(`Kinds.ownership`): the field by which the kind of entity carries each
+kind, which is `id` for the kind that the entity is the record of.
+"Within", "lies in", which policies are in force and which bounds apply
+are read from those fields, and from nothing else of the entity
+(`Kinds.within_congr`, `Kinds.liesIn_congr`, `Directory.inForce_congr`,
+`Directory.entityBounds_congr`). So an entity that is cut down gets the
+same answer where the keys that are kept hold the ownership fields, and
+each key that the policy of an actor which is in force for the entity
+reads (`Directory.allowsEntityIn_onlyKeys_inForce`). Which actors are in
+force depends on the entity. The actors of the user's reach are all of
+those that can be, so keys that are found for the user serve every entity:
+for one entity, for an operation and for a list
+(`Directory.allowsEntityIn_onlyKeys`,
+`Directory.allowsOperationIn_onlyKeys`, `Directory.visibleIn_onlyKeys`).
+With the guard list and the bounds, the keys hold as well what each bound
+reads that applies to an entity which is checked
+(`Directory.allowsEntityBounded_onlyKeys_inForce`,
+`Directory.allowsEntityBounded_onlyKeys`,
+`Directory.allowsOperationBounded_onlyKeys`,
+`Directory.visibleBounded_onlyKeys`). Which bounds apply depends on the
+entity too, so those keys are not found for the user alone. The system's
+own request is checked against the policy that the configuration gives the
+system, and reads what that policy reads
+(`Directory.allowsOperationFrom_onlyKeys`).
+
+Four things lie outside those theorems.
+
+**The check of a save reads more of the stored entity**
+(`Directory.AllowsSave`). It compares the `id` of the two entities. For the
+record of an actor it compares each field that names a policy or a bound,
+and each ownership field of the configuration, to tell whether the update is
+placed from above. And the bounds that it asks are those which apply to the
+stored entity as the update places it. A record that carries its own kind by
+a field as well lies in other places when it is placed from above, so other
+bounds may apply to it then. An update gets the same answer of a stored
+entity that is cut down, and so does the update of a membership, where the
+keys that are kept hold four things besides the keys that the policies of
+the reach read (`Directory.allowsSave_update_onlyKeys`,
+`Directory.allowsMembershipSave_update_onlyKeys`). They hold `id`. For a
+kind that is not the record of an actor, they hold its ownership fields. For
+the record of an actor, they hold each field that names a policy or a bound
+and each ownership field of the configuration. And they hold what each of
+those bounds reads. Without them the answer may differ.
+`SenecaAccess/ReadsExamples.lean` has an update that takes the policy from
+the record of a project. A developer of the project is refused it. With the
+stored record cut down to the keys of a load, the field is gone from both
+entities, and the same update is allowed. It has an update that takes a
+`user_id` from such a record too, which the kind of record does not carry:
+the developer is refused that move, and is allowed it where the stored
+record is cut down to the fields of its own kind. And it has an update that
+gives an issue a title, which is refused of the stored issue without its
+ownership fields, and of the stored issue without its `id`. Nothing is said
+of the entity that is sent: a save stores it whole.
+
+**The remove of a record reads the record as it is placed from above**
+(`Directory.AllowsOperationPlaced`). The remove of the record of an actor is
+checked with the record placed by its other ownership fields alone, so the
+kind that it is checked as is not the kind of the record. A remove gets the
+same answer of a stored record that is cut down, where the keys that are
+kept hold the ownership fields of the kind as the remove places it, each key
+that the policy of an actor of the reach reads, and what each bound reads
+that applies to the record so placed
+(`Directory.allowsOperationPlaced_remove_onlyKeys`). Where the kind carries
+its own kind by no field, those ownership fields are among the ownership
+fields of the kind (`Kinds.ownership_above_subset`), so the ownership fields
+that a load reads serve a remove as well. The bounds are another matter:
+nothing here compares the bounds that apply to the record as a remove places
+it with those that apply to it placed as itself. Where the kind carries its
+own kind by a field as well, the ownership fields from above are not among
+those of the kind. `SenecaAccess/ReadsExamples.lean` has the record of a
+project that lies in a project. Cut down to the ownership fields of its
+kind, it names no project. A developer of the project above is then refused
+the remove that the whole record is allowed. And where that project is
+frozen, a member of the organisation is allowed the remove that the whole
+record is refused.
+
+**The check that is passed names tests every name** (`Policy.check`). It
+tests them before it gathers the facts, whether the policy reads a name or
+not. So where a name breaks a condition the check is an error, which the
+rule on an entity that is cut down does not give. Where the names meet the
+seven conditions, the check gives the answer of the entity that is cut down
+(`Policy.check_eq_onlyKeys`). The calling code may then pass shorter lists,
+and the check gives the answer that it gives of the whole lists
+(`Policy.check_cut`). The shorter lists hold the fields of the entity and
+the derived values whose keys are kept (`cutFields`, `cutDerived`), and each
+record of which the mark or the key of a field is kept, whole
+(`cutRecords`). The condition is on the names of the whole lists.
+`SenecaAccess/ReadsExamples.lean` has a field with a wrong name that the
+policy does not read: the check of the whole lists is an error, and the
+check of the shorter lists, which do not hold the field, answers. Statement
+50 of plan.md section 1 has it so: parity is stated for a store in which
+every entity is well named.
+
+**A derived value is not a field of the store.** The calling code works
+it out and passes it, and this specification does not say from which
+fields. So a `%` key that a policy reads stands for those fields, and they
+are in no list here.
+
+The keys that a policy reads are enough. They are not the least for every
+policy. `SenecaAccess/ReadsExamples.lean` has a policy that loads an issue
+unless the issue is secret, and unless its owner is blocked, and each of its
+three keys is needed. Without the field `status`, the secret issue is
+loaded: an exclusion does not match a field that has no value. Without the
+mark of the owner's record, an open issue is refused: the pair that tests
+the owner is left out of the exclusion, and what is left of the pattern
+matches every issue. Without the field `blocked` of the owner's record, the
+issue of a blocked owner is loaded. And without its project, an issue is not
+within the context of the project. But a policy whose second pattern grants
+nothing that its first does not reads a key that changes no answer. And the
+keys of an actor that is in force for no entity of a request are not needed:
+in the context of one organisation, an issue is loaded without the field
+that the user's policy in another organisation reads. A policy that names a
+field of the actor's record reads that key of an entity too, and an entity
+that the core writes from lists whose names meet the conditions has no value
+for it, since no record that is passed is named `actor`
+(`queryOf_checkedFacts_of_not_passed`).
+
+The theorems on a request in a context are stated of the entity as a query,
+where the fields of a record and its mark are keys among the others. Only
+the check of one policy is stated of the lists that the calling code passes
+(`Policy.check_cut`), with each record passed whole or not at all. How a
+store is asked is not stated. Which keys the policies of a reach read
+depends on the reach, so the keys to ask for are found for a user, or for
+every stored policy at once. Which bounds apply is read from the ownership
+fields of the entity. So it is not known before the entity is read, and no
+theorem gives the keys of the bounds from the configuration alone.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -2255,7 +2413,14 @@ organisation that the memberships give her.
 | Where the context gives every kind of a scope, an entity that is within the context and carries those kinds lies in the scope exactly when a message would | `Kinds.liesIn_iff_messageLiesIn`, `Directory.inForce_iff_of_names`, `Kinds.gives_iff` |
 | A user who holds nothing in what a context names has, for a message, the policies in force of the context that names its user alone. The user's own scope is the user alone, and where the context names no user the records of the actors that it names give none | `Directory.inForceMessage_iff_userAlone`, `Directory.mem_completedFor_userAlone_iff`, `Directory.mem_completedFor` |
 | What the core writes for a context says where the request is, whatever other system values it fills. The values that are written for a message serve a request on an entity as well, where the kind `user` is not a chosen kind | `Kinds.placed_requestFacts`, `Kinds.Placed.chosen`, `Directory.placedChosen_of_placed_completedFor`, `Kinds.Placed.eq_some_iff`, `Kinds.PlacedChosen.eq_some_iff` |
-| The rule reads a query only at the keys that the policy names. The entity check reads it there, and at whether each of those keys was left out | `Policy.allows_congr_keys`, `Policy.allows_asked_congr`, `leftOut_congr` |
+| The rule reads a query only at the keys that the policy names. The entity check reads it there, and at whether each key of an exclusion was left out, which two queries that agree on the key do alike where they agree on whether its record was passed | `Policy.allows_congr_keys`, `Policy.allows_asked_congr`, `Policy.allows_asked_congr_exclusions`, `leftOut_congr`, `leftOut_congr_passed` |
+| The entity check reads an entity at the fields of stored records and the derived values that the policy names, and at whether each record that an exclusion names was passed. It reads the message at the keys that the policy names. It reads the actor's facts at the fields of stored records and the system values that the policy names, and at whether they state the mark of each record that an exclusion names. The check of a message that names no entity reads the same keys of the two | `gather_congr`, `Policy.allowsEntity_congr`, `Policy.allowsEntity_congr_entity`, `Policy.allowsEntity_congr_actor`, `Policy.allowsEntity_congr_message_keys`, `Policy.allowsMessage_congr` |
+| An entity that is cut down to the keys which a policy reads, or to those and more, gets the answer of the whole entity, for an entity and for an operation. A list of entities that are cut down so is the list of the whole entities, cut down. Where the names that it is passed meet the seven conditions, the check that is passed names gives the answer of the entity that is cut down. It gives the same answer of shorter lists: the fields and the derived values whose keys are kept, and each record of which the mark or the key of a field is kept | `Policy.allowsEntity_onlyKeys`, `Policy.allowsOperation_onlyKeys`, `Policy.visible_onlyKeys`, `Policy.check_eq_onlyKeys`, `Policy.check_cut`, `queryOf_checkedFacts_cut`, `wellNamed_cut` |
+| "Within", "lies in", the places that an entity names, which policies are in force and which bounds apply are read from the ownership fields of the entity alone | `Kinds.within_congr`, `Kinds.liesIn_congr`, `Kinds.places_congr`, `Directory.inForce_congr`, `Directory.entityBounds_congr` |
+| In a context, an entity that is cut down gets the answer of the whole entity where the keys that are kept hold the ownership fields and each key that the policy of an actor which is in force for the entity reads, and with the guard list and the bounds each key that a bound which applies reads | `Directory.allowsEntityIn_congr_entity`, `Directory.allowsEntityIn_onlyKeys_inForce`, `Directory.allowsEntityBounded_congr_entity`, `Directory.allowsEntityBounded_onlyKeys_inForce` |
+| The same holds where the keys hold the ownership fields and each key that the policy of an actor of the user's reach reads, and with the guard list and the bounds each key that a bound reads which applies to an entity that is checked: for an entity, for an operation, and for a list, which is then the list, cut down. The system's own request reads what the policy that the configuration gives the system reads | `Directory.allowsEntityIn_onlyKeys`, `Directory.allowsOperationIn_onlyKeys`, `Directory.visibleIn_onlyKeys`, `Directory.allowsEntityBounded_onlyKeys`, `Directory.allowsOperationBounded_onlyKeys`, `Directory.visibleBounded_onlyKeys`, `Directory.allowsOperationFrom_onlyKeys` |
+| An update is allowed of a stored entity that is cut down as it is of the whole, where the keys hold `id`, each key that the policy of an actor of the user's reach reads, each key that a bound reads which applies to the stored entity as the update places it, the ownership fields of a kind that is not the record of an actor, and of the record of an actor the fields that place the update: each field that names a policy or a bound and each ownership field of the configuration. The same holds of the update of a membership | `Directory.allowsSave_update_onlyKeys`, `Directory.allowsMembershipSave_update_onlyKeys`, `EntityKind.renames_onlyKeys`, `Kinds.moves_onlyKeys`, `EntityKind.placedFor_update_onlyKeys`, `Kinds.ownership_id_or_field` |
+| The remove of a record is allowed of a stored record that is cut down as it is of the whole, where the keys hold the ownership fields of the kind as the remove places it from above, each key that the policy of an actor of the user's reach reads, and each key that a bound reads which applies to the record so placed. Where the kind of record carries its own kind by no field, those ownership fields are among the ownership fields of the kind | `Directory.allowsOperationPlaced_remove_onlyKeys`, `Kinds.ownership_above_subset`, `Kinds.fieldOf_above_of_ne` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -2583,8 +2748,8 @@ are written. So it can be defined where the two policies can
   So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
   `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
   `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`,
-  `SenecaAccess/BoundsExamples.lean` and `SenecaAccess/SavesExamples.lean`
-  that walks no memberships.
+  `SenecaAccess/BoundsExamples.lean`, `SenecaAccess/SavesExamples.lean`
+  and `SenecaAccess/ReadsExamples.lean` that walks no memberships.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -2592,11 +2757,12 @@ are written. So it can be defined where the two policies can
   router is proved in the same way: `collect` sorts what it gives, and
   `decide` does not unfold the sort. So is an example of
   `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`,
-  `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`
-  or `SenecaAccess/SavesExamples.lean` that walks the memberships, which
-  is more than `decide` unfolds within that depth. Three examples of the
-  first file, two of the second, seven of the third, two of the fourth
-  and five of the fifth apply a theorem instead.
+  `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`,
+  `SenecaAccess/SavesExamples.lean` or `SenecaAccess/ReadsExamples.lean`
+  that walks the memberships, which is more than `decide` unfolds within
+  that depth. Three examples of the first file, two of the second, seven
+  of the third, two of the fourth, five of the fifth and four of the sixth
+  apply a theorem instead.
 
 ## Checking the spec
 
@@ -2623,4 +2789,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

@@ -451,19 +451,29 @@ two yet, statements 65 and 66. Two are for step 7: statements 69 and 70.
   `Directory.AllowsMembershipSave`), as statements 37, 39, 41, 42, 46, 48,
   62, 64, 67 and 68 rule. It is the last part of the second step of
   section 8.
+- What an answer reads is stated. The rule reads a query only at the keys
+  that the policy names, and the entity check reads an entity at the
+  fields that the policy names and at which records were passed
+  (`Policy.allows_congr_keys`, `Policy.allowsEntity_congr_entity`). A
+  request in a context reads the ownership fields as well
+  (`Directory.allowsEntityIn_congr_entity`,
+  `Directory.allowsEntityBounded_congr_entity`). An entity that is cut
+  down to those keys gets the same answer (`Policy.allowsEntity_onlyKeys`,
+  `Directory.allowsEntityBounded_onlyKeys`), which is the fourth faster
+  method that the specification states: a partial read. The check of a
+  save reads more of the stored entity, and with those keys kept an
+  update gets the same answer too
+  (`Directory.allowsSave_update_onlyKeys`). The remove of a record is
+  placed from above, and reads the ownership fields of the kind so placed
+  (`Directory.allowsOperationPlaced_remove_onlyKeys`). It is the third
+  step of section 8. Caches rest on it too.
 
-Two things are absent, and this plan adds them. A rule for a write was
-absent as well, and so were bounds.
+One thing is absent, and this plan adds it. A rule for a write was absent
+as well, and so were bounds, and a theorem on what an answer reads of an
+entity's fields.
 
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
-- No theorem says, in terms of an entity's fields, that an answer depends
-  only on the fields a policy names and on which records were passed.
-  The first theorems of the kind are stated for a query: the rule reads
-  it only at the keys that the policy names, and the entity check there
-  and at whether each of those keys was left out
-  (`Policy.allows_congr_keys`, `Policy.allows_asked_congr`). Caches and
-  partial reads rest on the rest, which is step 3 of section 8.
 
 ## 3. The model to add
 
@@ -755,8 +765,9 @@ implemented. The methods are grouped by what they save.
 - **Kept answers.** The answer for a message is kept under the version of
   the policy that applies and the values of the keys it names. For an entity
   it is also kept under which records were passed, because a field of a
-  record that is not passed counts as met in an exclusion. Needs the new
-  theorem that an answer depends on nothing else.
+  record that is not passed counts as met in an exclusion. The theorem
+  that the answer of one policy depends on nothing else is stated
+  (`Policy.allowsMessage_congr`, `Policy.allowsEntity_congr`).
 
 ### One entity
 
@@ -765,14 +776,25 @@ implemented. The methods are grouped by what they save.
   the entity holds, because no granted pattern can still match. Those are
   refused without a read. A pattern that contradicts the context counts as
   one that cannot match: an entity it could match is outside the context,
-  and is refused for that. Others are allowed whatever it holds, and a
-  remove or an update then reads only the ownership fields.
+  and is refused for that. Others are allowed whatever it holds. A remove
+  then still reads the ownership fields, and what each bound that applies
+  reads: for the record of an actor, the ownership fields are those of the
+  kind as the remove places it from above
+  (`Directory.allowsOperationPlaced_remove_onlyKeys`). An update reads the
+  `id` as well, and of the record of an actor each field that names a policy
+  or a bound and each ownership field of the configuration, which the check
+  of a save compares to place the update
+  (`Directory.allowsSave_update_onlyKeys`).
 - **Reading only what is tested.** A check reads only the ownership fields
-  and the fields the policy names. Needs the new theorem that
+  and the fields the policy names. The theorem is stated:
   `Policy.AllowsEntity` depends on the entity only at those fields, and at
-  which records were passed. The same theorem is what lets the application
-  ask for some fields only: the check is given the fields it reads, and the
-  answer is trimmed after.
+  which records were passed (`Policy.allowsEntity_congr_entity`,
+  `Directory.allowsEntityBounded_onlyKeys`). The check of a save reads
+  more of the stored entity, as the point above says. The same theorem is
+  what lets the application ask for some fields only: the check is given
+  the fields it reads, and the answer is trimmed after. A derived value
+  is no field of the store, so the fields that it is worked out from are
+  read too, and the specification does not list them.
 - **A kept entity.** As for a kept policy, on the condition that it equals a
   fresh read.
 
@@ -1133,10 +1155,32 @@ as it is.
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from
    `matches_congr`, `Policy.allows_congr` and `gather_congr_facts`. Its
-   first theorems are stated with the second part of step 2, which needs
+   first theorems were stated with the second part of step 2, which needs
    them (`SenecaAccess/Depends.lean`): what the rule and the entity check
-   read of a query. What the entity check reads of an entity and of the
-   records is still to state.
+   read of a query. The step is done: what the entity check reads of a
+   message, of the actor's facts and of an entity
+   (`Policy.allowsEntity_congr_entity`), the keys that a policy reads of an
+   entity (`Policy.reads`), and the entity that is cut down to a list of
+   keys (`onlyKeys`), which gets the same answer where the list holds those
+   keys (`Policy.allowsEntity_onlyKeys`, `Policy.visible_onlyKeys`). The
+   same is stated of a request in a context, which reads the ownership
+   fields as well (`Kinds.ownership`, `Directory.allowsEntityIn_onlyKeys`),
+   and with the guard list and the bounds
+   (`Directory.allowsEntityBounded_onlyKeys`, `SenecaAccess/Reads.lean`),
+   for an entity, for an operation and for a list. The keys of an actor that
+   is not in force for an entity are not read of it
+   (`Directory.allowsEntityIn_onlyKeys_inForce`). The check of a save reads
+   the `id` of the stored entity as well, and of the record of an actor each
+   field that names a policy or a bound and each ownership field of the
+   configuration, and its bounds are those of the stored entity as the
+   update places it (`Directory.allowsSave_update_onlyKeys`). The remove of
+   a record reads the ownership fields of the kind as the remove places it
+   from above (`Directory.allowsOperationPlaced_remove_onlyKeys`). The check
+   that is passed names gives the same answer where the names are as the
+   grammar says (`Policy.check_eq_onlyKeys`), and of shorter lists that keep
+   those keys as well (`Policy.check_cut`). It is an error otherwise
+   (`Policy.check_eq_ok_iff`). It is the fourth faster method: a store may
+   be asked for the fields that those keys stand for.
 4. **The store and conditions.** The store, a condition and what it is for
    an entity to satisfy one, sound and exact, weaker conditions, and the
    theorem that a sound condition changes no list. For a store that reads by
