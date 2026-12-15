@@ -495,7 +495,8 @@ of `initech` and one of the administrators, and here only his own policy
 grants anything. His own scope gives no project, so his own policy is held
 above a project record that carries his id: it creates one in `acme`, moves
 `scratch` to `initech`, and removes it. Where the record of a project
-carries the organisation alone, the same policy creates nothing in `acme`. -/
+carries the organisation alone, the same policy creates nothing in `acme`.
+-/
 example : dir.reach bob = ([(bob, [("user", "bob")]), (initechGuests, [("org", "initech")]),
     (admins, [])] : List (Actor × Scope)) := by decide +kernel
 example : dir.AllowsSave kinds bobsOwn noLimits policyFields asBob [] ownedProject saving
