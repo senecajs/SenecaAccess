@@ -66,7 +66,8 @@ that applies (`Directory.reach`, `Directory.applies`). The second step is
 done as well, in four parts: the operation context with the policies in
 force, the pinned policy, bounds, and saves. Six rulings of 2026-12-15 are
 not in the Lean yet. Four change what the first three parts state, and two
-are of writes: plan.md section 8 names them.
+are of writes: plan.md section 8 names them. The third step is done too:
+what an answer depends on.
 
 ## The plan in short
 
