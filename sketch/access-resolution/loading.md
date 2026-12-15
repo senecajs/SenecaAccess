@@ -19,10 +19,10 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11 and 2026-12-14.** The maintainer ruled on five of
-this page's questions on 2026-12-11, and [section
+**Rulings of 2026-12-11, 2026-12-14 and 2026-12-15.** The maintainer ruled
+on five of this page's questions on 2026-12-11, and [section
 9](#9-questions-this-raises) marks them. A ruling of 2026-12-14 adds to the
-third point.
+third point, and one of 2026-12-15 takes the place of a part of it.
 
 - The gateway stamps each request with two numbers, the version of the
   user's reach and one policy number (question 2).
@@ -31,9 +31,12 @@ third point.
   of one request use the numbers read at its start, and a kept copy is read
   again after a minute whatever the numbers say (question 3).
 - A stored pattern may leave a value open for the acting user's id, and for
-  that id alone. Building fills it (question 4). A policy that has an open
-  value is not built for a user whose id is the text `*`. Ruled on
-  2026-12-14: an exclusion may leave a value open, as a grant may.
+  that id alone. Building fills it (question 4). Ruled on 2026-12-14: an
+  exclusion may leave a value open, as a grant may. The first ruling had a
+  policy with an open value not built for a user whose id is the text `*`.
+  Ruled on 2026-12-15, in place of that: an actor whose id is that text, a
+  user among them, counts as having no record, and such a user is allowed
+  nothing.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
 - The kept copy of a reach holds memberships alone. The scope and the
@@ -375,6 +378,16 @@ pattern matches exactly where the rest of the pattern matches and each open
 key holds the user's id (`StoredPattern.matches_fill_iff`,
 `StoredPolicy.build`).
 
+Ruled on 2026-12-15, in place of that ruling: an actor whose id is the text
+`*`, a user among them, or whose record gives a kind that text as its id,
+counts as having no record. It is in no reach, nothing is reached through
+it, and such a user is allowed nothing. So no policy is built for such a
+user, with an open value or without, and the plugin refuses to save such a
+record. The other choices were to keep the actor in the reach with its
+policy out of force in a scope that gives a kind that text, and to ask its
+policy by the rule for each request. The specification still states the
+earlier ruling (`StoredPolicy.build`, `BuildError.star`).
+
 contexts.md leans on the open value. By the ruling on its question 2, an
 entity which an organisation owns holds a user's id in a plain field, and a
 role of the organisation grants "the acting user's own" by an open value on
@@ -666,7 +679,9 @@ These add to the questions of [README.md](README.md). Five are ruled, on
    values, and one stored policy serves every user. The other choices were
    a derived value that the application works out, and a policy for each
    user. A policy that has an open value is not built for a user whose id
-   is the text `*`, which a pattern would read as the star.
+   is the text `*`, which a pattern would read as the star. Ruled on
+   2026-12-15, in place of that last sentence: an actor whose id is that
+   text counts as having no record, and such a user is allowed nothing.
 5. **What becomes of a stored policy that cannot be defined when it is
    loaded?** Ruled: its actor holds no policy, the request goes on with the
    other policies in force, and the error is reported to the operator. A
