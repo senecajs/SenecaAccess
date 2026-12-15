@@ -71,8 +71,9 @@ not (`Directory.withinContext`).
 - A list is checked one entity at a time, each with the policies in force
   for that entity (`Directory.visibleIn`).
 - A message that names no entity is allowed when its own ids repeat the
-  completed context (`Kinds.Repeats`), and a policy in force allows it by
-  the message check (`Directory.AllowsMessageIn`).
+  context as it was sent (`sentFor`, `Kinds.Repeats`), and a policy in
+  force allows it by the message check (`Directory.AllowsMessageIn`). The
+  context as it was sent is read from no record.
 
 What is proved of them:
 
@@ -86,14 +87,25 @@ What is proved of them:
   context is in force for no entity that is within the context, and for no
   message in it** (`Directory.not_inForce_of_contradicts`,
   `Directory.not_inForceMessage_of_contradicts`).
+- **A message's own ids are compared with what was sent.** A message that
+  is allowed holds, in each ownership field, the id that the context names
+  for the kind of the field, and the acting user's id in the user's field
+  where the context names no user (`Directory.AllowsMessageIn.eq_of_mem`,
+  `Directory.AllowsMessageIn.eq_user_of_lookup_eq_none`). A key for a kind
+  that the context does not name is refused
+  (`Directory.not_allowsMessageIn_of_not_named`). The rule then reads the
+  directory for the actors in force alone: two directories in which the
+  same actors are in force answer a message alike, with the same policy
+  for each actor and the same facts about the request
+  (`Directory.allowsMessageIn_congr_inForceMessage`).
 - **A new membership never takes access away**, in a context as without one
   (`Directory.AllowsEntityIn.mono` and the theorems after it).
 - **A kept copy that covers the reach gives the same answers**
   (`Directory.allowsEntityIn_withMemberships` and the theorems after it).
-- **A context that is not consistent** is answered, for a message, as the
-  context that names its user alone, and for an entity as that context with
-  "within" read from what was sent
-  (`Directory.allowsMessageIn_of_not_consistent`,
+- **A context that is not consistent** is answered with the policies in
+  force of the context that names its user alone. A message's own ids
+  still have to repeat the context as it was sent, and an entity still has
+  to be within it (`Directory.allowsMessageIn_of_not_consistent`,
   `Directory.allowsEntityIn_of_not_consistent`). Both ask that the record
   of the user which the context names gives that user and nothing else.
 - **A user with no record is allowed nothing**
@@ -523,51 +535,78 @@ instance decidableContradicts (scope completed : Scope) :
   unfold Contradicts
   infer_instance
 
+/--
+**The context as it was sent, for a message that names no entity.** Where
+the context names no user, it also gives the kind `user` the acting user's
+id. No record is read.
+-/
+def sentFor (user : Actor) (context : Scope) : Scope :=
+  if (context.lookup userKind).isSome then context else context ++ [(userKind, user.id)]
+
+/-- What the context as it was sent gives: a pair of the context, or the
+acting user where the context names no user. -/
+theorem mem_sentFor {user : Actor} {context : Scope} {pair : String × Value} :
+    pair ∈ sentFor user context ↔
+      pair ∈ context ∨ (context.lookup userKind = none ∧ pair = (userKind, user.id)) := by
+  unfold sentFor
+  cases context.lookup userKind with
+  | none => simp
+  | some id => simp
+
+/-- The context as it was sent holds every pair of the context. -/
+theorem mem_sentFor_of_mem {user : Actor} {context : Scope} {pair : String × Value}
+    (hmem : pair ∈ context) : pair ∈ sentFor user context :=
+  mem_sentFor.mpr (.inl hmem)
+
 namespace Kinds
 
-variable {kinds : Kinds} {completed : Scope} {message : Query}
+variable {kinds : Kinds} {sent : Scope} {message : Query}
 
 /-- What one kind asks of a message: where the kind is carried and the
-message holds its ownership field as a key, the completed context gives the
-kind that id. -/
-def RepeatsKind (completed : Scope) (message : Query) (kind : Kind) : Prop :=
+message holds its ownership field as a key, the context names the kind
+with that id, and with no other. -/
+def RepeatsKind (sent : Scope) (message : Query) (kind : Kind) : Prop :=
   match kind.sort with
   | .carried field =>
     match message field with
-    | some id => (kind.name, id) ∈ completed
+    | some id => (kind.name, id) ∈ sent ∧ ∀ pair ∈ sent, pair.1 = kind.name → pair.2 = id
     | none => True
   | _ => True
 
 /-- Whether a message repeats the context for one kind can be computed. -/
-instance decidableRepeatsKind (completed : Scope) (message : Query) (kind : Kind) :
-    Decidable (RepeatsKind completed message kind) := by
+instance decidableRepeatsKind (sent : Scope) (message : Query) (kind : Kind) :
+    Decidable (RepeatsKind sent message kind) := by
   unfold RepeatsKind
   split
   · split <;> infer_instance
   · infer_instance
 
 /--
-**A message's own ids repeat the context.** Each key of the message that
-the configuration names as an ownership field holds the id that the
-completed context gives the kind of that field. A key for a kind that the
-completed context does not give does not repeat it, and neither does a key
-that holds another id.
+**A message's own ids repeat the context as it was sent.** Each key of the
+message that the configuration names as an ownership field holds the id
+that the context names for the kind of that field. A key for a kind that
+the context does not name does not repeat it, and neither does a key that
+holds another id. Statement 55 of `sketch/access-resolution/plan.md`,
+section 1, has both. A key for a kind that the context names with two ids
+does not repeat it either, whichever of the two it holds. That is this
+specification's own reading: the statement does not word that case.
 -/
-def Repeats (kinds : Kinds) (completed : Scope) (message : Query) : Prop :=
-  ∀ kind ∈ kinds, RepeatsKind completed message kind
+def Repeats (kinds : Kinds) (sent : Scope) (message : Query) : Prop :=
+  ∀ kind ∈ kinds, RepeatsKind sent message kind
 
 /-- Whether a message's own ids repeat the context can be computed. -/
-instance decidableRepeats (kinds : Kinds) (completed : Scope) (message : Query) :
-    Decidable (kinds.Repeats completed message) := by
+instance decidableRepeats (kinds : Kinds) (sent : Scope) (message : Query) :
+    Decidable (kinds.Repeats sent message) := by
   unfold Repeats
   infer_instance
 
 /-- What it is for a message's own ids to repeat the context, one key at a
-time. -/
+time: the context names the kind of the key with that id, and with no
+other. -/
 theorem repeats_iff :
-    kinds.Repeats completed message ↔
+    kinds.Repeats sent message ↔
       ∀ kind ∈ kinds, ∀ field, kind.sort = .carried field → ∀ id, message field = some id →
-        (kind.name, id) ∈ completed := by
+        (kind.name, id) ∈ sent ∧ ∀ pair ∈ sent, pair.1 = kind.name → pair.2 = id := by
   unfold Repeats RepeatsKind
   constructor
   · intro h kind hkind field hsort id hid
@@ -582,6 +621,63 @@ theorem repeats_iff :
         exact h kind hkind field hsort id hid
       · trivial
     · trivial
+
+/-- Where a context gives each kind one id at most, a message's own ids
+repeat it exactly when the context holds each. -/
+theorem repeats_iff_of_oneEach (hone : OneEach sent) :
+    kinds.Repeats sent message ↔
+      ∀ kind ∈ kinds, ∀ field, kind.sort = .carried field → ∀ id, message field = some id →
+        (kind.name, id) ∈ sent := by
+  rw [repeats_iff]
+  constructor
+  · intro h kind hkind field hsort id hid
+    exact (h kind hkind field hsort id hid).1
+  · intro h kind hkind field hsort id hid
+    have hmem := h kind hkind field hsort id hid
+    exact ⟨hmem, fun pair hpair hname => hone pair hpair (kind.name, id) hmem hname⟩
+
+/-- **A message that holds no ownership field repeats every context.** -/
+theorem repeats_of_no_field
+    (hnone : ∀ kind ∈ kinds, ∀ field, kind.sort = .carried field → message field = none) :
+    kinds.Repeats sent message := by
+  rw [repeats_iff]
+  intro kind hkind field hsort id hid
+  rw [hnone kind hkind field hsort] at hid
+  cases hid
+
+/-- **A key holds the id that the context names for its kind.** Where a
+message's own ids repeat a context, and the message holds the ownership
+field of a kind, each id that the context names for the kind is the id
+that the message holds. -/
+theorem Repeats.eq_of_mem {kind : Kind} {field : String} {id other : Value}
+    (h : kinds.Repeats sent message) (hkind : kind ∈ kinds)
+    (hsort : kind.sort = .carried field) (hid : message field = some id)
+    (hpair : (kind.name, other) ∈ sent) : other = id :=
+  ((repeats_iff.mp h) kind hkind field hsort id hid).2 _ hpair rfl
+
+/-- **A key for a kind that the context does not name does not repeat
+it.** Where a message holds the ownership field of a kind of the
+configuration, and the context names no pair of that kind, the message's
+own ids do not repeat the context. -/
+theorem not_repeats_of_not_named {kind : Kind} {field : String} {id : Value}
+    (hkind : kind ∈ kinds) (hsort : kind.sort = .carried field)
+    (hid : message field = some id) (hnone : ∀ pair ∈ sent, pair.1 ≠ kind.name) :
+    ¬ kinds.Repeats sent message :=
+  fun h => hnone _ ((repeats_iff.mp h) kind hkind field hsort id hid).1 rfl
+
+/-- **The user's field holds the acting user's id where the context names
+no user.** Where a message's own ids repeat the context as it was sent,
+the context names no user, and the message holds the ownership field of
+the kind `user`, the id that it holds is the acting user's. -/
+theorem Repeats.eq_user_of_lookup_eq_none {user : Actor} {context : Scope} {kind : Kind}
+    {field : String} {id : Value} (h : kinds.Repeats (sentFor user context) message)
+    (hkind : kind ∈ kinds) (hname : kind.name = userKind)
+    (hsort : kind.sort = .carried field) (hid : message field = some id)
+    (hnone : context.lookup userKind = none) : id = user.id := by
+  have hpair : (kind.name, user.id) ∈ sentFor user context := by
+    rw [hname]
+    exact mem_sentFor.mpr (.inr ⟨hnone, rfl⟩)
+  exact (h.eq_of_mem hkind hsort hid hpair).symm
 
 end Kinds
 
@@ -850,19 +946,19 @@ def policyInForceMessage (dir : Directory) (owned : Actor → Policy) (user : Ac
 
 /--
 **A message that names no entity, in a context.** It is allowed when its
-own ids repeat the completed context, and the policy of an actor that is in
-force for it allows it, by the message check.
+own ids repeat the context as it was sent, and the policy of an actor that
+is in force for it allows it, by the message check.
 -/
 def AllowsMessageIn (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (user : Actor)
     (context : Scope) (message acting : Query) : Prop :=
-  kinds.Repeats (dir.completedFor user context) message ∧
+  kinds.Repeats (sentFor user context) message ∧
     ∃ actor, dir.InForceMessage user context actor ∧ (owned actor).AllowsMessage message acting
 
 /-- **A message is allowed in a context exactly when its own ids repeat the
-context and the policy in force allows it.** -/
+context as it was sent and the policy in force allows it.** -/
 theorem allowsMessageIn_iff :
     dir.AllowsMessageIn kinds owned user context message acting ↔
-      kinds.Repeats (dir.completedFor user context) message ∧
+      kinds.Repeats (sentFor user context) message ∧
         (dir.policyInForceMessage owned user context).AllowsMessage message acting := by
   unfold AllowsMessageIn policyInForceMessage
   rw [Policy.allowsMessage_ofActors]
@@ -871,6 +967,55 @@ theorem allowsMessageIn_iff :
     exact ⟨hrepeats, actor, mem_inForceMessage.mpr hforce, hallows⟩
   · rintro ⟨hrepeats, actor, hmem, hallows⟩
     exact ⟨hrepeats, actor, mem_inForceMessage.mp hmem, hallows⟩
+
+/-- **A message that holds a key for a kind which the context does not
+name is refused**, for a kind other than `user`. -/
+theorem not_allowsMessageIn_of_not_named {kind : Kind} {field : String} {id : Value}
+    (hkind : kind ∈ kinds) (hsort : kind.sort = .carried field)
+    (hid : message field = some id) (hname : kind.name ≠ userKind)
+    (hnone : ∀ pair ∈ context, pair.1 ≠ kind.name) :
+    ¬ dir.AllowsMessageIn kinds owned user context message acting := by
+  intro h
+  refine Kinds.not_repeats_of_not_named hkind hsort hid ?_ h.1
+  intro pair hpair
+  rcases mem_sentFor.mp hpair with hmem | ⟨-, rfl⟩
+  · exact hnone pair hmem
+  · exact fun heq => hname heq.symm
+
+/-- **A message that is allowed holds, in each ownership field, the id
+that the context names for the kind of the field**: each id that the
+context names for the kind is the id that the message holds. -/
+theorem AllowsMessageIn.eq_of_mem {kind : Kind} {field : String} {id other : Value}
+    (h : dir.AllowsMessageIn kinds owned user context message acting) (hkind : kind ∈ kinds)
+    (hsort : kind.sort = .carried field) (hid : message field = some id)
+    (hpair : (kind.name, other) ∈ context) : other = id :=
+  h.1.eq_of_mem hkind hsort hid (mem_sentFor_of_mem hpair)
+
+/-- **A message that is allowed holds the acting user's id in the user's
+field, where the context names no user.** -/
+theorem AllowsMessageIn.eq_user_of_lookup_eq_none {kind : Kind} {field : String} {id : Value}
+    (h : dir.AllowsMessageIn kinds owned user context message acting) (hkind : kind ∈ kinds)
+    (hname : kind.name = userKind) (hsort : kind.sort = .carried field)
+    (hid : message field = some id) (hnone : context.lookup userKind = none) :
+    id = user.id :=
+  h.1.eq_user_of_lookup_eq_none hkind hname hsort hid hnone
+
+/-- **The rule reads the directory for the actors in force alone.** Take
+two directories in which the same actors are in force for a message of a
+user in a context. With the same policy for each actor and the same facts
+about the request, the rule answers every message of that user in that
+context alike in both. -/
+theorem allowsMessageIn_congr_inForceMessage {other : Directory}
+    (hsame : ∀ actor, dir.InForceMessage user context actor ↔
+      other.InForceMessage user context actor) :
+    dir.AllowsMessageIn kinds owned user context message acting ↔
+      other.AllowsMessageIn kinds owned user context message acting := by
+  unfold AllowsMessageIn
+  refine and_congr Iff.rfl ⟨?_, ?_⟩
+  · rintro ⟨actor, hforce, hallows⟩
+    exact ⟨actor, (hsame actor).mp hforce, hallows⟩
+  · rintro ⟨actor, hforce, hallows⟩
+    exact ⟨actor, (hsame actor).mpr hforce, hallows⟩
 
 /-- Whether a message is allowed in a context can be computed. -/
 instance decidableAllowsMessageIn (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
@@ -987,9 +1132,7 @@ theorem AllowsMessageIn.mono (hscope : wider.scope = dir.scope)
     (h : dir.AllowsMessageIn kinds owned user context message acting) :
     wider.AllowsMessageIn kinds owned user context message acting := by
   obtain ⟨hrepeats, actor, hforce, hallows⟩ := h
-  refine ⟨?_, actor, hforce.mono hscope hmore, hallows⟩
-  rw [eq_withMemberships hscope]
-  exact hrepeats
+  exact ⟨hrepeats, actor, hforce.mono hscope hmore, hallows⟩
 
 /-- A copy that covers the reach leaves in force for an entity the policies
 that were in force for it. -/
@@ -1158,15 +1301,18 @@ theorem completed_userAlone
       simp [addNew, insertNew]
 
 /--
-**A message in a context that is not consistent is answered as in the
-context that names its user alone**, where the record of that user gives
-the user and nothing else.
+**A message in a context that is not consistent** is allowed exactly when
+its own ids repeat the context as it was sent, and a policy that is in
+force in the context which names its user alone allows it, where the
+record of that user gives the user and nothing else.
 -/
 theorem allowsMessageIn_of_not_consistent (hnot : ¬ dir.Consistent context)
     (hown : ∀ id own, context.lookup userKind = some id →
       dir.scope ⟨userKind, id⟩ = some own → own = [(userKind, id)]) :
     dir.AllowsMessageIn kinds owned user context message acting ↔
-      dir.AllowsMessageIn kinds owned user (userAlone context) message acting := by
+      kinds.Repeats (sentFor user context) message ∧
+        ∃ actor, dir.InForceMessage user (userAlone context) actor ∧
+          (owned actor).AllowsMessage message acting := by
   have hsame : dir.completedFor user context = dir.completedFor user (userAlone context) := by
     unfold completedFor
     rw [completed_userAlone hown, completed_of_not_consistent hnot]

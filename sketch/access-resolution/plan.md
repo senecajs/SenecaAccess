@@ -294,11 +294,11 @@ Sixteen more followed on 2026-12-15, each the choice that was put forward
 with its question. Fourteen settle points that the second step of the Lean
 raised, and two answer questions of this plan. The Lean already has four as
 they are ruled: statements 57, 59, 60 and 61. Four change what it states. It
-has two of them, statements 56 and 58, and does not have the other two yet:
-statements 55 and 63. Six are for its part on writes. That part has the
-rule of four of them, statements 62, 64, 67 and 68, and section 8 says under
-which conditions it proves what statements 62 and 68 say follows. It does
-not state the other two yet, statements 65 and 66. Two are for step 7:
+has three of them, statements 55, 56 and 58, and does not have the fourth
+yet: statement 63. Six are for its part on writes. That part has the rule of
+four of them, statements 62, 64, 67 and 68, and section 8 says under which
+conditions it proves what statements 62 and 68 say follows. It does not
+state the other two yet, statements 65 and 66. Two are for step 7:
 statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
@@ -309,7 +309,8 @@ statements 69 and 70.
     not name is refused. No answer then shows what a record holds. This
     takes the place of statement 38, which compared the key with the
     completed context: a user who may send some message learnt from the
-    answers where a project lies.
+    answers where a project lies. The Lean has since shown three cases in
+    which an answer still shows what a record holds. Section 8 lists them.
 56. **An actor whose id is the text `*` is no actor.** An actor whose id is
     that text, a user among them, or whose record gives a kind that text as
     its id, counts as having no record. It is in no reach, nothing is
@@ -1132,10 +1133,30 @@ from records, the scope of a record gives its actor only where the
 configuration names the actor's kind as carried or chosen. So a context that
 names a kind is not consistent there where every kind of that name is plain,
 and the condition is as it was for a context that names only kinds which the
-configuration names as carried or chosen. The other four are still to be
-made. Until then the Lean states an earlier reading in the place of
-statements 55, 63 and 65, and nothing in the place of statement 66, and
-[spec/README.md](../../spec/README.md) describes the Lean as it is.
+configuration names as carried or chosen. Statement 55 is made (`sentFor`,
+`Kinds.Repeats`). A message's own ids are compared with the context as it
+was sent, with the acting user's id for the kind `user` where the context
+names no user, and no record is read for the comparison. Two readings are
+the specification's own, which the statement does not word. A key for a kind
+that the context names with two ids is refused. And the ids are compared
+with what was sent in a context that is not consistent as well. By the rule,
+a user who holds nothing in what a context names is then answered by what
+was sent and by the policies in force of the context that names its user
+alone, under three conditions (`Directory.allowsMessageIn_iff_userAlone`).
+The statement's last sentence, that no answer then shows what a record
+holds, is proved so far. It does not hold of every answer: the Lean shows
+three cases, which need not be the only ones, and none of them has been put
+to the maintainer. Where the record of a project gives a user, statement 57
+puts the acting user's own policy out of force in a consistent context.
+Statement 25 leaves it in force in one that is not, where the context names
+no user and the user's own scope is the user alone. So the answers to a
+message that the policy alone grants show which organisation the project
+lies in. The bound of a place applies to a message by the completed context,
+and so does the bound of a credential. The other three are still to be
+made. Until then the Lean states
+an earlier reading in the place of statements 63 and 65, and nothing in the
+place of statement 66, and [spec/README.md](../../spec/README.md) describes
+the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned

@@ -38,12 +38,17 @@ it is. The statement asks that the user's own scope is the user alone, and
 that the records of the actors which the context names give no user where
 the context names none.
 
-That is a statement about the policies in force, and not about the answer.
-A message is also asked whether its own ids repeat the completed context
-(`Kinds.Repeats`), and the completed context of a context that is not
-consistent gives the user alone. So a message that holds the id of an
-organisation is refused there, and may be allowed where the context is
-consistent. `SenecaAccess/ContextExamples.lean` has the case.
+The answer of the rule says no more than the policies in force do. A
+message is also asked whether its own ids repeat the context, and that is
+the context as it was sent (`sentFor`, `Kinds.Repeats`), which is read from
+no record. So such a user is answered by what was sent and by the policies
+in force of the context that names its user alone
+(`Directory.allowsMessageIn_iff_userAlone`).
+`SenecaAccess/ContextExamples.lean` has the case. It also has a case in
+which the records of what the context names give a user, and the answers
+then show which organisation a project lies in. This module is of the rule
+alone. The bound of a place and the bound of a credential read the
+completed context as well (`SenecaAccess/Bounds.lean`).
 -/
 
 namespace SenecaAccess
@@ -478,6 +483,31 @@ theorem inForceMessage_iff_userAlone
     exact ⟨scope, hheld, fun pair hmem => (hsame scope hheld pair hmem).mp (hlies pair hmem)⟩
   · rintro ⟨scope, hheld, hlies⟩
     exact ⟨scope, hheld, fun pair hmem => (hsame scope hheld pair hmem).mpr (hlies pair hmem)⟩
+
+/--
+**Such a user is answered, for a message, by what was sent and by the
+policies in force of the context that names its user alone.** Under the
+three conditions of `inForceMessage_iff_userAlone`, the rule allows a
+message in a context exactly when its own ids repeat the context as it was
+sent, and a policy that is in force in the context which names its user
+alone allows it. The context need not be consistent.
+-/
+theorem allowsMessageIn_iff_userAlone
+    (hown : dir.scope user = some [(userKind, user.id)])
+    (hgiven : context.lookup userKind = none →
+      ∀ pair ∈ dir.together context, pair.1 ≠ userKind)
+    (hapart : ∀ other scope, HeldIn dir user other scope → other ≠ user →
+      ∀ pair ∈ scope, pair ∉ dir.together context) :
+    dir.AllowsMessageIn kinds owned user context message acting ↔
+      kinds.Repeats (sentFor user context) message ∧
+        ∃ actor, dir.InForceMessage user (userAlone context) actor ∧
+          (owned actor).AllowsMessage message acting := by
+  unfold AllowsMessageIn
+  refine and_congr Iff.rfl ⟨?_, ?_⟩
+  · rintro ⟨actor, hforce, hallows⟩
+    exact ⟨actor, (inForceMessage_iff_userAlone hown hgiven hapart).mp hforce, hallows⟩
+  · rintro ⟨actor, hforce, hallows⟩
+    exact ⟨actor, (inForceMessage_iff_userAlone hown hgiven hapart).mpr hforce, hallows⟩
 
 end Directory
 

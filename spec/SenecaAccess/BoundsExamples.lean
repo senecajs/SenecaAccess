@@ -327,6 +327,62 @@ example : dir.AllowsOperationBounded kinds ownEverything noLimits wide [] apiTok
 example : dir.AllowsOperationBounded kinds ownEverything noLimits wide [] profile saving facts
     (.create aliceProfile) := by decide +kernel
 
+/-! ## What a bounded answer shows of a record -/
+
+/-- A bound that grants everything but the greeting. -/
+def noGreeting : Policy := .excluding (.grant [[]]) [[("cmd", "greet")]]
+
+/-- The organisation `acme` is bound so, and nothing else is bound. -/
+def quiet : Limits := { bound := fun actor => if actor = acme then some noGreeting else none }
+
+/-- An organisation in which bob holds nothing, as he holds nothing in
+`acme`. -/
+def globex : Actor := ⟨"org", "globex"⟩
+
+/-- The records, with that organisation, and with the project `website` in
+it. -/
+def recordsMoved (actor : Actor) : Option (List (String × Value)) :=
+  if actor = globex then some []
+  else if actor = website then some [("org_id", "globex")]
+  else records actor
+
+/-- What those records and the same memberships give. -/
+def moved : Directory := Directory.ofRecords kinds recordsMoved memberships
+
+/-- **The bound of a place reads the completed context.** Bob holds
+nothing in `acme`, and his own policy lets him greet. The context of the
+project `website` alone names no organisation. Its completed context gives
+the organisation of the project's record, and the bound of that
+organisation applies. Where the record gives `acme`, whose bound refuses a
+greeting, the greeting is refused. Where it gives `globex`, which has no
+bound, the same greeting in the same context is allowed. The rule allows
+it in both. So the answer of the bounded check depends on what the record
+of the project holds. -/
+example : dir.AllowsMessageIn kinds forBob bob [("project", "website")] greeting facts := by
+  decide +kernel
+example : ¬ dir.AllowsMessageBounded kinds forBob quiet asBob [("project", "website")]
+    greeting facts := by decide +kernel
+example : moved.AllowsMessageIn kinds forBob bob [("project", "website")] greeting facts := by
+  decide +kernel
+example : moved.AllowsMessageBounded kinds forBob quiet asBob [("project", "website")]
+    greeting facts := by decide +kernel
+
+/-- A token that acts for bob. It is limited to `acme`: its bound has one
+part, scoped to that organisation, which grants everything. -/
+def bobToken : Identification :=
+  { user := bob, credential := some [([("org", "acme")], .grant [[]])] }
+
+/-- **The bound of a credential reads the completed context as well.**
+With the token, bob greets in the context of the project `website` alone
+where the record of the project gives `acme`: the completed context then
+lies in the scope of the token's part. Where the record gives `globex`,
+the same greeting in the same context is refused. So the answer shows him
+whether `website` lies in the organisation of the token. -/
+example : dir.AllowsMessageBounded kinds forBob noLimits bobToken [("project", "website")]
+    greeting facts := by decide +kernel
+example : ¬ moved.AllowsMessageBounded kinds forBob noLimits bobToken [("project", "website")]
+    greeting facts := by decide +kernel
+
 /-! ## Staff who act as a user -/
 
 /-- Bob acts as alice. The credential of the session carries a bound that

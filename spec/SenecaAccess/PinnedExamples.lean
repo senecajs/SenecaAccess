@@ -209,7 +209,7 @@ rule is what the message check answers for the pinned policy of alice's
 reach**, beside the condition on the message's own ids. -/
 example (context : Scope) (message : Query) :
     dir.AllowsMessageIn kinds forAlice alice context message (facts alice context) ↔
-      kinds.Repeats (dir.completedFor alice context) message ∧
+      kinds.Repeats (sentFor alice context) message ∧
         (dir.pinnedMessage forAlice alice).AllowsMessage message (facts alice context) :=
   Directory.allowsMessageIn_iff_pinnedMessage (placed alice context)
     (fun _ _ hheld => Directory.names_of_heldIn_ofRecords hheld) noStar
@@ -341,7 +341,7 @@ def orgWritten : Query := queryOf [("$org", "acme"), ("$user", "alice")]
 example : ¬ kinds.Placed (dir.completedFor alice []) orgWritten := by decide +kernel
 example : ¬ dir.AllowsMessageIn kinds forAlice alice [] reporting orgWritten := by
   decide +kernel
-example : kinds.Repeats (dir.completedFor alice []) reporting ∧
+example : kinds.Repeats (sentFor alice []) reporting ∧
     (dir.pinnedMessage forAlice alice).AllowsMessage reporting orgWritten := by decide +kernel
 
 /-- **No ownership field among the facts.** The facts about the request
@@ -443,7 +443,7 @@ example : ¬ handDir.NamesKinds kinds carol := by decide +kernel
 example : kinds.Placed (handDir.completedFor carol []) teamFacts := by decide +kernel
 example : ¬ handDir.AllowsMessageIn kinds teamOwned carol [] loading teamFacts := by
   decide +kernel
-example : kinds.Repeats (handDir.completedFor carol []) loading ∧
+example : kinds.Repeats (sentFor carol []) loading ∧
     (handDir.pinnedMessage teamOwned carol).AllowsMessage loading teamFacts := by decide +kernel
 
 /-- With its guard the pinned policy is not used there either. -/

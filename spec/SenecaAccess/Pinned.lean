@@ -776,7 +776,7 @@ theorem allowsMessageIn_iff_pinnedMessage
       ∀ pair ∈ scope, pair.1 ∈ kinds.map (·.name))
     (hstar : ∀ actor scope, HeldIn dir user actor scope → ∀ pair ∈ scope, pair.2 ≠ star) :
     dir.AllowsMessageIn kinds owned user context message acting ↔
-      kinds.Repeats (dir.completedFor user context) message ∧
+      kinds.Repeats (sentFor user context) message ∧
         (dir.pinnedMessage owned user).AllowsMessage message acting := by
   unfold AllowsMessageIn pinnedMessage InForceMessage
   rw [Policy.allowsMessage_merge]
@@ -888,7 +888,7 @@ Otherwise the pinned policy is not used, and it is the rule itself.
 def AllowsMessagePinned (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
     (user : Actor) (context : Scope) (message acting : Query) : Prop :=
   if dir.NoStarId user ∧ dir.NamesKinds kinds user then
-    kinds.Repeats (dir.completedFor user context) message ∧
+    kinds.Repeats (sentFor user context) message ∧
       (dir.pinnedMessage owned user).AllowsMessage message acting
   else dir.AllowsMessageIn kinds owned user context message acting
 
@@ -1003,8 +1003,7 @@ reach.
 theorem allowsMessagePinned_ofRecords_iff :
     (Directory.ofRecords kinds records memberships).AllowsMessagePinned kinds owned user
         context message acting ↔
-      kinds.Repeats ((Directory.ofRecords kinds records memberships).completedFor user context)
-          message ∧
+      kinds.Repeats (sentFor user context) message ∧
         ((Directory.ofRecords kinds records memberships).pinnedMessage owned user).AllowsMessage
           message acting := by
   unfold AllowsMessagePinned
