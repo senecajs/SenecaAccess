@@ -292,13 +292,14 @@ answer questions of this plan and of dynamodb.md.
 
 Sixteen more followed on 2026-12-15, each the choice that was put forward
 with its question. Fourteen settle points that the second step of the Lean
-raised, and two answer questions of this plan. The Lean already has four
-as they are ruled: statements 57, 59, 60 and 61. Four change what it
-states, and it does not have them yet: statements 55, 56, 58 and 63. Six
-are for its part on writes. That part has the rule of four of them,
-statements 62, 64, 67 and 68, and section 8 says under which conditions it
-proves what statements 62 and 68 say follows. It does not state the other
-two yet, statements 65 and 66. Two are for step 7: statements 69 and 70.
+raised, and two answer questions of this plan. The Lean already has four as
+they are ruled: statements 57, 59, 60 and 61. Four change what it states. It
+has one of them, statement 56, and does not have the other three yet:
+statements 55, 58 and 63. Six are for its part on writes. That part has the
+rule of four of them, statements 62, 64, 67 and 68, and section 8 says under
+which conditions it proves what statements 62 and 68 say follows. It does
+not state the other two yet, statements 65 and 66. Two are for step 7:
+statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -1111,10 +1112,19 @@ context that names a plain kind is not consistent (statement 58), and the
 bound of every place that an entity names applies (statement 63). Two more
 add to the part on writes: the policy that a record names is tested again
 at each read (statement 65), and the system's own save is filled and
-checked (statement 66). Each is to be made in the Lean, as a pull request
-with its own review. Until then the Lean states the earlier reading of each
-of the four, and [spec/README.md](../../spec/README.md) describes the Lean
-as it is.
+checked (statement 66). Each is made in the Lean as a pull request with its
+own review. Statement 56 is made (`Kinds.NoActor`, `Directory.StarFree`,
+`Kinds.StarRecord`). A directory that is read from records gives such an
+actor no scope, and a save is refused where what would be stored is the
+record of one. No policy is then asked for a user of that id, since its
+reach is empty: that is how the Lean reads "no policy is built for such a
+user". `StoredPolicy.build` itself is as statement 32 had it: for that id
+it refuses a stored policy that has an open value, and builds one that has
+none as for any other user. The Lean does not make the build refuse every
+stored policy for that id. That is its own choice, and it has not been put
+to the maintainer. The other five are still to be made. Until then the
+Lean states the earlier reading of statements 55, 58 and 63, and
+[spec/README.md](../../spec/README.md) describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned

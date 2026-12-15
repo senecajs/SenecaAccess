@@ -98,6 +98,16 @@ What is proved of them:
   the configuration's list** (`Directory.not_allowsOperationBounded_of_barred`).
 - **In a context that is not consistent, no bound of a place applies to a
   message** (`Directory.allowsMessageBounded_iff_of_not_consistent`).
+- **An actor whose id is the text `*` is no actor**, in a directory with no
+  actor of that id, as a directory that is read from records is. A user of
+  that id is allowed nothing
+  (`Directory.StarFree.not_allowsEntityBounded_of_user_star` and the three
+  theorems after it). A member of staff of that id acts as no user
+  (`Directory.StarFree.not_allowsEntityBounded_of_staff_star`). An entity
+  that names a place of that id is refused, whoever acts
+  (`Directory.StarFree.not_allowsEntityBounded_of_place_star`). And no
+  completed context gives a place of that id
+  (`Directory.StarFree.ne_star_of_mem_placesOf`).
 - **With bounds, a request is still the check of one policy**: the policy
   in force with the bounds that apply (`Policy.bounded`,
   `Directory.allowsEntityBounded_iff_bounded`,
@@ -1414,6 +1424,82 @@ theorem not_allowsMessageFrom_outside :
     ¬ dir.AllowsMessageFrom kinds owned limits context message acting .outside :=
   fun h => h
 
+/-! ## An actor whose id is the text `*` -/
+
+/-- **A user whose id is the text `*` is allowed nothing** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1), with the guard list and the
+bounds as without them, in a directory with no actor of that id. No request
+of such a user on an entity is allowed. -/
+theorem StarFree.not_allowsEntityBounded_of_user_star (hfree : dir.StarFree)
+    (hid : who.user.id = star) :
+    ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity :=
+  fun h => hfree.not_allowsEntityIn_of_user_star hid h.allowsEntityIn
+
+/-- No operation of such a user is allowed, in such a directory. -/
+theorem StarFree.not_allowsOperationBounded_of_user_star (hfree : dir.StarFree)
+    (hid : who.user.id = star) :
+    ¬ dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
+      operation :=
+  fun h => hfree.not_allowsOperationIn_of_user_star hid h.allowsOperationIn
+
+/-- A list is empty for such a user, in such a directory. -/
+theorem StarFree.visibleBounded_eq_nil_of_user_star (hfree : dir.StarFree)
+    (hid : who.user.id = star) :
+    dir.visibleBounded kinds owned limits who context entityKind load acting entities = [] :=
+  List.eq_nil_iff_forall_not_mem.mpr fun _ hmem =>
+    hfree.not_allowsEntityBounded_of_user_star hid (mem_visibleBounded.mp hmem).2
+
+/-- No message of such a user that names no entity is allowed, in such a
+directory. -/
+theorem StarFree.not_allowsMessageBounded_of_user_star (hfree : dir.StarFree)
+    (hid : who.user.id = star) :
+    ¬ dir.AllowsMessageBounded kinds owned limits who context message acting :=
+  fun h => hfree.not_allowsMessageIn_of_user_star hid h.allowsMessageIn
+
+/-- **A member of staff whose id is the text `*` acts as no user**, in such
+a directory: no request on an entity is allowed where such a member acts as
+the user. -/
+theorem StarFree.not_allowsEntityBounded_of_staff_star {member : Actor} (hfree : dir.StarFree)
+    (hstaff : who.staff = some member) (hid : member.id = star) :
+    ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity := by
+  intro h
+  have hsome := (h.staffAllows hstaff).1
+  rw [hfree.scope_eq_none hid] at hsome
+  cases hsome
+
+/-- The same for a message that names no entity. -/
+theorem StarFree.not_allowsMessageBounded_of_staff_star {member : Actor}
+    (hfree : dir.StarFree) (hstaff : who.staff = some member) (hid : member.id = star) :
+    ¬ dir.AllowsMessageBounded kinds owned limits who context message acting := by
+  intro h
+  have hsome := (h.staffAllows hstaff).1
+  rw [hfree.scope_eq_none hid] at hsome
+  cases hsome
+
+/-- **An entity that names a place whose id is the text `*` is refused,
+whoever acts**, in such a directory: a place with no record refuses. -/
+theorem StarFree.not_allowsEntityBounded_of_place_star (hfree : dir.StarFree)
+    (hmem : place ∈ kinds.places entityKind entity) (hid : place.id = star) :
+    ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity :=
+  not_allowsEntityBounded_of_no_record hmem (hfree.scope_eq_none hid)
+
+/-- **No completed context gives a place whose id is the text `*`**, in
+such a directory. A context that names an actor of that id is not
+consistent, and its completed context gives the kind `user` alone. So the
+bound of no such place is asked for a message that names no entity. -/
+theorem StarFree.ne_star_of_mem_placesOf (hfree : dir.StarFree)
+    (hmem : place ∈ kinds.placesOf (dir.completedFor user context)) : place.id ≠ star := by
+  obtain ⟨hkind, -, hpair⟩ := Kinds.mem_placesOf.mp hmem
+  unfold completedFor at hpair
+  split at hpair
+  · exact hfree.ne_star_of_mem_completed hpair hkind
+  · rcases List.mem_append.mp hpair with hin | hlast
+    · exact hfree.ne_star_of_mem_completed hin hkind
+    · exact absurd (congrArg Prod.fst (List.mem_singleton.mp hlast)) hkind
+
 /-! ## More memberships, and a kept copy -/
 
 /-- The bounds that apply to an entity read no membership. -/
@@ -1618,7 +1704,8 @@ theorem _root_.SenecaAccess.Kinds.own_mem_scope {record : List (String × Value)
     {given : Scope} {field : String} (hscope : kinds.scope actor record = some given)
     (hcarried : (kinds.kind actor.kind).map Kind.sort = some (.carried field)) :
     (actor.kind, actor.id) ∈ given := by
-  unfold Kinds.scope at hscope
+  have hscope := Kinds.recordScope_of_scope hscope
+  unfold Kinds.recordScope at hscope
   cases hkind : kinds.kind actor.kind with
   | none => simp [hkind] at hcarried
   | some own =>

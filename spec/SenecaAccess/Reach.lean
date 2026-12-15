@@ -72,14 +72,30 @@ the value of its ownership field on the record. A scope gives each kind one
 id at most, where the configuration names each kind once
 (`Kinds.nodup_kinds_scope`).
 
-**Four actors have no scope**: an actor with no record, an actor of a kind
+**Five actors have no scope**: an actor with no record, an actor of a kind
 that the configuration does not name, an actor whose record lacks an
 ownership field that the configuration says its kind must carry
-(`Kind.requires`), and an actor of a kind for which the configuration
-requires what no record can give. A record gives an id to a carried kind
-alone. So no actor has a scope where its kind requires a plain kind, a
-chosen kind that is not its own, or a kind that the configuration does not
-name.
+(`Kind.requires`), an actor of a kind for which the configuration requires
+what no record can give, and an actor that is no actor. A record gives an
+id to a carried kind alone. So no actor has a scope where its kind requires
+a plain kind, a chosen kind that is not its own, or a kind that the
+configuration does not name.
+
+**An actor whose id is the text `*` is no actor** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). A pattern reads that text
+as the star, which takes any value. An actor whose id is that text, or
+whose record gives a kind that text as its id, counts as having no record
+(`Kinds.NoActor`, `Kinds.scope_eq_none_of_noActor`). So a directory that is
+read from records holds no such actor (`Directory.StarFree`,
+`Directory.starFree_ofRecords`). In a directory that holds none, an actor
+of that id is in no reach, and nothing is reached through it
+(`Directory.StarFree.not_reaches_of_star`,
+`Directory.StarFree.not_handsOn_of_star`). A user of that id reaches
+nothing (`Directory.StarFree.reach_eq_nil_of_user_star`). And no scope that
+an actor is held in gives a kind that id
+(`Directory.StarFree.ne_star_of_heldIn`). A directory that is written by
+hand may hold such an actor. Nothing here refuses it, and a theorem that
+needs a directory with none says so.
 
 **The configuration is not checked here.** Nothing refuses a configuration
 that names a kind twice, or one that requires what no record can give. A
@@ -558,6 +574,78 @@ theorem reach_eq_nil_of_no_record (hnone : dir.scope user = none) : dir.reach us
   unfold reach
   rw [hnone]
 
+/-! ### An id that is the text `*` -/
+
+/--
+**A directory with no actor whose id is the text `*`** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). No actor with that id has a
+record, and no scope of an actor gives a kind that id. A directory that is
+read from records is one (`Directory.starFree_ofRecords`).
+-/
+def StarFree (dir : Directory) : Prop :=
+  ∀ actor own, dir.scope actor = some own → actor.id ≠ star ∧ ∀ pair ∈ own, pair.2 ≠ star
+
+/-- In such a directory, an actor whose id is the text `*` has no record. -/
+theorem StarFree.scope_eq_none (hfree : dir.StarFree) (hid : actor.id = star) :
+    dir.scope actor = none := by
+  cases hscope : dir.scope actor with
+  | none => rfl
+  | some own => exact absurd hid (hfree actor own hscope).1
+
+/-- **Nothing is reached through an actor whose id is the text `*`**: in
+such a directory it is on no chain of memberships, and hands nothing on. -/
+theorem StarFree.not_handsOn_of_star (hfree : dir.StarFree) (hid : actor.id = star) :
+    ¬ HandsOn dir user actor handed := by
+  intro h
+  have hsome := h.isSome
+  rw [hfree.scope_eq_none hid] at hsome
+  cases hsome
+
+/-- **An actor whose id is the text `*` is in no reach**, in such a
+directory. -/
+theorem StarFree.not_reaches_of_star (hfree : dir.StarFree) (hid : actor.id = star) :
+    ¬ Reaches dir user actor := by
+  intro h
+  have hsome := h.isSome
+  rw [hfree.scope_eq_none hid] at hsome
+  cases hsome
+
+/-- **A user whose id is the text `*` reaches nothing**, in such a
+directory: not even itself. -/
+theorem StarFree.not_reaches_of_user_star (hfree : dir.StarFree) (hid : user.id = star) :
+    ¬ Reaches dir user actor :=
+  not_reaches_of_no_record (hfree.scope_eq_none hid)
+
+/-- So the reach of such a user is empty. -/
+theorem StarFree.reach_eq_nil_of_user_star (hfree : dir.StarFree) (hid : user.id = star) :
+    dir.reach user = [] :=
+  reach_eq_nil_of_no_record (hfree.scope_eq_none hid)
+
+/-- In such a directory, what an actor hands on gives no kind the id
+`*`. -/
+theorem StarFree.ne_star_of_handsOn (hfree : dir.StarFree)
+    (h : HandsOn dir user actor handed) : ∀ pair ∈ handed, pair.2 ≠ star := by
+  induction h with
+  | user _ => exact fun _ hmem => absurd hmem List.not_mem_nil
+  | @member _ joined _ own _ _ _ hown ih =>
+    intro pair hmem
+    unfold handOn at hmem
+    split at hmem
+    · exact ih pair hmem
+    · exact (hfree joined own hown).2 pair hmem
+
+/-- **In such a directory, no scope that an actor is held in gives a kind
+the id `*`.** -/
+theorem StarFree.ne_star_of_heldIn (hfree : dir.StarFree) (h : HeldIn dir user actor scope) :
+    ∀ pair ∈ scope, pair.2 ≠ star := by
+  rcases h with ⟨_, hown⟩ | ⟨_, member, handed, own, hhands, _, hown, rfl⟩
+  · exact (hfree user scope hown).2
+  · intro pair hmem
+    unfold handOn at hmem
+    split at hmem
+    · exact hfree.ne_star_of_handsOn hhands pair hmem
+    · exact (hfree actor own hown).2 pair hmem
+
 /-! ### More memberships -/
 
 variable {wider : Directory} {memberships copy : List (Actor × Actor)}
@@ -801,15 +889,16 @@ def idOf (actor : Actor) (record : List (String × Value)) (kind : Kind) : Optio
     | _ => none
 
 /--
-**The scope of an actor, from its own record.** It gives each kind the id
-that the actor and its record give it (`idOf`), in the order in which the
-configuration names the kinds. There is no scope, as for an actor with no
-record, where the configuration does not name the actor's kind, or where
-the actor and its record do not give an id to a kind that the configuration
-says they must. No record gives one where that kind is plain, is chosen and
-not the actor's own, or is not named.
+**What a record gives an actor, whatever its ids are.** It gives each kind
+the id that the actor and its record give it (`idOf`), in the order in
+which the configuration names the kinds. It gives nothing where the
+configuration does not name the actor's kind, or where the actor and its
+record do not give an id to a kind that the configuration says they must.
+No record gives one where that kind is plain, is chosen and not the actor's
+own, or is not named.
 -/
-def scope (kinds : Kinds) (actor : Actor) (record : List (String × Value)) : Option Scope :=
+def recordScope (kinds : Kinds) (actor : Actor) (record : List (String × Value)) :
+    Option Scope :=
   match kinds.kind actor.kind with
   | none => none
   | some own =>
@@ -817,11 +906,122 @@ def scope (kinds : Kinds) (actor : Actor) (record : List (String × Value)) : Op
       some (kinds.filterMap fun kind => (idOf actor record kind).map fun id => (kind.name, id))
     else none
 
+/-- A pair is of what a record gives an actor exactly where the actor and
+the record give a kind of that name that id. -/
+theorem mem_recordScope {pair : String × Value}
+    (hgiven : kinds.recordScope actor record = some given) :
+    pair ∈ given ↔
+      ∃ kind ∈ kinds, kind.name = pair.1 ∧ idOf actor record kind = some pair.2 := by
+  unfold recordScope at hgiven
+  split at hgiven
+  · cases hgiven
+  · split at hgiven
+    · cases hgiven
+      simp only [List.mem_filterMap, Option.map_eq_some_iff]
+      constructor
+      · rintro ⟨kind, hkind, id, hid, rfl⟩
+        exact ⟨kind, hkind, rfl, hid⟩
+      · rintro ⟨kind, hkind, hname, hid⟩
+        exact ⟨kind, hkind, pair.2, hid, by rw [hname]⟩
+    · cases hgiven
+
+/--
+**An actor that is no actor** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). Its id is the text `*`, or
+the actor and its record give a kind that text as its id (`idOf`): a
+carried kind other than the actor's own, by the ownership field of the
+record.
+-/
+def NoActor (kinds : Kinds) (actor : Actor) (record : List (String × Value)) : Prop :=
+  actor.id = star ∨ ∃ kind ∈ kinds, idOf actor record kind = some star
+
+/-- Whether an actor is no actor can be computed. -/
+instance decidableNoActor (kinds : Kinds) (actor : Actor) (record : List (String × Value)) :
+    Decidable (kinds.NoActor actor record) := by
+  unfold NoActor
+  infer_instance
+
+/-- Where a record gives an actor something, the actor is no actor exactly
+where its id is the text `*`, or what the record gives it gives a kind that
+text as its id. -/
+theorem noActor_iff_of_recordScope (hgiven : kinds.recordScope actor record = some given) :
+    kinds.NoActor actor record ↔ actor.id = star ∨ ∃ pair ∈ given, pair.2 = star := by
+  unfold NoActor
+  refine or_congr Iff.rfl ?_
+  constructor
+  · rintro ⟨kind, hkind, hstar⟩
+    exact ⟨(kind.name, star), (mem_recordScope hgiven).mpr ⟨kind, hkind, rfl, hstar⟩, rfl⟩
+  · rintro ⟨pair, hmem, hstar⟩
+    obtain ⟨kind, hkind, -, hid⟩ := (mem_recordScope hgiven).mp hmem
+    exact ⟨kind, hkind, by rw [hid, hstar]⟩
+
+/--
+**The scope of an actor, from its own record.** It is what the record gives
+the actor (`recordScope`), unless the actor is no actor (`NoActor`). An
+actor that is no actor has no scope, as an actor with no record has none
+(statement 56).
+-/
+def scope (kinds : Kinds) (actor : Actor) (record : List (String × Value)) : Option Scope :=
+  if kinds.NoActor actor record then none else kinds.recordScope actor record
+
+/-- **An actor has a scope exactly when** it is an actor, and its record
+gives it that scope. -/
+theorem scope_eq_some_iff :
+    kinds.scope actor record = some given ↔
+      ¬ kinds.NoActor actor record ∧ kinds.recordScope actor record = some given := by
+  unfold scope
+  split
+  · rename_i hnone
+    simp [hnone]
+  · rename_i hactor
+    simp [hactor]
+
+/-- The scope of an actor is what its record gives it. -/
+theorem recordScope_of_scope (hscope : kinds.scope actor record = some given) :
+    kinds.recordScope actor record = some given :=
+  (scope_eq_some_iff.mp hscope).2
+
+/-- **An actor that is no actor has no scope**, whatever its record
+holds. -/
+theorem scope_eq_none_of_noActor (hnone : kinds.NoActor actor record) :
+    kinds.scope actor record = none := by
+  unfold scope
+  simp [hnone]
+
+/-- An actor that is one has the scope that its record gives it. -/
+theorem scope_eq_recordScope (hactor : ¬ kinds.NoActor actor record) :
+    kinds.scope actor record = kinds.recordScope actor record := by
+  unfold scope
+  simp [hactor]
+
+/-- **An actor whose id is the text `*` has no scope**, whatever its record
+holds. -/
+theorem scope_eq_none_of_id_star (hid : actor.id = star) : kinds.scope actor record = none :=
+  scope_eq_none_of_noActor (.inl hid)
+
+/-- **An actor whose record gives a kind the text `*` as its id has no
+scope.** -/
+theorem scope_eq_none_of_gives_star {kind : Kind} (hkind : kind ∈ kinds)
+    (hstar : idOf actor record kind = some star) : kinds.scope actor record = none :=
+  scope_eq_none_of_noActor (.inr ⟨kind, hkind, hstar⟩)
+
+/-- An actor that has a scope has an id that is not the text `*`. -/
+theorem id_ne_star_of_scope (hscope : kinds.scope actor record = some given) :
+    actor.id ≠ star :=
+  fun hid => (scope_eq_some_iff.mp hscope).1 (.inl hid)
+
+/-- **No scope from a record gives a kind the text `*` as its id.** -/
+theorem ne_star_of_mem_scope {pair : String × Value}
+    (hscope : kinds.scope actor record = some given) (hmem : pair ∈ given) : pair.2 ≠ star := by
+  obtain ⟨hactor, hgiven⟩ := scope_eq_some_iff.mp hscope
+  exact fun hstar => hactor ((noActor_iff_of_recordScope hgiven).mpr (.inr ⟨pair, hmem, hstar⟩))
+
 /-- A scope from a record names only kinds of the configuration. -/
 theorem mem_names_of_mem_scope {pair : String × Value}
     (hscope : kinds.scope actor record = some given) (hmem : pair ∈ given) :
     pair.1 ∈ kinds.map (·.name) := by
-  unfold scope at hscope
+  have hscope := recordScope_of_scope hscope
+  unfold recordScope at hscope
   split at hscope
   · cases hscope
   · split at hscope
@@ -856,7 +1056,8 @@ theorem nodup_scope_aux : ∀ (kinds : Kinds), (kinds.map (·.name)).Nodup →
 configuration names each kind once. -/
 theorem nodup_kinds_scope (hnodup : (kinds.map (·.name)).Nodup)
     (hscope : kinds.scope actor record = some given) : (given.map (·.1)).Nodup := by
-  unfold Kinds.scope at hscope
+  have hscope := recordScope_of_scope hscope
+  unfold Kinds.recordScope at hscope
   split at hscope
   · cases hscope
   · split at hscope
@@ -867,10 +1068,27 @@ theorem nodup_kinds_scope (hnodup : (kinds.map (·.name)).Nodup)
 end Kinds
 
 /-- **The directory that records and memberships give**, under a
-configuration of kinds. The scope of an actor is the scope that its record
-gives it, and an actor with no record has none. -/
+configuration of kinds. The scope of an actor is the scope that it has from
+its own record (`Kinds.scope`). An actor with no record has none, and
+neither has an actor that is no actor. -/
 def Directory.ofRecords (kinds : Kinds) (records : Actor → Option (List (String × Value)))
     (memberships : List (Actor × Actor)) : Directory :=
   { scope := fun actor => (records actor).bind (kinds.scope actor), memberships := memberships }
+
+/-- **A directory that is read from records has no actor with the id `*`**
+(statement 56): no actor with that id has a scope, and no scope gives a
+kind that id. -/
+theorem Directory.starFree_ofRecords {kinds : Kinds}
+    {records : Actor → Option (List (String × Value))} {memberships : List (Actor × Actor)} :
+    (Directory.ofRecords kinds records memberships).StarFree := by
+  intro actor own hscope
+  cases hrecord : records actor with
+  | none =>
+    simp only [Directory.ofRecords, hrecord, Option.bind_none] at hscope
+    cases hscope
+  | some record =>
+    simp only [Directory.ofRecords, hrecord, Option.bind_some] at hscope
+    exact ⟨Kinds.id_ne_star_of_scope hscope,
+      fun _ hmem => Kinds.ne_star_of_mem_scope hscope hmem⟩
 
 end SenecaAccess

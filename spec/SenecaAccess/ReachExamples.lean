@@ -81,6 +81,30 @@ organisations. -/
 example : twice.scope ⟨"project", "website"⟩ [("org_id", "acme"), ("owner_id", "initech")] =
     some ([("org", "acme"), ("org", "initech"), ("project", "website")] : Scope) := by decide
 
+/-- **An id that is the text `*`** (statement 56 of
+`sketch/access-resolution/plan.md`, section 1). An actor whose id is that
+text is no actor. It has no scope, whatever its record holds, though a
+record with another id gives one. -/
+example : kinds.NoActor ⟨"group", "*"⟩ [] := by decide
+example : kinds.scope ⟨"group", "*"⟩ [] = none := by decide
+example : kinds.scope ⟨"user", "*"⟩ [] = none := by decide
+
+/-- Neither has an actor whose record gives a kind that text as its id: a
+project whose record holds it as its `org_id`. The record alone would give
+the project an organisation of that id. -/
+example : kinds.recordScope ⟨"project", "website"⟩ [("org_id", "*")] =
+    some ([("org", "*"), ("project", "website")] : Scope) := by decide
+example : kinds.NoActor ⟨"project", "website"⟩ [("org_id", "*")] := by decide
+example : kinds.scope ⟨"project", "website"⟩ [("org_id", "*")] = none := by decide
+
+/-- A role is of a plain kind, and its record gives it an organisation. A
+role whose record holds the text as its `org_id` has no scope either. -/
+example : kinds.scope ⟨"role", "members"⟩ [("org_id", "*")] = none := by decide
+
+/-- The text is compared as a value. An id that only holds a `*` is an id
+as any other. -/
+example : kinds.scope ⟨"org", "a*"⟩ [] = some ([("org", "a*")] : Scope) := by decide
+
 /-! ## The actors, their records and the memberships -/
 
 def alice : Actor := ⟨"user", "alice"⟩
@@ -273,6 +297,57 @@ example : ¬ Directory.Reaches left alice acme := by decide +kernel
 example : ¬ left.Covers alice (Directory.keptCopy memberships alice) := by decide +kernel
 example : Directory.Reaches (left.withMemberships (Directory.keptCopy memberships alice))
     alice acme := by decide +kernel
+
+/-! ## An actor whose id is the text `*` -/
+
+/-- A group whose id is the text `*`, and a group with another id. -/
+def starGroup : Actor := ⟨"group", "*"⟩
+def extraGroup : Actor := ⟨"group", "extra"⟩
+
+/-- The records, with a record for each of the two groups. -/
+def starRecords (actor : Actor) : Option (List (String × Value)) :=
+  if actor = starGroup ∨ actor = extraGroup then some [] else records actor
+
+/-- What those records give, where bob is a member of the group `*`, and
+that group is a member of the organisation `acme`. -/
+def withStar : Directory :=
+  Directory.ofRecords kinds starRecords ((bob, starGroup) :: (starGroup, acme) :: memberships)
+
+/-- The same with the other group in its place. -/
+def withExtra : Directory :=
+  Directory.ofRecords kinds starRecords ((bob, extraGroup) :: (extraGroup, acme) :: memberships)
+
+/-- **The group `*` is no actor** (statement 56). It counts as having no
+record, and it is in no reach. -/
+example : withStar.scope starGroup = none := by decide
+example : ¬ Directory.Reaches withStar bob starGroup :=
+  Directory.starFree_ofRecords.not_reaches_of_star rfl
+
+/-- **Nothing is reached through it.** Bob's reach is as it was without the
+group, and he does not reach the organisation `acme`. Through the group
+with another id he does. -/
+example : withStar.reach bob = dir.reach bob := by decide +kernel
+example : ¬ Directory.Reaches withStar bob acme := by decide +kernel
+example : Directory.Reaches withExtra bob acme := by decide +kernel
+
+/-- A user whose id is the text `*`, with a record, and a member of the
+group `admins`. -/
+def starUser : Actor := ⟨"user", "*"⟩
+def userRecords (actor : Actor) : Option (List (String × Value)) :=
+  if actor = starUser then some [] else records actor
+def withStarUser : Directory :=
+  Directory.ofRecords kinds userRecords ((starUser, admins) :: memberships)
+
+/-- **Such a user reaches nothing**, not even itself. -/
+example : withStarUser.reach starUser = [] := by decide
+example : ¬ Directory.Reaches withStarUser starUser admins :=
+  Directory.starFree_ofRecords.not_reaches_of_user_star rfl
+
+/-- A directory that is read from records holds no actor with that id. A
+directory that is written by hand may. -/
+example : withStarUser.StarFree := Directory.starFree_ofRecords
+example : ¬ (Directory.mk (fun _ => some []) []).StarFree :=
+  fun hfree => (hfree starUser [] rfl).1 rfl
 
 /-! ## The policy that applies -/
 

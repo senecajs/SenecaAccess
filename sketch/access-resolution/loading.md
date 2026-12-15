@@ -385,8 +385,15 @@ it, and such a user is allowed nothing. So no policy is built for such a
 user, with an open value or without, and the plugin refuses to save such a
 record. The other choices were to keep the actor in the reach with its
 policy out of force in a scope that gives a kind that text, and to ask its
-policy by the rule for each request. The specification still states the
-earlier ruling (`StoredPolicy.build`, `BuildError.star`).
+policy by the rule for each request. The specification states the ruling
+(`Kinds.NoActor`, `Directory.StarFree`, `Kinds.StarRecord`): among the
+records such a user has an empty reach, so no policy is asked for it. That
+is how the specification reads "no policy is built". `StoredPolicy.build`
+itself is as the earlier ruling had it, whatever directory it is used
+with: for that id it gives the error `BuildError.star` for a policy that
+has an open value, and builds one that has none as for any other user. The
+specification does not make the build refuse every policy for that id.
+That is its own choice, and it has not been put to the maintainer.
 
 contexts.md leans on the open value. By the ruling on its question 2, an
 entity which an organisation owns holds a user's id in a plain field, and a

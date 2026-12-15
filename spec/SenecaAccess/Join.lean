@@ -17,12 +17,13 @@ key once:
   with the star, the value is kept: a value is there, and it is that one.
 * Where both ask a key for the same value, or both with the star, the pair
   is kept once.
-* Where the two ask one key for two values, no query matches both. Nothing
-  is given, and there is no pattern to keep.
+* Where the two ask one key for two different values, neither of them the
+  star, no query matches both. Nothing is given, and there is no pattern to
+  keep.
 
 A first pattern that gives a key twice keeps it twice (`keys_joinPattern`).
-So one that asks a key for two values by itself can still give a pattern,
-which no query matches.
+So one that by itself asks a key for two different values, neither of them
+the star, can still give a pattern, which no query matches.
 
 What is given matches exactly the queries that both patterns match
 (`matches_joinPattern_iff`), whatever either repeats. It gives each key

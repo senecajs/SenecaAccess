@@ -168,7 +168,8 @@ theorem eq_own_of_mem_scope_of_chosen (hnodup : (kinds.map (·.name)).Nodup) {ac
     (hscope : kinds.scope actor record = some given) (hmem : pair ∈ given)
     (hchosen : (kinds.kind pair.1).map Kind.sort = some .chosen) :
     pair = (actor.kind, actor.id) := by
-  unfold Kinds.scope at hscope
+  have hscope := recordScope_of_scope hscope
+  unfold Kinds.recordScope at hscope
   split at hscope
   · cases hscope
   · split at hscope

@@ -33,6 +33,10 @@ held in, and this module does not state that.
 - **The id that fills an open value is the acting user's.**
   `Directory.appliesStored` builds the stored policy of each actor of a
   user's reach for the id of that user.
+- **No policy is asked for a user whose id is the text `*`**, in a
+  directory with no actor of that id. The reach of such a user holds no
+  actor, so the policy that applies to it is the policy that grants nothing
+  (`Directory.StarFree.applies_eq_nothing_of_user_star`).
 - **A kept copy that covers the reach gives the same answers**
   (`Directory.allows_applies_withMemberships` and the four theorems after
   it), and a faithful copy covers it (`Directory.Faithful.covers`).
@@ -325,6 +329,17 @@ theorem allows_appliesStored {stored : Actor → Option StoredPolicy} :
 theorem definable_appliesStored {stored : Actor → Option StoredPolicy} :
     (dir.appliesStored stored user).Definable :=
   definable_applies fun _ => Policy.definable_ownedBy
+
+/-- **No policy is asked for a user whose id is the text `*`** (statement
+56 of `sketch/access-resolution/plan.md`, section 1), in a directory with
+no actor of that id. The reach of such a user holds no actor, so the policy
+that applies to it is the policy that grants nothing, whatever each actor
+owns. -/
+theorem StarFree.applies_eq_nothing_of_user_star (hfree : dir.StarFree)
+    (hid : user.id = star) : dir.applies owned user = Policy.nothing := by
+  unfold applies actors
+  rw [hfree.reach_eq_nil_of_user_star hid]
+  rfl
 
 /-! ### A new membership -/
 
