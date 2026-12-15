@@ -8,11 +8,13 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
-**Rulings of 2026-12-11, 2026-12-12 and 2026-12-14.** The maintainer has
-ruled on all fourteen of this page's questions, and [section
+**Rulings of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15.** The
+maintainer has ruled on all fourteen of this page's questions, and [section
 9](#9-questions-this-raises) marks them. What was still to settle of
 questions 7 and 14 was ruled later on 2026-12-12, but for one part of
-question 14, which was ruled on 2026-12-14.
+question 14, which was ruled on 2026-12-14. Fourteen rulings of 2026-12-15
+settle points that the Lean of this page raised, and the list below ends
+with them. One of them takes the place of the ruling on question 5.
 
 - The rule of section 3 is the rule for contexts (question 1).
 - A context is checked for consistency alone. One that fails is answered as
@@ -36,8 +38,10 @@ question 14, which was ruled on 2026-12-14.
   record of an actor that lacks an ownership field which its kind must
   carry counts as no record (question 12).
 - A key of a message that names no entity, where it is named as an
-  ownership field, repeats the completed context. A key for a kind that the
-  completed context does not give is refused (question 5).
+  ownership field, repeats the context as it was sent. A key for a kind
+  that the sent context does not name is refused (question 5, as ruled
+  again on 2026-12-15: the first ruling compared the key with the completed
+  context).
 - A create is filled from the completed context, and the entity as it will
   be stored is the one checked (question 8, ruled on 2026-12-12).
 - The write of a membership is checked where the actor that gains the
@@ -62,6 +66,25 @@ question 14, which was ruled on 2026-12-14.
 - The policy, and the bound, that the record of an organisation, a project
   or a user names carry only the ownership fields that the record's other
   fields give (question 14, the part that was still proposed, 2026-12-14).
+- An actor whose id is the text `*`, or whose record gives a kind that text
+  as its id, counts as having no record. It is in no reach, and such a user
+  is allowed nothing (2026-12-15, as are the points that follow).
+- For a message that names no entity, where the record of a project that
+  the context names carries a user, that user is the user of the context,
+  and the acting user is not added.
+- A context that names a plain kind is not consistent.
+- The guard list holds for a request on an entity as well. A remove is a
+  write, for the kinds that a bounded credential may not write. The
+  system's own request is the check of the system policy alone.
+- The bound of each place that an entity names applies, and of each place
+  that the records of those places give.
+- The record of an organisation, a project or a user is removed from above,
+  as it is created, and the record of a project or a user is moved from
+  above, at both ends.
+- A record may name only a policy that is stored, and the policy that a
+  record names is tested again at each read.
+- The system's own save is filled and checked.
+- A membership carries the whole scope of the actor that gains the member.
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -128,7 +151,9 @@ sort.
   has to be switched on before it holds has a chosen kind.
 - **Plain.** Neither: `role`, `group`.
 
-A context names carried and chosen kinds only.
+A context names carried and chosen kinds only. Ruled on 2026-12-15: one
+that names a plain kind is not consistent, and is answered as the context
+that names its user alone.
 
 **The scope of an actor** gives some kinds an id. It is the actor's own kind
 and id, where that kind is carried or chosen, and the ownership fields of
@@ -173,7 +198,10 @@ that names the project `p0` alone is completed with the organisation `o0`,
 from the record of `p0`. A context that names `p0` and the organisation `o1`
 is not consistent. For a message that names no entity, where the context
 names no user, the completed context also gives the kind `user` the acting
-user's id.
+user's id. Ruled on 2026-12-15: where a record gives the kind `user` an id,
+as the record of a user's own project does, that user is the user of the
+context, and the acting user is not added. The acting user's own policy is
+then out of force for the message.
 
 Where the context is not consistent, the completed context gives the kind
 `user` alone: the id that the context names for it, or else the acting
@@ -247,7 +275,8 @@ before the rule. Section 5 says why such a context is not refused outright.
 Three conditions keep the rule sound. All three are ruled: they are
 questions 12, 5 and 13, of 2026-12-11. Two parts followed on 2026-12-12:
 that a key which differs is refused, and that a granted pattern may name a
-field which building also pins.
+field which building also pins. The second condition was ruled again on
+2026-12-15.
 
 - **An entity carries the whole of where it lies.** An entity that carries
   `project_id: 'p0'` also carries `org_id: 'o0'`, because `p0` lies in `o0`.
@@ -275,7 +304,13 @@ field which building also pins.
   names that user in the context. An administrator of `o0` who removes `u9`
   from it sends the message in the context `{ org: o0, user: u9 }`. The
   acting user's own policy is then out of force, and a role of the
-  organisation has to grant the message.
+  organisation has to grant the message. Ruled again on 2026-12-15: the
+  key has to equal the id that the context names for its kind as it was
+  sent, and not the id that the completed context gives. A key for a kind
+  that the sent context does not name is refused. Where the context is
+  consistent, the completed context gives every id that was sent, so the
+  action still works only where the policies in force hold. Section 5 says
+  what the first ruling let a sender learn.
 - **A stored pattern does not test where the request is.** It names no
   system value of a kind, such as `$org`. Otherwise an exclusion on
   `$project` would be escaped by a context that names no project, and a
@@ -379,16 +414,28 @@ names may carry. The other points are proposed.
   may be allowed where it is. A user whose own policy grants some message,
   or who holds a policy that is held everywhere, then learns from the
   answers where a project lies. That is what not refusing was to prevent.
-  The two rulings meet here, and the point is not asked yet. One way out is
-  to compare a message's own ids with the context as it was sent: the
-  answer then shows nothing of any record, and a client that sends `org_id`
-  names the organisation in the context.
+  The two rulings met here. Ruled on 2026-12-15: a message's own ids are
+  compared with the context as it was sent, or with the acting user's id
+  for the user's field where the context names no user. A key for a kind
+  that the sent context does not name is refused. The answer then shows
+  nothing of any record, and a client that sends `org_id` names the
+  organisation in the context. In a context that does not hold together, a
+  message may then hold ids that do not hold together, under the user's own
+  policy and the policies that are held everywhere alone. The other choices
+  were to leave the comparison with the completed context, and to refuse
+  every such key. The Lean still compares with the completed context.
 - **Writing a membership, or an actor's record, is checked where the actor
   lies.** A membership is an entity. It carries the ownership fields of the
   actor that gains the member. Then only a user with a policy in force in
   the organisation `o0` can add a member to a role of `o0`. A group with no
   scope carries nothing, so only a policy that is held everywhere lets a
-  user add to it, or create it.
+  user add to it, or create it. Ruled on 2026-12-15: the membership of an
+  organisation, a project or a user carries the whole scope of that actor,
+  its own kind among it. So a role of the project `p0` that may save
+  memberships there adds a member to `p0`, and a user's own policy, where
+  it grants that save, adds a member to the user. The other choices were
+  that such a membership carries only what lies above the actor, and that
+  the membership of a user alone does.
 - **A stored policy is an entity, and its write is checked where it lies.**
   It carries the ownership fields of the organisation that wrote it, or none
   where the installation offers it to every organisation. So an
@@ -399,12 +446,19 @@ names may carry. The other points are proposed.
   policy of `o1`. Otherwise an administrator of `o1` would decide what the
   members of `o0` may do in `o0`. The next point narrows this for the record
   of an organisation, a project or a user, where the id of the record itself
-  does not count. That narrowing was ruled on 2026-12-14. The rest of this
-  point is proposed. The plugin tests this on every write of an actor's
-  record, a move among them, and again when it reads the record. A record
-  that names a policy which its fields do not give holds no policy. One
-  that names such a bound refuses every request that the bound would apply
-  to.
+  does not count. That narrowing was ruled on 2026-12-14. The plugin tests
+  this on every write of an actor's record, a move among them, and again
+  when it reads the record. A record that names a policy which its fields
+  do not give holds no policy. One that names such a bound refuses every
+  request that the bound would apply to. The test at each read was ruled on
+  2026-12-15: a record that names a policy which its fields from above do
+  not give holds no policy, and a bound so named refuses. The stored policy
+  is read to be built in any case, so the test reads nothing more. Ruled
+  with it: a record may name only a policy that is stored when the record
+  is saved, and a save that names one which is not stored is refused. A
+  name that leads nowhere could come to lead somewhere later, when someone
+  else stores a policy under that id. The Lean states neither yet: the
+  refusal of the save comes with its part on writes.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
@@ -437,7 +491,16 @@ names may carry. The other points are proposed.
   may name a policy whose fields its own scope gives, and the scope of `o0`
   gives `org_id: o0`. The record of `o0` could then name, as its bound, a
   policy that an administrator of `o0` may rewrite. The ruling of 2026-12-14
-  closes that.
+  closes that. Ruled on 2026-12-15: the remove of such a record is checked
+  from above as well, as its create is, since a remove takes the record's
+  bound away with the record. So a role of the organisation removes a
+  project, and no user's own policy removes the user's record. And an
+  update that changes an ownership field of the record of a project or a
+  user, which moves it, is checked from above where the record lies and
+  where it will lie. Checked as any update is, a user with a role of a
+  project and a role of a second organisation could move the project
+  there, name its policy, and move it back, with nothing held above the
+  project.
 - **The kind `user` is a dimension of its own.** Ruled on 2026-12-11
   (question 2), but for the report that ends this point, which stays
   proposed. A user lies in no organisation. So a user's own policy is in
@@ -510,7 +573,9 @@ and a fourth for a message.
   A pin with that id is read as the star, and matches every id, while the
   rule compares the id as a value. The id may be one that a record
   carries, the acting user's own, or the own id of an actor of a chosen
-  kind. What becomes of an id that is that text is not asked yet.
+  kind. Ruled on 2026-12-15: an actor whose id is that text, or whose
+  record gives a kind that text as its id, counts as having no record. The
+  Lean does not state that yet, and keeps the condition.
 - For a message, each scope that an actor of the reach is held in names
   only kinds of the configuration. The scopes that records give do.
 
@@ -646,8 +711,35 @@ pinned and merged it answers the same
 (`Directory.allowsEntity_credentialPinnedEntity`). A request with bounds
 is still the check of one policy
 (`Directory.allowsEntityBounded_iff_bounded`). The Lean reads twelve
-points beyond these words, and [the handover](../HANDOVER.md) names them
-in its section 7.
+points beyond these words, and [its pull
+request](https://github.com/senecajs/SenecaAccess/pull/41) lists them.
+
+Four of the twelve were ruled on 2026-12-15, with a fifth point on the
+system's own saves.
+
+- **The guard list** holds for a request on an entity as it does for a
+  message that names none. Only the policy of an actor that is held
+  everywhere is asked for it, and "within" and the bounds still apply. The
+  Lean has it so.
+- **A remove is a write**, for the kinds of entity that a bounded
+  credential may not write. Removing a stored policy or a membership
+  changes what others may do, as changing it does. Loads are not barred.
+  The Lean has it so.
+- **The system's own request** is the check of the system policy alone. It
+  reads no context, no "within", no guard list and no bound. The Lean has
+  it so.
+- **The bound of a place** applies for each place that an entity names,
+  and for each place that the records of those places give. An entity that
+  names a project, and not the organisation that the project's record
+  gives, lies in neither scope, and was free of both bounds. It is now
+  bound at least as much as an entity that is true to where it lies. The
+  Lean still applies a bound only where the entity lies in the scope of
+  the place.
+- **The system's own save** is filled from the records as any save is, and
+  from its context where it has one, and is refused where what would be
+  stored is not complete. The system policy alone decides whether it is
+  allowed. Every entity that is saved through the plugin is then true to
+  where it lies. The Lean does not state it yet.
 
 Three things follow for the check.
 
@@ -724,7 +816,8 @@ These bear on questions 1, 2, 3, 4, 5, 6, 10, 13 and 21 of
 [README.md](README.md). All fourteen are ruled: 8, 11, 14 and the rest of
 13 on 2026-12-12, and the others on 2026-12-11. What was still to settle
 of questions 7 and 14 was ruled on 2026-12-12 as well, but for one part of
-question 14, which was ruled on 2026-12-14.
+question 14, which was ruled on 2026-12-14. Rulings of 2026-12-15 add to
+questions 4, 7, 10, 11 and 14, and replace the ruling on question 5.
 
 1. **Which rule?** Ruled: the rule of section 3. The other choices were R1,
    with the application sending a request for each project and organisation,
@@ -747,12 +840,18 @@ question 14, which was ruled on 2026-12-14.
    that fails?** Ruled: yes. A context that fails is answered as the context
    that names its user alone, and its action is given no organisation and no
    project. It is not refused. A refusal is simpler, and tells any sender
-   whether the ids hold together.
+   whether the ids hold together. Ruled on 2026-12-15: a context that names
+   a plain kind, such as a role or a group, is not consistent either. The
+   other choices were to ignore the pair, and to complete the context from
+   the record of the actor that it names.
 5. **Does a key of a message that is named as an ownership field have to
    repeat the completed context?** Ruled: yes, and a key for a kind that
    the completed context does not give is refused. The other choices were
    to let such a key pass where the context gives its kind no id, and to
-   make no check and tell actions to read the context alone.
+   make no check and tell actions to read the context alone. Ruled again
+   on 2026-12-15: the key repeats the context as it was sent, and not the
+   completed context, so that no answer shows what a record holds. Section
+   5 says how the first ruling let a sender learn where a project lies.
 6. **Are there chosen kinds?** Ruled: yes. A chosen role holds only while
    the context names it. It adds to the others in force, and does not
    replace them.
@@ -769,7 +868,12 @@ question 14, which was ruled on 2026-12-14.
    binds any user, and no bound applies to the system's own messages, which
    are checked against the configuration's policy alone. The other choices
    were to bind the system's own messages too, and to free from the bounds
-   of a place every request that a policy held everywhere allows.
+   of a place every request that a policy held everywhere allows. Ruled on
+   2026-12-15, on points that the Lean raised: the guard list holds for a
+   request on an entity as well, a remove is a write for a bounded
+   credential, the system's own request is the check of the system policy
+   alone, and the bound of every place that an entity names applies, with
+   the bounds of the places above those. Section 7 has each.
 8. **Who fills an ownership field on a create?** Ruled, on 2026-12-12: the
    plugin fills an empty one from the completed context, and the entity as
    it will be stored is the one checked. A value that the client gives is
@@ -787,13 +891,19 @@ question 14, which was ruled on 2026-12-14.
     which narrows every list to the user's own entities. A context that
     names another user puts the acting user's own policy out of force for
     such a message. A message about another user names that user in the
-    context, and a role of the organisation has to grant it.
+    context, and a role of the organisation has to grant it. Ruled on
+    2026-12-15: where the record of a project that the context names
+    carries a user, that user is the user of the context. The other
+    choices were the acting user, and a context that is not consistent
+    where the two differ.
 11. **Who may write a membership?** Ruled, on 2026-12-12: a membership is
     an entity that carries the ownership fields of the actor that gains the
     member, so the write is checked there. A group with no scope carries
     nothing, so only a policy that is held everywhere adds to it or creates
     it. The other choices were to check the write where the new member lies
     as well, and to leave the placing of a membership to the application.
+    Ruled on 2026-12-15: the membership of an organisation, a project or a
+    user carries the whole scope of that actor, its own kind among it.
 12. **Does an entity carry every kind of where it lies?** Ruled: yes. The
     plugin completes the ownership fields on a save, from the records of the
     actors that they name. It refuses a save where they disagree, where an
@@ -838,4 +948,9 @@ question 14, which was ruled on 2026-12-14.
     configuration names the messages for which only a policy that is held
     everywhere is in force. That keeps an organisation's roles from a
     message whose action is not confined to the context. The other choices
-    were the organisation's bound, and no guard in the plugin.
+    were the organisation's bound, and no guard in the plugin. Ruled on
+    2026-12-15: the record of an organisation, a project or a user is
+    removed from above, and the record of a project or a user is moved from
+    above, at both ends. A record may name only a policy that is stored,
+    and the policy that it names is tested again at each read. Section 5
+    has each.

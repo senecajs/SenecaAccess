@@ -34,13 +34,13 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
-On 2026-12-11, 2026-12-12 and 2026-12-14 the maintainer ruled on 47 of the
-questions.
+On 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15 the maintainer ruled
+on 48 of the 64 questions, and on sixteen points that the Lean raised.
 Three rulings went against what these papers proposed: Seneca's core is not
 changed, all three sorts of bound are wanted, and a message that names no
 entity is checked by the rule itself. Each page opens with the rulings that
-bear on it, and [the
-handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
+bear on it, and [plan.md section 1](plan.md#1-what-was-set-out) has them
+all, as its statements 15 to 70.
 
 | Page | What it holds |
 |---|---|
@@ -56,13 +56,17 @@ handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has them all.
 
 The Lean is written in the nine steps of [plan.md section
 8](plan.md#8-the-lean-in-order). A step starts once the questions that it
-waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows) says
-which those are. The first step is done, in four parts: `Policy.define`
-refuses a policy with a pattern that gives one key twice, a stored policy
-is built for an acting user, whose id it may leave open
-(`StoredPolicy.build`), a policy is asked of patrun routers, which is the
-prepared policy (`Policy.allows_iff_collect`), and the reach of a user
-gives the policy that applies (`Directory.reach`, `Directory.applies`).
+waits on are ruled, and that section says which those are. The first step
+is done, in four parts: `Policy.define` refuses a policy with a pattern
+that gives one key twice, a stored policy is built for an acting user,
+whose id it may leave open (`StoredPolicy.build`), a policy is asked of
+patrun routers, which is the prepared policy
+(`Policy.allows_iff_collect`), and the reach of a user gives the policy
+that applies (`Directory.reach`, `Directory.applies`). Three parts of the
+second step are done as well: the operation context with the policies in
+force, the pinned policy, and bounds. Four rulings of 2026-12-15 change
+what those parts state, and the Lean does not have them yet: plan.md
+section 8 names them.
 
 ## The plan in short
 
@@ -118,11 +122,11 @@ gives the policy that applies (`Directory.reach`, `Directory.applies`).
 
 Each says whether it is ruled. A question that is ruled gives the ruling, of
 2026-12-11 unless it says otherwise, and one that is open gives what the
-plan proposes. Twenty-one are ruled: 1 to 7, 10, 11, 13, 16 to 18, 20, 21
-and 23 to 26, with 8 and 12 in part. The other five are open, and each can
-wait for the Lean step it belongs to. [The
-handover](../HANDOVER.md#3-what-the-maintainer-has-ruled) has each ruling in
-full. [The questions that the reply of 2026-12-10
+plan proposes. Twenty-two are ruled: 1 to 7, 10 to 13, 16 to 18 and 20 to
+26, with 8 in part. The other four are open: 9, 14, 15 and 19. They are for
+the plugin and the stores, and no Lean step waits on them. [plan.md section
+1](plan.md#1-what-was-set-out) has each ruling as a numbered statement.
+[The questions that the reply of 2026-12-10
 adds](#questions-added-by-the-reply) follow the list.
 
 1. **Which policies apply in an operation context?** The reply set the
@@ -198,18 +202,20 @@ adds](#questions-added-by-the-reply) follow the list.
     writer stops part way is finished by another process. A change of
     membership that touches many users is complete only when the last reach
     is written. See [loading.md](loading.md) section 5.
-12. **What does a limit mean?** Proposed: the first entities, in the order
-    asked for, that the actor may load. A count counts only those, and is
-    taken from the store only where the condition is exact. A load by a
-    query, and a remove of one match, take the first entity the actor may
-    load or remove. Ruled, for a store that reads by key: each request reads
-    within a budget and returns a cursor. A page is the next part of that
-    list. It may be shorter than the limit, or empty, without being the end.
-    The end of a list is a reply with no cursor, and a number of rows to
-    skip is refused. Still proposed: on every store a page continues from a
-    cursor, and not from a number of rows to skip. The cursor marks the
-    place before which every entity has been dealt with. That is how far the
-    store has read only where nothing it returned is left over. See
+12. **What does a limit mean?** Ruled, on 2026-12-15: the first entities,
+    in the order asked for, that the actor may load. A count counts only
+    those, and is taken from the store only where the condition is exact. A
+    load by a query, and a remove of one match, take the first entity the
+    actor may load or remove. On every store a page goes on from a cursor,
+    and a number of rows to skip is refused. The other choices were to keep
+    a number of rows to skip on a store that has one, and to let the store
+    apply the limit to what the query matches, before the check. Ruled
+    earlier, for a store that reads by key: each request reads within a
+    budget and returns a cursor. A page is the next part of that list. It
+    may be shorter than the limit, or empty, without being the end. The end
+    of a list is a reply with no cursor. Still proposed: the cursor marks
+    the place before which every entity has been dealt with. That is how
+    far the store has read only where nothing it returned is left over. See
     [dynamodb.md](dynamodb.md) section 5.
 13. **Ownership fields on create and update.** Ruled. Every save completes
     the ownership fields from the records of the actors they name, so that
@@ -259,10 +265,11 @@ adds](#questions-added-by-the-reply) follow the list.
     pattern is refused when it is defined. The question said that a router
     keeps one value for a key, and that the specification reads such a
     pattern as one that matches nothing, so the two would differ. That is
-    so where the pattern gives the key two different exact values, and
-    [the handover](../HANDOVER.md#7-what-is-not-verified-and-what-is-least-settled)
-    says what else such a pattern did. The specification has the refusal
-    (`Policy.KeyedOnce`, `Policy.Definable`, `Policy.define`).
+    so where the pattern gives the key two different exact values. A
+    pattern that gives a key a value, and the star as well, matches where
+    the key has that value, and a router keeps the pair that is given last.
+    The specification has the refusal (`Policy.KeyedOnce`,
+    `Policy.Definable`, `Policy.define`).
 21. **May nothing be denied for everyone?** An exclusion takes away only
     from the policy it is written in, so the merge cannot say that an
     organisation is suspended. The first draft proposed to accept that.
@@ -277,8 +284,11 @@ adds](#questions-added-by-the-reply) follow the list.
     and no bound applies to the system's own messages. See contexts.md
     section 7.
 22. **What does a remove of every match do where some are refused?**
-    Proposed: it removes those that pass and leaves the rest. Otherwise: it
-    refuses the whole remove.
+    Ruled, on 2026-12-15: it removes those that pass and leaves the rest,
+    and the caller is not told of them. It becomes a read of the matches, a
+    check of each as a remove, and a remove of each that passes. The other
+    choices were to refuse the whole remove where any match is refused, and
+    to refuse every remove of every match.
 23. **What becomes of a broken name in an entity that is never read?** The
     plain check gives an error for it, and a faster method that does not
     read the entity cannot. Ruled, on 2026-12-14: parity is stated for a
@@ -324,17 +334,19 @@ the 38 are ruled. In short, by each page's own numbers:
   fails with any value refuse the message?
 - **[contexts.md](contexts.md#9-questions-this-raises), fourteen.** Ruled:
   all fourteen, of which 8, 11 and 14 on 2026-12-12, and what that left of
-  14 on 2026-12-14. (1) Which rule? (2) Is the user's own policy scoped to
-  the user? (3) Is a group with no scope held where the actor that led to it
-  is held? (4) Is the context checked for consistency alone, and what
-  becomes of one that fails? (5) Does a key of a message that is named as an
-  ownership field have to repeat the completed context? (6) Are there chosen
-  kinds? (7) Are there bounds? (8) Who fills an ownership field on a create?
-  (9) Does a context that names a project also name its organisation? (10)
-  Is the acting user the user of the context, where the context names none?
-  (11) Who may write a membership? (12) Does an entity carry every kind of
-  where it lies? (13) May a stored pattern name a system value of a kind?
-  (14) Who may write a stored policy, and which may an actor own?
+  14 on 2026-12-14. Question 5 was ruled again on 2026-12-15: the key is
+  compared with the context as it was sent. (1) Which rule? (2) Is the
+  user's own policy scoped to the user? (3) Is a group with no scope held
+  where the actor that led to it is held? (4) Is the context checked for
+  consistency alone, and what becomes of one that fails? (5) Does a key of a
+  message that is named as an ownership field have to repeat the completed
+  context? (6) Are there chosen kinds? (7) Are there bounds? (8) Who fills
+  an ownership field on a create? (9) Does a context that names a project
+  also name its organisation? (10) Is the acting user the user of the
+  context, where the context names none? (11) Who may write a membership?
+  (12) Does an entity carry every kind of where it lies? (13) May a stored
+  pattern name a system value of a kind? (14) Who may write a stored policy,
+  and which may an actor own?
 - **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 to
   5 and 8. (1) Is a version of a stored policy fixed once written? (2) Does
   the gateway stamp each request with the two numbers? (3) Does a change
@@ -358,5 +370,5 @@ the 38 are ruled. In short, by each page's own numbers:
   readings](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
 - [The reply: waiting, contexts, loading and
   DynamoDB](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The rulings of 2026-12-11, 2026-12-12 and
-  2026-12-14](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The rulings of 2026-12-11, 2026-12-12, 2026-12-14 and
+  2026-12-15](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

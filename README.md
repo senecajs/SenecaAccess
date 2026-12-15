@@ -9,9 +9,10 @@ patterns: it grants, merges and excludes.
   SenecaAccess answers, and it is the reference for every implementation.
 - [sketch/](sketch/access-resolution/README.md) holds working papers.
   Nothing in them is adopted until the maintainer rules on it. The first
-  plans how access is resolved quickly.
-- [sketch/HANDOVER.md](sketch/HANDOVER.md) says where the work stands, what
-  the maintainer has ruled, and every question that is still open.
+  plans how access is resolved quickly. Its index says which questions are
+  ruled and which are open, and its
+  [plan](sketch/access-resolution/plan.md#1-what-was-set-out) gives each
+  ruling as a numbered statement.
 
 The plugin is not written yet.
 

@@ -25,7 +25,10 @@ Three rulings of 2026-12-14 on the plan's own questions bear on this page
 as well. A store that reads by key declares its keys and indexes, with the
 attributes that each requires, and may refuse a request that none of them
 serves. Helper fields are written where the configuration declares them.
-And the application may declare a condition for a derived value.
+And the application may declare a condition for a derived value. A ruling
+of 2026-12-15 on the plan's question 12 bears on it too: a limit means the
+first entities, in the order asked for, that the user may load, a count
+counts only those, and on every store a page goes on from a cursor.
 
 The scope rule of [contexts.md](contexts.md), which supplies most of the
 keys, is ruled as well. So is the point that an entity which an organisation

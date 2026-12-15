@@ -25,8 +25,11 @@ have it, and no bound applies to the system's own messages. The bound of a
 credential, as in cases 17 and 18, is kept by the list in the configuration
 that case 18 names. And a list in the configuration names the messages for
 which only a policy that is held everywhere is in force, which is the guard
-that case 18 asks for. The cases are as they were written before the
-rulings. The summary, and what stays open, are brought up to them.
+that case 18 asks for. A ruling of 2026-12-15 changes option M: the key
+has to repeat the context as it was sent, and not the completed context.
+Case 11 is answered the same under both. The cases are as they were
+written before the rulings. The summary, and what stays open, are brought
+up to them.
 
 ## The three rules, in a line each
 
@@ -43,7 +46,8 @@ rulings. The summary, and what stays open, are brought up to them.
 the scope an actor is held in, the completed context, the consistency check
 and bounds. "Option M" below is its condition, ruled on 2026-12-11, that a
 key of a message, where it is named as an ownership field, has to repeat
-the completed context.
+the completed context. By the ruling of 2026-12-15 it repeats the context
+as it was sent.
 
 ## The common set-up
 

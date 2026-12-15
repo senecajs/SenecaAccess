@@ -6,16 +6,18 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11, 2026-12-12 and 2026-12-14 on twenty-one
-of this plan's questions, two of them in part, on twenty-six that the
-working papers add, and on two points that the first step of the Lean
-raised. [Section 1](#1-what-was-set-out) gives the rulings as statements 15
-to 54. What a statement rules is adopted, and this page says "ruled" with
-the statement's number where it is brought in line. Where a passage still
-says "proposed" of something that a statement rules, the statement stands.
-Two rulings went against what this page proposed: the core is not changed
-(statement 16), and a message that names no entity is asked by the rule
-itself (statement 27).
+The maintainer ruled on 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15
+on twenty-two of this plan's questions, one of them in part, on twenty-six
+that the working papers add, and on sixteen points that the first two steps
+of the Lean raised. [Section 1](#1-what-was-set-out) gives the rulings as
+statements 15 to 70. What a statement rules is adopted, and this page says
+"ruled" with the statement's number where it is brought in line. Where a
+passage still says "proposed" of something that a statement rules, the
+statement stands. Two rulings went against what this page proposed: the
+core is not changed (statement 16), and a message that names no entity is
+asked by the rule itself (statement 27). Two statements take the place of
+earlier ones: statement 55 that of statement 38, and statement 56 that of
+statement 32.
 
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
@@ -156,7 +158,8 @@ ruling was confirmed.
     built for a user whose id is the text `*`. A pattern reads that text as
     the star, so the filled pattern would grant what every user owns.
     Building gives an error, and the actor holds no policy for that user. A
-    policy with no open value is built as for any user.
+    policy with no open value is built as for any user. Statement 56 has
+    since taken the place of this one.
 33. **A stored policy that cannot be defined when it is loaded** leaves its
     actor with no policy. The request goes on with the other policies in
     force, and the error is reported to the operator. A bound that cannot be
@@ -188,6 +191,7 @@ step and the second step rest on.
     names no entity, where the configuration names it as an ownership
     field, must equal the id that the completed context gives its kind. A
     key for a kind that the completed context does not give is refused.
+    Statement 55 has since taken the place of this one.
 
 Four more followed on 2026-12-12, each the choice that the papers proposed.
 
@@ -237,7 +241,8 @@ three readings.
     it, or that names its policy or its bound, is checked with the record
     placed by its other ownership fields alone (statement 42). And the
     setting that fills `user_id` from the acting user is for the kinds of
-    entity that a user alone owns (statement 39).
+    entity that a user alone owns (statement 39). Statement 55 has since
+    taken the place of the first of the three.
 
 Eight more followed on 2026-12-14, each the choice that was put forward
 with its question. Two settle points that earlier rulings had left, and six
@@ -284,6 +289,97 @@ answer questions of this plan and of dynamodb.md.
     a hypothesis, and the application's tests carry it. The final check
     still runs on every entity that is read. A count that is taken in the
     store rests on the declaration alone.
+
+Sixteen more followed on 2026-12-15, each the choice that was put forward
+with its question. Fourteen settle points that the second step of the Lean
+raised, and two answer questions of this plan. The Lean already has four
+as they are ruled: statements 57, 59, 60 and 61. Four change what it
+states, and it does not have them yet: statements 55, 56, 58 and 63. Six
+are for its part on writes, which is still to come: statements 62 and 64
+to 68. Two are for step 7: statements 69 and 70.
+
+55. **A message's own ids are compared with the context as it was sent.** A
+    key of a message that names no entity, where the configuration names it
+    as an ownership field, must equal the id that the context names for its
+    kind as it was sent, or the acting user's id for the user's field where
+    the context names no user. A key for a kind that the sent context does
+    not name is refused. No answer then shows what a record holds. This
+    takes the place of statement 38, which compared the key with the
+    completed context: a user who may send some message learnt from the
+    answers where a project lies.
+56. **An actor whose id is the text `*` is no actor.** An actor whose id is
+    that text, a user among them, or whose record gives a kind that text as
+    its id, counts as having no record. It is in no reach, nothing is
+    reached through it, and such a user is allowed nothing. The plugin
+    refuses to save such a record. This takes the place of statement 32: no
+    policy is built for such a user.
+57. **The user that a record gives is the user of the context.** Take a
+    message that names no entity, in a context that names a project and no
+    user, where the record of the project carries a user. The completed
+    context gives that user, and the acting user is not added. Each kind
+    keeps one id. The acting user's own policy is then out of force for the
+    message, as it is in a context that names another user.
+58. **A context that names a plain kind is not consistent.** A plain kind
+    is one that is neither carried nor chosen, such as a role or a group. A
+    context that names one is answered as every context that does not hold
+    together is: as the context that names its user alone.
+59. **The guard list holds for a request on an entity as well.** A message
+    on the list of statement 45 is guarded whether or not it names an
+    entity. For a request on an entity, only the policy of an actor that is
+    held everywhere is asked, and "within" and the bounds still apply.
+60. **A remove is a write, for a bounded credential.** No request made with
+    a bounded credential may create, change or remove an entity of a kind
+    on the list of statement 43. Loads are not barred.
+61. **The system's own request is the check of the system policy alone.**
+    It reads no context, no "within", no guard list and no bound. What the
+    system may do is what its policy grants, wherever the entity lies.
+62. **The record of an organisation, a project or a user is removed from
+    above**, as it is created (statement 46). The remove is checked with
+    the record placed by its other ownership fields alone. A role of the
+    organisation removes a project, and only a policy that is held
+    everywhere removes an organisation or a user. No user's own policy
+    removes the user's record.
+63. **The bound of every place that an entity names applies, and of every
+    place above those.** That is the bound of each place that the entity
+    names, and of each place that the records of those places give. An
+    entity that is untrue to where it lies is then bound at least as much
+    as a true one. No more records are read than a true entity needs.
+64. **A record may name only a policy that is stored.** The save of a
+    record that names a policy, or a bound, under which nothing is stored
+    is refused.
+65. **The policy that a record names is tested again at each read.** A
+    record that names a policy which its fields from above do not give
+    holds no policy, and a bound so named refuses. The stored policy is
+    read to be built in any case, so the test reads nothing more.
+66. **The system's own save is filled and checked.** It is filled from the
+    records as any save is, and from its context where it has one, and is
+    refused where what would be stored is not complete. The system policy
+    alone decides whether it is allowed. Every entity that is saved through
+    the plugin is then true to where it lies, which the bound of a place
+    rests on.
+67. **A membership carries the whole scope of the actor that gains the
+    member** (statement 41). The membership of the project `website`
+    carries the organisation and the project, and the membership of `acme`
+    carries `org_id: acme`. So a role of the project that may save
+    memberships there adds a member to the project, and a role of the
+    organisation adds one to the organisation. A user's own policy, where
+    it grants that save, adds a member to the user.
+68. **The record of a project or a user is moved from above, at both
+    ends.** An update that changes an ownership field of such a record is
+    checked with the record placed by its other ownership fields alone,
+    where it lies and where it will lie. A policy that is held above it in
+    the old organisation, and one in the new, must allow it. What lies in
+    the project is left for the application.
+69. **A limit means the first entities, in the order asked for, that the
+    user may load.** A count counts only those, and the store counts only
+    where its condition is exact. On every store a page goes on from a
+    cursor, and a number of rows to skip is refused. A load by a query, and
+    a remove of one match, take the first entity that the user may load or
+    remove.
+70. **A remove of every match removes what passes.** It becomes a read of
+    the matches, a check of each as a remove, and a remove of each that
+    passes. The others are left as they are. The caller is not told of
+    them, as a list shows only what the user may load.
 
 ## 2. What the specification has today
 
@@ -465,7 +561,8 @@ id is a value there, and never part of a key. The rule relies on three
 conditions, which contexts.md section 3 states: an entity carries the whole
 of where it lies, a message's own ids repeat the context, and a stored
 pattern does not test where the request is. All three are ruled (statements
-37, 38 and 20).
+37, 55 and 20). By statement 55 the ids repeat the context as it was sent,
+where statement 38 had them repeat the completed context.
 
 Ruled (statement 25), in place of a check of the context against membership:
 a context is checked for consistency alone. It is consistent where every
@@ -561,11 +658,13 @@ they give now.
   remove and an update load the stored entity first, in the same way. The
   plugin reads every field the policy names and every ownership field,
   whatever fields the application asked for, and trims the answer after the
-  check. Proposed: a remove of every match becomes a read of the matches, a
-  check of each as a remove, and a remove of each that passes. The other
-  choice is to refuse the whole remove where any match is refused. Proposed:
-  a load by a query, and a remove of one match, take the first entity the
-  actor may load or remove, as a list with a limit of one does.
+  check. Ruled (statement 70): a remove of every match becomes a read of
+  the matches, a check of each as a remove, and a remove of each that
+  passes. The others are left, and the caller is not told of them. The
+  other choices were to refuse the whole remove where any match is refused,
+  and to refuse every remove of every match. Ruled (statement 69): a load
+  by a query, and a remove of one match, take the first entity the actor
+  may load or remove, as a list with a limit of one does.
 - **Ways round.** A message that asks for the store's own driver, as
   `native$` does, is checked as a message, and nothing that is done with the
   driver can be. A query in the store's own language, where a store takes
@@ -763,27 +862,27 @@ that is sound but not exact costs time and changes no answer.
   that brings a new set of fields is not served by tokens until every entity
   carries the new token, and the method is off until then. See
   [prior-art.md](prior-art.md).
-- **Limits, order and counts.** Proposed meaning: the list that a limit
+- **Limits, order and counts.** Ruled (statement 69): the list that a limit
   means is the first entities, in the order asked for, that the actor may
-  load. Where the condition is exact, the store applies the order, the limit
-  and a count, and a skip where the store has one. Where it is not, the
+  load, and a count counts only those. Where the condition is exact, the
+  store applies the order, the limit and a count. Where it is not, the
   implementation reads on until it has enough, and a count needs every
   entity checked. On a store that charges for every item read, the reading
   has a budget. A page is then the next part of that list and may be shorter
   than the limit, and the end of the list is a reply with no cursor: see
-  dynamodb.md section 5. A page continues from a cursor, and not from a
-  number of rows to skip, because the store cannot tell which rows were
-  refused. The cursor marks the place before which every entity has been
-  dealt with: given, refused, or dropped by the store's filter. Where the
-  page filled first, that is the last entity dealt with, since a read can go
-  past what the page had room for. Where the budget was spent first, it is
-  how far the store has read, so that a long run which the filter drops is
-  passed. It can mark an entity that was refused, so it is sealed. Statement
-  17 rules the budget, the short page, the reply with no cursor and the
-  refusal of a number of rows to skip, for a store that reads by key.
-  Statement 51 rules that a read there may be filtered within the budget,
-  and that the budget is set in the configuration. The meaning of a limit
-  and the rest of this point are proposed.
+  dynamodb.md section 5. On every store a page continues from a cursor, and
+  a number of rows to skip is refused (statement 69). The store cannot tell
+  which rows were refused. The cursor marks the place before which every
+  entity has been dealt with: given, refused, or dropped by the store's
+  filter. Where the page filled first, that is the last entity dealt with,
+  since a read can go past what the page had room for. Where the budget was
+  spent first, it is how far the store has read, so that a long run which
+  the filter drops is passed. It can mark an entity that was refused, so it
+  is sealed. Statement 17 rules the budget, the short page and the reply
+  with no cursor, for a store that reads by key. Statement 51 rules that a
+  read there may be filtered within the budget, and that the budget is set
+  in the configuration. What the cursor marks, and that it is sealed, are
+  proposed.
 
 ### Errors
 
@@ -859,11 +958,25 @@ that the clause can match.
 
 Each step is a pull request, or several where the step is large (statement
 34). Each pull request is read by an independent reviewer, and each step
-adds its rows to "What is proved". A step is started once the questions that
-it waits on are ruled, and [the handover](../HANDOVER.md#8-what-follows)
-says which those are. Before the first step, the check of a message that
-names no entity was defined as statement 27 rules it
-(`Policy.AllowsMessage`, `Policy.checkMessage`).
+adds its rows to "What is proved". The description of each pull request
+lists what its Lean takes beyond the words of the rulings. A step is
+started once the questions that it waits on are ruled. Three steps wait:
+step 6 on question 8 of dynamodb.md, step 7 on its question 9, and step 8
+on questions 1, 6 and 7 of loading.md and question 4 of dynamodb.md. The
+other open questions are for the plugin and the stores, and no step waits
+on them: questions 9, 14, 15 and 19 of README.md, questions 3, 5, 6 and 7
+of interception.md, and questions 5 and 6 of dynamodb.md. Before the first
+step, the check of a message that names no entity was defined as statement
+27 rules it (`Policy.AllowsMessage`, `Policy.checkMessage`).
+
+Four rulings of 2026-12-15 change what the first two steps state: a
+message's own ids are compared with the context as it was sent (statement
+55), an actor whose id is the text `*` is no actor (statement 56), a
+context that names a plain kind is not consistent (statement 58), and the
+bound of every place that an entity names applies (statement 63). Each is
+to be made in the Lean, as a pull request with its own review. Until then
+the Lean states the earlier reading of each, and
+[spec/README.md](../../spec/README.md) describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
@@ -937,11 +1050,18 @@ names no entity was defined as statement 27 rules it
    `Directory.allowsMessageBounded_iff_bounded`), and naming more in a
    context still never allows an entity that was refused
    (`Directory.AllowsEntityBounded.of_more`). It reads twelve points
-   beyond the words of the rulings, and the handover names them. Two of
-   them wait on writes: the record of a new organisation or project
-   cannot be created yet, and the bound of a place holds only for the
-   entities that carry every kind of where they lie. Writes with
-   statement 7 are the part that follows.
+   beyond the words of the rulings, and [its pull
+   request](https://github.com/senecajs/SenecaAccess/pull/41) lists them.
+   Four of the twelve were ruled on 2026-12-15. Three are as the Lean has
+   them: the guard list is read for a request on an entity (statement
+   59), a remove is a write for a bounded credential (statement 60), and
+   the system's own request reads no context and neither list (statement
+   61). The fourth is not: the bound of a place holds in the Lean only
+   for the entities that carry every kind of where they lie, and
+   statement 63 has the bound of every place that an entity names apply.
+   One more of the twelve waits on writes: the record of a new
+   organisation or project cannot be created yet. Writes with statement 7
+   are the part that follows.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from
