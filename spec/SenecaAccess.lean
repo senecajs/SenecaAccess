@@ -22,6 +22,7 @@ import SenecaAccess.Saves
 import SenecaAccess.Reads
 import SenecaAccess.Condition
 import SenecaAccess.Keyed
+import SenecaAccess.Known
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -34,6 +35,7 @@ import SenecaAccess.SavesExamples
 import SenecaAccess.ReadsExamples
 import SenecaAccess.ConditionExamples
 import SenecaAccess.KeyedExamples
+import SenecaAccess.KnownExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -117,6 +119,8 @@ The modules, in reading order:
   store is sent, and the store's contract for conditions of stored fields.
 * `SenecaAccess.Keyed`: a store that reads by key, its declared keys, the plan of a list,
   and the list that is refused.
+* `SenecaAccess.Known`: what is known before a store is read, the condition of a pattern
+  and of a policy, the three outcomes, the answer before a read, and the smallest condition.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -140,6 +144,8 @@ The modules, in reading order:
   the contract.
 * `SenecaAccess.KeyedExamples`: a table of issues with its indexes, the plan of a list, a
   list that is refused, and a list with the application's query.
+* `SenecaAccess.KnownExamples`: the condition of a policy on the four issues, the three
+  outcomes, a request in a context, and two policies whose condition is not the smallest.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
