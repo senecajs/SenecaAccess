@@ -846,7 +846,7 @@ inductive KindSort where
   | carried (field : String)
   /-- No entity carries the kind, and a context may name it. -/
   | chosen
-  /-- No entity carries the kind, and no context names it. -/
+  /-- No entity carries the kind, and no context is to name it. -/
   | plain
   deriving DecidableEq, Repr
 
@@ -1015,6 +1015,26 @@ theorem ne_star_of_mem_scope {pair : String × Value}
     (hscope : kinds.scope actor record = some given) (hmem : pair ∈ given) : pair.2 ≠ star := by
   obtain ⟨hactor, hgiven⟩ := scope_eq_some_iff.mp hscope
   exact fun hstar => hactor ((noActor_iff_of_recordScope hgiven).mpr (.inr ⟨pair, hmem, hstar⟩))
+
+/-- **A scope from a record gives the actor itself exactly where its kind
+is not plain.** It gives the actor's kind the actor's id exactly where the
+configuration names a kind of the actor's name that is carried or chosen. -/
+theorem own_mem_scope_iff (hscope : kinds.scope actor record = some given) :
+    (actor.kind, actor.id) ∈ given ↔
+      ∃ kind ∈ kinds, kind.name = actor.kind ∧ kind.sort ≠ .plain := by
+  rw [mem_recordScope (recordScope_of_scope hscope)]
+  constructor
+  · rintro ⟨kind, hkind, hname, hid⟩
+    refine ⟨kind, hkind, hname, fun hplain => ?_⟩
+    unfold idOf at hid
+    simp [show kind.name = actor.kind from hname, hplain] at hid
+  · rintro ⟨kind, hkind, hname, hsort⟩
+    refine ⟨kind, hkind, hname, ?_⟩
+    unfold idOf
+    cases hcase : kind.sort with
+    | plain => exact absurd hcase hsort
+    | chosen => simp [show kind.name = actor.kind from hname]
+    | carried field => simp [show kind.name = actor.kind from hname]
 
 /-- A scope from a record names only kinds of the configuration. -/
 theorem mem_names_of_mem_scope {pair : String × Value}
