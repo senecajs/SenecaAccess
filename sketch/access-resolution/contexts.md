@@ -463,8 +463,8 @@ names may carry. The other points are proposed.
 ## 6. To be proved
 
 All from what the specification has, once scopes are defined. They are
-stated for the rule without bounds. Bounds are ruled in, and the Lean step
-that adds them says what becomes of each statement.
+stated for the rule without bounds. Bounds are ruled in, and the end of
+this section says what becomes of each statement with them.
 
 Statements 1, 2, 3 and 5 are proved, and the first sentence of statement
 6, in `SenecaAccess/Context.lean` and `SenecaAccess/Naming.lean`.
@@ -556,6 +556,30 @@ does whatever the scopes of the reach hold
    and no user's own policy lets the user choose it. Where bounds are
    adopted, the same holds of a field that names a bound.
 
+**With the guard list and the bounds.** The third part of the second step
+of the Lean adds them (`SenecaAccess/Bounds.lean`). For a request that
+carries an identification they only take away.
+
+- Statement 1 holds with them. A request that is allowed with the guard
+  list and the bounds is allowed by the rule in the context, and so by
+  the policy of an actor that the user reaches
+  (`Directory.AllowsEntityBounded.allowsEntityIn`,
+  `Directory.AllowsMessageBounded.allowsMessageIn`). It is not a statement
+  about the system's own request, which the rule does not check.
+- Statement 2 holds with them, under the same two conditions
+  (`Directory.AllowsEntityBounded.of_more`). A bound of a place that
+  applied still applies where more is named, and a part of the bound of a
+  credential that the request lies in was one that it lay in before.
+- Statements 3, 5 and 6 are about which policies are in force. The bounds
+  change none of that. The guard list leaves it as it was too, and asks an
+  actor that is not held everywhere as an actor with no policy. No theorem
+  restates the three with the list.
+- Statement 4 holds with them, under its conditions: the pinned policy of
+  the reach, with the bounds that apply, answers as the rule does with
+  them (`Directory.allowsEntityBounded_iff_pinnedEntity`,
+  `Directory.allowsMessageBounded_iff_pinnedMessage`).
+- Statement 7 is for the part on writes.
+
 ## 7. Bounds
 
 Under any of the rules, an exclusion sits inside one policy and cannot take
@@ -621,7 +645,7 @@ parts whose scope the request lies in (`Directory.credentialBound`), and
 pinned and merged it answers the same
 (`Directory.allowsEntity_credentialPinnedEntity`). A request with bounds
 is still the check of one policy
-(`Directory.allowsEntityBounded_iff_bounded`). The Lean reads eleven
+(`Directory.allowsEntityBounded_iff_bounded`). The Lean reads twelve
 points beyond these words, and [the handover](../HANDOVER.md) names them
 in its section 7.
 

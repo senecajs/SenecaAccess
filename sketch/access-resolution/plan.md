@@ -344,8 +344,9 @@ answer questions of this plan and of dynamodb.md.
 
 Three things are absent, and this plan adds them.
 
-- There is no bound and no rule for a write. An entity is read as it is
-  given: nothing completes its ownership fields.
+- There is no rule for a write. An entity is read as it is given: nothing
+  completes its ownership fields. Bounds were absent as well, and the
+  third part of the second step of section 8 states them.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of an entity's fields, that an answer depends
@@ -933,9 +934,14 @@ names no entity was defined as statement 27 rules it
    `Directory.AllowsOperationFrom`). Proved with it: the lists and the
    bounds only take away, and a request with bounds is still the check of
    one policy (`Directory.allowsEntityBounded_iff_bounded`,
-   `Directory.allowsMessageBounded_iff_bounded`). It reads eleven points
-   beyond the words of the rulings, and the handover names them. Writes
-   with statement 7 are the part that follows.
+   `Directory.allowsMessageBounded_iff_bounded`), and naming more in a
+   context still never allows an entity that was refused
+   (`Directory.AllowsEntityBounded.of_more`). It reads twelve points
+   beyond the words of the rulings, and the handover names them. Two of
+   them wait on writes: the record of a new organisation or project
+   cannot be created yet, and the bound of a place holds only for the
+   entities that carry every kind of where they lie. Writes with
+   statement 7 are the part that follows.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

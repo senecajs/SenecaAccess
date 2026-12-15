@@ -5,7 +5,11 @@ import SenecaAccess.Pinned
 
 The rule for a request in a context says which policies are asked
 (`Directory.AllowsEntityIn`, `Directory.AllowsMessageIn`). This module adds
-what limits a request beside them. **None of it grants anything.**
+what limits a request that carries an identification beside them, and
+**none of that grants anything**. It also says what a request with no
+identification is checked against. That is not the rule: the policy that
+the configuration gives the system allows the system's own request,
+whatever the rule would answer.
 
 **The identification.** A request carries an identification
 (`Identification`): the acting user, the member of staff who acts as that
@@ -112,9 +116,24 @@ What is proved of them:
   all that can bind it** (`Directory.mem_places_of_liesIn_ofRecords`,
   `Directory.mem_placesOf_of_messageLiesIn_ofRecords`).
 
+- **Naming more in a context never allows, with the guard list and the
+  bounds, an entity that was refused**, where the context that names more
+  is consistent and gives a chosen kind no more
+  (`Directory.AllowsEntityBounded.of_more`).
+
 This module does not state writes. Nothing here completes the ownership
 fields of an entity, and a write that names a policy or a bound is checked
-as any other write is.
+as any other write is. Two things follow until writes are stated.
+
+- The record of an organisation or a project names its own place, by its
+  `id`. So the create of such a record is refused here, whoever asks with
+  an identification: the place has no record yet. The part on writes
+  places such a create by the record's other ownership fields alone.
+- The bound of a place applies where the request lies in the scope of the
+  place. An entity that names a place, and does not carry every kind that
+  the scope of the place gives, lies outside that scope, and the bound of
+  the place does not apply to it. The part on writes refuses the save of
+  such an entity.
 -/
 
 namespace SenecaAccess
@@ -208,11 +227,12 @@ theorem boundByIn_of_error {written : StoredPolicy} {error : BuildError}
 
 /-- **A stored bound that names a system value of a kind is the policy that
 grants nothing.** -/
-theorem boundByIn_of_not_namesNoKind {written : StoredPolicy}
-    (hstored : stored actor = some written)
+theorem boundByIn_of_not_namesNoKind
     (hnot : ¬ (ownedBy stored user actor).NamesNoKind kinds) :
     boundByIn kinds stored user actor = some nothing := by
-  simp [boundByIn, hstored, ownedByIn, hnot]
+  cases hstored : stored actor with
+  | none => exact absurd (by rw [ownedBy_of_none hstored]; exact namesNoKind_nothing) hnot
+  | some written => simp [boundByIn, hstored, ownedByIn, hnot]
 
 /-- **The bound that a record names can be defined.** -/
 theorem definable_boundByIn (hbound : boundByIn kinds stored user actor = some policy) :
@@ -536,9 +556,10 @@ def placeBound (dir : Directory) (bound : Actor → Option Policy) (lies : Scope
   | none => some Policy.nothing
   | some scope => if lies scope then bound place else none
 
-/-- What the bounds of some places ask together: each place has a record,
-and where the request lies in the scope of a place, the bound that the
-place's record names allows the request. -/
+/-- What the bounds of some places ask together, of a check that the policy
+which grants nothing does not pass: each place has a record, and where the
+request lies in the scope of a place, the bound that the place's record
+names allows the request. -/
 theorem forall_placeBound_iff (hnothing : ¬ allows Policy.nothing) :
     (∀ policy ∈ places.filterMap (dir.placeBound bound lies), allows policy) ↔
       ∀ place ∈ places, ∃ scope, dir.scope place = some scope ∧
@@ -571,8 +592,9 @@ def staffBounds (dir : Directory) (bound : Actor → Option Policy) : Option Act
   | none => []
   | some member => if (dir.scope member).isSome then (bound member).toList else [Policy.nothing]
 
-/-- What the bound of the member of staff asks: the member has a record,
-and the bound that it names allows the request. -/
+/-- What the bound of the member of staff asks, of a check that the policy
+which grants nothing does not pass: the member has a record, and the bound
+that it names allows the request. -/
 theorem forall_staffBounds_iff {staff : Option Actor} (hnothing : ¬ allows Policy.nothing) :
     (∀ policy ∈ dir.staffBounds bound staff, allows policy) ↔
       ∀ member, staff = some member →
@@ -647,7 +669,10 @@ def boundsFor (dir : Directory) (limits : Limits) (who : Identification) (lies :
     ((limits.bound who.user).toList ++ (dir.staffBounds limits.bound who.staff ++
       (who.credential.map (credentialBound lies)).toList))
 
-/-- What the bounds that apply ask together. -/
+/-- What the bounds that apply ask together, of a check that the policy
+which grants nothing does not pass: what the places ask, that the bound of
+the acting user allows the request, what the member of staff asks, and that
+the bound of the credential allows the request. -/
 theorem forall_boundsFor_iff (hnothing : ¬ allows Policy.nothing) :
     (∀ policy ∈ dir.boundsFor limits who lies places, allows policy) ↔
       (∀ place ∈ places, ∃ scope, dir.scope place = some scope ∧
@@ -1425,6 +1450,51 @@ theorem allowsMessageBounded_withMemberships (hcovers : Covers dir who.user copy
   unfold AllowsMessageBounded
   rw [guarded_withMemberships hcovers, allowsMessageIn_withMemberships hcovers,
     messageBounds_withMemberships]
+
+/--
+**Naming more in a context never allows, with the guard list and the
+bounds, an entity that was refused** (statement 2 of contexts.md section 6,
+with bounds). The context that names more is consistent, and gives a chosen
+kind no more.
+-/
+theorem AllowsEntityBounded.of_more {more : Scope} (hconsistent : dir.Consistent more)
+    (hsub : ∀ pair ∈ context, pair ∈ more)
+    (hchosen : ∀ pair ∈ dir.completed more, (kinds.kind pair.1).map Kind.sort = some .chosen →
+      pair ∈ dir.completed context)
+    (h : dir.AllowsEntityBounded kinds owned limits who more entityKind message acting
+      entity) :
+    dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity := by
+  rw [allowsEntityBounded_iff] at h ⊢
+  obtain ⟨hrule, hplaces, huser, hstaff, hcredential⟩ := h
+  refine ⟨hrule.of_more hconsistent hsub hchosen, ?_, huser, hstaff, ?_⟩
+  · intro place hplace
+    obtain ⟨scope, hscope, hbound⟩ := hplaces place hplace
+    exact ⟨scope, hscope, fun hlies => hbound (hlies.of_chosen fun _ _ _ hmem =>
+      mem_completed_of_subset hconsistent hsub hmem)⟩
+  · intro parts hparts
+    obtain ⟨part, hpart, hlies, hallows⟩ := hcredential parts hparts
+    exact ⟨part, hpart, hlies.of_chosen fun pair _ hsort hmem => hchosen pair hmem hsort,
+      hallows⟩
+
+/-- Naming more in a context never allows, with the guard list and the
+bounds, an operation that was refused. The context that names more is
+consistent, and gives a chosen kind no more. -/
+theorem AllowsOperationBounded.of_more {more : Scope} (hconsistent : dir.Consistent more)
+    (hsub : ∀ pair ∈ context, pair ∈ more)
+    (hchosen : ∀ pair ∈ dir.completed more, (kinds.kind pair.1).map Kind.sort = some .chosen →
+      pair ∈ dir.completed context)
+    (h : dir.AllowsOperationBounded kinds owned limits who more entityKind message acting
+      operation) :
+    dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
+      operation := by
+  cases operation with
+  | load stored => exact AllowsEntityBounded.of_more hconsistent hsub hchosen h
+  | remove stored => exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2⟩
+  | create created => exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2⟩
+  | update stored updated =>
+    exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2.1,
+      AllowsEntityBounded.of_more hconsistent hsub hchosen h.2.2⟩
 
 /--
 **A new membership never takes an entity away, with the guard list and the

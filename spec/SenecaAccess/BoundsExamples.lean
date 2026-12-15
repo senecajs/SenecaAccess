@@ -7,7 +7,8 @@ import SenecaAccess.ContextExamples
 The organisations, projects, roles and users of the examples for a request
 in a context (`SenecaAccess.ContextExamples`), with bounds laid on some of
 them. The build checks every example, so it fails if any of them is false.
-Most are proofs by `decide +kernel`, and a few apply a theorem.
+An example that walks the memberships is proved by `decide +kernel`, a
+few apply a theorem, and the others are proved by `decide`.
 -/
 
 namespace SenecaAccess.BoundsExamples
@@ -61,7 +62,7 @@ example : kinds.places profile aliceProfile = [] := by decide
 /-- The bounds that apply to alice's request on an issue of `website`: that
 of the organisation and that of the project. -/
 example : (dir.entityBounds kinds limits asAlice [] issue websiteIssue).length = 2 := by
-  decide +kernel
+  decide
 
 /-- **A freeze.** Alice is a developer of `website` and saves an issue
 there, by the rule. With the project's bound the save is refused, and the
@@ -114,6 +115,78 @@ record. -/
 example : dir.AllowsEntityBounded kinds forAlice noLimits asAlice [] issue saving facts
     websiteIssue := by decide +kernel
 
+/-! ### Where the bound of a place applies, and where it does not -/
+
+/-- A policy for the administrators' group that grants everything. The
+group has no scope, and bob is a member. -/
+def administrators (actor : Actor) : Policy :=
+  if actor = admins then .grant [[]] else Policy.nothing
+
+/-- An issue of the project `scratch`. -/
+def scratchIssue := queryOf [("@id", "s1"), ("@org_id", "acme"), ("@project_id", "scratch")]
+
+/-- The project `scratch` is shut: its bound grants nothing. -/
+def scratchShut : Limits :=
+  { bound := fun actor => if actor = scratch then some Policy.nothing else none }
+
+/-- **The bound of a place applies where the request lies in the scope of
+the place.** The record of the project `scratch` names a user, so the scope
+of the project gives that user. An issue of `scratch` carries no user, and
+lies outside that scope. The project is a place of the issue, and its bound
+does not apply: bob saves the issue, though the project is shut. Nothing in
+this part keeps such an issue out of the store. The part on writes does. -/
+example : kinds.places issue scratchIssue = [acme, scratch] := by decide
+example : dir.entityBounds kinds scratchShut asBob [] issue scratchIssue = [] := by decide
+example : dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
+    facts (.create scratchIssue) := by decide +kernel
+
+/-- A kind of entity that carries the project and not the organisation. -/
+def note : EntityKind := { carries := ["project"] }
+
+/-- A note of the project `website`. -/
+def websiteNote := queryOf [("@id", "n1"), ("@project_id", "website")]
+
+/-- The project `website` and the organisation `acme` are both shut. -/
+def bothShut : Limits :=
+  { bound := fun actor => if actor = website ∨ actor = acme then some Policy.nothing else none }
+
+/-- A note of `website` names one place, the project. It lies outside the
+scope of the project, which gives the organisation as well. So neither
+bound applies, and bob saves the note. The same bounds refuse an issue of
+`website`, which carries both. -/
+example : kinds.places note websiteNote = [website] := by decide
+example : dir.AllowsOperationBounded kinds administrators bothShut asBob [] note saving facts
+    (.create websiteNote) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators bothShut asBob [] issue saving
+    facts (.create websiteIssue) := by decide +kernel
+
+/-- An issue that names the project `website` and another organisation
+lies in the scope of neither place, and no bound applies. -/
+def crossedIssue :=
+  queryOf [("@id", "x1"), ("@org_id", "initech"), ("@project_id", "website")]
+
+example : dir.entityBounds kinds bothShut asBob [] issue crossedIssue = [] := by decide
+
+/-! ### The record of a new project -/
+
+/-- The record of a new project of `acme`, and the record of `website`. -/
+def newProject := queryOf [("@id", "fresh"), ("@org_id", "acme")]
+def websiteRecord := queryOf [("@id", "website"), ("@org_id", "acme")]
+
+/-- **The create of the record of a project is refused in this part.** The
+record names its own place by its `id`, and a new project has no record
+yet. So the create is allowed by the rule and refused with bounds, though
+no record names a bound. The update of the record of a project that has
+one is allowed. The part on writes places such a create by the record's
+other ownership fields alone. -/
+example : kinds.places projectRecord newProject = [acme, ⟨"project", "fresh"⟩] := by decide
+example : dir.AllowsOperationIn kinds administrators bob [] projectRecord saving facts
+    (.create newProject) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators noLimits asBob [] projectRecord
+    saving facts (.create newProject) := by decide +kernel
+example : dir.AllowsOperationBounded kinds administrators noLimits asBob [] projectRecord
+    saving facts (.update websiteRecord websiteRecord) := by decide +kernel
+
 /-- **A plan without a feature.** In the context of `acme`, the members'
 policy grants alice the report, and the bound of `acme` refuses it. With no
 context the completed context gives no organisation: no policy of `acme` is
@@ -122,9 +195,8 @@ example : dir.AllowsMessageIn kinds forAlice alice [("org", "acme")] reporting f
   decide +kernel
 example : ¬ dir.AllowsMessageBounded kinds forAlice limits asAlice [("org", "acme")]
     reporting facts := by decide +kernel
-example : kinds.placesOf (dir.completedFor alice [("org", "acme")]) = [acme] := by
-  decide +kernel
-example : kinds.placesOf (dir.completedFor alice []) = [] := by decide +kernel
+example : kinds.placesOf (dir.completedFor alice [("org", "acme")]) = [acme] := by decide
+example : kinds.placesOf (dir.completedFor alice []) = [] := by decide
 
 /-- The same bound lets her greet in that context: it excludes the report
 alone. -/
@@ -179,10 +251,34 @@ example : dir.AllowsEntityBounded kinds forAlice noLimits
     { user := alice, credential := some [([("org", "acme")], loadsOnly), ([], loadsOnly)] } []
     profile loading facts aliceProfile := by decide +kernel
 
-/-- A list with the token holds the issues of `acme` that alice may load. -/
+/-- A list with the token holds the issues of `acme` that alice may load.
+A token that is scoped to the project `website` leaves the issue of the
+project `api` out. -/
+def websiteToken : Identification :=
+  { user := alice,
+    credential := some [([("org", "acme"), ("project", "website")], loadsOnly)] }
+
 example : ids (dir.visibleBounded kinds forAlice noLimits token [] issue loading facts
     [websiteIssue, apiIssue, secondIssue]) = ids [websiteIssue, apiIssue, secondIssue] := by
   decide +kernel
+example : ids (dir.visibleBounded kinds forAlice noLimits websiteToken [] issue loading facts
+    [websiteIssue, apiIssue, secondIssue]) = ids [websiteIssue, secondIssue] := by
+  decide +kernel
+
+/-- **Pinned and merged once**, the bound of the token answers as it does
+when it is asked one request at a time. -/
+example : (Directory.credentialPinnedEntity kinds issue
+    [([("org", "acme")], loadsOnly)]).AllowsEntity loading facts websiteIssue := by decide
+example : ¬ (Directory.credentialPinnedEntity kinds issue
+    [([("org", "acme")], loadsOnly)]).AllowsEntity saving facts websiteIssue := by decide
+example : ¬ (Directory.credentialPinnedEntity kinds settings
+    [([("org", "acme")], loadsOnly)]).AllowsEntity loading facts initechSettings := by decide
+example : (Directory.credentialPinnedMessage
+    [([], .excluding (.grant [[]]) [[("cmd", "greet")]])]).AllowsMessage reporting facts := by
+  decide
+example : ¬ (Directory.credentialPinnedMessage
+    [([], .excluding (.grant [[]]) [[("cmd", "greet")]])]).AllowsMessage greeting facts := by
+  decide
 
 /-- A bound of a credential with no part refuses every request. -/
 example : ¬ dir.AllowsEntityBounded kinds forAlice noLimits
@@ -201,22 +297,33 @@ def newToken := queryOf [("@user_id", "alice")]
 /-- A credential whose bound grants everything. -/
 def wide : Identification := { user := alice, credential := some [([], .grant [[]])] }
 
-/-- With her own credential alice creates a token for herself. With a
-bounded credential she does not, though its bound grants everything, and
-she does not change or remove one. She still loads it. -/
-example : dir.AllowsOperationBounded kinds forAlice noLimits asAlice [] apiToken saving facts
-    (.create newToken) := by decide +kernel
-example : ¬ dir.AllowsOperationBounded kinds forAlice noLimits wide [] apiToken saving facts
-    (.create newToken) := by decide +kernel
-example : ¬ dir.AllowsOperationBounded kinds forAlice noLimits wide [] apiToken saving facts
-    (.update newToken newToken) := by decide +kernel
-example : ¬ dir.AllowsOperationBounded kinds forAlice noLimits wide [] apiToken removing facts
-    (.remove newToken) := by decide +kernel
-example : dir.AllowsOperationBounded kinds forAlice noLimits wide [] apiToken loading facts
-    (.load newToken) := by decide +kernel
+/-- Alice's own policy, were it to grant everything on what she alone
+owns. -/
+def ownEverything (actor : Actor) : Policy :=
+  if actor = alice then .grant [[]] else Policy.nothing
+
+/-- With her own credential alice creates a token for herself, changes it
+and removes it. -/
+example : dir.AllowsOperationBounded kinds ownEverything noLimits asAlice [] apiToken saving
+    facts (.create newToken) := by decide +kernel
+example : dir.AllowsOperationBounded kinds ownEverything noLimits asAlice [] apiToken saving
+    facts (.update newToken newToken) := by decide +kernel
+example : dir.AllowsOperationBounded kinds ownEverything noLimits asAlice [] apiToken removing
+    facts (.remove newToken) := by decide +kernel
+
+/-- With a bounded credential she does none of the three, though its bound
+grants everything. She still loads the token. -/
+example : ¬ dir.AllowsOperationBounded kinds ownEverything noLimits wide [] apiToken saving
+    facts (.create newToken) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds ownEverything noLimits wide [] apiToken saving
+    facts (.update newToken newToken) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds ownEverything noLimits wide [] apiToken removing
+    facts (.remove newToken) := by decide +kernel
+example : dir.AllowsOperationBounded kinds ownEverything noLimits wide [] apiToken loading
+    facts (.load newToken) := by decide +kernel
 
 /-- The same credential saves her profile, which is not on the list. -/
-example : dir.AllowsOperationBounded kinds forAlice noLimits wide [] profile saving facts
+example : dir.AllowsOperationBounded kinds ownEverything noLimits wide [] profile saving facts
     (.create aliceProfile) := by decide +kernel
 
 /-! ## Staff who act as a user -/
@@ -295,9 +402,9 @@ configuration gives the system, and against no bound: it loads an issue
 that names a project with no record, which nobody else loads. It saves
 nothing, since that policy grants no save. -/
 example : dir.AllowsOperationFrom kinds forAlice limits [] issue loading facts
-    (.load initechIssue) .system := by decide +kernel
+    (.load initechIssue) .system := by decide
 example : ¬ dir.AllowsOperationFrom kinds forAlice limits [] issue saving facts
-    (.create websiteIssue) .system := by decide +kernel
+    (.create websiteIssue) .system := by decide
 
 /-- A request that carries an identification is checked by the rule, with
 the bounds. -/

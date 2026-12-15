@@ -325,8 +325,9 @@ bear on it.
   ([loading.md](access-resolution/loading.md) section 7). The
   specification builds no stored policy that cannot be defined
   (`StoredPolicy.build`), and the actor of one that is not built owns the
-  policy that grants nothing (`Policy.ownedBy`). What a bound does is not
-  stated there yet.
+  policy that grants nothing (`Policy.ownedBy`). A stored bound that is
+  not built is that policy as well, and as a bound it refuses
+  (`Policy.boundByIn`, `Policy.boundByIn_of_error`).
 - **A record of an actor that lacks a required ownership field counts as no
   record.** The configuration says which ownership fields the record of
   each kind of actor must carry, such as `org_id` for a project and for a
@@ -623,10 +624,15 @@ CI, and in CI after it.
   where it began in this process, and is checked against the policy that
   the configuration gives the system and against no bound. One that
   arrived from outside is refused. Proved of it: the lists and the bounds
-  only take away, each bound binds, a place with no record refuses, and a
-  request with bounds is still the check of one policy, for which the
-  pinned policy of the reach still answers. Writes are the part that
-  follows: [#41](https://github.com/senecajs/SenecaAccess/pull/41).
+  only take away, each bound binds, a place with no record refuses,
+  naming more in a context still never allows an entity that was
+  refused, and a request with bounds is still the check of one policy,
+  for which the pinned policy of the reach still answers. Two things
+  wait on writes, which are the part that follows: the record of a new
+  organisation or project cannot be created yet, and the bound of a
+  place holds only for the entities that carry every kind of where they
+  lie ([section 7](#7-what-is-not-verified-and-what-is-least-settled)):
+  [#41](https://github.com/senecajs/SenecaAccess/pull/41).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -1628,7 +1634,7 @@ From [dynamodb.md section
   policy and no bound. The Lean has each (`Directory.AllowsEntityBounded`,
   `Directory.AllowsOperationBounded`, `Directory.AllowsMessageBounded`,
   `Directory.guarded`, `EntityKind.closed`, `Policy.boundByIn`,
-  `Directory.AllowsOperationFrom`). Eleven points go further, and none of
+  `Directory.AllowsOperationFrom`). Twelve points go further, and none of
   them is ruled.
   - **Where the bound of a place applies.** contexts.md section 7 has it
     apply to every request that lies in the scope of the place, and the
@@ -1636,11 +1642,22 @@ From [dynamodb.md section
     request names (`Kinds.places`, `Kinds.placesOf`), where the request
     lies in the scope of that place. Among the scopes that records give,
     no other place can bind the request
-    (`Directory.mem_places_of_liesIn_ofRecords`). So an entity that names
-    a project, and an organisation other than the project's own, lies in
-    the scope of the organisation alone, and the bound of the project
-    does not apply to it. The other choice is that the bound of every
-    place which a request names applies. Not asked yet.
+    (`Directory.mem_places_of_liesIn_ofRecords`). An entity that names a
+    place lies in its scope only where it carries every kind that the
+    scope gives. So three sorts of entity name a place and are free of
+    its bound. One is of a kind that carries the project and not the
+    organisation, where the scope of the project gives the organisation:
+    neither bound applies to it. One is of a project whose record names
+    a user, where the entity carries no user. And one names a project
+    and an organisation other than the project's own. The independent
+    review found the first two, and the examples show them. Each entity
+    is untrue to where it lies, and nothing in this part keeps it out of
+    the store. Statement 37 of plan.md does, in the part on writes: an
+    entity is saved only where it carries every kind of where it lies.
+    Until that part is stated, a bound of a place holds only for the
+    entities that are true to where they lie. The other choice is that
+    the bound of every place which a request names applies. Not asked
+    yet.
   - **A place with no record refuses, where no bound is laid at all.**
     contexts.md section 7 has it as what follows for the check, since the
     record that would name the bound cannot be read. So an entity whose
@@ -1700,6 +1717,16 @@ From [dynamodb.md section
     record placed by its other ownership fields alone, which is how staff
     lift a bound from above. That is for the part on writes, and until it
     is stated nothing here lets anyone lift a bound that refuses writes.
+  - **The record of a new organisation or project cannot be created
+    yet.** Such a record names its own place by its `id`, and a place
+    with no record refuses. So the create is refused to everyone who is
+    identified, with or without a bound, and only the system's own
+    request makes it. The rule in the context allows it, and the update
+    of the record of a place that has one is allowed. Statement 46 of
+    plan.md has such a record created from above, placed by its other
+    ownership fields alone, and then the record's own place is not
+    asked. That is for the part on writes. The independent review found
+    it, and an example shows it.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
