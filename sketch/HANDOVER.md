@@ -41,10 +41,11 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   the check of a message that names no entity is written, and so is the
   plan's first step, in four parts: the refusal of a key given twice,
   stored policies with the acting user's id left open, the prepared
-  policy, and actors and reach. The second step is begun, in two parts so
-  far: the operation context with the policies in force, and the system
-  values of a context with the pinned policy. Bounds and writes are to
-  come. The prepared policy is the first faster method that the
+  policy, and actors and reach. The second step is begun, in three parts
+  so far: the operation context with the policies in force, the system
+  values of a context with the pinned policy, and bounds with the guard
+  list and the system's own messages. Writes are to come. The prepared
+  policy is the first faster method that the
   specification states, a kept copy of a user's reach is the second, and
   the pinned policy of a reach is the third. The other seven steps are
   not started. Three theorems of the third step, on what an answer reads
@@ -65,15 +66,18 @@ answers here. [Sessions](#sessions) lists the sessions that worked on it.
   7](#7-what-is-not-verified-and-what-is-least-settled) has points that
   the Lean raised and that are not asked yet. The first to ask is what a
   message's own ids are compared with: as it is ruled, an answer can show
-  where a project lies.
+  where a project lies. Four more come with the part on bounds: where the
+  bound of a place applies, whether the guard list is read for a request
+  on an entity, whether a remove is a write for a bounded credential, and
+  whether the system's own request reads a context.
 - **The plugin is not written.**
 
 ## 2. Where everything is
 
 | Path | What it holds |
 |---|---|
-| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the operation context with the system values of a context and the pinned policy, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
-| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean`, `ReachExamples.lean`, `ContextExamples.lean` and `PinnedExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
+| [spec/README.md](../spec/README.md) | The specification: the rule, policies, entities, keys, messages that name no entity, the found value, escaping the star, stored policies, actors and reach, the operation context with the system values of a context and the pinned policy, bounds with the guard list and the system's own messages, the plain check, the prepared policy, a kept copy of the reach, what is proved, and its scope |
+| `spec/SenecaAccess/` | The Lean. `Examples.lean`, `EntityExamples.lean`, `StoredExamples.lean`, `PreparedExamples.lean`, `ReachExamples.lean`, `ContextExamples.lean`, `PinnedExamples.lean` and `BoundsExamples.lean` hold the worked examples, and `Coverage/` the five analyses |
 | [spec/docs/models.md](../spec/docs/models.md) | What the rule can and cannot express, against role, attribute and relationship models |
 | [spec/docs/coverage/](../spec/docs/coverage/README.md) | The method of the coverage analyses, and the five analyses |
 | [.github/workflows/spec.yml](../.github/workflows/spec.yml) | The build: Lean 4.36.0, every proof checked, a warning fails it. It runs on each pull request and each push to `main`. A clean build takes a quarter of an hour or more |
@@ -606,10 +610,23 @@ CI, and in CI after it.
   With its guard, the pinned policy answers as the rule does whatever
   the scopes of the reach hold. The theorem on the rule is statement 4
   of contexts.md section 6, and makes the pinned policy the third faster
-  method that the specification states. Bounds,
-  with the two lists of the configuration and the system's own messages,
-  and writes are the parts that follow:
+  method that the specification states:
   [#40](https://github.com/senecajs/SenecaAccess/pull/40).
+- **Bounds, the guard list and the system's own messages**, the third
+  part of the second step. As ruled: a request must also be allowed by
+  every bound that applies to it, the bound of a place, of a user and of
+  a credential. The bound of a place binds whoever acts. A list in the
+  configuration names the kinds of entity that no request made with a
+  bounded credential may write, and another the messages for which only a
+  policy that is held everywhere is in force. A bound that cannot be
+  defined refuses. A request with no identification is the system's own
+  where it began in this process, and is checked against the policy that
+  the configuration gives the system and against no bound. One that
+  arrived from outside is refused. Proved of it: the lists and the bounds
+  only take away, each bound binds, a place with no record refuses, and a
+  request with bounds is still the check of one policy, for which the
+  pinned policy of the reach still answers. Writes are the part that
+  follows: [#41](https://github.com/senecajs/SenecaAccess/pull/41).
 
 In patrun: Lean 4.36.0
 ([rjrodger/patrun#68](https://github.com/rjrodger/patrun/pull/68)), the
@@ -1602,6 +1619,87 @@ From [dynamodb.md section
     system value of a kind and cannot be defined. `Policy.defineIn`
     reports the kind first. Any error that is true is a right one
     (`Policy.KindError.Holds`, `Policy.holds_of_defineIn`).
+- **What the part on bounds takes beyond the words of the rulings.** The
+  maintainer ruled that there are bounds of all three sorts, that the
+  bound of a place binds staff as it binds any user, that two lists in
+  the configuration keep the bound of a credential and guard the messages
+  which are not confined to their context, that a bound which cannot be
+  defined refuses, and that the system's own messages meet the system's
+  policy and no bound. The Lean has each (`Directory.AllowsEntityBounded`,
+  `Directory.AllowsOperationBounded`, `Directory.AllowsMessageBounded`,
+  `Directory.guarded`, `EntityKind.closed`, `Policy.boundByIn`,
+  `Directory.AllowsOperationFrom`). Eleven points go further, and none of
+  them is ruled.
+  - **Where the bound of a place applies.** contexts.md section 7 has it
+    apply to every request that lies in the scope of the place, and the
+    Lean follows those words. It asks the bound of each place that the
+    request names (`Kinds.places`, `Kinds.placesOf`), where the request
+    lies in the scope of that place. Among the scopes that records give,
+    no other place can bind the request
+    (`Directory.mem_places_of_liesIn_ofRecords`). So an entity that names
+    a project, and an organisation other than the project's own, lies in
+    the scope of the organisation alone, and the bound of the project
+    does not apply to it. The other choice is that the bound of every
+    place which a request names applies. Not asked yet.
+  - **A place with no record refuses, where no bound is laid at all.**
+    contexts.md section 7 has it as what follows for the check, since the
+    record that would name the bound cannot be read. So an entity whose
+    organisation or project has lost its record is refused to everyone
+    who is identified, staff among them
+    (`Directory.not_allowsEntityBounded_of_no_record`,
+    `Directory.allowsEntityBounded_iff_of_no_bound`). No answer's words
+    give it.
+  - **The guard list is read for a request on an entity as well.** The
+    ruling speaks of messages. The Lean reads the message of a request on
+    an entity against the list as it reads a message that names none
+    (`Directory.allowsEntityIn_guarded_of_permits`). The other reading is
+    that the list is for a message that names no entity alone. Not asked
+    yet.
+  - **The guard list is matched against the message as it was sent.** A
+    pattern of the list that names a marked key reads what the message
+    holds under that key, which a sender can set. Nothing checks that the
+    list names keys of a message alone, as nothing checks the rest of the
+    configuration.
+  - **A remove is a write.** The ruling has the kinds that a bounded
+    credential may not create or change. The Lean refuses a remove of
+    such a kind as well (`Directory.not_allowsOperationBounded_of_barred`).
+    A kind that holds what was revoked is a way out by a remove. Not
+    asked yet.
+  - **The system's own request reads no context.** The ruling has it
+    checked against the policy that the configuration gives the system,
+    and against no bound. The Lean asks that policy alone, by the check of
+    one policy: no context is read, no "within", and neither list of the
+    configuration (`Directory.allowsOperationFrom_system`). What facts
+    about the request the core gives for the system is not stated. Not
+    asked yet.
+  - **A member of staff who acts as a user must have a record.**
+    loading.md section 3 has the member's record read for its bound, and
+    section 7 has a bound whose owner has no record refuse. The Lean
+    reads the two together (`Directory.staffBounds`). The reach that is
+    walked is that of the user acted as, as case 18 of use-cases.md has
+    it.
+  - **A stored bound is built for the acting user**, as a stored policy
+    is, and one that names a system value of a kind is the policy that
+    grants nothing (`Policy.boundByIn`). Statements 20 and 33 of plan.md
+    are read together here, as they are for a stored policy. Nothing ties
+    `Policy.boundByIn` to the rule yet: the rule takes the bound that
+    each record names as an argument.
+  - **The parts of the bound of a credential are an argument**
+    (`Identification.credential`). Where the scope of a part comes from,
+    and what becomes of a part whose policy cannot be built, are not
+    stated. Left out, such a part makes the bound allow less.
+  - **An update meets the bounds at both ends.** The stored entity is
+    asked with the bounds that apply to it, and the updated entity with
+    those that apply to it, as the rule asks the policies in force for
+    each. So a frozen project refuses a move out of it as well as a move
+    into it. No ruling said so for a bound.
+  - **The bound of a place applies to the record of the place.** The
+    record of an organisation carries the organisation by its own id, so
+    the bound of a place binds a request on its own record. By statement
+    46 of plan.md, a write that names its bound is checked with the
+    record placed by its other ownership fields alone, which is how staff
+    lift a bound from above. That is for the part on writes, and until it
+    is stated nothing here lets anyone lift a bound that refuses writes.
 - **What the two lists in the configuration leave open.** By the rulings
   of 2026-12-12 one list names the kinds of entity that a bounded
   credential may not write, and another the messages for which only a
@@ -1630,10 +1728,10 @@ From [dynamodb.md section
    names no entity came before the first step, and is done. So is step 1,
    in four parts: the refusal of a key given twice, stored policies with
    open values, the prepared policy, and actors and reach. Step 2 is
-   begun, in two parts so far: the operation context with the policies in
-   force, and the system values of a context with the pinned policy. Its
-   other parts are next: bounds with the two lists of the configuration
-   and the system's own messages, and writes.
+   begun, in three parts so far: the operation context with the policies
+   in force, the system values of a context with the pinned policy, and
+   bounds with the two lists of the configuration and the system's own
+   messages. Its last part is next: writes.
 2. **The faster methods**, each implemented only once its theorem is merged,
    with the plain check kept beside it and a switch to turn it off
    ([AGENTS.md](../AGENTS.md)).
@@ -1651,7 +1749,7 @@ The open questions that each Lean step waits on, by the numbers of [section
 | Step | Waits on |
 |---|---|
 | 1. Stored policies, actors and reach | Done, as four pull requests: the refusal of a key given twice, stored policies with open values, the prepared policy, and actors and reach |
-| 2. The operation context and the policies in force, with bounds | Begun: the context, the policies in force, the system values of a context and the pinned policy are stated. No numbered question for the rest. Two points that the Lean raised are to be asked first (section 7): what a message's own ids are compared with, and what becomes of an id that is the text `*`: one that a record carries, the acting user's own, or the own id of an actor of a chosen kind. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
+| 2. The operation context and the policies in force, with bounds | Begun: the context, the policies in force, the system values of a context, the pinned policy, the bounds, the two lists of the configuration and the system's own messages are stated. Writes are left. No numbered question for them. Points that the Lean raised are to be asked first (section 7): what a message's own ids are compared with, what becomes of an id that is the text `*` (one that a record carries, the acting user's own, or the own id of an actor of a chosen kind), and the readings that the part on bounds takes. Plan 13 and contexts 8, 11 and 13 were ruled on 2026-12-12, and so was what was still to settle of contexts 7 and 14. The readings that section 7 gives of them are all confirmed, the last on 2026-12-14: which policy the record of an organisation, a project or a user may name |
 | 3. What an answer depends on | Nothing. Three of its theorems are written, for the theorems on where a request is (`SenecaAccess/Depends.lean`) |
 | 4. The store and conditions | Nothing: plan 16 and 23 and DynamoDB 2 were ruled on 2026-12-14 |
 | 5. The policy's condition | Nothing: plan 24 was ruled on 2026-12-14 |

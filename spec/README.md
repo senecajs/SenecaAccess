@@ -1404,16 +1404,214 @@ alice's reach for an issue, for a profile and for a message, that of
 bob's reach for an issue, and that of a reach in which one actor is held
 in two scopes.
 
-This section states the rule for a request in a context. Three things
-that bear on a request are not stated yet.
+This section states the rule for a request in a context. The next
+section states what limits a request beside it. One thing that bears on a
+request is not stated yet: nothing keeps an entity true to where it lies.
+Here an entity is read as it is given, and nothing completes its
+ownership fields or fills them from the context.
 
-- No bound is stated. A request must be allowed by each bound that
-  applies to it as well.
-- The messages for which only a policy that is held everywhere is in
-  force are not stated.
-- Nothing keeps an entity true to where it lies. Here an entity is read
-  as it is given, and nothing completes its ownership fields or fills
-  them from the context.
+## Bounds, the guard list and the system's own messages
+
+The rule in a context says which policies are asked. Three things limit a
+request beside them (`SenecaAccess/Bounds.lean`): a list of messages that
+are guarded, the bounds, and where the request comes from. None of them
+grants anything. A request that is allowed with them is allowed by the
+rule in the context (`Directory.AllowsEntityBounded.allowsEntityIn`,
+`Directory.AllowsOperationBounded.allowsOperationIn`,
+`Directory.AllowsMessageBounded.allowsMessageIn`,
+`Directory.mem_visibleIn_of_mem_visibleBounded`).
+
+### The identification
+
+A request carries an identification (`Identification`): the acting user,
+the member of staff who acts as that user where one does, and the bound
+that the credential carries where it carries one. A request with no
+identification is the system's own where it began in this process, and is
+one from outside otherwise (`Origin`). Here the identification is an
+argument of each definition, and how it reaches a check is not stated.
+
+### The guard list
+
+A policy that is held in a scope can grant any message, and the scope
+does not confine what the action of the message does. So the
+configuration lists the messages for which only a policy that is held
+everywhere is in force (`Limits.guard`). The list is a list of patterns,
+and a message is on it when one of them matches the message.
+
+For a message on the list, an actor that the user's reach does not hold
+in the empty scope is asked as an actor with no policy
+(`Directory.guarded`). So such a message is allowed exactly when its own
+ids repeat the completed context, and the policy of an actor that is held
+in the empty scope allows it
+(`Directory.allowsMessageIn_guarded_of_permits`). What a policy that is
+held only in a scope says of the message changes nothing
+(`Directory.allowsMessageIn_guarded_congr`). The list changes nothing for
+a message that is not on it (`Directory.guarded_of_not_permits`).
+
+The list is read for a request on an entity in the same way
+(`Directory.allowsEntityIn_guarded_of_permits`). It fails open: a message
+that is left off the list is granted by a policy that is held in a scope,
+as before.
+
+### Bounds
+
+A bound is a policy that a request must also be allowed by. It grants
+nothing. There are three sorts, and a request must be allowed by each
+bound that applies to it.
+
+- **The bound of a place.** An actor of a carried kind other than `user`
+  may own one: an organisation or a project. The places of an entity are
+  the actors that it names by its ownership fields (`Kinds.places`). The
+  places of a message that names no entity are those that the completed
+  context gives (`Kinds.placesOf`). Each place must have a record, or the
+  request is refused: the record that would name the bound cannot be
+  read. Where the request lies in the scope of a place, the bound that
+  the place's record names must allow it (`Directory.placeBound`). It
+  binds whoever acts, support staff among them. A user owns no bound of a
+  place.
+- **The bound of a user.** The record of the acting user may name one. It
+  must allow every request that the user makes, whatever the context
+  names and whatever the request is on. Where a member of staff acts as
+  the user, the member must have a record, and the bound that it names
+  must allow the request as well (`Directory.staffBounds`).
+- **The bound of a credential.** An API token, or a session in which a
+  member of staff acts as a user, may carry one. It has parts, each a
+  scope and a policy. A request made with the credential must lie in the
+  scope of a part whose policy allows it (`Directory.credentialBound`). A
+  bound with no part refuses every request
+  (`Directory.not_allowsEntityBounded_of_no_part`).
+
+A stored bound is built as a stored policy is (`Policy.boundByIn`). One
+that cannot be built, or that names a system value of a kind, is the
+policy that grants nothing (`Policy.boundByIn_of_error`,
+`Policy.boundByIn_of_not_namesNoKind`). As a bound, that policy refuses
+(`Directory.not_allowsEntityBounded_of_place_nothing`,
+`Directory.not_allowsEntityBounded_of_user_nothing`). A stored policy
+that cannot be built leaves its actor with no policy, and the request
+goes on with the others. A bound takes away, so leaving it out would
+allow more.
+
+**The kinds of entity that a bounded credential may not write.** The
+bound of a credential holds only while no request that it allows can
+cause a request that is free of it. So the configuration lists the kinds
+of entity that no request made with a bounded credential may write,
+whatever its bound says (`EntityKind.closed`): credentials and what leads
+to one, stored policies, and whatever starts a message later. A request
+made with a bounded credential is barred from those kinds
+(`Identification.Barred`). Its remove, its create and its update of such
+a kind are refused, and its load is checked as any other load is
+(`Directory.not_allowsOperationBounded_of_barred`). A kind that is left
+off the list is a way out of every such bound.
+
+### Allowed, with the guard list and the bounds
+
+- A request on an entity that carries an identification is allowed when
+  the rule in the context allows it, with the guard list, and every bound
+  that applies allows the entity (`Directory.AllowsEntityBounded`,
+  `Directory.entityBounds`). `Directory.allowsEntityBounded_iff` states
+  the whole of it.
+- A load checks one entity. A remove, a create and an update are refused
+  where the request is barred from writing the kind. Otherwise a remove
+  and a create check one entity, and an update checks the stored entity
+  and the updated entity, each with the policies in force for it and the
+  bounds that apply to it (`Directory.AllowsOperationBounded`,
+  `Directory.allowsOperationBounded_iff_of_not_barred`).
+- A list is checked one entity at a time (`Directory.visibleBounded`,
+  `Directory.mem_visibleBounded`). So a list over many projects reads the
+  bound of each project that its entities name.
+- A message that names no entity is allowed when the rule in the context
+  allows it, with the guard list, and every bound that applies allows the
+  message (`Directory.AllowsMessageBounded`, `Directory.messageBounds`,
+  `Directory.allowsMessageBounded_iff`).
+- The system's own request is checked against the policy that the
+  configuration gives the system (`Limits.system`), and against no bound.
+  Its answer reads no record, no membership, no context and no list of
+  the configuration (`Directory.AllowsOperationFrom`,
+  `Directory.AllowsMessageFrom`, `Directory.allowsOperationFrom_system`,
+  `Directory.allowsMessageFrom_system`). A request with no identification
+  that arrived from outside is refused
+  (`Directory.not_allowsOperationFrom_outside`,
+  `Directory.not_allowsMessageFrom_outside`).
+
+Each of these can be computed. What follows from the definitions:
+
+- **Each bound binds.** A request that is allowed is allowed by the bound
+  of each place whose scope it lies in, by the bound of the acting user,
+  by the bound of the member of staff, and by a part of the credential's
+  bound (`Directory.AllowsEntityBounded.placeAllows`,
+  `Directory.AllowsEntityBounded.userAllows`,
+  `Directory.AllowsEntityBounded.staffAllows`,
+  `Directory.AllowsEntityBounded.credentialAllows`,
+  `Directory.AllowsMessageBounded.placeAllows`,
+  `Directory.AllowsMessageBounded.userAllows`,
+  `Directory.AllowsMessageBounded.staffAllows`,
+  `Directory.AllowsMessageBounded.credentialAllows`).
+- **A place with no record refuses**, whoever acts
+  (`Directory.not_allowsEntityBounded_of_no_record`,
+  `Directory.not_allowsMessageBounded_of_no_record`). So without any
+  bound the answer is the rule's only where each place that the entity
+  names has a record (`Directory.allowsEntityBounded_iff_of_no_bound`).
+- **A message on the guard list is granted only by a policy that is held
+  everywhere** (`Directory.AllowsMessageBounded.heldIn_nil_of_permits`,
+  `Directory.AllowsEntityBounded.heldIn_nil_of_permits`).
+- **A credential whose every part is scoped to one place reads nothing
+  outside that place.** Where each part gives a carried kind one id, every
+  entity that is allowed carries the kind with that id
+  (`Directory.AllowsEntityBounded.carries_of_credential`). So a token that
+  is scoped to an organisation reads nothing that no organisation owns. A
+  second part with no scope would grant that.
+- **In a context that is not consistent, no bound of a place applies to a
+  message.** Its completed context gives the kind `user` alone, and so no
+  place (`Directory.placesOf_completedFor_of_not_consistent`,
+  `Directory.allowsMessageBounded_iff_of_not_consistent`).
+- A new membership never takes access away
+  (`Directory.AllowsEntityBounded.mono`,
+  `Directory.AllowsOperationBounded.mono`,
+  `Directory.mem_visibleBounded_mono`,
+  `Directory.AllowsMessageBounded.mono`), and a kept copy that covers the
+  reach gives the same answers
+  (`Directory.allowsEntityBounded_withMemberships`,
+  `Directory.allowsOperationBounded_withMemberships`,
+  `Directory.visibleBounded_withMemberships`,
+  `Directory.allowsMessageBounded_withMemberships`). The bounds that apply
+  read no membership.
+- Among the scopes that records give, an actor of a carried kind other
+  than `user` whose scope a request lies in is a place that the request
+  names (`Directory.mem_places_of_liesIn_ofRecords`,
+  `Directory.mem_placesOf_of_messageLiesIn_ofRecords`). So the rule leaves
+  out no bound of a place that the request lies in.
+
+**With bounds, a request is still the check of one policy.** A policy
+with bounds allows what the policy and every one of the bounds allow
+(`Policy.bounded`, `Policy.allowsEntity_bounded_iff`,
+`Policy.allowsMessage_bounded_iff`). It is built with `Policy.both`, and
+can be defined where the policy and each bound can
+(`Policy.Definable.bounded`). A request on an entity is allowed exactly
+when the entity is within the context and the policy in force, with the
+bounds that apply, allows it (`Directory.allowsEntityBounded_iff_bounded`,
+`Directory.definable_bounded_policyInForce`). A message is allowed
+exactly when its own ids repeat the completed context and the policy in
+force, with the bounds that apply, allows it
+(`Directory.allowsMessageBounded_iff_bounded`,
+`Directory.definable_bounded_policyInForceMessage`). The pinned policy of
+the reach answers in the place of the policy in force, under the
+conditions of [The pinned policy](#the-pinned-policy)
+(`Directory.allowsEntityBounded_iff_pinnedEntity`,
+`Directory.allowsMessageBounded_iff_pinnedMessage`). The bound of a
+credential can be pinned and merged once, as a user's policies are
+(`Directory.credentialPinnedEntity`, `Directory.credentialPinnedMessage`,
+`Directory.allowsEntity_credentialPinnedEntity`,
+`Directory.allowsMessage_credentialPinnedMessage`). The bounds of the
+places are found for each entity, so a list has no one policy with them.
+
+`SenecaAccess/BoundsExamples.lean` lays bounds on the actors of
+`SenecaAccess/ContextExamples.lean`: a frozen project, a plan without a
+feature, a user who may only load, a token that is scoped to one
+organisation, a member of staff who acts as a user, a guard list, and the
+system's own load.
+
+Writes are not stated yet. A write that names a policy or a bound is
+checked here as any other write is, and nothing says who may make one.
 
 ## The plain check and faster methods
 
@@ -1431,7 +1629,11 @@ memberships for the reach of the user, and merges the policies in force:
 for the entity of an operation, for each entity of a list in its turn, or
 for the message (`Directory.AllowsOperationIn`, `Directory.visibleIn`,
 `Directory.AllowsMessageIn`). An entity must also be within the context,
-and the own ids of a message must repeat the completed context.
+and the own ids of a message must repeat the completed context. It then
+finds the bounds that apply, and asks each of them in its turn: for a
+list, those of the places that each entity names
+(`Directory.AllowsOperationBounded`, `Directory.visibleBounded`,
+`Directory.AllowsMessageBounded`).
 
 The plain check is the reference, and an implementation keeps it as its
 fallback. It is too slow for real use, most of all for a list, where it
@@ -1456,8 +1658,9 @@ hold for every one of them.
 Three faster methods are stated here. The pinned policy of a reach is
 under [The pinned policy](#the-pinned-policy), beside the rule that it
 answers for: it merges the policies of a reach once, where the plain
-check finds the policies in force for each entity in its turn. The other
-two follow: the prepared policy, and a kept copy of a user's reach. A plan
+check finds the policies in force for each entity in its turn. The bound
+of a credential is pinned and merged in the same way. The other two
+follow: the prepared policy, and a kept copy of a user's reach. A plan
 for the others, and for the ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
@@ -1719,6 +1922,17 @@ organisation that the memberships give her.
 | With its guard, the pinned policy answers as the rule does whatever the scopes of the reach hold. It is used where no scope of the reach gives a kind the id `*`, and for a message where each also names only kinds of the configuration, and the rule itself answers otherwise. The system values say where the request is, and for an entity the facts about the request state no ownership field | `Directory.allowsEntityPinned_iff`, `Directory.allowsMessagePinned_iff`, `Directory.noStarId_iff`, `Directory.namesKinds_iff` |
 | The pinned policy of a reach can be defined where the policy of each actor can, in a configuration that is well named, and for a message where each scope of the reach names only kinds of the configuration. It can be defined for the policies that are built from stored policies, whatever is stored | `Directory.definable_pinnedEntity`, `Directory.definable_pinnedMessage`, `Directory.definable_pinnedEntity_ownedByIn`, `Directory.definable_pinnedMessage_ownedByIn` |
 | What the core writes states no ownership field, in a configuration that is well named. Each scope of a reach, among the scopes that records give, names only kinds of the configuration | `Kinds.statesNoField_requestFacts`, `Kinds.statesNoField_iff`, `Directory.namesKinds_ofRecords`, `Directory.names_of_heldIn_ofRecords`, `Directory.names_of_handsOn_ofRecords`, `Directory.names_of_scope_ofRecords`, `Kinds.mem_names_of_kind`, `Kinds.mem_names_of_sort`, `Kinds.mem_of_kind` |
+| The guard list and the bounds only take away: what is allowed with them is allowed by the rule in the context | `Directory.AllowsEntityBounded.allowsEntityIn`, `Directory.AllowsOperationBounded.allowsOperationIn`, `Directory.AllowsMessageBounded.allowsMessageIn`, `Directory.mem_visibleIn_of_mem_visibleBounded`, `Directory.AllowsEntityIn.of_guarded`, `Directory.AllowsMessageIn.of_guarded` |
+| Only a policy that is held everywhere grants a message on the guard list, whatever a policy that is held in a scope says. The list changes nothing for a message that is not on it | `Directory.allowsMessageIn_guarded_of_permits`, `Directory.allowsEntityIn_guarded_of_permits`, `Directory.allowsMessageIn_guarded_congr`, `Directory.AllowsMessageBounded.heldIn_nil_of_permits`, `Directory.AllowsEntityBounded.heldIn_nil_of_permits`, `Directory.guarded_of_not_permits`, `Directory.guarded_nil`, `Directory.allowsEntityIn_guarded_iff`, `Directory.allowsMessageIn_guarded_iff`, `Directory.allowsEntity_guarded_iff`, `Directory.allowsMessage_guarded_iff` |
+| The rule with the guard list and the bounds, in full, for an entity and for a message | `Directory.allowsEntityBounded_iff`, `Directory.allowsMessageBounded_iff`, `Directory.forall_boundsFor_iff`, `Directory.forall_placeBound_iff`, `Directory.forall_staffBounds_iff`, `Directory.allowsEntity_credentialBound`, `Directory.allowsMessage_credentialBound`, `Kinds.mem_places`, `Kinds.mem_placesOf`, `Directory.mem_visibleBounded`, `Directory.allowsOperationBounded_iff_of_not_barred` |
+| Each bound binds: that of each place whose scope the request lies in, that of the acting user, that of the member of staff, and a part of the credential's bound | `Directory.AllowsEntityBounded.placeAllows`, `Directory.AllowsEntityBounded.userAllows`, `Directory.AllowsEntityBounded.staffAllows`, `Directory.AllowsEntityBounded.credentialAllows`, `Directory.AllowsMessageBounded.placeAllows`, `Directory.AllowsMessageBounded.userAllows`, `Directory.AllowsMessageBounded.staffAllows`, `Directory.AllowsMessageBounded.credentialAllows` |
+| A place with no record refuses, and so does a bound that cannot be built. Without any bound the answer is the rule's where each place has a record | `Directory.not_allowsEntityBounded_of_no_record`, `Directory.not_allowsMessageBounded_of_no_record`, `Directory.not_allowsEntityBounded_of_place_nothing`, `Directory.not_allowsEntityBounded_of_user_nothing`, `Policy.boundByIn_of_error`, `Policy.boundByIn_of_not_namesNoKind`, `Policy.boundByIn_of_none`, `Policy.definable_boundByIn`, `Directory.allowsEntityBounded_iff_of_no_bound` |
+| A credential whose every part is scoped to one place reads nothing outside that place, and a bound with no part refuses. No request made with a bounded credential writes a kind of entity on the configuration's list | `Directory.AllowsEntityBounded.carries_of_credential`, `Directory.not_allowsEntityBounded_of_no_part`, `Directory.not_allowsOperationBounded_of_barred` |
+| In a context that is not consistent, no bound of a place applies to a message | `Directory.placesOf_completedFor_of_not_consistent`, `Directory.allowsMessageBounded_iff_of_not_consistent` |
+| The system's own request is checked against the system's policy and against no bound. A request with no identification that arrived from outside is refused | `Directory.allowsOperationFrom_system`, `Directory.allowsMessageFrom_system`, `Directory.not_allowsOperationFrom_outside`, `Directory.not_allowsMessageFrom_outside` |
+| With bounds, a request is still the check of one policy, which can be defined. The pinned policy of the reach still answers, and the bound of a credential can be pinned and merged once | `Policy.allows_bounded_iff`, `Policy.allowsEntity_bounded_iff`, `Policy.allowsMessage_bounded_iff`, `Policy.Definable.bounded`, `Directory.allowsEntityBounded_iff_bounded`, `Directory.allowsMessageBounded_iff_bounded`, `Directory.definable_bounded_policyInForce`, `Directory.definable_bounded_policyInForceMessage`, `Directory.definable_boundsFor`, `Directory.definable_guarded`, `Directory.definable_credentialBound`, `Directory.allowsEntityBounded_iff_pinnedEntity`, `Directory.allowsMessageBounded_iff_pinnedMessage`, `Directory.allowsEntity_credentialPinnedEntity`, `Directory.allowsMessage_credentialPinnedMessage` |
+| With the guard list and the bounds, a new membership never takes access away, and a kept copy that covers the reach gives the same answers | `Directory.AllowsEntityBounded.mono`, `Directory.AllowsOperationBounded.mono`, `Directory.mem_visibleBounded_mono`, `Directory.AllowsMessageBounded.mono`, `Directory.allowsEntityBounded_withMemberships`, `Directory.allowsOperationBounded_withMemberships`, `Directory.visibleBounded_withMemberships`, `Directory.allowsMessageBounded_withMemberships`, `Directory.guarded_withMemberships`, `Directory.entityBounds_withMemberships`, `Directory.messageBounds_withMemberships` |
+| Among the scopes that records give, the places that a request names are all that can bind it | `Directory.mem_places_of_liesIn_ofRecords`, `Directory.mem_placesOf_of_messageLiesIn_ofRecords`, `Kinds.own_mem_scope`, `Kinds.mem_names_of_fieldOf_isSome` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -1816,13 +2030,17 @@ anything beyond Lean's three standard axioms: `propext`,
 - Whose policies a user holds is stated, and which of them are in force
   for a request: the reach of the user, the operation context, where an
   entity or a message lies, and the policies in force for it. The policy
-  that applies is not the answer to a request, and
-  `Directory.AllowsOperationIn`, `Directory.visibleIn` and
-  `Directory.AllowsMessageIn` are not yet the whole of it. No bound is
-  stated, nor the messages for which only a policy that is held
-  everywhere is in force. An entity is read as it is given: nothing
+  that applies is not the answer to a request, and neither is the rule
+  in a context alone: the guard list and the bounds are stated as well
+  (`Directory.AllowsOperationFrom`, `Directory.AllowsMessageFrom`). That
+  is not yet the whole of it. An entity is read as it is given: nothing
   completes its ownership fields, fills them from the context, or says
-  that an entity carries the whole of where it lies. The context reaches
+  that an entity carries the whole of where it lies. A write that names a
+  policy or a bound is checked as any other write is. The identification
+  is an argument: how a request is identified, and that the bound which a
+  check is given is the one that the credential carries, are not stated.
+  Nor is it stated that the saves which an action makes carry the
+  identification of the request that caused them. The context reaches
   a check of one policy as system values, and that is stated as a
   condition (`Kinds.Placed`): that the core writes them so, and how the
   context reaches the core, is not stated. Nor is it stated that the
@@ -1976,19 +2194,19 @@ are written. So it can be defined where the two policies can
   decision procedure and accepts the answer only if it is the one stated.
   So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
   `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
-  `SenecaAccess/ContextExamples.lean` and
-  `SenecaAccess/PinnedExamples.lean` that walks no memberships.
+  `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`
+  and `SenecaAccess/BoundsExamples.lean` that walks no memberships.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
   within its depth of recursion. An example that asks `collect` of a
   router is proved in the same way: `collect` sorts what it gives, and
   `decide` does not unfold the sort. So is an example of
-  `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`
-  or `SenecaAccess/PinnedExamples.lean` that walks the memberships, which
-  is more than `decide` unfolds within that depth. Three examples of the
-  first file, two of the second and seven of the third apply a theorem
-  instead.
+  `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`,
+  `SenecaAccess/PinnedExamples.lean` or `SenecaAccess/BoundsExamples.lean`
+  that walks the memberships, which is more than `decide` unfolds within
+  that depth. Three examples of the first file, two of the second, seven
+  of the third and two of the fourth apply a theorem instead.
 
 ## Checking the spec
 

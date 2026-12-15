@@ -324,7 +324,10 @@ other.
   bound under the credential's id and that version.
 
 A request is then allowed when a policy in force allows it and every bound
-that applies allows it (`Policy.both`).
+that applies allows it (`Policy.both`). The specification states that
+(`Directory.AllowsOperationBounded`, `Directory.AllowsMessageBounded`),
+with the bound that a record names as it is built for the acting user
+(`Policy.boundByIn`).
 
 ## 4. Open values in a stored policy
 

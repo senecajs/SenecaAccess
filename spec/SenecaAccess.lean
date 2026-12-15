@@ -17,6 +17,7 @@ import SenecaAccess.Naming
 import SenecaAccess.Depends
 import SenecaAccess.Placed
 import SenecaAccess.Pinned
+import SenecaAccess.Bounds
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -24,6 +25,7 @@ import SenecaAccess.PreparedExamples
 import SenecaAccess.ReachExamples
 import SenecaAccess.ContextExamples
 import SenecaAccess.PinnedExamples
+import SenecaAccess.BoundsExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -95,6 +97,8 @@ The modules, in reading order:
 * `SenecaAccess.Placed`: where a request is, as the core writes it, and why no stored pattern
   tests it.
 * `SenecaAccess.Pinned`: a policy with the ids of a scope, and the rule as one policy.
+* `SenecaAccess.Bounds`: the identification of a request, the guard list, the bounds of a
+  place, a user and a credential, and the system's own messages.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -107,6 +111,8 @@ The modules, in reading order:
   projects and roles, and two users.
 * `SenecaAccess.PinnedExamples`: the same organisations, with each policy pinned to the scope
   that its actor is held in.
+* `SenecaAccess.BoundsExamples`: the same organisations, with a frozen project, a token, a
+  member of staff who acts as a user, and a guard list.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

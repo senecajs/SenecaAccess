@@ -925,8 +925,17 @@ names no entity was defined as statement 27 rules it
    `Directory.allowsMessageIn_iff_pinnedMessage`). It asks three things
    that the paper does not give, and a fourth for a message, and
    contexts.md section 6 names them.
-   Bounds, the two lists of the configuration, the system's own messages,
-   and writes with statement 7 are the parts that follow.
+   The third part is done too: the identification of a request, the
+   guard list, the bounds of a place, a user and a credential, the kinds
+   of entity that a bounded credential may not write, and the system's
+   own messages (`Directory.AllowsOperationBounded`,
+   `Directory.visibleBounded`, `Directory.AllowsMessageBounded`,
+   `Directory.AllowsOperationFrom`). Proved with it: the lists and the
+   bounds only take away, and a request with bounds is still the check of
+   one policy (`Directory.allowsEntityBounded_iff_bounded`,
+   `Directory.allowsMessageBounded_iff_bounded`). It reads eleven points
+   beyond the words of the rulings, and the handover names them. Writes
+   with statement 7 are the part that follows.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

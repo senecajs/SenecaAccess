@@ -611,6 +611,20 @@ has the operation for that (`Policy.both`). A bound for the whole
 installation, for an hour in which nothing may be written, would be
 configuration of the plugin.
 
+The specification states the three sorts
+(`Directory.AllowsOperationBounded`, `Directory.AllowsMessageBounded`), in
+the third part of the second step of the Lean. The places whose bounds are
+asked are those that an entity names by its ownership fields, or that the
+completed context gives a message (`Kinds.places`, `Kinds.placesOf`). The
+bound of a credential is asked one request at a time, as the merge of the
+parts whose scope the request lies in (`Directory.credentialBound`), and
+pinned and merged it answers the same
+(`Directory.allowsEntity_credentialPinnedEntity`). A request with bounds
+is still the check of one policy
+(`Directory.allowsEntityBounded_iff_bounded`). The Lean reads eleven
+points beyond these words, and [the handover](../HANDOVER.md) names them
+in its section 7.
+
 Three things follow for the check.
 
 - The bounds of a place are found from the entity, so a list over many
