@@ -295,8 +295,10 @@ with its question. Fourteen settle points that the second step of the Lean
 raised, and two answer questions of this plan. The Lean already has four
 as they are ruled: statements 57, 59, 60 and 61. Four change what it
 states, and it does not have them yet: statements 55, 56, 58 and 63. Six
-are for its part on writes, which is still to come: statements 62 and 64
-to 68. Two are for step 7: statements 69 and 70.
+are for its part on writes. That part has the rule of four of them,
+statements 62, 64, 67 and 68, and section 8 says under which conditions it
+proves what statements 62 and 68 say follows. It does not state the other
+two yet, statements 65 and 66. Two are for step 7: statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -437,12 +439,22 @@ to 68. Two are for step 7: statements 69 and 70.
   `Directory.allowsMessagePinned_iff`). It is the third faster
   method that the specification states, and the second part of the second
   step of section 8.
+- Bounds are stated, of a place, a user and a credential, with the two
+  lists of the configuration and the system's own request
+  (`Directory.AllowsOperationBounded`, `Directory.visibleBounded`,
+  `Directory.AllowsMessageBounded`, `Directory.AllowsOperationFrom`), as
+  statements 19, 24, 43, 44 and 45 rule. They are the third part of the
+  second step of section 8.
+- A save is stated: what it stores, and how it is checked
+  (`Directory.toStore`, `Directory.Complete`, `EntityKind.placedFor`,
+  `Kinds.NamedFromAbove`, `Directory.AllowsSave`,
+  `Directory.AllowsMembershipSave`), as statements 37, 39, 41, 42, 46, 48,
+  62, 64, 67 and 68 rule. It is the last part of the second step of
+  section 8.
 
-Three things are absent, and this plan adds them.
+Two things are absent, and this plan adds them. A rule for a write was
+absent as well, and so were bounds.
 
-- There is no rule for a write. An entity is read as it is given: nothing
-  completes its ownership fields. Bounds were absent as well, and the
-  third part of the second step of section 8 states them.
 - Nothing says how the store selects the list that `Policy.visible` is
   given. The store is not modelled at all.
 - No theorem says, in terms of an entity's fields, that an answer depends
@@ -973,10 +985,13 @@ Four rulings of 2026-12-15 change what the first two steps state: a
 message's own ids are compared with the context as it was sent (statement
 55), an actor whose id is the text `*` is no actor (statement 56), a
 context that names a plain kind is not consistent (statement 58), and the
-bound of every place that an entity names applies (statement 63). Each is
-to be made in the Lean, as a pull request with its own review. Until then
-the Lean states the earlier reading of each, and
-[spec/README.md](../../spec/README.md) describes the Lean as it is.
+bound of every place that an entity names applies (statement 63). Two more
+add to the part on writes: the policy that a record names is tested again
+at each read (statement 65), and the system's own save is filled and
+checked (statement 66). Each is to be made in the Lean, as a pull request
+with its own review. Until then the Lean states the earlier reading of each
+of the four, and [spec/README.md](../../spec/README.md) describes the Lean
+as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
@@ -1059,9 +1074,61 @@ the Lean states the earlier reading of each, and
    61). The fourth is not: the bound of a place holds in the Lean only
    for the entities that carry every kind of where they lie, and
    statement 63 has the bound of every place that an entity names apply.
-   One more of the twelve waits on writes: the record of a new
-   organisation or project cannot be created yet. Writes with statement 7
-   are the part that follows.
+   One more of the twelve waited on saves: by the rule of the third part
+   alone, the record of a new organisation or project cannot be created.
+   The fourth part is done, and it ends the step: what a save stores
+   (`Directory.completion`, `Directory.toStore`), the entity that
+   carries every kind of where it lies (`Directory.Complete`), the
+   record that is placed by its other ownership fields alone
+   (`EntityKind.placedFor`), the policy that a record may name
+   (`Kinds.NamedFromAbove`), the save that is allowed
+   (`Directory.AllowsSave`) and the save of a membership
+   (`Directory.AllowsMembershipSave`). Proved with it: a save only takes
+   away (`Directory.AllowsSave.applies`), the bound of each place that an
+   ownership field names binds an entity that is complete
+   (`Directory.AllowsEntityBounded.placeAllows_of_complete`,
+   `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`), and
+   statement 7 of contexts.md section 6
+   (`Directory.AllowsSave.heldIn_above_of_create`,
+   `Directory.AllowsSave.heldIn_above_of_renames`,
+   `Directory.AllowsSave.kept_or_above`). An update is of the stored
+   entity: one that changes the `id` is refused (`Directory.SameEntity`).
+   That rule is the specification's own. A remove of a record, and an
+   update that changes an ownership field of one, are placed from above
+   as a create is (statements 62 and 68: `Kinds.Moves`,
+   `Directory.AllowsSave.heldIn_above_of_moves`,
+   `Directory.AllowsOperationPlaced.heldIn_above_of_remove`). What is
+   proved of each is that the policy which allows it is held in a scope that
+   does not give the record's own kind, and that each pair of that scope is
+   of a kind which the record carries by another ownership field, with the
+   record's id for it, or is of a chosen kind that the context gives
+   (`Kinds.CarriedOrChosen`,
+   `Directory.AllowsSave.heldIn_carriedOrChosen_of_moves`,
+   `Directory.AllowsOperationPlaced.heldIn_carriedOrChosen_of_remove`).
+   Statements 62 and 68 say more: a policy that is held in the organisation
+   of a project, and for the record of an organisation or a user only a
+   policy that is held everywhere. The Lean gives that under two conditions.
+   The first is that the configuration has no chosen kind
+   (`Kinds.CarriedOrChosen.carries`,
+   `Directory.AllowsOperationPlaced.heldIn_nil_of_remove`). With one, a
+   policy that is held in a scope of that kind alone removes and moves the
+   record of a project, and removes that of an organisation, where the
+   context gives the scope. The second is that each record carries what the
+   statements take it to carry: the record of a project the organisation
+   alone, and the record of an organisation or a user no other ownership
+   field. Where the record of a project carries a user as well, the user's
+   own scope is a scope of the kinds that the record carries, and the user's
+   own policy creates, moves and removes the record with nothing held in the
+   organisation. Statement 31 keeps the kind `user` off what an organisation
+   owns, and the Lean does not require that of a configuration. And where
+   the record of a user carries an organisation, a role of that organisation
+   removes it. A record may name only a policy that is stored (statement
+   64), and a membership carries the whole scope of the actor that gains the
+   member (statement 67). Two rulings on writes are not stated yet: the
+   policy that a record names is tested again at each read (statement 65),
+   and the system's own save is filled and checked (statement 66). The part
+   reads sixteen points beyond the words of the rulings, and the
+   description of its pull request lists them.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

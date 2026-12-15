@@ -321,6 +321,13 @@ structure EntityKind where
   /-- Whether the kind is on the configuration's list of the kinds of entity
   that no request made with a bounded credential may write. -/
   closed : Bool := false
+  /-- Whether an empty `user` field of a new entity of this kind is filled
+  from the acting user. The setting is for a kind of entity that a user
+  alone owns. -/
+  fillsUser : Bool := false
+  /-- The fields by which a record of this kind names its policy and its
+  bound. -/
+  names : List String := []
   deriving DecidableEq, Repr
 
 namespace Kinds

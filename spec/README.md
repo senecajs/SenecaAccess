@@ -1405,10 +1405,10 @@ bob's reach for an issue, and that of a reach in which one actor is held
 in two scopes.
 
 This section states the rule for a request in a context. The next
-section states what limits a request beside it. One thing that bears on a
-request is not stated yet: nothing keeps an entity true to where it lies.
-Here an entity is read as it is given, and nothing completes its
-ownership fields or fills them from the context.
+section states what limits a request beside it. Both read an entity as it
+is given. [Saves](#saves) states what keeps an entity true to where it
+lies: a save completes the ownership fields of an entity, and fills those
+of a new one from the context.
 
 ## Bounds, the guard list and the system's own messages
 
@@ -1511,15 +1511,15 @@ state it yet.
 - An entity that names a project and an organisation other than the
   project's own.
 
-Each is untrue to where it lies. This part keeps no such entity out of
-the store. The part on writes does: an entity is saved only where it
-carries every kind of where it lies.
+Each is untrue to where it lies. The rule with bounds keeps no such
+entity out of the store. A save does: an entity is saved only where it
+carries every kind of where it lies ([Saves](#saves)).
 
 **The record of a new organisation or project.** Such a record names its
-own place, by its `id`. A new one has no record yet, so its create is
-refused in this part, whoever asks with an identification. The part on
-writes places such a create by the record's other ownership fields
-alone.
+own place, by its `id`. A new one has no record yet, so the rule with
+bounds refuses its create as the create of any entity, whoever asks with
+an identification. A save places such a create by the record's other
+ownership fields alone ([Saves](#saves)).
 
 **The kinds of entity that a bounded credential may not write.** The
 bound of a credential holds only while no request that it allows can
@@ -1649,9 +1649,313 @@ organisation, a member of staff who acts as a user, a guard list, and the
 system's own load. It also shows an entity that names a place and lies
 outside its scope, and the create of the record of a new project.
 
-Writes are not stated yet. A write that names a policy or a bound is
-checked here as any other write is, and nothing says who may make one.
-Nothing completes the ownership fields of an entity either.
+## Saves
+
+The rule with the guard list and the bounds takes an entity as it is
+given. A save does not. It stores an entity that the plugin has filled,
+and that entity is the one which is checked
+(`SenecaAccess/Saves.lean`). This section is for a request that carries
+an identification. The system's own saves are not stated.
+
+### An entity carries every kind of where it lies
+
+The ownership fields of an entity name actors, which are its owners
+(`Kinds.owners`). An issue with `org_id: acme` and
+`project_id: website` names the organisation and the project. The record
+of each owner gives a scope. On each save, each empty ownership field is
+filled with the id that those scopes give its kind
+(`Directory.completion`), and a value that the entity has is kept. The
+save is refused unless the result is complete (`Directory.Complete`):
+each owner has a record, and the entity carries each pair of the scope of
+that record. So a save is refused in three cases.
+
+- A field differs from what a record gives
+  (`Directory.not_complete_of_differs`).
+- An owner has no record (`Directory.not_complete_of_no_record`).
+- The kind of entity has no field for a kind that a record gives
+  (`Directory.not_complete_of_no_field`).
+
+The records are read once. A field that is filled may name an actor
+whose record gives more. The result is then not complete, and the save is
+refused, so nothing is stored half filled. A complete entity is filled
+with nothing (`Directory.completion_of_complete`). The records leave no
+choice: a complete entity that keeps the values of another agrees with
+the completion of the other wherever that has a value
+(`Directory.Complete.agrees`).
+
+A complete entity lies in the scope of each of its owners
+(`Directory.Complete.liesIn_owner`). So the bound of each place that an
+ownership field of it names applies to it
+(`Directory.AllowsEntityBounded.placeAllows_of_complete`). The three
+sorts of entity that name a place and lie outside its scope
+([Bounds](#bounds)) each name the place by an ownership field. None of
+them is complete, and none is saved. The record of an organisation or a
+project names one place more, its own, by its `id`. The section on
+records below says what holds of that place.
+
+### A create is filled, and then checked
+
+Each empty ownership field of a new entity is filled from the completed
+context, before the records are read (`Directory.fillFrom`,
+`Directory.toStore`). `user_id` is filled from the acting user only
+where the kind of entity is configured to say so
+(`EntityKind.fillsUser`). The setting is for the kinds of entity that a
+user alone owns. A value that the client gives is kept
+(`Directory.toStore_of_isSome`), and must still lie within the context: a
+create is refused where the client gives an ownership field an id that
+differs from the one which the context gives its kind
+(`Directory.not_allowsSave_create_of_differs`,
+`Directory.within_fill_iff`). The entity as it will be stored is the one
+that is checked.
+
+An update is not filled from the context. Its empty ownership fields are
+filled from the records alone.
+
+### The record of an organisation, a project or a user
+
+An entity that is the record of an actor carries the actor's kind by its
+own `id` (`EntityKind.recordOf`). So the record of the project `website`
+lies in the scope of the project, and a role of the project that may save
+there could give the project another policy. The rulings close that. Such
+a record is created from above, and its policy and its bound are named
+from above.
+
+- A create is checked with the record placed by its other ownership
+  fields alone (`EntityKind.above`, `EntityKind.placedFor`).
+- So is an update that changes a field which names a policy or a bound.
+  The configuration lists those fields for each kind of entity
+  (`EntityKind.names`, `EntityKind.Renames`).
+- So is an update that changes an ownership field, which moves the record
+  (`Kinds.Moves`), and so is a remove. Both are ruled as well, after the
+  create and the fields that name a policy or a bound.
+- Any other update is checked with the record placed as itself, and so is a
+  load.
+
+The ownership fields are those of every kind that entities carry
+(`Kinds.ownershipFields`), whether or not the configuration has the kind of
+entity carry the kind. A directory that is read from the records
+(`Directory.ofRecords`) reads the scope of an actor from those fields of its
+record, and two records that agree on each of them give the actor the same
+scope (`Kinds.scope_congr`). So an update that is placed as the record
+itself changes no field from which such a directory reads the scope of its
+actor.
+
+Placed by its other ownership fields alone, the record carries its own kind
+by no field: for "within", for the policies in force and for the bounds. A
+create that is allowed is then allowed by the policy of an actor which the
+user's reach holds in a scope that does not give the record's own kind
+(`Directory.AllowsSave.heldIn_above_of_create`). So are an update that
+changes a naming field (`Directory.AllowsSave.heldIn_above_of_renames`), an
+update that changes an ownership field
+(`Directory.AllowsSave.heldIn_above_of_moves`) and a remove
+(`Directory.AllowsOperationPlaced.heldIn_above_of_remove`). That is
+statement 7 of contexts.md section 6, with the move and the remove beside
+the two writes that it names. So what a role of a project grants does not
+name the policy of that project: the write is allowed by a policy that is
+held above. No user's own policy lets the user choose it either: the user's
+own scope gives the kind `user`, so the actor is not the user
+(`Directory.ne_user_of_heldIn_of_not_gives`). The theorems are stated of a
+kind that the kind of entity carries by no ownership field, and that is not
+chosen. The kind that a record is the record of is one, unless the
+configuration has the record carry that kind by an ownership field as well.
+
+**In which scope such a write is held.** Each pair of the scope is of a kind
+that the record carries by another ownership field, with the id that the
+record has in that field, or is of a chosen kind and given by the completed
+context (`Kinds.CarriedOrChosen`,
+`Directory.AllowsEntityBounded.heldIn_carriedOrChosen`). That holds of a
+create, of an update that changes a naming field, of a move and of a remove
+(`Directory.AllowsSave.heldIn_carriedOrChosen_of_create`,
+`Directory.AllowsSave.heldIn_carriedOrChosen_of_renames`,
+`Directory.AllowsSave.heldIn_carriedOrChosen_of_moves`,
+`Directory.AllowsOperationPlaced.heldIn_carriedOrChosen_of_remove`). For a
+move there are two scopes: one of the record as it is stored, and one of the
+record as it will be stored. In a configuration with no chosen kind, each
+pair is of a kind that the record carries (`Kinds.CarriedOrChosen.carries`).
+So where no kind is chosen and the record of a project carries the
+organisation alone, the write is allowed by a policy that is held in the
+record's organisation, or everywhere: for a move, one for the old
+organisation and one for the new.
+
+Neither condition can be left out. With a chosen kind, a policy that is held
+in a scope of that kind alone removes the record of a project and moves it,
+where the context gives the scope: the policy is held in no organisation.
+And where the configuration has the record of a project carry `user` beside
+the organisation, a user's own scope is a scope of the kinds that the record
+carries. Where the user's own policy grants the write, the user creates a
+project record that carries the user's id in an organisation of which the
+user's reach holds no actor, moves it and removes it. It is the scope rule's
+answer for any entity that carries `user` beside another kind, and statement
+31 of the plan keeps the kind `user` off what an organisation owns for that
+reason. Nothing here requires that of a configuration.
+`SenecaAccess/SavesExamples.lean` has both cases, under "A record that
+carries a user beside its organisation" and "With a chosen kind".
+
+**An update is of the stored entity** (`Directory.SameEntity`). An update
+gives the entity as the store holds it, and the entity that the client
+would make of it. The entity as it will be stored has the `id` of the
+stored one, so an update that gives the entity another `id` is refused
+(`Directory.not_allowsSave_update_of_id_differs`). Without that, the
+naming fields could be left alone and the `id` changed. A user with a
+role in each of two organisations could store the record of one under the
+`id` of the other, and the second organisation would have the policy and
+the bound that the first record names, with nothing held above. Seneca's
+entity interface gives a client no way to change the `id` of a stored
+entity, so the rule refuses nothing that a client can ask through it.
+
+**Why a move and a remove are placed from above.** Each theorem of this
+section is of one save. Placed as the record itself, a move would let saves
+that are each allowed end where one save is refused. Take a user with a role
+of the project `website` of `acme` and a role of `initech`, and nothing
+above the project. She moves the record to `initech`, names its policy
+there, from above, and moves it back. The project of `acme` then has a
+policy that nobody above it named. A remove, a create in `initech` and a
+move back end the same way. Where the record of a project may hold a
+`user_id`, a role of the project alone is enough: the user adds her own
+`user_id`, names the policy by her own policy, and takes the field off
+again. Placed from above, the first step of each is refused. An update that
+is allowed keeps the `id`, and either keeps each naming field and each
+ownership field or is allowed from above
+(`Directory.AllowsSave.kept_or_above`). So each write that creates the
+record of a place, removes it, moves it, or names its policy or its bound is
+allowed by a policy that is held above, at each end. That is what the
+theorems give towards a sequence of saves. Nothing here states what the
+store holds after a save, so no theorem is of a sequence.
+
+Placed as itself, a complete record still lies in the scope of each of its
+owners, and the bound of each of those places binds it, where the record's
+own kind is carried by no ownership field
+(`Directory.Complete.liesIn_owner_placed`,
+`Directory.AllowsEntityBounded.placeAllows_of_complete_placed`). Its own
+place is another matter. Nothing here ties the record to the scope that the
+directory gives its own actor. Placed from above, the record lies outside
+that scope. So the bound of a project does not bind the move or the remove
+of the project's record, as it does not bind the write that names the bound.
+The bounds of the places above the project do.
+
+The record of an organisation has no other ownership field, and neither has
+the record of a user that lies in no organisation. Placed by its other
+ownership fields alone, such a record carries nothing. In a configuration
+with no chosen kind, only a policy that is held everywhere creates it, names
+its policy or its bound, gives it an ownership field, or removes it
+(`Directory.AllowsSave.heldIn_nil_of_create`,
+`Directory.AllowsSave.heldIn_nil_of_renames`,
+`Directory.AllowsSave.heldIn_nil_of_moves`,
+`Directory.AllowsOperationPlaced.heldIn_nil_of_remove`). With a chosen
+kind, a policy that is held in a scope of that kind alone does as much,
+where the context gives the scope: the examples have a region whose policy
+removes the record of an organisation and creates one.
+
+**A record names only a policy that lies above it**
+(`Kinds.NamedFromAbove`). Each field that names a policy or a bound names
+a stored policy, and the record carries, by its other ownership fields,
+every pair that the stored policy carries. The record of the project
+`website` of `acme` may name a policy that carries `org_id: acme`, or one
+that carries no field. It may not name a policy that carries its own
+project. The record of an organisation has no other ownership field, so
+the policy and the bound that it names carry none. A field that names a
+policy which is not stored refuses the save. The pairs that each stored
+policy carries are an argument, a function of the policy's id: how the
+store is read for them is not stated.
+
+A stored policy lies no lower than a record that names it. Take a stored
+policy that, as an entity, carries no pair but those which that function
+gives for its id. An actor whose policy is in force for the stored policy
+is in force for each record that names it, placed by its other ownership
+fields alone (`Directory.InForce.of_namesAbove`). So nobody's policy is
+in force for the stored policy and out of force for the write that names
+it. Whether that policy grants either write is for the policy.
+
+### Allowed
+
+A save is a create or an update (`Save`). It is allowed
+(`Directory.AllowsSave`) when four things hold of the entity as it will
+be stored.
+
+- It is complete.
+- Each field of it that names a policy or a bound names a stored policy
+  that lies above it.
+- The operation that the save is, placed as the last section has it, is
+  allowed with the guard list and the bounds
+  (`Directory.AllowsOperationPlaced`).
+- Where the save is an update, it has the `id` of the stored entity
+  (`Directory.SameEntity`).
+
+A save only takes away. One that is allowed is allowed, on the entity as
+it will be stored, by the policy that applies
+(`Directory.AllowsSave.applies`). No request made with a bounded
+credential saves a kind of entity on the configuration's list
+(`Directory.not_allowsSave_of_barred`). A new membership never takes a
+save away (`Directory.AllowsSave.mono`), and a kept copy that covers the
+reach gives the same answer (`Directory.allowsSave_withMemberships`).
+
+### Memberships
+
+A membership is an entity that carries the ownership fields of the actor
+which gains the member, and no other (`Directory.CarriesScopeOf`). A
+chosen kind of that actor's scope is carried by no entity, and is left
+out: a membership of a duty of `acme` carries the organisation alone.
+The save of a membership is allowed when the membership as it will be
+stored carries those fields, and the save is allowed as the save of any
+entity is (`Directory.AllowsMembershipSave`). How a membership names the
+actor that gains the member is not stated, so that actor is an argument.
+
+So the write of a membership is checked where the joined actor lies. Such
+an entity lies in a scope exactly where each pair of the scope is of a
+carried kind and is a pair of the actor's scope, or is of a chosen kind
+and is given by the completed context
+(`Directory.CarriesScopeOf.liesIn_iff`,
+`Directory.AllowsMembershipSave.heldIn`).
+
+"The ownership fields of the actor" are read here as the actor's scope.
+The scope of an organisation, a project or a user gives that actor
+itself. So the membership of the organisation `acme` carries
+`org_id: acme`, and the membership of the project `website` carries the
+organisation and the project. A role that is held in the organisation and
+may save a membership there adds a member to the organisation itself, and
+a role of a project adds one to the project. The first ruling's words are
+"where the joined actor lies", and a later one has the membership carry
+the whole scope of the actor.
+
+"No other" matters. A create is filled from the context, so in the
+context of a project a new membership is stored with the project. As the
+membership of a role of the organisation it is then refused. Without the
+condition, a role of the project that may save in the project would add
+a member to a role of the organisation.
+
+A group with no scope carries nothing
+(`Directory.CarriesScopeOf.carries_nothing`). An entity that carries
+nothing is allowed only by a policy that is held in a scope of chosen
+kinds which the completed context gives
+(`Directory.AllowsEntityIn.heldIn_chosen_of_carries_nothing`). In a
+configuration with no chosen kind, that is a policy which is held
+everywhere, as the ruling has it
+(`Directory.AllowsEntityIn.heldIn_nil_of_carries_nothing`). With a chosen
+kind it need not be: a policy that is held in a scope of chosen kinds
+alone is in force for such an entity where the context chooses them.
+
+`SenecaAccess/SavesExamples.lean` makes saves among the actors of
+`SenecaAccess/ContextExamples.lean`: an issue that is filled from the
+records and from the context, a profile that is filled from the acting
+user, a task of a project whose record names a user, the record of a new
+project, a record that names a policy, an update that gives a record the
+`id` of another, the move of a project to another organisation, the remove
+of its record, a user who may not name her own policy or move her own
+record, and the memberships of a role of a project, of a role of an
+organisation, of an organisation, of a project and of a group with no scope.
+
+Some of what bears on a save is not stated. The system's own saves are not.
+A remove is not a save, and neither is a load: each is checked as the
+operation that it is, placed as this section has it
+(`Directory.AllowsOperationPlaced`). An update is given the stored entity:
+that the store holds it
+under the `id` is for the plugin, which reads it by the `id` that the
+client sends. Which of the two a save is, is given as well: that a create
+is of an `id` which the store does not hold is for the plugin too.
+Nothing ties a stored membership to the memberships of the directory, or
+a stored policy to the policy that its actor owns. And nothing says that
+every stored entity was saved so: an entity that was written before the
+plugin was installed, or behind its back, is outside what is proved.
 
 ## The plain check and faster methods
 
@@ -1974,6 +2278,18 @@ organisation that the memberships give her.
 | With the guard list and the bounds, a new membership never takes access away, and a kept copy that covers the reach gives the same answers | `Directory.AllowsEntityBounded.mono`, `Directory.AllowsOperationBounded.mono`, `Directory.mem_visibleBounded_mono`, `Directory.AllowsMessageBounded.mono`, `Directory.allowsEntityBounded_withMemberships`, `Directory.allowsOperationBounded_withMemberships`, `Directory.visibleBounded_withMemberships`, `Directory.allowsMessageBounded_withMemberships`, `Directory.guarded_withMemberships`, `Directory.entityBounds_withMemberships`, `Directory.messageBounds_withMemberships` |
 | Naming more in a context never allows, with the guard list and the bounds, an entity or an operation that was refused, where the context that names more is consistent and gives a chosen kind no more | `Directory.AllowsEntityBounded.of_more`, `Directory.AllowsOperationBounded.of_more` |
 | Among the scopes that records give, the places that a request names are all that can bind it | `Directory.mem_places_of_liesIn_ofRecords`, `Directory.mem_placesOf_of_messageLiesIn_ofRecords`, `Kinds.own_mem_scope`, `Kinds.mem_names_of_fieldOf_isSome` |
+| An entity is saved only where it carries every kind of where it lies: a field that differs from what a record gives, an owner with no record, or a kind with no field refuses. A complete entity is filled with nothing, and the records leave no choice: a complete entity that keeps the values of another agrees with the completion of the other wherever that has a value | `Directory.AllowsSave.complete`, `Directory.complete_iff`, `Directory.not_complete_of_differs`, `Directory.not_complete_of_no_record`, `Directory.not_complete_of_no_field`, `Directory.completion_of_complete`, `Directory.Complete.agrees`, `Kinds.fill_source` |
+| A save keeps each value that the client gives. A new entity that is filled lies within a consistent context exactly where each ownership field that the client gave agrees with the context, where the carried kinds have a field each. A create is refused where one differs | `Directory.toStore_of_isSome`, `Directory.completion_of_isSome`, `Directory.within_fill_iff`, `Directory.within_completion`, `Directory.not_allowsSave_create_of_differs` |
+| A save only takes away: one that is allowed is allowed by the policy that applies, on the entity as it will be stored. No request made with a bounded credential saves a kind of entity on the configuration's list | `Directory.AllowsSave.applies`, `Directory.not_allowsSave_of_barred` |
+| A complete entity lies in the scope of each of its owners, and the bound of each place that an ownership field of it names binds it: placed by its other ownership fields alone, and placed as itself where the kind that it is the record of is carried by no ownership field | `Directory.Complete.liesIn_owner`, `Directory.AllowsEntityBounded.placeAllows_of_complete`, `Directory.Complete.liesIn_owner_placed`, `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`, `Kinds.carriedId_above_of_ne`, `Kinds.ne_recordOf_of_carriedId_above` |
+| A create, a remove, an update that changes a field which names a policy or a bound, and an update that changes an ownership field, is allowed only by the policy of an actor that is held in a scope which does not give the record's own kind: a kind that the kind of entity carries by no ownership field, and that is not chosen. Such an actor is not the user, where the user's own scope gives the kind | `Kinds.not_liesIn_above_of_not_mem`, `Directory.AllowsEntityBounded.heldIn_above`, `Directory.AllowsSave.heldIn_above_of_create`, `Directory.AllowsSave.heldIn_above_of_renames`, `Directory.AllowsSave.heldIn_above_of_moves`, `Directory.AllowsOperationPlaced.heldIn_above_of_remove`, `Directory.ne_user_of_heldIn_of_not_gives` |
+| Each pair of that scope is of a kind that the record carries by another ownership field, with the id that the record has in that field, or is of a chosen kind and given by the completed context. For a move that holds of two scopes: one of the stored record, and one of the record as it will be stored. In a configuration with no chosen kind, each pair is of a kind that the record carries | `Kinds.CarriedOrChosen`, `Kinds.LiesIn.carriedOrChosen`, `Kinds.CarriedOrChosen.carries`, `Directory.AllowsEntityBounded.heldIn_carriedOrChosen`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_create`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_renames`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_moves`, `Directory.AllowsOperationPlaced.heldIn_carriedOrChosen_of_remove` |
+| An update that is allowed stores an entity with the `id` of the stored one, and an update that gives the entity another `id` is refused. An update that is allowed either keeps each field which names a policy or a bound, and each ownership field, or is allowed from above as the last row has it. Records that agree on each ownership field give an actor the same scope | `Directory.AllowsSave.sameEntity`, `Directory.not_allowsSave_update_of_id_differs`, `Directory.AllowsSave.kept_or_above`, `Directory.sameEntity_withMemberships`, `Kinds.scope_congr`, `Kinds.mem_ownershipFields`, `EntityKind.placedFor_update_of_renames`, `EntityKind.placedFor_update_of_moves`, `EntityKind.placedFor_update_of_kept` |
+| In a configuration with no chosen kind, only a policy that is held everywhere creates a record with no other ownership field, names its policy or its bound, gives it an ownership field, or removes it | `Directory.AllowsSave.heldIn_nil_of_create`, `Directory.AllowsSave.heldIn_nil_of_renames`, `Directory.AllowsSave.heldIn_nil_of_moves`, `Directory.AllowsOperationPlaced.heldIn_nil_of_remove`, `Kinds.carriedId_above_of_carries_nil` |
+| An actor whose policy is in force for a stored policy is in force for each record that names it from above, placed by its other ownership fields alone, where the stored policy, as an entity, carries no pair but those that are given for its id | `Directory.InForce.of_namesAbove`, `Kinds.namedFromAbove_iff` |
+| An entity that carries the ownership fields of an actor lies in a scope exactly where each pair of the scope is of a carried kind and is of the actor's scope, or is of a chosen kind that the completed context gives. A membership is saved by a policy that is held in such a scope, where its kind of entity is the record of no actor | `Directory.CarriesScopeOf.liesIn_iff`, `Directory.AllowsMembershipSave.heldIn`, `Directory.carriesScopeOf_iff` |
+| The membership of an actor with the empty scope carries nothing. An entity that carries nothing is allowed only by a policy that is held in a scope of chosen kinds which the completed context gives, and in a configuration with no chosen kind by one that is held everywhere | `Directory.CarriesScopeOf.carries_nothing`, `Kinds.LiesIn.chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_nil_of_carries_nothing` |
+| A new membership never takes a save away, and a kept copy that covers the reach gives the same answer for a save | `Directory.AllowsSave.mono`, `Directory.allowsSave_withMemberships` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -2068,28 +2384,30 @@ anything beyond Lean's three standard axioms: `propext`,
   them that has it. A derived value is read from the facts about the
   entity alone.
 - Permissions on individual fields are not covered.
-- Whose policies a user holds is stated, and which of them are in force
-  for a request: the reach of the user, the operation context, where an
-  entity or a message lies, and the policies in force for it. The policy
-  that applies is not the answer to a request, and neither is the rule
-  in a context alone: the guard list and the bounds are stated as well
-  (`Directory.AllowsOperationFrom`, `Directory.AllowsMessageFrom`). That
-  is not yet the whole of it. An entity is read as it is given: nothing
-  completes its ownership fields, fills them from the context, or says
-  that an entity carries the whole of where it lies. A write that names a
-  policy or a bound is checked as any other write is. The identification
-  is an argument: how a request is identified, and that the bound which a
-  check is given is the one that the credential carries, are not stated.
-  Nor is it stated that the saves which an action makes carry the
-  identification of the request that caused them. The context reaches
-  a check of one policy as system values, and that is stated as a
-  condition (`Kinds.Placed`): that the core writes them so, and how the
-  context reaches the core, is not stated. Nor is it stated that the
-  facts about the actor which a check is passed are those of the user
-  whose reach is read. How a kept copy of a reach is kept as memberships
-  and records change is not stated either. A configuration of kinds is
-  not checked: that it is well named (`Kinds.WellNamed`) is a condition
-  of the theorems that need it.
+- Whose policies a user holds is stated, and which of them are in force for
+  a request: the reach of the user, the operation context, where an entity
+  or a message lies, and the policies in force for it. The policy that
+  applies is not the answer to a request, and neither is the rule in a
+  context alone: the guard list and the bounds are stated as well
+  (`Directory.AllowsOperationFrom`, `Directory.AllowsMessageFrom`), and so
+  is a save: what it stores, and how it is checked (`Directory.AllowsSave`).
+  That is not yet the whole of it. The system's own saves are not stated,
+  and neither is it stated that every stored entity was saved so. The policy
+  that a record names is checked when the record is saved, and not again
+  when it is read. How a membership names the actor that gains the member,
+  which pairs a stored policy carries, and the stored entity of an update,
+  are arguments. The identification is an argument: how a request is
+  identified, and that the bound which a check is given is the one that the
+  credential carries, are not stated. Nor is it stated that the saves which
+  an action makes carry the identification of the request that caused them.
+  The context reaches a check of one policy as system values, and that is
+  stated as a condition (`Kinds.Placed`): that the core writes them so, and
+  how the context reaches the core, is not stated. Nor is it stated that the
+  facts about the actor which a check is passed are those of the user whose
+  reach is read. How a kept copy of a reach is kept as memberships and
+  records change is not stated either. A configuration of kinds is not
+  checked: that it is well named (`Kinds.WellNamed`) is a condition of the
+  theorems that need it.
 - The pinned policy is proved to be the rule only where no scope that an
   actor of the reach is held in gives a kind the id `*`: an id that a
   record carries, the acting user's own, or the own id of an actor of a
@@ -2097,10 +2415,11 @@ anything beyond Lean's three standard axioms: `propext`,
   Until it is, the rule itself is the answer there, and the pinned policy
   with its guard is not built for such a reach
   (`Directory.AllowsEntityPinned`, `Directory.AllowsMessagePinned`).
-- Four rulings of the maintainer are not stated here yet, and this page
-  states an earlier reading in the place of each.
+- Six rulings of the maintainer are not stated here yet. This page states
+  an earlier reading in the place of each of the first five, and nothing
+  in the place of the last.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 55, 56, 58 and 63.
+  them as its statements 55, 56, 58, 63, 65 and 66.
   - A message's own ids are to be compared with the context as it was
     sent. This page compares them with the completed context
     (`Kinds.Repeats`).
@@ -2117,13 +2436,21 @@ anything beyond Lean's three standard axioms: `propext`,
     bound of every place that the records of those places give. This
     page applies the bound of a place to what lies in its scope
     (`Directory.entityBounds`).
+  - The policy that a record names is to be tested again at each read. A
+    record that names a policy which its fields from above do not give is
+    to hold no policy, and a bound so named is to refuse. This page tests
+    the name when the record is saved (`Kinds.NamedFromAbove`).
+  - The system's own save is to be filled, and refused where what would
+    be stored is not complete. This page does not state the system's own
+    saves.
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
   out, where it is kept and how its versions follow each other are outside
-  this spec. Two things are not stated here: that the user whose id fills
-  an open value is the one whose record a check is given, and who may
-  write a stored policy.
+  this spec. It is not stated that the user whose id fills an open value
+  is the one whose record a check is given. A stored policy is saved as
+  any entity is ([Saves](#saves)), and the specification gives it no kind
+  of entity of its own.
 - A prepared policy is stated as routers and as what is asked of them. The
   routers are those of patrun's definition, which are given no globs and
   no intervals. How long an implementation keeps a prepared policy, under
@@ -2255,8 +2582,9 @@ are written. So it can be defined where the two policies can
   decision procedure and accepts the answer only if it is the one stated.
   So is each one in `SenecaAccess/PreparedExamples.lean` that does not ask
   `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
-  `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`
-  and `SenecaAccess/BoundsExamples.lean` that walks no memberships.
+  `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`,
+  `SenecaAccess/BoundsExamples.lean` and `SenecaAccess/SavesExamples.lean`
+  that walks no memberships.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -2264,10 +2592,11 @@ are written. So it can be defined where the two policies can
   router is proved in the same way: `collect` sorts what it gives, and
   `decide` does not unfold the sort. So is an example of
   `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`,
-  `SenecaAccess/PinnedExamples.lean` or `SenecaAccess/BoundsExamples.lean`
-  that walks the memberships, which is more than `decide` unfolds within
-  that depth. Three examples of the first file, two of the second, seven
-  of the third and two of the fourth apply a theorem instead.
+  `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`
+  or `SenecaAccess/SavesExamples.lean` that walks the memberships, which
+  is more than `decide` unfolds within that depth. Three examples of the
+  first file, two of the second, seven of the third, two of the fourth
+  and five of the fifth apply a theorem instead.
 
 ## Checking the spec
 
@@ -2294,4 +2623,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
