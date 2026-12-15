@@ -667,6 +667,10 @@ not apply IAM, so this was not run.
   the plain check's list, or the next part of it. A second theorem says when
   a plan exists, in terms of the declared keys and the fixed pairs, so that
   a policy can be tested against a store's indexes before it is used.
+  Both are stated, for a whole list (`Keys.list_eq_some`,
+  `Keys.plan_isSome_iff`, `SenecaAccess/Keyed.lean`). The next part of a
+  list waits for the step on limits, and an index that trails its table for
+  question 4.
 
 ## 14. Questions this raises
 

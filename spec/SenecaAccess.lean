@@ -20,6 +20,8 @@ import SenecaAccess.Pinned
 import SenecaAccess.Bounds
 import SenecaAccess.Saves
 import SenecaAccess.Reads
+import SenecaAccess.Condition
+import SenecaAccess.Keyed
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -30,6 +32,8 @@ import SenecaAccess.PinnedExamples
 import SenecaAccess.BoundsExamples
 import SenecaAccess.SavesExamples
 import SenecaAccess.ReadsExamples
+import SenecaAccess.ConditionExamples
+import SenecaAccess.KeyedExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -109,6 +113,10 @@ The modules, in reading order:
 * `SenecaAccess.Reads`: what a request in a context reads of an entity, with the guard list
   and the bounds, the entity cut down to those keys for an entity, an operation and a list,
   and what the check of an update reads of the stored entity.
+* `SenecaAccess.Condition`: a condition of one entity, sound and exact, the condition that a
+  store is sent, and the store's contract for conditions of stored fields.
+* `SenecaAccess.Keyed`: a store that reads by key, its declared keys, the plan of a list,
+  and the list that is refused.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -127,6 +135,11 @@ The modules, in reading order:
   that name a policy, and memberships.
 * `SenecaAccess.ReadsExamples`: a policy that names a field and a record, issues cut down to
   the keys that it reads, shorter lists, and the stored record of an update cut down.
+* `SenecaAccess.ConditionExamples`: conditions on four issues, the condition that a store
+  with fewer abilities is sent, the list after the final check, and stores that do not keep
+  the contract.
+* `SenecaAccess.KeyedExamples`: a table of issues with its indexes, the plan of a list, a
+  list that is refused, and a list with the application's query.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

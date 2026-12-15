@@ -467,13 +467,27 @@ two yet, statements 65 and 66. Two are for step 7: statements 69 and 70.
   placed from above, and reads the ownership fields of the kind so placed
   (`Directory.allowsOperationPlaced_remove_onlyKeys`). It is the third
   step of section 8. Caches rest on it too.
+- The store and conditions are stated: a condition of one entity, sound and
+  exact, what a store declares that it can test, the condition that it is
+  sent, and its contract (`Condition`, `Condition.Sound`, `Abilities`,
+  `Store.sent`, `Store.Keeps`). Statement 49 rules that a store declares
+  what it can test, and that a condition is made weaker for a store that
+  cannot make a test. How it is made weaker, and the contract, are proposed.
+  A sound condition of stored fields changes no list (`Store.filter_read`),
+  and the condition of a context is sound
+  (`Directory.sound_withinCondition`). For a store that reads by key,
+  statement 17 rules that a list which cannot be planned on declared keys is
+  refused before anything is read. The Lean plans one read by key for each
+  clause, as dynamodb.md section 5 proposes, and refuses a list where a
+  clause has no index that can serve it (`Keys.plan`, `Keys.list`). A list
+  that is not refused is the plain check's list (`Keys.list_eq_some`). It is
+  the fifth faster method that the specification states, and the fourth step
+  of section 8.
 
-One thing is absent, and this plan adds it. A rule for a write was absent
-as well, and so were bounds, and a theorem on what an answer reads of an
-entity's fields.
-
-- Nothing says how the store selects the list that `Policy.visible` is
-  given. The store is not modelled at all.
+What was absent when this plan was written is now stated: a rule for a
+write, bounds, a theorem on what an answer reads of an entity's fields, and
+the store. What a store is sent for a policy is the policy's condition,
+which is step 5 of section 8.
 
 ## 3. The model to add
 
@@ -974,7 +988,14 @@ How a condition is made weaker is proposed. A store with no "or" is sent
 one query for each part, or only the pairs that all parts share, or "one
 of" where the parts differ in one field alone. A store with no "not" is
 sent the condition without its exclusions. The specification is to prove
-once that each weaker condition is sound.
+once that each weaker condition is sound. It does
+(`Condition.weaken_weaker`, `Store.filter_readParts`,
+`Condition.shared_weaker`, `Condition.holds_any_and_equals_iff`), and it
+proves that any sound condition of stored fields which the store can test
+changes no list (`Store.filter_test`). Of "one of" where the parts differ in
+one field alone it proves that the two conditions are one, and states
+nothing that rewrites a condition so. What its own way sends is not always
+the strongest condition that the store can test.
 
 A weaker condition reads more. On a store that reads by key and charges for
 every item read, that is a cost, and at the far end it is a scan of a table.
@@ -987,6 +1008,24 @@ difference: a stored null, a list and a set count as present. It also finds
 that an index there can trail the table by a moment, which the contract has
 to state, and that an index serves a clause only where it holds every entity
 that the clause can match.
+
+The specification states this section as its fourth step
+(`SenecaAccess/Condition.lean`, `SenecaAccess/Keyed.lean`). The entities
+that the application's query matches are a list there, a store's reading of
+a condition is a test of one entity (`Store.test`), and the contract is its
+first point, asked for the conditions that name stored fields alone
+(`Store.Keeps`, `Condition.WellNamed`). The second and third points are what
+it takes to keep the contract, for a store that makes "and", "or" and "not"
+as the specification does (`Tests.NoStricter`, `Store.keeps_ofTests`,
+`Store.keeps_ofTests_iff_exact`). That a stricter test breaks the contract,
+and a looser one under "not", is shown by an example of each
+(`SenecaAccess/ConditionExamples.lean`). Of the fourth it is proved only
+that "has no value, or is not" is "not", as the specification reads the two
+(`Condition.holds_not_equals_iff`): no store of that sort is stated, and
+nothing sends it that condition. A query in the store's own language is not
+stated, and neither is an index that trails its table: a table and its
+indexes are one state there. The description of the step's pull request says
+what else the step takes beyond the rulings.
 
 ## 8. The Lean, in order
 
@@ -1186,7 +1225,23 @@ as it is.
    theorem that a sound condition changes no list. For a store that reads by
    key: declared keys, a plan as a list of keyed reads, "refused" as an
    outcome, and the theorem that a plan that answers gives the plain check's
-   list. dynamodb.md section 13 has the statement.
+   list. dynamodb.md section 13 has the statement. The step is done: a
+   condition and what satisfies it (`Condition`, `Condition.Holds`), sound,
+   exact and weaker (`Condition.Sound`, `Condition.Exact`,
+   `Condition.Weaker`), what a store declares and the condition that it is
+   sent (`Abilities`, `Condition.weaken`), the contract (`Store.Keeps`), and
+   the theorem (`Store.filter_read`), for the list of one policy, for a list
+   in a context and for a list with the guard list and the bounds. The
+   condition of a context is stated with it (`Kinds.withinCondition`,
+   `Directory.sound_withinCondition`). For a
+   store that reads by key: the declared keys (`Index`, `Keys`), the index
+   that can serve a clause (`Keys.canServe`), the plan (`Keys.plan`), the
+   list that is refused (`Keys.list_eq_none_iff`), the theorem that a list
+   which is not refused is the plain check's list (`Keys.list_eq_some`), and
+   the theorem that says when a plan exists (`Keys.plan_isSome_iff`). It
+   reads eighteen points beyond the words of the rulings, and the
+   description of its pull request lists them. An index that trails its
+   table is not stated.
 5. **The policy's condition.** Known and unread facts, the condition of a
    pattern, a permission and a policy, soundness, the three outcomes, the
    "smallest" theorem for the stated policies, and the answer before a read.

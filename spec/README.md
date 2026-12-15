@@ -2001,14 +2001,16 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-Four faster methods are stated here. The pinned policy of a reach is
+Five faster methods are stated here. The pinned policy of a reach is
 under [The pinned policy](#the-pinned-policy), beside the rule that it
 answers for: it merges the policies of a reach once, where the plain
 check finds the policies in force for each entity in its turn. The bound
-of a credential is pinned and merged in the same way. The other three
-follow: the prepared policy, a kept copy of a user's reach, and an entity
-that is read at the fields which a check asks. A plan for the others, and
-for the ownership fields they rest on, is in
+of a credential is pinned and merged in the same way. The other four
+follow: the prepared policy, a kept copy of a user's reach, an entity
+that is read at the fields which a check asks, and a condition that the
+store is sent with the query. A store that reads by key answers that one
+by a plan of reads. A plan for the others, and for the ownership fields
+they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
@@ -2291,6 +2293,246 @@ every stored policy at once. Which bounds apply is read from the ownership
 fields of the entity. So it is not known before the entity is read, and no
 theorem gives the keys of the bounds from the configuration alone.
 
+### A condition that the store is sent
+
+The plain check of a list reads every entity that the application's query
+matches. A store can be sent a condition with the query, so that it reads
+fewer (`SenecaAccess/Condition.lean`).
+
+A **condition** is a test of one entity. It has eight forms: every entity
+satisfies it, no entity does, a field equals a value, a field is one of some
+values, a field has a value, and "and", "or" and "not" of conditions
+(`Condition`, `Condition.Holds`). A test on a field that has no value fails,
+and "not" of that test passes. A value of one type is never equal to a value
+of another. A condition reads an entity at the fields that it names, and at
+nothing else (`Condition.holds_congr`). It names a field by any text. It is
+a condition **of stored fields** when each field that it names is a field
+name by the grammar of [Keys](#keys) (`Condition.WellNamed`). Such a
+condition tests the fields of the entity that is checked, and no field of a
+record that is passed with it.
+
+A condition is **sound** for a check when every entity that the check allows
+satisfies it, and **exact** when the entities that satisfy it are those that
+the check allows (`Condition.Sound`, `Condition.Exact`). Each is stated as
+well among the entities that the application's query matches
+(`Condition.SoundOn`, `Condition.ExactOn`). One condition is **weaker** than
+another when every entity that satisfies the other satisfies it, and a
+condition that is weaker than a sound one is sound (`Condition.Weaker`,
+`Condition.Sound.weaker`).
+
+Each store declares what it can test: "one of", "or" and "not"
+(`Abilities`). That is statement 49 of plan.md section 1. A condition that
+the store cannot test is made weaker before it is sent (`Condition.weaken`,
+`Store.sent`).
+
+- "One of" becomes an "or" of equalities where the store tests "or", and
+  otherwise the test that the field has a value.
+- An "or" that the store cannot test becomes a condition that every entity
+  satisfies.
+- A "not" that the store cannot test becomes one as well.
+
+Under a "not" it goes the other way. A test that the store cannot make
+becomes one that no entity passes, so that the "not" of it is weaker, and
+not stronger. The condition that is sent is one that the store can test
+(`Condition.fits_weaken`), and it is weaker than the condition
+(`Condition.weaken_weaker`), so it is sound where the condition is
+(`Condition.Sound.weaken`). It is of stored fields where the condition is
+(`Condition.WellNamed.weaken`). A condition that the store can test is sent
+as it is (`Condition.weaken_of_fits`, `Store.sent_of_fits`).
+
+What is sent is not always the strongest condition that the store can test.
+`SenecaAccess/ConditionExamples.lean` has two cases. "One of" a single
+value, for a store with neither "one of" nor "or", is sent as "has a value",
+though the store can test the equality. An "or" of two values of one field,
+for a store with "one of" and no "or", is sent as a condition that every
+entity satisfies, though the store can test "one of" the two. Statement 5 of
+plan.md section 1 has a list select the smallest superset of entities from
+the store. What is smallest is not stated here: it waits for the condition
+of a policy.
+
+A store has its own reading of a condition (`Store`). It **keeps the
+contract** when, for every condition of stored fields that it can test, it
+gives every entity that satisfies the condition as this specification reads
+it. It may give more (`Store.Keeps`). Nothing is asked of it for a condition
+that names what is no field of the entity.
+
+**A sound condition changes no list.** Where the store keeps the contract,
+and the condition is of stored fields and is sound for the check, the
+entities that the store gives, each checked, are the entities that the
+application's query matches, each checked (`Store.filter_read`). The final
+check is never skipped. So a condition that is sound and not exact costs
+time, and changes no list. The theorem is stated for the list of one policy,
+for a list in a context, and for a list with the guard list and the bounds
+(`Policy.visible_read`, `Directory.visibleIn_read`,
+`Directory.visibleBounded_read`). Where the store makes the test of the
+condition that it is sent as this specification does, and that condition is
+exact for the check, what the store gives is already the list
+(`Store.read_eq_filter_of_exact`).
+
+The theorems are of entities as the rule reads them, and the rule tests no
+name. The check that is passed names tests every name, and is an error where
+one is wrong (`Policy.check`). An entity that the store does not give is
+never checked, so its error is never given.
+`SenecaAccess/ConditionExamples.lean` has two issues of which the second has
+a field with a wrong name. The plain check of the two is an error. The list
+that is read with a sound condition is not, since the store does not give
+the second. Statement 50 of plan.md section 1 has it so: parity is stated
+for a store in which every entity is well named. Where the names that are
+passed are well formed, the check that is passed names gives the rule's
+answer (`Policy.check_of_wellNamed`).
+
+How a condition is made weaker is proposed, and the theorem does not turn on
+it: any condition of stored fields that the store can test and that is sound
+changes no list (`Store.filter_test`). Two other ways to send a condition
+are stated, each with that theorem.
+
+- A condition is sent in parts, one read for each part (`Condition.parts`,
+  `Condition.holds_iff_parts`, `Store.readParts`, `Store.filter_readParts`).
+  An "or" at the top of a condition gives the parts of its two sides, and an
+  "and" at the top gives a part for each pair of the parts of its sides. The
+  condition that no entity satisfies has no part.
+- A store is sent what every part of the condition asks (`Condition.shared`,
+  `Condition.shared_weaker`, `Store.filter_read_shared`).
+
+Of a third way the conditions alone are stated: conditions that differ in
+the value of one field alone are one condition, with "one of" for the field
+(`Condition.holds_any_and_equals_iff`). Nothing here rewrites a condition
+so.
+
+What it takes to keep the contract is stated for a store that makes "and",
+"or" and "not" as this specification does, and has its own three tests of a
+field (`Tests`, `Store.ofTests`). Where none of the three is stricter than
+the specification's for a field name, and the store declares no "not", it
+keeps the contract (`Store.keeps_ofTests`): a looser test only gives more.
+Under "not" a looser test takes out an entity that the specification leaves
+in. A store of that shape that declares "not" and keeps the contract makes
+its test of equality, and its test that a field has a value, exactly as the
+specification does for a field name (`Store.equals_exact_of_keeps`,
+`Store.present_exact_of_keeps`). Where it declares "one of" as well, it
+keeps the contract exactly when each of its three tests is exactly the
+specification's for a field name (`Store.keeps_ofTests_iff_exact`).
+`SenecaAccess/ConditionExamples.lean` has two stores that do not keep the
+contract: one with a looser test of one field that declares "not", and one
+whose test of equality never passes. Each loses every issue that the plain
+check shows.
+
+A store in which a field with no value fails every test, "not" of one
+included, is outside that shape, and no reading of it is stated. What is
+proved for it is of conditions alone: "has no value, or is not" is "not", as
+this specification reads the two (`Condition.holds_not_equals_iff`,
+`Condition.holds_not_oneOf_iff`).
+
+A store's reading is taken here as a test of the entity as this
+specification reads it. A stored item can hold what the specification does
+not count as a value, and a store's own test can turn on that. One theorem
+is stated for such a store, of one read with one condition: where the store
+gives each item whose entity satisfies a sound condition, the entities of
+the items that it gives, each checked, are the list
+(`filter_map_filter_of_gives`). The theorems for a list in a context, and
+for a store that reads by key, are not stated in that form.
+
+The first condition is the context's. For each kind that the context names
+and the kind of entity carries, the ownership field equals the context's id
+(`Kinds.withinCondition`). An entity satisfies it exactly when it is within
+the context (`Kinds.holds_withinCondition_iff`). So it is sound for a
+request in that context (`Directory.sound_withinCondition`,
+`Directory.sound_withinCondition_bounded`). In a configuration that is well
+named it is a condition of stored fields
+(`Kinds.wellNamed_withinCondition`). So where the store keeps the contract
+and the configuration is well named, a list that is read with it is the
+plain check's list (`Directory.visibleIn_read_withinCondition`,
+`Directory.visibleBounded_read_withinCondition`). The condition of a policy
+is not stated yet.
+
+`SenecaAccess/ConditionExamples.lean` has four issues, one of them with no
+status. A condition that asks for "one of", "or" and "not" is sent whole to
+a store that tests all three. A store with no "or" is sent the part that
+stands beside the "or", and gives one issue more. Sent the condition in
+parts, the same store gives the two issues that satisfy it. A store whose
+test of the status passes every entity keeps the contract while it declares
+no "not". Sent "not closed", it gives all four issues, and the final check
+leaves the three that the plain check shows. With "not" declared, the same
+tests give none of the three. A store that holds a null under the status,
+and whose own test that an item has a status passes the null, gives one item
+more than this specification's test does, and the final check refuses it.
+
+### A store that reads by key
+
+Some stores read by key alone. A read names an index and gives each
+attribute of its partition key by equality, and the store charges for every
+entity that the read passes over. On such a store a weaker condition is not
+free, and at the far end it is a scan of a table. By statement 17 of plan.md
+section 1, a store that reads by key refuses a request that it cannot answer
+from a key, before anything is read (`SenecaAccess/Keyed.lean`).
+
+So the keys are declared for each kind of entity (`Index`, `Keys`): the
+indexes, the key of the table among them, each with the attributes of its
+partition key and of its sort key; the attributes that every entity of the
+kind is required to carry; and the values that a key can hold. An index
+holds an entity exactly where every key attribute of the index has a value
+that a key can hold (`Keys.holds`).
+
+A list is planned before anything is read. The condition comes as clauses,
+of which an entity that the check allows satisfies one. They are the parts
+of a condition (`Condition.parts`, `Condition.SoundOn.parts`). A **plan** is
+one read by key for each clause (`KeyedRead`, `Keys.plan`): an index, a key
+condition, and the clause as the filter. An index **can serve** a clause
+where it has a partition key, the clause fixes every attribute of that key,
+and each attribute of its sort key is fixed by the clause or required of
+every entity (`Keys.canServe`). A clause fixes a field by an equality at its
+top, or under an "and" at its top, with a value that a key can hold
+(`Condition.fixed`, `Keys.fixedValue`). The read is on the first declared
+index that can serve the clause (`Keys.readOf`). Its key condition gives the
+partition key, and the attributes of the sort key from the first, for as
+long as the clause fixes each (`Keys.keyOf`).
+
+Where some clause has no index that can serve it, the list is **refused**,
+and nothing is read (`Keys.plan_eq_none_iff`, `Keys.list_eq_none_iff`). A
+plan exists exactly when each clause has a declared index that can serve it
+(`Keys.plan_isSome_iff`). That is worked out from the declared keys and from
+the pairs that each clause fixes, so a policy can be tried against the keys
+of a store before it is used. Each read of a plan is keyed: it gives every
+attribute of the partition key of its index (`Keys.keyed_of_plan`). A clause
+that fixes no key has no index that can serve it. So a clause that every
+entity satisfies refuses a list, and the condition that no entity satisfies
+has no part, and so no read.
+
+**A list that is not refused is the plain check's list.** Where the store
+keeps the contract, a read that serves a clause and has a filter of stored
+fields gives every entity that satisfies the clause and carries each
+required attribute (`Keys.Carries`, `Keys.gives_of_serves`). So where the
+store keeps the contract, the filter of each read is of stored fields, every
+entity of the kind carries each required attribute, each clause is served by
+a read, and the clauses are sound together for the check, the entities that
+the reads give, each once and each checked, are the plain check's list
+(`Keys.filter_readPlan`). The filter of each read of a plan is its clause
+(`Keys.filter_mem_of_plan`). So a list that is not refused is the plain
+check's list where each clause is of stored fields (`Keys.list_eq_some`),
+and so is the list of a sound condition of stored fields that is planned by
+its parts (`Keys.list_parts_eq_some`). The theorem is stated for the list of
+one policy, for a list in a context, and for a list with the guard list and
+the bounds, each with the application's query as a test of what the reads
+give (`Keys.filter_readPlan_asked`, `Policy.visible_readPlan`,
+`Directory.visibleIn_readPlan`, `Directory.visibleBounded_readPlan`). As
+with a condition that is sent, the theorem is of entities as the rule reads
+them: parity with a check that tests names is for a store in which every
+entity is well named.
+
+The contract is asked of the store's reading of a filter alone. What an
+index holds, and which entities have the values of a key condition, are as
+this specification reads them.
+
+`SenecaAccess/KeyedExamples.lean` has a table of issues that is keyed by the
+organisation, with an index by the project and one by the assignee, which
+not every issue has. A clause that asks for an organisation is served by the
+table, and one that asks for an assignee by that index. An index whose sort
+key not every issue carries cannot serve a clause that does not fix it. A
+list of those two clauses reads four issues of five, each once, and shows
+three. A list with a clause that asks for the open issues is refused: no
+index is keyed by the status. Where the application asks for the open
+issues, its query is a test of what the reads give, and the list is the open
+issues, each checked.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -2421,6 +2663,22 @@ theorem gives the keys of the bounds from the configuration alone.
 | The same holds where the keys hold the ownership fields and each key that the policy of an actor of the user's reach reads, and with the guard list and the bounds each key that a bound reads which applies to an entity that is checked: for an entity, for an operation, and for a list, which is then the list, cut down. The system's own request reads what the policy that the configuration gives the system reads | `Directory.allowsEntityIn_onlyKeys`, `Directory.allowsOperationIn_onlyKeys`, `Directory.visibleIn_onlyKeys`, `Directory.allowsEntityBounded_onlyKeys`, `Directory.allowsOperationBounded_onlyKeys`, `Directory.visibleBounded_onlyKeys`, `Directory.allowsOperationFrom_onlyKeys` |
 | An update is allowed of a stored entity that is cut down as it is of the whole, where the keys hold `id`, each key that the policy of an actor of the user's reach reads, each key that a bound reads which applies to the stored entity as the update places it, the ownership fields of a kind that is not the record of an actor, and of the record of an actor the fields that place the update: each field that names a policy or a bound and each ownership field of the configuration. The same holds of the update of a membership | `Directory.allowsSave_update_onlyKeys`, `Directory.allowsMembershipSave_update_onlyKeys`, `EntityKind.renames_onlyKeys`, `Kinds.moves_onlyKeys`, `EntityKind.placedFor_update_onlyKeys`, `Kinds.ownership_id_or_field` |
 | The remove of a record is allowed of a stored record that is cut down as it is of the whole, where the keys hold the ownership fields of the kind as the remove places it from above, each key that the policy of an actor of the user's reach reads, and each key that a bound reads which applies to the record so placed. Where the kind of record carries its own kind by no field, those ownership fields are among the ownership fields of the kind | `Directory.allowsOperationPlaced_remove_onlyKeys`, `Kinds.ownership_above_subset`, `Kinds.fieldOf_above_of_ne` |
+| A condition reads an entity at the fields that it names, and at nothing else | `Condition.holds_congr` |
+| A condition that is weaker than a sound one is sound. Two conditions that are each sound are sound together, and a condition that is sound for a check is sound for one that allows no more. The condition that every entity satisfies is sound for every check. An exact condition is sound, and a condition that is sound or exact is so among any entities | `Condition.Sound.weaker`, `Condition.SoundOn.weaker`, `Condition.Sound.and`, `Condition.Sound.of_less`, `Condition.sound_always`, `Condition.Exact.sound`, `Condition.Sound.soundOn`, `Condition.Exact.exactOn`, `Condition.ExactOn.soundOn` |
+| The condition that a store is sent is one that the store can test, and it is weaker than the condition, so it is sound where the condition is. It is of stored fields where the condition is. A condition that the store can test is sent as it is | `Condition.fits_weaken`, `Condition.weaken_weaker`, `Condition.Sound.weaken`, `Condition.adapt_spec`, `Condition.fits_adapt`, `Condition.WellNamed.weaken`, `Condition.fields_adapt_subset`, `Condition.adapt_of_fits`, `Condition.weaken_of_fits`, `Store.sent_of_fits` |
+| An entity satisfies a condition exactly when it satisfies one of its parts, so the parts of a condition that is sound among some entities are sound together among them. What every part of a condition asks is weaker than the condition. Each part of a condition of stored fields is of stored fields, and so is what every part asks. A condition is weaker than an "or" of a list exactly when it is weaker than each condition of the list. Conditions that differ in the value of one field alone are one condition with "one of", and an "or" of equalities on one field is "one of". "Not" of a test of a value is "has no value, or is not" | `Condition.holds_iff_parts`, `Condition.holds_any_parts_iff`, `Condition.SoundOn.parts`, `Condition.shared_weaker`, `Condition.Sound.shared`, `Condition.WellNamed.of_mem_parts`, `Condition.WellNamed.shared`, `Condition.weaker_any_iff`, `Condition.holds_any_and_equals_iff`, `Condition.holds_any_equals_iff`, `Condition.holds_not_equals_iff`, `Condition.holds_not_oneOf_iff` |
+| **A sound condition changes no list.** Where the store keeps the contract, and the condition is of stored fields and is sound for the check among the entities that the application's query matches, the entities that the store gives, each checked, are those entities, each checked. That holds of the condition as it is sent, of any sound condition of stored fields that the store can test, of a condition that is sent in parts, and of what every part asks | `Store.filter_read`, `Store.filter_test`, `Store.filter_readParts`, `Store.filter_read_shared` |
+| The same for the list of one policy, for a list in a context, and for a list with the guard list and the bounds | `Policy.visible_read`, `Directory.visibleIn_read`, `Directory.visibleBounded_read` |
+| Where the store makes the test of the condition that it is sent as this specification does, and that condition is exact for the check, each among the entities that the application's query matches, what the store gives is the list | `Store.read_eq_filter_of_exact` |
+| A store that makes "and", "or" and "not" as this specification does keeps the contract where none of its three tests of a field is stricter than the specification's for a field name, and it declares no "not". It keeps it whatever it declares where its three tests are the specification's for a field name | `Store.keeps_ofTests`, `Store.keeps_ofTests_of_exact`, `Store.keeps_exact`, `Tests.test_of_holds`, `Tests.test_eq_holds`, `Tests.exact_exact` |
+| Where such a store declares "not" and keeps the contract, its test of equality and its test that a field has a value are exactly the specification's for a field name. Where it declares "one of" as well, it keeps the contract exactly when each of its three tests is | `Store.equals_exact_of_keeps`, `Store.present_exact_of_keeps`, `Store.oneOf_exact_of_keeps`, `Store.keeps_ofTests_iff_exact`, `Store.test_eq_holds_of_keeps` |
+| Whatever a store's test reads of a stored item: where the store gives each item whose entity satisfies a condition that is sound for the check, the entities of the items that it gives, each checked, are the entities of all the items, each checked | `filter_map_filter_of_gives` |
+| An entity satisfies the condition of a context exactly when it is within the context. So the condition is sound for a request in the context. In a configuration that is well named it is of stored fields, and where the store keeps the contract as well, a list that is read with it is the plain check's list | `Kinds.holds_withinCondition_iff`, `Directory.sound_withinCondition`, `Directory.sound_withinCondition_bounded`, `Kinds.wellNamed_withinCondition`, `Directory.visibleIn_read_withinCondition`, `Directory.visibleBounded_read_withinCondition` |
+| Whether an entity satisfies a condition can be computed, and whether a condition is of stored fields. So can whether a condition is sound or exact among some entities, where the check can, and whether an entity carries each required attribute | the `Decidable` instances for `Condition.Holds`, `Condition.WellNamed`, `Condition.SoundOn`, `Condition.ExactOn` and `Keys.Carries` |
+| An entity that satisfies a clause has each value that the clause fixes. Where the store keeps the contract, a read that serves a clause and has a filter of stored fields gives every entity that satisfies the clause and carries each required attribute | `Condition.holds_fixed`, `Keys.value_of_fixedValue`, `Keys.canKey_of_fixedValue`, `Keys.gives_of_serves` |
+| A plan exists exactly when each clause has a declared index that can serve it, and a list is refused exactly when some clause has none, whatever the store holds. Each read of a plan serves a clause, each clause is served by a read, each read is keyed, and the filter of each read is one of the clauses | `Keys.plan_isSome_iff`, `Keys.plan_eq_none_iff`, `Keys.list_eq_none_iff`, `Keys.plan_serves`, `Keys.plan_served`, `Keys.keyed_of_plan`, `Keys.filter_mem_of_plan`, `Keys.filter_of_readOf`, `Keys.canServe_iff`, `Keys.readOf_isSome_iff`, `Keys.serves_of_readOf` |
+| **A list that is not refused is the plain check's list.** Where the store keeps the contract, the filter of each read is of stored fields, every entity of the kind carries each required attribute, each clause is served by a read, and the clauses are sound together for the check, the entities that the reads give, each once and each checked, are the entities of the kind, each checked. So is the list of a sound condition of stored fields that is planned by its parts | `Keys.filter_readPlan`, `Keys.filter_readPlan_asked`, `Keys.list_eq_some`, `Keys.list_parts_eq_some` |
+| The same for the list of one policy, for a list in a context, and for a list with the guard list and the bounds, each with the application's query | `Policy.visible_readPlan`, `Directory.visibleIn_readPlan`, `Directory.visibleBounded_readPlan` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -2573,6 +2831,28 @@ anything beyond Lean's three standard axioms: `propext`,
   records change is not stated either. A configuration of kinds is not
   checked: that it is well named (`Kinds.WellNamed`) is a condition of the
   theorems that need it.
+- A store is stated as far as a list needs it: what it declares that it can
+  test, its own reading of a condition, and for a store that reads by key
+  its declared keys ([A condition that the store is
+  sent](#a-condition-that-the-store-is-sent)). The entities that the
+  application's query matches are an argument, and so are the entities of a
+  kind. What a store gives is the entities that pass its test: a read that
+  fails, or that is cut short, is not stated. The contract is asked for
+  conditions of stored fields, and of the store's reading of a filter. What
+  an index holds, and which entities have the values of a key condition, are
+  as this specification reads them. A table and its indexes are one state
+  here, so an index that trails its table is not stated. The order of a
+  list, a limit and a count are not stated. Neither is what a read costs: a
+  read by key gives every attribute of a partition key, and nothing bounds
+  how many entities it passes over. What is sent to a store is not always
+  the strongest condition that the store can test. A query in the store's
+  own language is not stated. Which attributes every entity of a kind is
+  required to carry, and which values a key can hold, are arguments, and it
+  is not stated that a save keeps them so. The lists are of entities as the
+  rule reads them, and the rule tests no name. Parity with a check that
+  tests names is for a store in which every entity is well named, and it is
+  not stated that every stored entity is. The condition of a policy is not
+  stated yet.
 - The pinned policy is proved to be the rule only where no scope that an
   actor of the reach is held in gives a kind the id `*`: an id that a
   record carries, the acting user's own, or the own id of an actor of a
@@ -2749,7 +3029,12 @@ are written. So it can be defined where the two policies can
   `collect`, and each one in `SenecaAccess/ReachExamples.lean`,
   `SenecaAccess/ContextExamples.lean`, `SenecaAccess/PinnedExamples.lean`,
   `SenecaAccess/BoundsExamples.lean`, `SenecaAccess/SavesExamples.lean`
-  and `SenecaAccess/ReadsExamples.lean` that walks no memberships.
+  and `SenecaAccess/ReadsExamples.lean` that walks no memberships. So is
+  each one in `SenecaAccess/ConditionExamples.lean` and
+  `SenecaAccess/KeyedExamples.lean`, apart from fourteen of the first and
+  four of the second. Twelve of the first and the four of the second apply
+  a theorem, and the other two show from one entity that a store does not
+  keep the contract.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -2789,4 +3074,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
