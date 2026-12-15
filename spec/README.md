@@ -1089,11 +1089,32 @@ how it reaches a check is not stated.
 
 The context is taken together with the records of the actors that it
 names (`Directory.together`). They are consistent when every actor that
-the context names has a record, and together they give each kind one id at
-most (`Directory.Consistent`). What they give together is the completed
+the context names has a record which gives the actor itself, and together
+they give each kind one id at most (`Directory.Consistent`,
+`Directory.GivesItself`). What they give together is the completed
 context (`Directory.completed`). So a context that names a project alone
 is completed with the organisation that the project lies in, and a context
 that names a project and another organisation is not consistent.
+
+A record gives its actor where the scope of the record gives the actor's
+kind the actor's id. A scope from a record does that exactly where the
+configuration names the actor's kind as carried or chosen
+(`Kinds.own_mem_scope_iff`, `Directory.givesItself_ofRecords_iff`). So a
+context that names a plain kind, such as a role or a group, is not
+consistent, as a ruling has it. That is proved of a context that names a
+kind where every kind of that name in the configuration is plain
+(`Directory.not_consistent_ofRecords_of_plain`), which is what the
+configuration says of the kind where it names each kind once
+(`Directory.not_consistent_ofRecords_of_sort_plain`). Such a context is
+completed as its user alone (`Directory.completed_ofRecords_of_plain`):
+the record of a role of `acme` gives the organisation, and a context that
+names the role is still not completed with it. Nothing else is asked. A
+context that names only kinds which the configuration names as carried or
+chosen is consistent exactly when every actor that it names has a scope,
+and together they give each kind one id at most
+(`Directory.consistent_ofRecords_iff`). These theorems are of the scopes
+that records give. So, in a directory that is read from records, the
+ruling can change the answer only for a context that names a plain kind.
 
 A context that is not consistent is not refused. Its completed context
 gives the kind `user` alone, with the id that the context names for it
@@ -3021,6 +3042,7 @@ condition, folded.
 | A faithful copy covers the reach, whatever the records are, and the copy that `Directory.keptCopy` gives is faithful | `Directory.Faithful.covers`, `Directory.faithful_keptCopy`, `Directory.handsOn_bare_iff`, `Directory.Reaches.leads`, `Directory.HandsOn.leads` |
 | A copy covers the reach under every state of the records exactly when it holds only memberships, and every membership of each actor that the memberships lead to | `Directory.covers_of_any_records_iff` |
 | A context is completed from the records of the actors that it names. The completed context gives each kind one id at most, whatever was sent, and a context that is not consistent is completed as its user alone | `Directory.mem_completed_of_consistent`, `Directory.mem_completed_of_mem`, `Directory.oneEach_completed`, `Directory.oneEach_completedFor`, `Directory.completed_of_not_consistent`, `Directory.fst_of_mem_completed` |
+| Among the scopes that records give, a context that names a kind is not consistent where every kind of that name in the configuration is plain, and it is completed as its user alone. A context that names only kinds which the configuration names as carried or chosen is consistent exactly when every actor that it names has a scope, and together they give each kind one id at most | `Directory.not_consistent_ofRecords_of_plain`, `Directory.not_consistent_ofRecords_of_sort_plain`, `Directory.completed_ofRecords_of_plain`, `Directory.consistent_ofRecords_iff`, `Directory.givesItself_ofRecords_iff`, `Kinds.own_mem_scope_iff`, `Directory.not_consistent_of_not_givesItself` |
 | Ownership never grants: whatever is allowed in a context is allowed by the policy that applies to the user | `Directory.AllowsEntityIn.applies`, `Directory.AllowsOperationIn.applies`, `Directory.AllowsMessageIn.applies`, `Directory.mem_visible_of_mem_visibleIn`, `Directory.InForce.reaches`, `Directory.InForceMessage.reaches` |
 | A request in a context is the check of the merge of the policies in force, and an entity that is allowed is within the context | `Directory.allowsEntityIn_iff`, `Directory.allowsMessageIn_iff`, `Directory.AllowsEntityIn.within`, `Directory.mem_inForce`, `Directory.mem_inForceMessage`, `Directory.mem_visibleIn`, `Directory.definable_policyInForce` |
 | The policy of an actor that is held in the empty scope is in force for every request. An actor that is held only in scopes which contradict the completed context is in force for no entity within the context, and for no message in it | `Directory.inForce_of_heldIn_nil`, `Directory.inForceMessage_of_heldIn_nil`, `Directory.not_inForce_of_contradicts`, `Directory.not_inForceMessage_of_contradicts` |
@@ -3296,17 +3318,26 @@ anything beyond Lean's three standard axioms: `propext`,
     carries and the context as it was sent are none of these, and the
     rule compares each as a value. The pinned form of a credential's
     bound is proved where no part's scope gives a kind that id.
-- Five rulings of the maintainer are not stated here yet. This page states
-  an earlier reading in the place of each of the first four, and nothing
+- A context that names a plain kind is not consistent in a directory that
+  is read from records (`Directory.ofRecords`). The ruling is stated by
+  the records: a context is consistent only where the record of each
+  actor that it names gives the actor itself (`Directory.GivesItself`),
+  and the scope of a record gives its actor only where the configuration
+  names the actor's kind as carried or chosen. Where the configuration
+  gives one name to a plain kind and to a kind that is not plain, a
+  context that names it can be consistent: the theorem asks that every
+  kind of the name is plain. A `Directory` that is written by hand has no
+  kinds. There a context is consistent where the scope of each actor that
+  it names gives the actor itself, and together they give each kind one
+  id at most, whatever the kinds are.
+- Four rulings of the maintainer are not stated here yet. This page states
+  an earlier reading in the place of each of the first three, and nothing
   in the place of the last.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 55, 58, 63, 65 and 66.
+  them as its statements 55, 63, 65 and 66.
   - A message's own ids are to be compared with the context as it was
     sent. This page compares them with the completed context
     (`Kinds.Repeats`).
-  - A context that names a kind which is neither carried nor chosen is to
-    be not consistent. This page completes such a context from the
-    record of the actor that it names (`Directory.Consistent`).
   - The bound of every place that an entity names is to apply, with the
     bound of every place that the records of those places give. This
     page applies the bound of a place to what lies in its scope
@@ -3480,7 +3511,7 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`,
   `SenecaAccess/SavesExamples.lean` or `SenecaAccess/ReadsExamples.lean`
   that walks the memberships, which is more than `decide` unfolds within
-  that depth. Seven examples of the first file, three of the second, ten
+  that depth. Seven examples of the first file, five of the second, ten
   of the third, eight of the fourth, thirteen of the fifth and six of the
   sixth apply a theorem instead, or are proved in full.
 

@@ -156,6 +156,44 @@ example : ¬ dir.Consistent [("org", "*")] :=
 example : dir.completed [("org", "*"), ("user", "bob")] = ([("user", "bob")] : Scope) := by
   decide
 
+/-- **A context that names a plain kind is not consistent** (statement 58
+of `sketch/access-resolution/plan.md`, section 1). A role is of a plain
+kind. The record of the role `acme-members` gives the organisation `acme`,
+and it does not give the role itself. So the context is not completed with
+the organisation. -/
+example : dir.scope acmeMembers = some ([("org", "acme")] : Scope) := by decide
+example : ¬ dir.GivesItself acmeMembers := by decide
+example : ¬ dir.Consistent [("role", "acme-members")] := by decide
+example : dir.completed [("role", "acme-members")] = [] := by decide
+
+/-- For a message that names no entity, such a context is completed as the
+acting user alone. -/
+example : dir.completedFor alice [("role", "acme-members")] =
+    ([("user", "alice")] : Scope) := by decide
+
+/-- A role with no record is answered alike: a context that names it is
+not consistent, by the theorem. -/
+example : dir.scope ⟨"role", "nobody"⟩ = none := by decide
+example : ¬ dir.Consistent [("role", "nobody")] :=
+  Directory.not_consistent_ofRecords_of_plain (pair := ("role", "nobody")) (by decide)
+    (by decide)
+
+/-- A group is of a plain kind as well, and a context that names one beside
+an organisation is not consistent. With a user, it is completed as that
+user alone. -/
+example : ¬ dir.Consistent [("org", "acme"), ("group", "admins")] :=
+  Directory.not_consistent_ofRecords_of_sort_plain (pair := ("group", "admins")) (by decide)
+    (by decide) (by decide)
+example : dir.completed [("org", "acme"), ("group", "admins"), ("user", "bob")] =
+    ([("user", "bob")] : Scope) := by decide
+
+/-- A duty is of a chosen kind. Its record gives the duty itself, and a
+context may name it. -/
+example : dir.GivesItself acmeOnCall := by decide
+example : dir.Consistent [("duty", "acme-on-call")] := by decide
+example : dir.completed [("duty", "acme-on-call")] =
+    ([("duty", "acme-on-call"), ("org", "acme")] : Scope) := by decide
+
 /-- For a message that names no entity, where the context names no user,
 the completed context also gives the acting user. -/
 example : dir.completedFor alice [("org", "acme")] =
@@ -350,6 +388,32 @@ example : dir.AllowsMessageIn kinds forBob bob [("project", "website")]
     (queryOf [("cmd", "greet"), ("org_id", "acme")]) facts := by decide +kernel
 example : ¬ dir.AllowsMessageIn kinds forBob bob [("project", "website")]
     (queryOf [("cmd", "greet"), ("org_id", "initech")]) facts := by decide +kernel
+
+/-! ## A request in a context that names a plain kind -/
+
+/-- **A message in a context that names a role** is answered with the
+policies in force of the context that names its user alone (statement 58
+of `sketch/access-resolution/plan.md`, section 1). The members of `acme`
+may ask for a report in the organisation, and alice is one of them. The
+context that names their role is not completed with the organisation, so
+the report is refused there. A duty is of a chosen kind: the context that
+names alice's duty is completed with the organisation, and the report is
+allowed. -/
+example : ¬ dir.AllowsMessageIn kinds forAlice alice [("role", "acme-members")] reporting
+    facts := by decide +kernel
+example : dir.AllowsMessageIn kinds forAlice alice [("duty", "acme-on-call")] reporting
+    facts := by decide +kernel
+
+/-- **A request on an entity** is also asked to be within the context as
+it was sent. Alice loads the issue of `website` in the context that names
+the role alone, as she does with no context. Beside the organisation
+`initech`, the issue is not within what was sent, and the load is
+refused. -/
+example : dir.AllowsEntityIn kinds forAlice alice [("role", "acme-members")] issue loading
+    facts websiteIssue := by decide +kernel
+example : ¬ dir.AllowsEntityIn kinds forAlice alice
+    [("org", "initech"), ("role", "acme-members")] issue loading facts websiteIssue := by
+  decide +kernel
 
 /-! ## What a context names -/
 

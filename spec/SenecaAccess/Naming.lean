@@ -195,6 +195,23 @@ variable {dir : Directory} {kinds : Kinds} {owned : Actor → Policy}
 variable {user actor : Actor} {context more scope : Scope} {entityKind : EntityKind}
 variable {message acting entity : Query}
 
+/--
+**A context that names a plain kind is not consistent** (statement 58 of
+`sketch/access-resolution/plan.md`, section 1), among the scopes that
+records give, where the configuration names each kind once. The context
+names an actor of a kind that the configuration says is plain.
+-/
+theorem not_consistent_ofRecords_of_sort_plain
+    {records : Actor → Option (List (String × Value))} {memberships : List (Actor × Actor)}
+    (hnodup : (kinds.map (·.name)).Nodup) {pair : String × Value} (hmem : pair ∈ context)
+    (hplain : (kinds.kind pair.1).map Kind.sort = some .plain) :
+    ¬ (ofRecords kinds records memberships).Consistent context := by
+  refine not_consistent_ofRecords_of_plain hmem fun kind hkind hname => ?_
+  have hfound := Kinds.kind_of_mem hnodup hkind
+  rw [hname] at hfound
+  rw [hfound] at hplain
+  exact Option.some.inj hplain
+
 /-- What a context and the records give together, a context that names more
 gives with them as well. -/
 theorem mem_together_of_subset (hsub : ∀ pair ∈ context, pair ∈ more) {pair : String × Value}

@@ -14,16 +14,29 @@ message.
 
 **Consistent, and completed.** The context is taken together with the
 records of the actors that it names (`Directory.together`). They are
-consistent when every actor that the context names has a record, and
-together they give each kind one id at most (`Directory.Consistent`). What
-they give together is the completed context (`Directory.completed`). So a
-context that names a project alone is completed with the organisation that
-the project lies in. A context that is not consistent is not refused. Its
-completed context gives the kind `user` alone, with the id that the context
-names for it. For a message that names no entity, a completed context that
-gives no user also gives the acting user (`Directory.completedFor`). The
-completed context gives each kind one id at most, whatever was sent
+consistent when every actor that the context names has a record which
+gives the actor itself (`Directory.GivesItself`), and together they give
+each kind one id at most (`Directory.Consistent`). What they give together
+is the completed context (`Directory.completed`). So a context that names
+a project alone is completed with the organisation that the project lies
+in. A context that is not consistent is not refused. Its completed context
+gives the kind `user` alone, with the id that the context names for it.
+For a message that names no entity, a completed context that gives no user
+also gives the acting user (`Directory.completedFor`). The completed
+context gives each kind one id at most, whatever was sent
 (`Directory.oneEach_completed`, `Directory.oneEach_completedFor`).
+
+**A plain kind.** The scope of a record gives the actor itself exactly
+where the configuration names the actor's kind as carried or chosen
+(`Kinds.own_mem_scope_iff`). So, among the scopes that records give, a
+context that names a kind is not consistent where every kind of that name
+in the configuration is plain
+(`Directory.not_consistent_ofRecords_of_plain`). It is completed as its
+user alone (`Directory.completed_ofRecords_of_plain`). Nothing else is
+asked of a context: one that names only kinds which the configuration
+names as carried or chosen is consistent exactly when every actor that it
+names has a scope, and together they give each kind one id at most
+(`Directory.consistent_ofRecords_iff`).
 
 **Where a request lies.** The configuration says, for each kind of entity,
 which kinds of actor it carries (`EntityKind`), and an entity carries a kind
@@ -204,17 +217,66 @@ theorem mem_together {pair : String × Value} :
     · exact .inr ⟨named, hnamed, by rw [hown]; exact hpair⟩
 
 /--
-**A context is consistent** when every actor that it names has a record,
-and the context and those records together give each kind one id at most.
+**An actor that its own record gives.** The actor has a record, and the
+scope of the record gives the actor's kind the actor's id. A scope from a
+record gives its actor exactly where the configuration names the actor's
+kind as carried or chosen (`Kinds.own_mem_scope_iff`).
+-/
+def GivesItself (dir : Directory) (actor : Actor) : Prop :=
+  match dir.scope actor with
+  | some own => (actor.kind, actor.id) ∈ own
+  | none => False
+
+/-- Whether an actor's own record gives it can be computed. -/
+instance decidableGivesItself (dir : Directory) (actor : Actor) :
+    Decidable (dir.GivesItself actor) := by
+  unfold GivesItself
+  split <;> infer_instance
+
+/-- An actor's own record gives it exactly when the actor has a scope, and
+the scope gives the actor's kind the actor's id. -/
+theorem givesItself_iff :
+    dir.GivesItself actor ↔
+      ∃ own, dir.scope actor = some own ∧ (actor.kind, actor.id) ∈ own := by
+  unfold GivesItself
+  cases dir.scope actor with
+  | none => simp
+  | some own => simp
+
+/-- An actor that its own record gives has a record. -/
+theorem GivesItself.isSome (h : dir.GivesItself actor) : (dir.scope actor).isSome := by
+  obtain ⟨own, hown, -⟩ := givesItself_iff.mp h
+  rw [hown]
+  rfl
+
+/--
+**A context is consistent** when every actor that it names has a record
+which gives the actor itself, and the context and those records together
+give each kind one id at most. The first condition also states statement 58
+of `sketch/access-resolution/plan.md`, section 1. By
+`not_consistent_ofRecords_of_plain`, among the scopes that records give, a
+context that names a kind is not consistent where every kind of that name
+in the configuration is plain.
 -/
 def Consistent (dir : Directory) (context : Scope) : Prop :=
-  (∀ pair ∈ context, (dir.scope ⟨pair.1, pair.2⟩).isSome) ∧ OneEach (dir.together context)
+  (∀ pair ∈ context, dir.GivesItself ⟨pair.1, pair.2⟩) ∧ OneEach (dir.together context)
 
 /-- Whether a context is consistent can be computed. -/
 instance decidableConsistent (dir : Directory) (context : Scope) :
     Decidable (dir.Consistent context) := by
   unfold Consistent
   infer_instance
+
+/-- Every actor that a consistent context names has a record. -/
+theorem Consistent.isSome (h : dir.Consistent context) {pair : String × Value}
+    (hmem : pair ∈ context) : (dir.scope ⟨pair.1, pair.2⟩).isSome :=
+  (h.1 pair hmem).isSome
+
+/-- **A context that names an actor which its own record does not give is
+not consistent.** -/
+theorem not_consistent_of_not_givesItself {pair : String × Value} (hmem : pair ∈ context)
+    (hnot : ¬ dir.GivesItself ⟨pair.1, pair.2⟩) : ¬ dir.Consistent context :=
+  fun h => hnot (h.1 pair hmem)
 
 /--
 **The completed context**, for a request on an entity. Where the context is
@@ -1073,7 +1135,7 @@ theorem completed_userAlone
     | none =>
       have hnot : ¬ dir.Consistent [(userKind, id)] := by
         intro hconsistent
-        have := hconsistent.1 (userKind, id) List.mem_cons_self
+        have := hconsistent.isSome (pair := (userKind, id)) List.mem_cons_self
         rw [hscope] at this
         cases this
       rw [completed_of_not_consistent hnot, hagain]
@@ -1085,8 +1147,8 @@ theorem completed_userAlone
       have hconsistent : dir.Consistent [(userKind, id)] := by
         refine ⟨?_, ?_⟩
         · intro pair hmem
-          rw [List.mem_singleton.mp hmem, hscope]
-          rfl
+          rw [List.mem_singleton.mp hmem]
+          exact givesItself_iff.mpr ⟨[(userKind, id)], hscope, List.mem_cons_self⟩
         · rw [htogether]
           intro first hfirst second hsecond _
           have h1 : first = (userKind, id) := by simpa using hfirst
@@ -1192,7 +1254,7 @@ actor counts as having no record. -/
 theorem StarFree.not_consistent_of_names_star (hfree : dir.StarFree) {pair : String × Value}
     (hmem : pair ∈ context) (hid : pair.2 = star) : ¬ dir.Consistent context := by
   intro hconsistent
-  have hsome := hconsistent.1 pair hmem
+  have hsome := hconsistent.isSome hmem
   rw [hfree.scope_eq_none (actor := ⟨pair.1, pair.2⟩) hid] at hsome
   cases hsome
 
@@ -1208,6 +1270,84 @@ theorem StarFree.ne_star_of_mem_completed (hfree : dir.StarFree) {pair : String 
     · exact fun hid => hfree.not_consistent_of_names_star hin hid hconsistent
     · exact (hfree ⟨named.1, named.2⟩ own hown).2 pair hpair
   · exact absurd (fst_of_mem_completed hconsistent hmem) hkind
+
+/-! ## A context that names a plain kind -/
+
+section Records
+
+variable {records : Actor → Option (List (String × Value))}
+variable {memberships : List (Actor × Actor)}
+
+/-- **Among the scopes that records give, an actor's own record gives it
+exactly where its kind is not plain.** Take an actor with a scope. Its own
+record gives it exactly where the configuration names a kind of the actor's
+name that is carried or chosen. -/
+theorem givesItself_ofRecords_iff {own : Scope}
+    (hscope : (ofRecords kinds records memberships).scope actor = some own) :
+    (ofRecords kinds records memberships).GivesItself actor ↔
+      ∃ kind ∈ kinds, kind.name = actor.kind ∧ kind.sort ≠ .plain := by
+  rw [givesItself_iff]
+  cases hrecord : records actor with
+  | none =>
+    simp only [ofRecords, hrecord, Option.bind_none] at hscope
+    cases hscope
+  | some record =>
+    have hgiven : kinds.scope actor record = some own := by
+      simpa only [ofRecords, hrecord, Option.bind_some] using hscope
+    rw [← Kinds.own_mem_scope_iff hgiven]
+    constructor
+    · rintro ⟨other, hother, hmem⟩
+      rw [hscope] at hother
+      cases hother
+      exact hmem
+    · exact fun hmem => ⟨own, hscope, hmem⟩
+
+/--
+**A context that names a plain kind is not consistent** (statement 58 of
+`sketch/access-resolution/plan.md`, section 1), among the scopes that
+records give. The context names an actor of a kind, and every kind of that
+name in the configuration is plain.
+-/
+theorem not_consistent_ofRecords_of_plain {pair : String × Value} (hmem : pair ∈ context)
+    (hplain : ∀ kind ∈ kinds, kind.name = pair.1 → kind.sort = .plain) :
+    ¬ (ofRecords kinds records memberships).Consistent context := by
+  intro hconsistent
+  have hgives := hconsistent.1 pair hmem
+  obtain ⟨own, hown, -⟩ := givesItself_iff.mp hgives
+  obtain ⟨kind, hkind, hname, hsort⟩ := (givesItself_ofRecords_iff hown).mp hgives
+  exact hsort (hplain kind hkind hname)
+
+/--
+**A context that names a plain kind is completed as its user alone**
+(statement 58), among the scopes that records give: the completed context
+gives the kind `user` alone, with the id that the context names for it.
+The context names an actor of a kind, and every kind of that name in the
+configuration is plain.
+-/
+theorem completed_ofRecords_of_plain {pair : String × Value} (hmem : pair ∈ context)
+    (hplain : ∀ kind ∈ kinds, kind.name = pair.1 → kind.sort = .plain) :
+    (ofRecords kinds records memberships).completed context = userAlone context :=
+  completed_of_not_consistent (not_consistent_ofRecords_of_plain hmem hplain)
+
+/--
+**Nothing else is asked of a context.** Among the scopes that records give,
+take a context that names only kinds which the configuration names as
+carried or chosen. It is consistent exactly when every actor that it names
+has a scope, and the context and those scopes together give each kind one
+id at most.
+-/
+theorem consistent_ofRecords_iff
+    (hkinds : ∀ pair ∈ context, ∃ kind ∈ kinds, kind.name = pair.1 ∧ kind.sort ≠ .plain) :
+    (ofRecords kinds records memberships).Consistent context ↔
+      (∀ pair ∈ context,
+          ((ofRecords kinds records memberships).scope ⟨pair.1, pair.2⟩).isSome) ∧
+        OneEach ((ofRecords kinds records memberships).together context) := by
+  unfold Consistent
+  refine and_congr_left' ⟨fun h pair hmem => (h pair hmem).isSome, fun h pair hmem => ?_⟩
+  obtain ⟨own, hown⟩ := Option.isSome_iff_exists.mp (h pair hmem)
+  exact (givesItself_ofRecords_iff hown).mpr (hkinds pair hmem)
+
+end Records
 
 end Directory
 

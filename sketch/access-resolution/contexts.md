@@ -153,7 +153,11 @@ sort.
 
 A context names carried and chosen kinds only. Ruled on 2026-12-15: one
 that names a plain kind is not consistent, and is answered as the context
-that names its user alone.
+that names its user alone. The Lean states it by the records: a context is
+consistent only where the record of each actor that it names gives the
+actor itself, and the scope of a record gives its actor only where the
+configuration names the actor's kind as carried or chosen
+(`Directory.GivesItself`, `Directory.not_consistent_ofRecords_of_plain`).
 
 **The scope of an actor** gives some kinds an id. It is the actor's own kind
 and id, where that kind is carried or chosen, and the ownership fields of
@@ -192,16 +196,19 @@ in.
 
 **Consistent, and completed.** The context is taken together with the
 records of the actors it names. They are **consistent** when every actor
-that the context names has a record, and together they give each kind one id
-at most. What they give together is the **completed context**. A context
-that names the project `p0` alone is completed with the organisation `o0`,
-from the record of `p0`. A context that names `p0` and the organisation `o1`
-is not consistent. For a message that names no entity, where the context
-names no user, the completed context also gives the kind `user` the acting
-user's id. Ruled on 2026-12-15: where a record gives the kind `user` an id,
-as the record of a user's own project does, that user is the user of the
-context, and the acting user is not added. The acting user's own policy is
-then out of force for the message.
+that the context names has a record which gives the actor itself, and
+together they give each kind one id at most. A record gives its actor only
+where the configuration names the actor's kind as carried or chosen. So a
+context that names a kind is not consistent where every kind of that name in
+the configuration is plain. What they give together is the **completed
+context**. A context that names the project `p0` alone is completed with the
+organisation `o0`, from the record of `p0`. A context that names `p0` and
+the organisation `o1` is not consistent. For a message that names no entity,
+where the context names no user, the completed context also gives the kind
+`user` the acting user's id. Ruled on 2026-12-15: where a record gives the
+kind `user` an id, as the record of a user's own project does, that user is
+the user of the context, and the acting user is not added. The acting user's
+own policy is then out of force for the message.
 
 Where the context is not consistent, the completed context gives the kind
 `user` alone: the id that the context names for it, or else the acting
