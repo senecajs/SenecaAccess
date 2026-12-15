@@ -2001,16 +2001,18 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-Five faster methods are stated here. The pinned policy of a reach is
+Six faster methods are stated here. The pinned policy of a reach is
 under [The pinned policy](#the-pinned-policy), beside the rule that it
 answers for: it merges the policies of a reach once, where the plain
 check finds the policies in force for each entity in its turn. The bound
-of a credential is pinned and merged in the same way. The other four
+of a credential is pinned and merged in the same way. The other five
 follow: the prepared policy, a kept copy of a user's reach, an entity
-that is read at the fields which a check asks, and a condition that the
-store is sent with the query. A store that reads by key answers that one
-by a plan of reads. A plan for the others, and for the ownership fields
-they rest on, is in
+that is read at the fields which a check asks, a condition that the store
+is sent with the query, and an answer that is given before an entity is
+read. A store that reads by key answers a condition by a plan of reads.
+The condition that is sent for a policy, and the answer before a read,
+are both under [The policy's condition](#the-policys-condition). A plan
+for the others, and for the ownership fields they rest on, is in
 [sketch/access-resolution](../sketch/access-resolution/README.md). It is a
 working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
@@ -2347,8 +2349,9 @@ though the store can test the equality. An "or" of two values of one field,
 for a store with "one of" and no "or", is sent as a condition that every
 entity satisfies, though the store can test "one of" the two. Statement 5 of
 plan.md section 1 has a list select the smallest superset of entities from
-the store. What is smallest is not stated here: it waits for the condition
-of a policy.
+the store. What is smallest is said of the policy's condition before it is
+made weaker for a store ([The policy's condition](#the-policys-condition)).
+It is not said of what a store is sent.
 
 A store has its own reading of a condition (`Store`). It **keeps the
 contract** when, for every condition of stored fields that it can test, it
@@ -2441,8 +2444,8 @@ named it is a condition of stored fields
 (`Kinds.wellNamed_withinCondition`). So where the store keeps the contract
 and the configuration is well named, a list that is read with it is the
 plain check's list (`Directory.visibleIn_read_withinCondition`,
-`Directory.visibleBounded_read_withinCondition`). The condition of a policy
-is not stated yet.
+`Directory.visibleBounded_read_withinCondition`). The second is the policy's
+([The policy's condition](#the-policys-condition)).
 
 `SenecaAccess/ConditionExamples.lean` has four issues, one of them with no
 status. A condition that asks for "one of", "or" and "not" is sent whole to
@@ -2532,6 +2535,227 @@ three. A list with a clause that asks for the open issues is refused: no
 index is keyed by the status. Where the application asks for the open
 issues, its query is a test of what the reads give, and the list is the open
 issues, each checked.
+
+### The policy's condition
+
+The condition that a list is read with is worked out from the policy, before
+the store is read (`SenecaAccess/Known.lean`). Statement 5 of plan.md
+section 1 has a list select the smallest superset of entities from the
+store, and this section says what is smallest.
+
+**What is known.** Before the store is read, the message is known, and so
+are the facts about the request: the system values, and the fields of the
+actor's record. By statement 52 of plan.md section 1, a record that the
+calling code passes once for the whole request is known as well, where it
+passes that same record with every entity (`Known`). That is a hypothesis of
+each theorem here that compares a condition with the check of an entity, and
+it is stated of one entity. An **entity of the request** holds each such
+record as the request holds it, and holds nothing under the record of the
+actor (`Known.Of`). A theorem for a list asks it of each entity that the
+application's query matches. Each key that a policy may name then reads one
+of three things (`Known.factOf`):
+
+- A key of the message and a system value are **known**. So is a stored key
+  for which the facts about the request have a value, and a field of a
+  record that is settled before the read: the actor's, or one that is passed
+  once.
+- Any other `@` key with no `.` reads a **field** of the entity itself,
+  which a store can test.
+- A derived value is **unread**, and so is a field of a record that is
+  passed with one entity. Nothing is known of it, and no store can test it.
+
+**The condition of a pattern.** A granted pattern whose known pairs fail can
+match for no entity of the request, and is dropped. A pattern that is left
+gives one test for each of its pairs on a field of the entity itself: a
+value gives "the field equals the value", and `*` gives "the field has a
+value" (`Known.left`, `Known.tests`, `Known.granted`, `Condition.ofPair`).
+Its unread pairs give no test.
+
+An excluded pattern **bites** where each of its known pairs is met, or has a
+key that was left out: such a pair counts as met, as [What is left
+out](#what-is-left-out) has it (`Known.bites`). A pattern that does not bite
+takes out no entity of the request. A pattern is **covered** where none of
+its pairs is unread (`Known.covers`). An excluded pattern that bites and is
+covered takes out the entities that pass its tests (`Known.excluded`). One
+that bites and has an unread pair may or may not take an entity out. It is
+counted as taking out nothing, and is left to the final check.
+
+**The condition of a policy** is the "or" over the patterns of a grant and
+over the two sides of a union, and for an exclusion the condition of the
+base and of each excluded pattern (`Policy.condition`). Each entity of the
+request that the policy allows satisfies it
+(`Policy.holds_condition_of_allowsEntity`, `Policy.sound_condition`). For a
+well formed policy it is a condition of stored fields
+(`Policy.wellNamed_condition`). So for such a policy, where the store keeps
+the contract, a list of entities of the request that is read with it is the
+plain check's list (`Policy.visible_read_condition`).
+
+The **sure** condition counts a pattern with an unread pair the other way: a
+granted pattern as dropped, and an excluded pattern that bites as taking out
+every entity that passes its tests (`Policy.sufficient`). The policy allows
+each entity of the request that satisfies it
+(`Policy.allowsEntity_of_holds_sufficient`). So an entity of the request
+that satisfies the sure condition is allowed, and one that does not satisfy
+the policy's condition is refused. For any other entity the two conditions
+settle nothing, and the final check answers.
+
+A policy is **covered** by what is known when no granted pattern that is
+left, and no excluded pattern that bites, has an unread pair
+(`Policy.Covered`). For a covered policy the two forms are one condition
+(`Policy.sufficient_eq_condition`), and it is exact: the policy allows an
+entity of the request exactly when the entity satisfies it
+(`Policy.allowsEntity_iff_holds_condition`). Where the store can test the
+condition, and makes the test as this specification does, what the store
+gives is then already the list (`Policy.read_condition_eq_visible`). The
+final check refuses nothing, and it is still made.
+
+**Three outcomes.** A condition is folded before it is sent. An "and" with a
+side that no entity satisfies is `never`, and a side that every entity
+satisfies is dropped from it. An "or" with a side that every entity
+satisfies is `always`, and a side that no entity satisfies is dropped from
+it. "Not" of `always` is `never`, and "not" of `never` is `always`
+(`Condition.simplify`). The same entities satisfy the folded condition
+(`Condition.holds_simplify_iff`), and it is `always`, `never`, or a
+condition with neither in it (`Condition.settled_simplify`). Folding looks
+at `always` and `never` alone. So a condition that no entity satisfies may
+fold to neither: the store is then read, and gives nothing.
+
+- Where the policy's condition folds to `never`, the policy allows no entity
+  of the request. The list is empty, and the store is not read
+  (`Policy.not_allowsEntity_of_never`, `Policy.visible_eq_nil_of_never`).
+- Where the sure condition folds to `always`, the policy allows every entity
+  of the request (`Policy.allowsEntity_of_always`,
+  `Policy.visible_eq_self_of_always`).
+- Otherwise the folded condition is sent. For a well formed policy and a
+  store that keeps the contract, it changes no list of entities of the
+  request (`Policy.visible_read_simplify`).
+
+The first two are the answers before an entity is read. Each is stated of an
+operation as well, where each entity of the operation is an entity of the
+request (`Policy.not_allowsOperation_of_never`,
+`Policy.allowsOperation_of_always`).
+
+**In a context.** For an entity, the rule in a context is "within" and what
+the entity check answers for the pinned policy of the user's reach, under
+the conditions of [The pinned policy](#the-pinned-policy). That is one
+policy for every entity of a kind. So the condition of a request in a
+context is the context's condition and the condition of that policy, folded
+(`Directory.conditionIn`). A test of a field that the context's condition
+fixes is settled first: it is `always` where the context's id passes it, and
+`never` where it does not (`Condition.given`, `Condition.holds_given_iff`,
+`Condition.holds_and_given_iff`). So a pattern that agrees with the context
+loses that test, and a pattern that contradicts the context is dropped. An
+entity satisfies the condition exactly when it is within the context and
+satisfies the condition of the pinned policy
+(`Directory.holds_conditionIn_iff`).
+
+The condition is sound (`Directory.holds_conditionIn_of_allowsEntityIn`). It
+is of stored fields where the policy of each actor can be defined and the
+configuration is well named (`Directory.wellNamed_conditionIn`). So, where
+the store keeps the contract, it changes no list in a context
+(`Directory.visibleIn_read_conditionIn`). It is exact where the pinned
+policy is covered (`Directory.allowsEntityIn_iff_holds_conditionIn`). Where
+it is `never`, no entity of the request is allowed in the context, and a
+list is empty (`Directory.not_allowsEntityIn_of_never`,
+`Directory.visibleIn_eq_nil_of_never`). Where the sure condition of the
+policy's part is `always`, an entity of the request is allowed exactly when
+it is within the context, and the list is what the context's condition gives
+(`Directory.sufficientIn`, `Directory.allowsEntityIn_iff_within_of_always`,
+`Directory.visibleIn_eq_filter_within_of_always`). Both answers are stated
+of an operation as well: where the condition is `never` no operation is
+allowed, and where the sure condition of the policy's part is `always` an
+operation is allowed exactly when each of its entities is within the context
+(`Directory.not_allowsOperationIn_of_never`,
+`Directory.allowsOperationIn_iff_within_of_always`). The theorems that
+compare the condition with the rule ask what the pinned policy asks: the
+system values say which chosen kinds the context gives, the facts about the
+request state no ownership field, and no scope that an actor is held in
+gives a kind the id `*`.
+
+With the guard list and the bounds, the condition is that of the policies
+that are asked with the guard list, and it changes no list
+(`Directory.visibleBounded_read_conditionIn`). The bounds add no test to it:
+an entity that a bound refuses is refused by the final check. Where that
+condition is `never`, no entity of the request is allowed with the guard
+list and the bounds, no operation is, and a list is empty
+(`Directory.not_allowsEntityBounded_of_never`,
+`Directory.not_allowsOperationBounded_of_never`,
+`Directory.visibleBounded_eq_nil_of_never`). Where the sure condition of the
+policy's part is `always`, an entity of the request is allowed exactly when
+it is within the context and each bound that applies allows it
+(`Directory.allowsEntityBounded_iff_within_of_always`).
+
+A store that reads by key plans the parts of the folded condition, and a
+list that it answers is the plain check's list
+(`Policy.list_condition_eq_some`, `Directory.list_conditionIn_eq_some`).
+
+**The smallest condition.** Take a policy whose granted patterns each give
+each key once, and whose excluded patterns that bite are covered. Every
+condition of stored fields that is sound for the entities of the request is
+weaker than the policy's condition (`Policy.weaker_condition_of_sound`). So
+no sound condition of stored fields takes out an entity that the policy's
+condition leaves in. Where the policy is well formed as well, its condition
+is itself of stored fields, and is then the smallest condition of stored
+fields that is sound whatever the unread facts turn out to be. A policy that
+can be defined is well formed and gives each key once
+(`Policy.Definable.weaker_condition_of_sound`). The same is proved of the
+condition of a request in a context
+(`Directory.weaker_conditionIn_of_sound`).
+
+Neither condition of the theorem can be dropped, and
+`SenecaAccess/KnownExamples.lean` has a policy for each. A pattern that asks
+one derived value to be both `a` and `b` matches for no entity, so `never`
+is sound for it. The policy's condition does not see that, since an unread
+pair gives no test. An excluded pattern that asks for a closed issue, and
+for any value of the derived value `%late`, takes out a closed issue
+whatever that value is: the `*` matches a value that is present, and a pair
+whose value is absent is left out. So "not closed" is sound, and the
+policy's condition counts the pattern as taking out nothing. The theorem's
+condition on the excluded patterns is enough for it. Which other policies
+have a smallest condition is not stated.
+
+"Smallest" is said of the entities that satisfy a condition, and of the
+condition before it is made weaker for a store. What a store with fewer
+abilities is sent is weaker ([A condition that the store is
+sent](#a-condition-that-the-store-is-sent)).
+
+**As the check is passed names.** What is known is built from what the
+calling code passes: the message, the system values, the fields of the
+actor's record, and the records that are passed once (`Known.ofPassed`).
+Where the names are as the grammar says, each record that is passed once is
+passed with the entity, and no two of those records have one name, the facts
+that the core writes are those of an entity of the request
+(`Known.of_checkedFacts`). A condition of stored fields reads the entity's
+own fields alone (`Condition.holds_checkedFacts`). So, for a well formed
+policy, an entity whose check answers yes satisfies the policy's condition,
+tested on its own fields (`Policy.holds_condition_of_check`). Where the
+condition folds to `never` the check answers no, and where the sure
+condition folds to `always` it answers yes
+(`Policy.check_eq_false_of_never`, `Policy.check_eq_true_of_always`).
+
+`SenecaAccess/KnownExamples.lean` has the four issues of the examples above.
+The policy that loads an issue unless it is closed has the condition "not
+closed", which is exact. For a save its condition is `never`, and the list
+is empty before the store is read. A policy with a pattern on a derived
+value has a condition that every entity satisfies, and a sure condition that
+asks for an open issue. A policy that grants the load of an open issue, and
+excludes an open issue, has a condition that no entity satisfies and that
+does not fold to `never`. In the context of `acme`, a load by alice is sent
+the context's condition alone. A save in the context of the project `api` is
+refused before any issue is read: the one pattern that grants it is pinned
+to another project. An update is refused there in the same way. In the
+context of the website the policy's part of a save asks nothing more. With
+the bounds of `SenecaAccess/BoundsExamples.lean`, in which that project is
+frozen, the save of an issue there is left to its bounds, and the bound of
+the project refuses it. A store that reads by key answers alice's list in
+the context of `acme` from its table. It refuses the list of a site
+administrator in no context, whose condition every entity satisfies. A
+policy that loads an open issue of an open project has the condition "the
+issue is open" where the record of an open project is passed once, and
+`never` where that of an archived project is. An issue that is passed
+another record than the request's is not an entity of the request: the
+policy allows it, and the exact store gives nothing for the request's
+condition, folded.
 
 ## What is proved
 
@@ -2679,6 +2903,23 @@ issues, each checked.
 | A plan exists exactly when each clause has a declared index that can serve it, and a list is refused exactly when some clause has none, whatever the store holds. Each read of a plan serves a clause, each clause is served by a read, each read is keyed, and the filter of each read is one of the clauses | `Keys.plan_isSome_iff`, `Keys.plan_eq_none_iff`, `Keys.list_eq_none_iff`, `Keys.plan_serves`, `Keys.plan_served`, `Keys.keyed_of_plan`, `Keys.filter_mem_of_plan`, `Keys.filter_of_readOf`, `Keys.canServe_iff`, `Keys.readOf_isSome_iff`, `Keys.serves_of_readOf` |
 | **A list that is not refused is the plain check's list.** Where the store keeps the contract, the filter of each read is of stored fields, every entity of the kind carries each required attribute, each clause is served by a read, and the clauses are sound together for the check, the entities that the reads give, each once and each checked, are the entities of the kind, each checked. So is the list of a sound condition of stored fields that is planned by its parts | `Keys.filter_readPlan`, `Keys.filter_readPlan_asked`, `Keys.list_eq_some`, `Keys.list_parts_eq_some` |
 | The same for the list of one policy, for a list in a context, and for a list with the guard list and the bounds, each with the application's query | `Policy.visible_readPlan`, `Directory.visibleIn_readPlan`, `Directory.visibleBounded_readPlan` |
+| The key of a field name reads that field of the entity itself, and a key that reads a field of the entity itself is the key of that field. It is read as a stored fact, and it reads no named record. Where a policy may name the key, the field's name is a field name. A key that reads a field of a named record is the key of a field of that record. It is read as a stored fact, and it reads no field of the entity itself. The key that says the record was passed reads that record too | `ownField_markField`, `markField_of_ownField`, `sourceOf_of_ownField`, `recordOf_of_ownField`, `isFieldName_of_ownField`, `ownField_of_recordOf`, `exists_markRecordField_of_recordOf`, `sourceOf_of_recordOf`, `recordOf_markRecord_of_recordOf` |
+| When a key is known before the store is read, and when it reads a field of the entity itself. A known key has one value for every entity of the request, and is left out alike for each. A key that reads a field of the entity itself has the value that the entity has for the field, and is never left out. An unread key is a derived value, or a stored key for which the facts about the request have no value, and it has the value that the entity has for it. The entity that holds the records which are passed once, and nothing else, is an entity of the request. An entity that holds no field of a record is an entity of a request for which no record is passed once | `Known.factOf_known_iff`, `Known.factOf_field_iff`, `Known.of_factOf_unread`, `Known.gather_of_known`, `Known.leftOut_of_known`, `Known.gather_of_field`, `Known.leftOut_of_field`, `Known.gather_of_unread`, `Known.of_stand`, `Known.of_queryOf` |
+| A pattern matches a query exactly when the value that the query has for each of its keys meets what the pair asks: there is a value, and the pair asks for that value or for any. An entity satisfies the test of a pair exactly when its value for the field meets what the pair asks | `matches_iff_meets`, `Condition.holds_ofPair_iff`, `Condition.fields_ofPair` |
+| A granted pattern that matches for an entity of the request is left, and the entity passes its tests. A pattern that is left matches for an entity of the request that passes its tests, where what is gathered for the entity meets each unread pair. An excluded pattern that takes out an entity of the request bites, and the entity passes its tests. One that bites and is covered takes out each entity of the request that passes its tests. So an entity of the request for which a granted pattern matches satisfies the condition of the pattern, and the pattern matches for one that satisfies its sure condition. An entity of the request that an excluded pattern leaves in satisfies the condition of that pattern, and the pattern leaves in one that satisfies its sure condition | `Known.left_of_matches`, `Known.matches_of_left`, `Known.bites_of_matches`, `Known.matches_of_bites`, `Known.left_iff`, `Known.bites_iff`, `Known.covers_iff`, `Known.mem_tests_iff`, `Known.holds_tests_iff`, `Known.holds_granted_of_matches`, `Known.matches_of_holds_granted`, `Known.holds_excluded_of_not_matches`, `Known.not_matches_of_holds_excluded` |
+| **The policy's condition is sound.** Each entity of the request that the policy allows satisfies it. For a well formed policy it is a condition of stored fields, and so is the sure condition | `Policy.holds_condition_of_allowsEntity`, `Policy.sound_condition`, `Policy.soundOn_condition`, `Policy.wellNamed_condition`, `Policy.wellNamed_sufficient`, `Policy.wellNamed_conditionWith`, `Known.wellNamed_tests`, `Known.wellNamed_granted`, `Known.wellNamed_excluded` |
+| The policy allows each entity of the request that satisfies its sure condition. For a policy that is covered by what is known, the sure condition is the policy's condition, and the policy allows an entity of the request exactly when the entity satisfies it | `Policy.allowsEntity_of_holds_sufficient`, `Policy.sufficient_eq_condition`, `Policy.allowsEntity_iff_holds_condition`, `Policy.exactOn_condition` |
+| Folding changes no answer: an entity satisfies the folded condition exactly when it satisfies the condition. A folded condition is `always`, or `never`, or has neither in it. It tests no field that the condition does not test, so it is of stored fields where the condition is | `Condition.holds_simplify_iff`, `Condition.settled_simplify`, `Condition.fields_simplify`, `Condition.WellNamed.simplify`, `Condition.holds_conj_iff`, `Condition.holds_disj_iff`, `Condition.holds_neg_iff`, `Condition.Settled.conj`, `Condition.Settled.disj`, `Condition.Settled.neg`, `Condition.fields_conj`, `Condition.fields_disj`, `Condition.fields_neg` |
+| A condition, given the values that some fields have, changes no answer for an entity that has those values. It tests no field that the condition does not test, so it is of stored fields where the condition is. An entity satisfies one condition and a second, given what the first fixes and folded, exactly when it satisfies both as they are | `Condition.holds_given_iff`, `Condition.fields_given`, `Condition.WellNamed.given`, `Condition.holds_and_given_iff` |
+| **The answers before a read.** Where the policy's condition folds to `never`, the policy allows no entity of the request and no operation whose entities are entities of the request, and a list of entities of the request is empty. Where the sure condition folds to `always`, the policy allows every entity of the request and every such operation, and the list is every entity that the application's query matches | `Policy.not_allowsEntity_of_never`, `Policy.not_allowsOperation_of_never`, `Policy.visible_eq_nil_of_never`, `Policy.allowsEntity_of_always`, `Policy.allowsOperation_of_always`, `Policy.visible_eq_self_of_always` |
+| **The policy's condition changes no list.** Where the store keeps the contract, the policy is well formed, and each entity that the application's query matches is an entity of the request, the entities that the store gives for the policy's condition, as it is built or folded, each checked, are the entities that the query matches, each checked. Under the same conditions, a list that a store which reads by key answers for the parts of the folded condition is the plain check's list of the entities of the kind, where every entity of the kind carries each required attribute. For a policy that is covered, where the store can test the condition and makes that test as this specification does on entities of the request, what the store gives is already the list | `Policy.visible_read_condition`, `Policy.visible_read_simplify`, `Policy.read_condition_eq_visible`, `Policy.list_condition_eq_some` |
+| An entity satisfies the condition of a request in a context exactly when it is within the context and satisfies the condition of the pinned policy of the user's reach. Each entity of the request that is allowed in the context satisfies it, and where the pinned policy is covered an entity of the request is allowed exactly when it does. It is of stored fields where the policy of each actor can be defined and the configuration is well named. For the two that compare it with the rule, the system values say which chosen kinds the context gives, the facts about the request state no ownership field, and no scope that an actor is held in gives a kind the id `*` | `Directory.holds_conditionIn_iff`, `Directory.holds_conditionIn_of_allowsEntityIn`, `Directory.allowsEntityIn_iff_holds_conditionIn`, `Directory.wellNamed_conditionIn` |
+| Under those three conditions, where the store keeps the contract, the policy of each actor can be defined, the configuration is well named, and each entity that the application's query matches is an entity of the request, the condition changes no list in a context. The condition for the policies that are asked with the guard list changes no list with the guard list and the bounds. A list that a store which reads by key answers for the parts of the condition is the list in the context, where every entity of the kind carries each required attribute | `Directory.visibleIn_read_conditionIn`, `Directory.visibleBounded_read_conditionIn`, `Directory.list_conditionIn_eq_some` |
+| Under those three conditions, where the condition of a request in a context is `never`, no entity of the request is allowed in the context, no operation whose entities are entities of the request is, and a list of such entities is empty. Where the sure condition of the policy's part is `always`, an entity of the request is allowed exactly when it is within the context, an operation exactly when each of its entities is, and a list is the entities that the query matches and that are within the context | `Directory.not_allowsEntityIn_of_never`, `Directory.not_allowsOperationIn_of_never`, `Directory.visibleIn_eq_nil_of_never`, `Directory.allowsEntityIn_iff_within_of_always`, `Directory.allowsOperationIn_iff_within_of_always`, `Directory.visibleIn_eq_filter_within_of_always` |
+| The same with the guard list and the bounds, for the condition of the policies that are asked with the guard list. Where it is `never`, no entity of the request is allowed, no operation whose entities are entities of the request is, and a list of such entities is empty. Where the sure condition of the policy's part is `always`, an entity of the request is allowed exactly when it is within the context and every bound that applies allows it | `Directory.not_allowsEntityBounded_of_never`, `Directory.not_allowsOperationBounded_of_never`, `Directory.visibleBounded_eq_nil_of_never`, `Directory.allowsEntityBounded_iff_within_of_always` |
+| **The policy's condition is the smallest.** For a policy whose granted patterns each give each key once, and whose excluded patterns that bite are covered, a condition of stored fields that is sound for the entities of the request is weaker than the policy's condition. A policy that can be defined gives each key once. The same holds of the condition of a request in a context, where the policy of each actor can be defined, the configuration is well named, each excluded pattern of the pinned policy that bites is covered, and the three conditions above hold | `Policy.weaker_condition_of_sound`, `Policy.Definable.weaker_condition_of_sound`, `Directory.weaker_conditionIn_of_sound`, `Policy.exists_granted_of_holds_condition`, `Known.of_supply`, `Known.supply_of_ownField`, `Known.meets_supply`, `Known.holds_tests_congr`, `queryOf_of_mem` |
+| Where the names are as the grammar says, each record that is passed once for the whole request is passed with the entity, and no two of those records have one name, the facts that the core writes are those of an entity of the request. A condition of stored fields reads the entity's own fields alone. So for a well formed policy an entity whose check answers yes satisfies the policy's condition, tested on its own fields. Where the policy's condition folds to `never` the check answers no, and where the sure condition folds to `always` it answers yes | `Known.of_checkedFacts`, `Condition.holds_checkedFacts`, `Policy.holds_condition_of_check`, `Policy.check_eq_false_of_never`, `Policy.check_eq_true_of_always` |
+| Whether a policy is covered by what is known can be computed, and whether a condition has neither `always` nor `never` in it | the `Decidable` instances for `Policy.Covered` and `Condition.Plain` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -2851,8 +3092,20 @@ anything beyond Lean's three standard axioms: `propext`,
   is not stated that a save keeps them so. The lists are of entities as the
   rule reads them, and the rule tests no name. Parity with a check that
   tests names is for a store in which every entity is well named, and it is
-  not stated that every stored entity is. The condition of a policy is not
-  stated yet.
+  not stated that every stored entity is. The policy's condition is worked
+  out from what is known before the store is read. That a record is passed
+  once for the whole request, and is the record that each entity is passed,
+  is a hypothesis: how the calling code keeps it is not stated. "Smallest"
+  is proved of the policy's condition before it is made weaker for a store,
+  for granted patterns that give each key once, and where each excluded
+  pattern that bites is covered. Which other policies have a smallest
+  condition is not stated. The bounds add no test to the condition of a
+  request. The answers before a read are stated of the rule in a context,
+  with the guard list and the bounds and without them. They are not stated
+  of the check of a save, of a remove that is placed from above, or of the
+  system's own request. A condition that no entity satisfies does not always
+  fold to `never`. A condition that the application declares for a derived
+  value, and a helper field, are not stated.
 - The pinned policy is proved to be the rule only where no scope that an
   actor of the reach is held in gives a kind the id `*`: an id that a
   record carries, the acting user's own, or the own id of an actor of a
@@ -3035,6 +3288,10 @@ are written. So it can be defined where the two policies can
   four of the second. Twelve of the first and the four of the second apply
   a theorem, and the other two show from one entity that a store does not
   keep the contract.
+  In `SenecaAccess/KnownExamples.lean`, sixty of the hundred and three
+  examples are proved `by decide`, and seventeen, which walk the
+  memberships, `by decide +kernel`. The other twenty-six apply a theorem or
+  are proved in full.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -3074,4 +3331,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

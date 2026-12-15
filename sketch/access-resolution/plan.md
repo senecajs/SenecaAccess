@@ -483,11 +483,37 @@ two yet, statements 65 and 66. Two are for step 7: statements 69 and 70.
   that is not refused is the plain check's list (`Keys.list_eq_some`). It is
   the fifth faster method that the specification states, and the fourth step
   of section 8.
+- The policy's condition is stated: what is known of a request before the
+  store is read, what each key reads then, the condition of a pattern and of
+  a policy, and the condition of a request in a context (`Known`,
+  `Known.factOf`, `Policy.condition`, `Directory.conditionIn`). Statement 52
+  rules that a record which is passed once for the whole request counts as
+  known, where that same record is passed with every entity. The Lean takes
+  that as a hypothesis, of one entity (`Known.Of`). The condition is sound
+  (`Policy.sound_condition`), and for a well formed policy it is of stored
+  fields (`Policy.wellNamed_condition`). So it changes no list of entities
+  of the request, under the conditions that `spec/README.md` gives with each
+  theorem (`Policy.visible_read_condition`,
+  `Directory.visibleIn_read_conditionIn`,
+  `Directory.visibleBounded_read_conditionIn`). It is exact where no pattern
+  that counts has an unread pair (`Policy.Covered`,
+  `Policy.allowsEntity_iff_holds_condition`). For a policy whose granted
+  patterns give each key once, and whose excluded patterns that bite are
+  covered, every sound condition of stored fields is weaker than it
+  (`Policy.weaker_condition_of_sound`,
+  `Directory.weaker_conditionIn_of_sound`). That is the reading that section
+  6 gives to "the smallest superset" of statement 5. Folded, the condition
+  is `always`, `never` or a condition that is sent
+  (`Condition.settled_simplify`). The first two give an answer before an
+  entity is read (`Directory.not_allowsOperationIn_of_never`,
+  `Directory.allowsOperationIn_iff_within_of_always`), which is the sixth
+  faster method that the specification states. It is the fifth step of
+  section 8.
 
 What was absent when this plan was written is now stated: a rule for a
-write, bounds, a theorem on what an answer reads of an entity's fields, and
-the store. What a store is sent for a policy is the policy's condition,
-which is step 5 of section 8.
+write, bounds, a theorem on what an answer reads of an entity's fields, the
+store, and the policy's condition, which is what a store is sent for a
+policy.
 
 ## 3. The model to add
 
@@ -798,7 +824,21 @@ implemented. The methods are grouped by what they save.
   `id` as well, and of the record of an actor each field that names a policy
   or a bound and each ownership field of the configuration, which the check
   of a save compares to place the update
-  (`Directory.allowsSave_update_onlyKeys`).
+  (`Directory.allowsSave_update_onlyKeys`). The two answers are stated for
+  the rule in a context, with the guard list and the bounds and without
+  them. Each is of entities of the request (`Known.Of`), which hold each
+  record that is passed once as the request holds it, and nothing under the
+  record of the actor. Each asks what the pinned policy asks. Where the
+  condition of the request is `never`, an operation on such entities is
+  refused whatever else they hold
+  (`Directory.not_allowsOperationIn_of_never`,
+  `Directory.not_allowsOperationBounded_of_never`). Where the sure condition
+  of the policy's part is `always`, an operation is allowed exactly when
+  each of its entities is within the context, and with the bounds an entity
+  is allowed exactly when it is within the context and each bound that
+  applies allows it (`Directory.allowsOperationIn_iff_within_of_always`,
+  `Directory.allowsEntityBounded_iff_within_of_always`). They are not stated
+  for the check of a save, or for a remove that is placed from above.
 - **Reading only what is tested.** A check reads only the ownership fields
   and the fields the policy names. The theorem is stated:
   `Policy.AllowsEntity` depends on the entity only at those fields, and at
@@ -849,6 +889,9 @@ that is sound but not exact costs time and changes no answer.
   and is left to the final check. A known pair of an exclusion is judged as
   the specification asks it: one whose fact was left out counts as met
   (`Policy.asked`).
+  The specification states it (`Known.factOf`, `Known.granted`,
+  `Known.excluded`, `Policy.condition`). What is known is said of one entity
+  of the request (`Known.Of`).
 - **Three outcomes.** The condition may be settled before the store is read.
   Where no pattern is left, no entity can pass: the list is empty, and the
   store is not read. Where a pattern is left that has no pair on the
@@ -857,12 +900,21 @@ that is sound but not exact costs time and changes no answer.
   Otherwise the condition is sent. A pair that the context's condition
   already settles is treated as known first. One that agrees with it is
   removed, and a pattern with one that disagrees, such as "`org_id` equals
-  `o1`" in a context that names `o0`, is dropped.
+  `o1`" in a context that names `o0`, is dropped. The specification states
+  the outcomes of a condition that is folded (`Condition.simplify`,
+  `Condition.settled_simplify`), and the pair that the context settles by
+  the condition of a request in a context (`Condition.given`,
+  `Directory.conditionIn`). A condition that no entity satisfies does not
+  always fold to `never`: the store is then read, and gives nothing.
 - **When it is exact.** The condition is exact where no pattern that is
   left, and no pattern of an exclusion, has a pair on a derived value or on
   a record that hangs off the entity, and the store makes every test as the
   specification does, no more loosely. Then the final check refuses nothing,
-  and it is still made.
+  and it is still made. It is proved, and of more policies: the patterns
+  that count are the granted patterns that are left and the excluded
+  patterns that bite (`Policy.Covered`,
+  `Policy.allowsEntity_iff_holds_condition`,
+  `Policy.read_condition_eq_visible`).
 - **Sound, and smallest in a stated sense.** The condition is stated first
   with the specification's own test of a value, and section 7 says what
   becomes of a test that a store cannot make. To prove: this condition is
@@ -870,7 +922,17 @@ that is sound but not exact costs time and changes no answer.
   value and no record that hangs off the entity, it is also the smallest
   condition on stored fields that is sound whatever those unread facts turn
   out to be. That is the precise meaning this plan gives to "the smallest
-  superset" of statement 5.
+  superset" of statement 5. Both are proved (`Policy.sound_condition`,
+  `Policy.weaker_condition_of_sound`,
+  `Directory.weaker_conditionIn_of_sound`). The second is proved as "every
+  sound condition of stored fields is weaker than this one", and this one is
+  itself of stored fields for a well formed policy
+  (`Policy.wellNamed_condition`). It asks less of the exclusions than this
+  point does: only an excluded pattern that bites has to be free of unread
+  pairs. That is enough, and which other policies have a smallest condition
+  is not stated. It asks that each granted pattern gives each key once, as
+  section 8 says. An example shows that it fails without either
+  (`SenecaAccess/KnownExamples.lean`).
 - **Conditions the application declares.** A derived value such as "the
   actor is the assignee" is worked out by the application, and the
   specification does not say how. Ruled (statement 54): the application may
@@ -1246,8 +1308,35 @@ as it is.
    pattern, a permission and a policy, soundness, the three outcomes, the
    "smallest" theorem for the stated policies, and the answer before a read.
    The "smallest" theorem is for patterns that give each key once, as a
-   router holds them, because a pattern that gives a key two values can
-   never match.
+   router holds them, because a pattern that gives a key two different
+   values, neither of them `*`, can never match. The step is done
+   (`SenecaAccess/Known.lean`): what is known of a request, with the records
+   that are passed once (`Known`, `Known.Of`), what each key reads
+   (`Known.factOf`), the condition of a pattern that is granted and of one
+   that is excluded (`Known.granted`, `Known.excluded`), and the condition
+   of a policy in two forms, the second of which is enough to allow
+   (`Policy.condition`, `Policy.sufficient`). The condition is sound, and of
+   stored fields for a well formed policy (`Policy.sound_condition`,
+   `Policy.wellNamed_condition`), and it is exact for a policy that is
+   covered (`Policy.Covered`, `Policy.allowsEntity_iff_holds_condition`).
+   Folded, it has one of three outcomes (`Condition.simplify`,
+   `Condition.settled_simplify`), and two of them are the answers before a
+   read (`Policy.not_allowsEntity_of_never`,
+   `Policy.allowsEntity_of_always`). The condition of a request in a context
+   is the context's and that of the pinned policy (`Directory.conditionIn`).
+   The same is proved of it, with the guard list and the bounds as well
+   (`Directory.visibleBounded_read_conditionIn`,
+   `Directory.not_allowsEntityBounded_of_never`). The "smallest" theorem is
+   `Policy.weaker_condition_of_sound`, and in a context
+   `Directory.weaker_conditionIn_of_sound`. It asks that each granted
+   pattern gives each key once, and that each excluded pattern which bites
+   is covered, and an example of each shows that neither can be dropped
+   (`SenecaAccess/KnownExamples.lean`). The check that is passed names
+   agrees (`Policy.holds_condition_of_check`,
+   `Policy.check_eq_false_of_never`). The step reads fifteen points beyond
+   the words of the rulings, and the description of its pull request lists
+   them. A condition that the application declares, and a helper field, are
+   step 6.
 6. **Declared conditions and helper fields.** Each as a hypothesis, with the
    theorem that follows from it.
 7. **Limits, order and counts.** The meaning of a limited list, the exact
