@@ -7,18 +7,23 @@ import SenecaAccess.Key
 import SenecaAccess.Join
 import SenecaAccess.Entity
 import SenecaAccess.Message
+import SenecaAccess.Both
 import SenecaAccess.Stored
 import SenecaAccess.Prepared
 import SenecaAccess.Reach
 import SenecaAccess.Applies
 import SenecaAccess.Context
 import SenecaAccess.Naming
+import SenecaAccess.Depends
+import SenecaAccess.Placed
+import SenecaAccess.Pinned
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
 import SenecaAccess.PreparedExamples
 import SenecaAccess.ReachExamples
 import SenecaAccess.ContextExamples
+import SenecaAccess.PinnedExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -74,6 +79,7 @@ The modules, in reading order:
   derived value that is missing, entity operations, and what each operation checks.
 * `SenecaAccess.Message`: the check of a message that names no entity, which is the rule
   itself, and where it parts from the entity check.
+* `SenecaAccess.Both`: what two policies both allow, as one policy.
 * `SenecaAccess.Stored`: a policy as it is stored, a value left open for the acting user's
   id, and the policy that is built for a user.
 * `SenecaAccess.Prepared`: a policy kept in patrun routers, for the rule, for an entity and
@@ -85,6 +91,10 @@ The modules, in reading order:
 * `SenecaAccess.Context`: the operation context, where an entity or a message lies, and the
   policies in force for a request.
 * `SenecaAccess.Naming`: what a context names, and what naming more changes.
+* `SenecaAccess.Depends`: what an answer reads of a query.
+* `SenecaAccess.Placed`: where a request is, as the core writes it, and why no stored pattern
+  tests it.
+* `SenecaAccess.Pinned`: a policy with the ids of a scope, and the rule as one policy.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -95,6 +105,8 @@ The modules, in reading order:
   two users.
 * `SenecaAccess.ContextExamples`: requests in a context, for two organisations, their
   projects and roles, and two users.
+* `SenecaAccess.PinnedExamples`: the same organisations, with each policy pinned to the scope
+  that its actor is held in.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

@@ -106,8 +106,9 @@ facts about the entity are each put as a query.
   `$sign_in: sso` ([System values](../../README.md#system-values)). A
   fact that is stored about the actor, as whether a user's email address
   is verified, is a field of the actor's record and stays under
-  `@actor.`. The specification names no system value, so an analysis
-  lists the ones it takes the core to fill. A fact about the request is a
+  `@actor.`. The specification names one system value for each kind of
+  actor that the configuration names, and no other, so an analysis lists
+  the others that it takes the core to fill. A fact about the request is a
   system value where a pattern tests it. Where it only decides whose
   policy is checked, as the kind of credential does when each kind has a
   policy of its own, it is no key at all. Where an analysis does both, it
@@ -290,10 +291,12 @@ list is there to be checked.
 ## What the analyses share
 
 [`SenecaAccess/Coverage/Basic.lean`](../../SenecaAccess/Coverage/Basic.lean)
-has what more than one analysis uses. It adds nothing to the rule.
+and [`SenecaAccess/Both.lean`](../../SenecaAccess/Both.lean)
+have what more than one analysis uses. Neither adds to the rule.
 
-- **Both.** A token may do only what its own grants and its owner's both
-  allow. A policy has no constructor for that, and needs none:
+- **Both**, which is in the second of them. A token may do only what its
+  own grants and its owner's both allow. A policy has no constructor for
+  that, and needs none:
   `Policy.both` builds the policy from the three constructors there are
   (`Policy.allows_both_iff`). In the entity check it allows an entity
   exactly when both do, with a fact that was left out counted as met in

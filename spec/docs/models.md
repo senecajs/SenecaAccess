@@ -190,8 +190,9 @@ passed (`markRecord`). Three things follow, whatever the names are.
   read from the message alone (`gather_congr_facts`).
 - **The calling code states no system value.** A `$` key is read from
   what the core filled, and from nowhere else (`gather_markSystem`,
-  `gather_of_system_eq_none`). This specification names no system value:
-  which there are is for Seneca to define.
+  `gather_of_system_eq_none`). This specification names one system value
+  for each kind of actor, which says where a request is. Which others
+  there are is for Seneca to define.
 
 The check reads each fact as it was passed when the names are as the
 grammar says: each field of the entity has a field name, each record is

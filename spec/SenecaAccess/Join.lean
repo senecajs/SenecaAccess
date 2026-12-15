@@ -32,7 +32,7 @@ pattern, in their order (`keys_joinPattern`), and it names no key that the
 two do not name (`keys_joinPattern_subset`).
 
 `Permission.both` and `Policy.both` are built on it, in
-`SenecaAccess.Coverage.Basic`.
+`SenecaAccess.Both`.
 -/
 
 namespace SenecaAccess
