@@ -1785,7 +1785,68 @@ describes the Lean as it is.
    a stamp is good for, which records a request reads, when a kept entity is
    current, and a key for an answer of the rule in a context are not stated.
 9. **A worked example.** The issue tracker of [queries.md](queries.md), with
-   each query's condition and list proved by `decide`.
+   each query's condition and list proved by `decide`. The step is done
+   (`SenecaAccess/TrackerExamples.lean`). It works the tracker in the set-up
+   that queries.md gives under the scope rule, with the paper's eleven
+   requests. For each request the examples give what the plain check
+   answers. For each list they give the condition of the request, what a
+   store gives for it, and whether that is already the list. Each condition
+   and each answer is the one that queries.md has. Most of the examples are
+   proved by `decide`. The others apply a theorem, of an earlier step or of
+   this one, hold by the definitions, or are proved in full. The example
+   showed one thing missing from step 5. The pinned policy of the user's
+   reach is not covered for a load in the context of either of requests 2
+   and 3: the guests' grant on a derived value is left and is not covered.
+   So the theorem for a covered policy does not give that the conditions of
+   those requests are exact, though neither condition has a clause for that
+   grant. The step adds six theorems to `SenecaAccess/Known.lean` for it. An
+   entity of the request that is within the context and satisfies the sure
+   condition of the policy's part is allowed
+   (`Directory.allowsEntityIn_of_holds_sufficientIn`). So the condition of a
+   request in a context is exact where that sure condition is weaker than it
+   (`Directory.allowsEntityIn_iff_holds_conditionIn_of_weaker`). What a
+   store gives for it is then already the list, where the store can test the
+   condition and makes that test as the specification does, and each entity
+   that the application's query matches is an entity of the request
+   (`Directory.read_conditionIn_eq_visibleIn_of_weaker`). With the guard
+   list and the bounds, where the sure condition for the policies that are
+   asked with the guard list is weaker than the condition for those
+   policies, an entity of the request is allowed exactly when it satisfies
+   that condition and every bound that applies allows it
+   (`Directory.allowsEntityBounded_iff_holds_conditionIn_of_weaker`). Each
+   of these four is under the three conditions of the pinned policy. The
+   sure condition is weaker where it is the same condition as the condition
+   of the pinned policy, given what the context's condition fixes, with what
+   is settled folded away (`Directory.sufficientIn_weaker_of_eq`), and so
+   where the pinned policy is covered
+   (`Directory.sufficientIn_weaker_of_covered`). With them the examples
+   show, for requests 1, 2 and 3, that what the exact store gives for the
+   condition is already the list, whichever issues of the request the
+   application's query matches. One example applies the form with the guard
+   list and the bounds, where no limit is configured. The step states no
+   rule, and it reads nothing of the rulings that steps 1 to 8 do not read.
+   The examples differ from the paper in five places. The paper moves the
+   issue of request 9 to a project `p3`, of which its set-up keeps no
+   record, and a save that names an actor with no record is refused
+   (statement 37). So the examples make the paper's two points with a move
+   to `p1`, and show the move to `p3` beside them, also where the
+   organisation grants the save. They add a project `q0` of `o1`, they name
+   the reporter's plain field `reporter_id`, and they take a limit of two
+   where request 3 has a page of twenty. And they have the application work
+   out `assignee` for an issue that is open and is assigned to the user,
+   where the paper does not say for which issues it does. The indexes of
+   each request and the plans by key of dynamodb.md section 9 are not
+   worked. Neither are these: the order of request 1, a store of request 3
+   that drops an issue with no `confidential` field or that compares
+   loosely, which fields the check of request 5 reads and a kept entity
+   there, the fourth clause of request 6 as the application's query folds
+   it, a merge by id or in order of what the reads of the parts give,
+   reading on for a limit with a store that is read in parts, the helper
+   token of request 7, the declaration of request 8 on a list that the issue
+   keeps and a list that the application narrows by the ids that it holds, a
+   derived value of request 9 that is worked out for each of the two issues,
+   a prepared router for request 11, and the paper's first set-up. A
+   condition has no test that a list contains a value.
 
 ## 9. How parity is kept
 

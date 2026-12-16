@@ -348,6 +348,22 @@ and the records of `p0`, `p1` and `p2` hold `org_id: 'o0'`.
   `p0`. A context that names `p0` alone is completed with `o0`, and the
   report is allowed there too.
 
+The specification works this set-up and the eleven requests as examples, in
+[`spec/SenecaAccess/TrackerExamples.lean`](../../spec/SenecaAccess/TrackerExamples.lean).
+Its README says what they show, under [A worked example: an issue
+tracker](../../spec/README.md#a-worked-example-an-issue-tracker). Each
+condition and each answer there is the one written above, and the conditions
+of requests 1, 2 and 3 are shown exact for every issue of the request. The
+examples differ in five places. They make the two points of request 9 with a
+move to `p1`: the set-up keeps no record of a project `p3`, and by statement
+37 of plan.md section 1 a save that names an actor with no record is
+refused. They add a project `q0` of `o1` for the issues of `o1` to lie in.
+They name the reporter's plain field `reporter_id`. They take a limit of two
+where request 3 has a page of twenty. And they have the application work out
+`%assignee` for an issue that is open and is assigned to `u0`, where this
+paper does not say for which issues it does. The README also says what of
+this paper the examples do not work.
+
 ## What the examples show
 
 - The operation context alone makes a list cheap where one grant covers the
