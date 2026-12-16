@@ -90,6 +90,34 @@ within the context to its bounds
 key plans the parts of the condition (`Policy.list_condition_eq_some`,
 `Directory.list_conditionIn_eq_some`).
 
+**Exact in a context, by the sure condition.** An entity of the request that
+is within the context and satisfies the sure condition of the policy's part
+is allowed (`Directory.allowsEntityIn_of_holds_sufficientIn`). So the
+condition of a request in a context is exact where that sure condition is
+weaker than it (`Directory.allowsEntityIn_iff_holds_conditionIn_of_weaker`).
+It is weaker where it is the same condition as the condition of the pinned
+policy, given what the context's condition fixes, with what is settled
+folded away (`Directory.sufficientIn_weaker_of_eq`). So it is weaker where
+the pinned policy is covered (`Directory.sufficientIn_weaker_of_covered`).
+Where the sure condition is weaker, what a store gives for the condition of
+the request is already the list, where the store can test the condition and
+makes the test as this specification does on each entity that the
+application's query matches, and each of those is an entity of the request
+(`Directory.read_conditionIn_eq_visibleIn_of_weaker`). With the guard list
+and the bounds, where the sure condition for the policies that are asked
+with the guard list is weaker than the condition for those policies, an
+entity of the request is allowed exactly when it satisfies that condition
+and every bound that applies allows it
+(`Directory.allowsEntityBounded_iff_holds_conditionIn_of_weaker`). Of the
+six, the two that say when the sure condition is weaker ask nothing else.
+Each of the other four asks that the system values say which chosen kinds
+the context gives, that the facts about the request state no ownership
+field, and that no scope that an actor is held in gives a kind the id `*`.
+The pinned policy need not be covered for the sure condition to be weaker:
+`SenecaAccess/TrackerExamples.lean` has two lists whose condition is exact
+so, though the pinned policy of the user's reach is not covered for a load
+in the context of either.
+
 **The smallest condition.** Take a policy whose granted patterns each give
 each key once, and whose excluded patterns that bite are covered. Every
 condition of stored fields that is sound for the entities of the request is
@@ -2034,6 +2062,117 @@ theorem allowsEntityIn_iff_holds_conditionIn
     Policy.allowsEntity_iff_holds_condition hcovered hof]
 
 /--
+**Allowed by the sure condition, in a context.** An entity of the request
+that is within the context and satisfies the sure condition of the policy's
+part is allowed in the context. The system values say which chosen kinds
+the context gives, the facts about the request state no ownership field,
+and no scope that an actor is held in gives a kind the id `*`.
+-/
+theorem allowsEntityIn_of_holds_sufficientIn
+    (hplaced : kinds.PlacedChosen (dir.completed context) known.actor)
+    (hfields : kinds.StatesNoField entityKind known.actor)
+    (hstar : ∀ actor scope, HeldIn dir user actor scope → ∀ pair ∈ scope, pair.2 ≠ star)
+    (hof : known.Of entity)
+    (hwithin : kinds.Within (dir.withinContext context) entityKind entity)
+    (hholds : (dir.sufficientIn kinds owned user context entityKind known).Holds entity) :
+    dir.AllowsEntityIn kinds owned user context entityKind known.message known.actor entity := by
+  rw [allowsEntityIn_iff_pinnedEntity hplaced hfields hstar]
+  refine ⟨hwithin, Policy.allowsEntity_of_holds_sufficient hof ?_⟩
+  have hcontext := Kinds.holds_withinCondition_iff.mpr hwithin
+  rw [← Condition.holds_given_iff (Condition.holds_fixed hcontext), ← Condition.holds_simplify_iff]
+  exact hholds
+
+/--
+**The sure condition is weaker where it is the policy's part of the
+condition.** Where the sure condition of the policy's part is the same
+condition as the condition of the pinned policy of the user's reach, given
+what the context's condition fixes, with what is settled folded away, it is
+weaker than the condition of the request.
+-/
+theorem sufficientIn_weaker_of_eq
+    (hsame : dir.sufficientIn kinds owned user context entityKind known =
+      (((dir.pinnedEntity kinds owned user entityKind).condition known).given
+        (kinds.withinCondition (dir.withinContext context) entityKind).fixed).simplify) :
+    (dir.sufficientIn kinds owned user context entityKind known).Weaker
+      (dir.conditionIn kinds owned user context entityKind known) := by
+  intro entity hholds
+  obtain ⟨hwithin, hpolicy⟩ := holds_conditionIn_iff.mp hholds
+  rw [hsame, Condition.holds_simplify_iff]
+  exact (Condition.holds_given_iff
+    (Condition.holds_fixed (Kinds.holds_withinCondition_iff.mpr hwithin))).mpr hpolicy
+
+/--
+**The sure condition of a covered policy is weaker.** Where the pinned
+policy of the user's reach is covered by what is known, the sure condition
+of the policy's part is weaker than the condition of the request.
+-/
+theorem sufficientIn_weaker_of_covered
+    (hcovered : (dir.pinnedEntity kinds owned user entityKind).Covered known) :
+    (dir.sufficientIn kinds owned user context entityKind known).Weaker
+      (dir.conditionIn kinds owned user context entityKind known) :=
+  sufficientIn_weaker_of_eq (by
+    unfold sufficientIn
+    rw [Policy.sufficient_eq_condition hcovered])
+
+/--
+**The condition of a request in a context is exact where the sure condition
+is weaker than it.** Where the sure condition of the policy's part is weaker
+than the condition of the request, an entity of the request is allowed in
+the context exactly when it satisfies the condition. The system values say
+which chosen kinds the context gives, the facts about the request state no
+ownership field, and no scope that an actor is held in gives a kind the id
+`*`.
+-/
+theorem allowsEntityIn_iff_holds_conditionIn_of_weaker
+    (hplaced : kinds.PlacedChosen (dir.completed context) known.actor)
+    (hfields : kinds.StatesNoField entityKind known.actor)
+    (hstar : ∀ actor scope, HeldIn dir user actor scope → ∀ pair ∈ scope, pair.2 ≠ star)
+    (hweaker : (dir.sufficientIn kinds owned user context entityKind known).Weaker
+      (dir.conditionIn kinds owned user context entityKind known))
+    (hof : known.Of entity) :
+    dir.AllowsEntityIn kinds owned user context entityKind known.message known.actor entity ↔
+      (dir.conditionIn kinds owned user context entityKind known).Holds entity :=
+  ⟨holds_conditionIn_of_allowsEntityIn hplaced hfields hstar hof, fun hholds =>
+    allowsEntityIn_of_holds_sufficientIn hplaced hfields hstar hof
+      (holds_conditionIn_iff.mp hholds).1 (hweaker entity hholds)⟩
+
+/--
+**Where the sure condition is weaker than the condition of a request in a
+context, what the store gives is the list.** The store can test the
+condition of the request and makes that test as this specification does,
+and each entity that the application's query matches is an entity of the
+request. What the store gives for the condition is then already the list.
+The system values say which chosen kinds the context gives, the facts about
+the request state no ownership field, and no scope that an actor is held in
+gives a kind the id `*`.
+-/
+theorem read_conditionIn_eq_visibleIn_of_weaker
+    (hplaced : kinds.PlacedChosen (dir.completed context) known.actor)
+    (hfields : kinds.StatesNoField entityKind known.actor)
+    (hstar : ∀ actor scope, HeldIn dir user actor scope → ∀ pair ∈ scope, pair.2 ≠ star)
+    (hweaker : (dir.sufficientIn kinds owned user context entityKind known).Weaker
+      (dir.conditionIn kinds owned user context entityKind known))
+    (hfits : (dir.conditionIn kinds owned user context entityKind known).fits store.abilities =
+      true)
+    (hstore : ∀ entity ∈ entities,
+      store.test (dir.conditionIn kinds owned user context entityKind known) entity =
+        (dir.conditionIn kinds owned user context entityKind known).holds entity)
+    (hof : ∀ entity ∈ entities, known.Of entity) :
+    store.read entities (dir.conditionIn kinds owned user context entityKind known) =
+      dir.visibleIn kinds owned user context entityKind known.message known.actor entities := by
+  unfold visibleIn
+  refine Store.read_eq_filter_of_exact ?_ ?_
+  · rw [Store.sent_of_fits hfits]
+    exact hstore
+  · rw [Store.sent_of_fits hfits]
+    intro entity hmem
+    show decide (dir.AllowsEntityIn kinds owned user context entityKind known.message
+      known.actor entity) = true ↔ _
+    rw [decide_eq_true_iff]
+    exact allowsEntityIn_iff_holds_conditionIn_of_weaker hplaced hfields hstar hweaker
+      (hof entity hmem)
+
+/--
 **The condition of a request in a context changes no list.** Where the
 store keeps the contract, the policy of each actor can be defined, the
 configuration is well named, and each entity that the application's query
@@ -2141,12 +2280,8 @@ theorem allowsEntityIn_iff_within_of_always
     (hof : known.Of entity) :
     dir.AllowsEntityIn kinds owned user context entityKind known.message known.actor entity ↔
       kinds.Within (dir.withinContext context) entityKind entity := by
-  rw [allowsEntityIn_iff_pinnedEntity hplaced hfields hstar]
-  refine ⟨fun hboth => hboth.1, fun hwithin => ⟨hwithin, ?_⟩⟩
-  apply Policy.allowsEntity_of_holds_sufficient hof
-  have hholds := Kinds.holds_withinCondition_iff.mpr hwithin
-  rw [← Condition.holds_given_iff (Condition.holds_fixed hholds), ← Condition.holds_simplify_iff]
-  show (dir.sufficientIn kinds owned user context entityKind known).Holds entity
+  refine ⟨fun hallows => ((allowsEntityIn_iff_pinnedEntity hplaced hfields hstar).mp hallows).1,
+    fun hwithin => allowsEntityIn_of_holds_sufficientIn hplaced hfields hstar hof hwithin ?_⟩
   rw [halways]
   exact Condition.holds_always
 
@@ -2342,6 +2477,34 @@ theorem allowsEntityBounded_iff_within_of_always
           bound.AllowsEntity known.message known.actor entity := by
   unfold AllowsEntityBounded
   rw [allowsEntityIn_iff_within_of_always hplaced hfields hstar halways hof]
+
+/--
+**With the guard list and the bounds, an exact condition leaves the
+bounds.** Where the sure condition of the policy's part, for the policies
+that are asked with the guard list, is weaker than the condition of the
+request for those policies, an entity of the request is allowed with the
+guard list and the bounds exactly when it satisfies that condition and
+every bound that applies allows it. The system values say which chosen
+kinds the context gives, the facts about the request state no ownership
+field, and no scope that an actor is held in gives a kind the id `*`.
+-/
+theorem allowsEntityBounded_iff_holds_conditionIn_of_weaker
+    (hplaced : kinds.PlacedChosen (dir.completed context) known.actor)
+    (hfields : kinds.StatesNoField entityKind known.actor)
+    (hstar : ∀ actor scope, HeldIn dir who.user actor scope → ∀ pair ∈ scope, pair.2 ≠ star)
+    (hweaker : (dir.sufficientIn kinds (dir.guarded limits.guard owned who.user known.message)
+        who.user context entityKind known).Weaker
+      (dir.conditionIn kinds (dir.guarded limits.guard owned who.user known.message) who.user
+        context entityKind known))
+    (hof : known.Of entity) :
+    dir.AllowsEntityBounded kinds owned limits who context entityKind known.message
+        known.actor entity ↔
+      (dir.conditionIn kinds (dir.guarded limits.guard owned who.user known.message) who.user
+          context entityKind known).Holds entity ∧
+        ∀ bound ∈ dir.entityBounds kinds limits who context entityKind entity,
+          bound.AllowsEntity known.message known.actor entity := by
+  unfold AllowsEntityBounded
+  rw [allowsEntityIn_iff_holds_conditionIn_of_weaker hplaced hfields hstar hweaker hof]
 
 /--
 **The condition of a request in a context is the smallest.** Take a reach

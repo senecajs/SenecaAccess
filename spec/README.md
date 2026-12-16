@@ -3251,6 +3251,37 @@ gives a kind the id `*`. The last holds in a directory with no actor of that
 id, as a directory that is read from records is
 (`Directory.StarFree.ne_star_of_heldIn`).
 
+**Exact in a context, by the sure condition.** An entity of the request that
+is within the context and satisfies the sure condition of the policy's part
+is allowed in the context
+(`Directory.allowsEntityIn_of_holds_sufficientIn`). So the condition of a
+request in a context is exact as well where that sure condition is weaker
+than it: an entity of the request is then allowed exactly when it satisfies
+the condition (`Directory.allowsEntityIn_iff_holds_conditionIn_of_weaker`).
+The sure condition is weaker where it is the same condition as the condition
+of the pinned policy, given what the context's condition fixes, with what is
+settled folded away (`Directory.sufficientIn_weaker_of_eq`). So the sure
+condition is weaker where the pinned policy is covered
+(`Directory.sufficientIn_weaker_of_covered`). The first of the two asks an
+equation between two conditions, and whether two conditions are the same can
+be computed. Where the sure condition is weaker, and the store can test the
+condition of the request and makes that test as this specification does on
+each entity that the application's query matches, and each of those is an
+entity of the request, what the store gives is already the list
+(`Directory.read_conditionIn_eq_visibleIn_of_weaker`). With the guard list
+and the bounds, where the sure condition for the policies that are asked
+with the guard list is weaker than the condition for those policies, an
+entity of the request is allowed exactly when it satisfies that condition
+and every bound that applies allows it
+(`Directory.allowsEntityBounded_iff_holds_conditionIn_of_weaker`). The two
+theorems that say when the sure condition is weaker ask nothing else. Each
+of the other four asks what the pinned policy asks, as above. The pinned
+policy of the reach need not be covered for the sure condition to be weaker.
+In `SenecaAccess/TrackerExamples.lean` a user who is a guest of a second
+organisation holds a grant there on a derived value. The pinned policy of
+that user's reach is not covered for a load, and the conditions of two lists
+in the first organisation are exact.
+
 With the guard list and the bounds, the condition is that of the policies
 that are asked with the guard list, and it changes no list
 (`Directory.visibleBounded_read_conditionIn`). The bounds add no test to it:
@@ -4086,6 +4117,222 @@ is kept under alike get the same answer. Two that have the same value at
 each key which the policy names, and differ in whether a record was passed,
 get different answers.
 
+## A worked example: an issue tracker
+
+`SenecaAccess/TrackerExamples.lean` takes one application through the
+sections above: an issue tracker, and eleven requests of one user. It states
+no rule. Each statement in it is an example of the definitions and theorems
+above, which the build checks, and the table of [What is
+proved](#what-is-proved) lists nothing of it. The tracker and its requests
+are those of the working paper
+[queries.md](../sketch/access-resolution/queries.md), in the set-up that the
+paper gives under "The same requests under the scope rule".
+
+**The set-up.** The kinds of actor are `org`, `project` and `user`, which an
+entity carries as `org_id`, `project_id` and `user_id`, and `team`, which is
+plain. A project lies in an organisation. An issue carries its organisation
+and its project, and holds its reporter and its assignee in plain fields.
+The user `u0` is a member of the team `t0`, of the organisation `o0`, and of
+`g1`, a team that stands for the guests of a second organisation, `o1`. By
+their records `t0` is held in the project `p0` of `o0`, and `g1` in `o1`.
+The reach of `u0` is `u0`, `t0`, `o0` and `g1`: neither `o1` nor a project
+is in it.
+
+No stored pattern names an organisation or a project. The policy of `o0`
+grants a load of an issue, excluding an issue whose `confidential` is
+`true`. The policy of `t0` grants a load of an issue, a save of an issue of
+a project that is not archived, a remove of a closed issue of such a
+project, and the message of the project report. The policy of `g1` grants a
+load of an issue whose `public` is `true`, and a load of an issue for which
+the application works out the derived value `assignee` as `true`. In the
+examples the application works that value out for an issue that is open and
+is assigned to `u0`. There are fourteen issues: three of `p0`, six of the
+project `p1` of `o0`, one of its project `p2`, and four of a project `q0` of
+`o1`.
+
+Each request is that of `u0` in an operation context. For a list, the
+application's query is given as the issues that it matches, and the list is
+those issues, each checked as a load. The exact store is the store that
+declares every ability and makes each test as this specification does
+(`Store.exact`). A store that declares no "not", or no "or", is here one
+that makes each test so and lacks that one ability.
+
+- **1. The issues that are assigned to `u0`, in the context of `p0`.** The
+  condition is the context's alone, and the sure condition of the policy's
+  part is `always`. So `u0` may load an issue of the request exactly when
+  the issue is within the context. The list is the two issues of `p0` that
+  are assigned to `u0`. One of them is confidential: the policy of the
+  organisation does not allow its load, and the policy of the team does.
+  What the exact store gives for the condition is already the list,
+  whichever issues of the request the application's query matches. So the
+  store may take a limit and a count.
+- **2. The issues that `u0` reported, in the context of `o0` alone.** The
+  condition asks for the organisation, and for an issue of `p0` or one whose
+  `confidential` is not `true`. The list leaves out a confidential issue
+  that `u0` reported in `p1`. The pinned policy of the reach of `u0` is not
+  covered for a load: the guests' grant on the derived value is left, and is
+  not covered. The sure condition of the policy's part is the policy's part
+  of the condition all the same. So it is weaker than the condition, and the
+  condition is exact: `u0` may load an issue of the request exactly when the
+  issue satisfies it, and what the exact store gives is already the list.
+  The form with the guard list and the bounds is applied as well, with no
+  guard list, no bound that a record names, no member of staff and no
+  bounded credential. The condition for the policies that are asked with the
+  guard list is then the condition of the request, and no bound applies to
+  any of the fourteen issues. A store that declares no "not" is sent the
+  condition without the exclusion, which folds to the organisation alone. It
+  gives the confidential issue as well, and the final check of what it gives
+  leaves the list.
+- **3. The open issues of `p1`, newest first, with a limit.** In the context
+  of `p1` the policy of the organisation alone is in force, for each of the
+  six issues of `p1`. The condition is the context's, and that
+  `confidential` is not `true`. An issue with no such field is allowed, and
+  so is one that holds the text `true` there. The pinned policy of the reach
+  is not covered for a load here either, and the condition is exact, as in
+  request 2. What the exact store gives is already the list. So with a limit
+  of two, the first two issues that the exact store gives are the list that
+  the limit means. The first page ends with the sixth of the nine open
+  issues. The rest of the list from that place is one issue, and with the
+  first page it is the list.
+- **4. A count of the open issues of `p1`.** The number of issues that the
+  exact store gives is the count, three. The store that declares no "not"
+  gives four: it counts a confidential issue, which is not in the list.
+  Counted after the final check, what that store gives is the count.
+- **5. A load of one issue by its id.** The issue lies in the project `p2`.
+  In the context of `p0` it is not within the context, and the load is
+  refused. In the context of `o0` alone the policy of the organisation is in
+  force for it, and the load is allowed. No pattern is for a comment: the
+  condition of a load of a comment is `never`, and no comment of the request
+  is loaded.
+- **6. The issues that are assigned to `u0`, with no context.** The
+  application declares that `assignee` is `true` only where `assignee_id` is
+  `u0`, which holds of each of the fourteen issues. With the declaration the
+  condition is the "or" of four clauses, one for each grant of a load, and
+  the fourth holds the declared condition. Without the declaration the
+  fourth asks for the organisation `o1` alone. The condition is sound and
+  not exact: the exact store gives five issues, and the list has four of
+  them. The fifth is the closed issue of `o1` that is assigned to `u0`. Its
+  `assignee_id` is `u0`, and the application works out no `assignee` for it.
+  The final check of what that store gives leaves the list. A store that
+  declares no "or" is sent `always` for the condition whole. Read once for
+  each of the four parts, it gives the same five issues, and the final check
+  leaves the list. The condition that `org_id` is one of `o0` and `o1` is
+  weaker than the condition of the request, and that store can test it. Sent
+  it, the store gives every issue that is assigned to `u0`, and the final
+  check leaves the list. Newest first, a limit of two that the exact store
+  takes gives the closed issue of `o1`, which the check refuses, and one
+  issue more, where the list that the limit means has two issues. Taken
+  after the final check, the limit gives that list.
+- **7. A guest lists the issues of `o1`.** In the context of `o1` the policy
+  of the guests alone is in force, for each of the four issues of `o1`. With
+  the declaration the condition is the context's, and that the issue is
+  public or is assigned to `u0`. Without it the condition is the context's
+  alone. The exact store gives three issues and the list has two. So that
+  store's count is three where the count is two, and counted after the final
+  check, what it gives is the count. The condition has two parts. A store
+  that declares no "or" and is sent the condition whole is sent what both
+  parts ask, and gives the four issues of `o1`. Read once for each part, it
+  gives three. Either way the final check leaves the list.
+- **8. A list that a derived value decides.** Here the policy of `o0` grants
+  as well a load of an issue for which the application works out the derived
+  value `watcher` as `true`, beside its first grant and outside the
+  exclusion. With no declaration for `watcher`, the condition in the context
+  of `p1` is the context's alone, and in the context of `o0` it is the
+  organisation alone. The exact store gives the six issues of `p1`, and the
+  list has four: the three that the exclusion does not match, and a
+  confidential one that `u0` watches. Where the application declares that
+  `watcher` is `true` only where a field `watched` is `true`, the condition
+  asks as well that `confidential` is not `true` or `watched` is `true`. The
+  exact store then gives five issues, one of which is watched and not by
+  `u0`, and the final check leaves the list.
+- **9. An update, and a move.** The calling code passes each issue with the
+  record of its project. In the context of `p0`, with a project that is not
+  archived, an update that gives an issue of `p0` a new assignee is allowed.
+  With that record passed once for the whole request, the sure condition of
+  the policy's part of a save is `always`. So an update of issues of the
+  request passes the check in the context exactly when the stored issue and
+  the updated issue are both within the context. A move of the issue to `p1`
+  is refused in the context of `p0`: the updated issue is not within it. It
+  is refused in the context of `o0` alone as well. There the team's policy
+  is in force for the stored issue and not for the updated one, so the
+  stored issue passes the check of a save and the updated one does not. The
+  paper's move, to a project `p3` that has no record, fails as the move to
+  `p1` does: the updated issue is not within the context of `p0`, and in the
+  context of `o0` alone it does not pass the check of a save. As a save in
+  the context of `o0` it fails two of the five things that a save asks: the
+  issue as it would be stored does not carry every kind of where it lies,
+  and the operation is not allowed. Where the policy of `o0` grants the save
+  of an issue as well, the move to `p1` is saved in the context of `o0`, and
+  the rule in the context allows the move to `p3`. That move still fails the
+  same two things as a save. The issue as it would be stored does not carry
+  every kind of where it lies. And the operation is not allowed: the project
+  that the issue names is a place with no record, and a bound that applies
+  to the issue refuses it. With an archived project the update of the
+  assignee is refused, and with the record of an archived project passed
+  once for the whole request the condition of a save is `never`.
+- **10. A remove of every closed issue of `p0`.** The remove takes the two
+  closed issues of `p0`, one of them confidential, and leaves the open issue
+  of `p0` and a closed issue of `p1`. Where no record is passed once, the
+  condition asks for the context and for a closed issue, and the sure
+  condition of the policy's part is `never`. What the exact store gives for
+  the condition, each issue then checked as a remove, is what the remove of
+  every match removes. With the project archived that store still gives the
+  two closed issues, and the check refuses each, so the condition is not
+  exact. With the record of an archived project passed once for the whole
+  request the condition is `never`, and no issue of the request may be
+  removed. With the record of a project that is not archived passed once,
+  the pinned policy of the reach of `u0` is covered, and an issue of the
+  request may be removed exactly when it satisfies the condition.
+- **11. The project report.** The message names no entity. In the context of
+  `p0` the team's policy is in force, and the report is allowed. A context
+  that names `p0` alone is completed with `o0`, and the report is allowed
+  there too. In the context of `o0` alone, and in the context of `o1`, the
+  team's policy is not in force, and the report is refused.
+
+**Where the examples differ from the paper.** The paper moves the issue of
+request 9 to a project `p3`, of which its set-up keeps no record. A save
+that names an actor with no record is refused (statement 37), so that move
+is refused beside the paper's two reasons. The examples make the paper's two
+points with a move to `p1`, which has a record, and show the move to `p3`
+beside them, also where the organisation grants the save. The paper names no
+project of `o1`: the examples add `q0`, so that an issue of `o1` holds a
+project as an issue of `o0` does. The paper gives the reporter's plain field
+no name, and the examples name it `reporter_id`. The paper's page of request
+3 holds twenty issues, and the examples take a limit of two. The paper does
+not say for which issues the application works out `assignee`. In the
+examples it does so for an issue that is open and is assigned to `u0`, so
+that one issue of request 6 holds `u0` as its `assignee_id` and no
+`assignee`.
+
+**What of the paper is not worked.** The indexes that the paper names for
+each request are not worked, and neither are the plans by key that the
+working paper dynamodb.md gives for them. Of request 1, the order that the
+store applies is not worked. Of request 3, a store that drops an issue with
+no `confidential` field, and one that compares loosely, are not worked:
+`SenecaAccess/ConditionExamples.lean` has a store whose tests are loose. Of
+request 5, which fields the check of the issue reads is not worked, and
+neither is a kept entity that saves the read:
+`SenecaAccess/ReadsExamples.lean` and `SenecaAccess/KeptExamples.lean` have
+examples of each. Of request 6, the fourth clause as the application's query
+folds it is not worked. Neither is a merge by id, or in order, of what the
+reads of the parts give: what a store gives for a condition that is sent in
+parts is by definition each entity that it gives for some part, once, in the
+order of the entities that the application's query matches
+(`Store.readParts`). The condition "one of" of request 6 is given to the
+store by hand: sent the condition whole, a store that declares no "or" is
+sent `always`. Of requests 6 and 7, reading on until a limit is met, with a
+store that is read in parts, is not worked. Of request 7, the helper token
+is not worked: `SenecaAccess/DeclaredExamples.lean` has a helper field. Of
+request 8, the declaration that a list which the issue keeps contains the
+acting user's id is not worked: a condition has no test that a list contains
+a value. Neither is a list that the application narrows by the ids that it
+holds. Of request 9, a derived value that is worked out for the stored issue
+and for the updated one is not worked. Of request 11, a prepared router that
+answers without the store is not worked:
+`SenecaAccess/PreparedExamples.lean` has prepared policies. The paper's
+first set-up, in which every policy is merged in every context and each
+pattern names the ids of where it holds, is not worked either.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -4248,6 +4495,7 @@ get different answers.
 | **The answers before a read.** Where the policy's condition folds to `never`, the policy allows no entity of the request and no operation whose entities are entities of the request, and a list of entities of the request is empty. Where the sure condition folds to `always`, the policy allows every entity of the request and every such operation, and the list is every entity that the application's query matches | `Policy.not_allowsEntity_of_never`, `Policy.not_allowsOperation_of_never`, `Policy.visible_eq_nil_of_never`, `Policy.allowsEntity_of_always`, `Policy.allowsOperation_of_always`, `Policy.visible_eq_self_of_always` |
 | **The policy's condition changes no list.** Where the store keeps the contract, the policy is well formed, and each entity that the application's query matches is an entity of the request, the entities that the store gives for the policy's condition, as it is built or folded, each checked, are the entities that the query matches, each checked. Under the same conditions, a list that a store which reads by key answers for the parts of the folded condition is the plain check's list of the entities of the kind, where every entity of the kind carries each required attribute. For a policy that is covered, where the store can test the condition and makes that test as this specification does on entities of the request, what the store gives is already the list | `Policy.visible_read_condition`, `Policy.visible_read_simplify`, `Policy.read_condition_eq_visible`, `Policy.list_condition_eq_some` |
 | An entity satisfies the condition of a request in a context exactly when it is within the context and satisfies the condition of the pinned policy of the user's reach. Each entity of the request that is allowed in the context satisfies it, and where the pinned policy is covered an entity of the request is allowed exactly when it does. It is of stored fields where the policy of each actor can be defined and the configuration is well named. For the two that compare it with the rule, the system values say which chosen kinds the context gives, the facts about the request state no ownership field, and no scope that an actor is held in gives a kind the id `*` | `Directory.holds_conditionIn_iff`, `Directory.holds_conditionIn_of_allowsEntityIn`, `Directory.allowsEntityIn_iff_holds_conditionIn`, `Directory.wellNamed_conditionIn` |
+| Under those three conditions, an entity of the request that is within the context and satisfies the sure condition of the policy's part is allowed in the context. Where that sure condition is weaker than the condition of the request, an entity of the request is allowed in the context exactly when it satisfies the condition. Where the store can test the condition as well, and makes that test as this specification does on each entity that the application's query matches, and each of those is an entity of the request, what the store gives for the condition is already the list. With the guard list and the bounds, where the sure condition of the policy's part for the policies that are asked with the guard list is weaker than the condition of the request for those policies, an entity of the request is allowed exactly when it satisfies that condition and every bound that applies allows it. Whether or not the three conditions hold, the sure condition of the policy's part is weaker than the condition of the request where it is the same condition as the condition of the pinned policy, given what the context's condition fixes, with what is settled folded away, and so where the pinned policy is covered | `Directory.allowsEntityIn_of_holds_sufficientIn`, `Directory.allowsEntityIn_iff_holds_conditionIn_of_weaker`, `Directory.read_conditionIn_eq_visibleIn_of_weaker`, `Directory.allowsEntityBounded_iff_holds_conditionIn_of_weaker`, `Directory.sufficientIn_weaker_of_eq`, `Directory.sufficientIn_weaker_of_covered` |
 | Under those three conditions, where the store keeps the contract, the policy of each actor can be defined, the configuration is well named, and each entity that the application's query matches is an entity of the request, the condition changes no list in a context. The condition for the policies that are asked with the guard list changes no list with the guard list and the bounds. A list that a store which reads by key answers for the parts of the condition is the list in the context, where every entity of the kind carries each required attribute | `Directory.visibleIn_read_conditionIn`, `Directory.visibleBounded_read_conditionIn`, `Directory.list_conditionIn_eq_some` |
 | Under those three conditions, where the condition of a request in a context is `never`, no entity of the request is allowed in the context, no operation whose entities are entities of the request is, and a list of such entities is empty. Where the sure condition of the policy's part is `always`, an entity of the request is allowed exactly when it is within the context, an operation exactly when each of its entities is, and a list is the entities that the query matches and that are within the context | `Directory.not_allowsEntityIn_of_never`, `Directory.not_allowsOperationIn_of_never`, `Directory.visibleIn_eq_nil_of_never`, `Directory.allowsEntityIn_iff_within_of_always`, `Directory.allowsOperationIn_iff_within_of_always`, `Directory.visibleIn_eq_filter_within_of_always` |
 | The same with the guard list and the bounds, for the condition of the policies that are asked with the guard list. Where it is `never`, no entity of the request is allowed, no operation whose entities are entities of the request is, and a list of such entities is empty. Where the sure condition of the policy's part is `always`, an entity of the request is allowed exactly when it is within the context and every bound that applies allows it | `Directory.not_allowsEntityBounded_of_never`, `Directory.not_allowsOperationBounded_of_never`, `Directory.visibleBounded_eq_nil_of_never`, `Directory.allowsEntityBounded_iff_within_of_always` |
@@ -4775,9 +5023,9 @@ are written. So it can be defined where the two policies can
   a theorem, and the other two show from one entity that a store does not
   keep the contract.
   In `SenecaAccess/KnownExamples.lean`, sixty of the hundred and three
-  examples are proved `by decide`, and seventeen, which walk the
-  memberships, `by decide +kernel`. The other twenty-six apply a theorem or
-  are proved in full.
+  examples are proved `by decide`, and seventeen `by decide +kernel`, of
+  which sixteen walk the memberships. The other twenty-six apply a theorem
+  or are proved in full.
   In `SenecaAccess/DeclaredExamples.lean`, fifty-four of the sixty-eight
   examples are proved `by decide`, and five, which walk the memberships, `by
   decide +kernel`. The other nine apply a theorem.
@@ -4788,6 +5036,10 @@ are written. So it can be defined where the two policies can
   are proved `by decide`, and sixteen, which walk the memberships, `by
   decide +kernel`. The other thirty-four apply a theorem or are proved in
   full.
+  In `SenecaAccess/TrackerExamples.lean`, a hundred and nineteen of the
+  hundred and forty-eight examples are proved `by decide`. The other
+  twenty-nine apply a theorem, hold by the definitions, or are proved in
+  full.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -4797,10 +5049,11 @@ are written. So it can be defined where the two policies can
   `SenecaAccess/ReachExamples.lean`, `SenecaAccess/ContextExamples.lean`,
   `SenecaAccess/PinnedExamples.lean`, `SenecaAccess/BoundsExamples.lean`,
   `SenecaAccess/SavesExamples.lean` or `SenecaAccess/ReadsExamples.lean`
-  that walks the memberships, which is more than `decide` unfolds within
-  that depth. Seven examples of the first file, six of the second, ten
-  of the third, eight of the fourth, thirteen of the fifth and six of the
-  sixth apply a theorem instead, or are proved in full.
+  that walks the memberships. In the first of those files the walk is, for
+  most of its examples that walk the memberships, more than `decide`
+  unfolds within that depth. Seven examples of the first file, six of the
+  second, ten of the third, eight of the fourth, thirteen of the fifth and
+  six of the sixth apply a theorem instead, or are proved in full.
 
 ## Checking the spec
 
@@ -4827,4 +5080,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields. Limits, order and counts. Kept copies](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields. Limits, order and counts. Kept copies. A worked issue tracker, and a condition in a context that is exact by its sure condition](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

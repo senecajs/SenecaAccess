@@ -42,6 +42,7 @@ import SenecaAccess.KnownExamples
 import SenecaAccess.DeclaredExamples
 import SenecaAccess.LimitedExamples
 import SenecaAccess.KeptExamples
+import SenecaAccess.TrackerExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -174,6 +175,9 @@ The modules, in reading order:
   written first, a writer that stops, a write that puts old data back, one number for an
   installation, requests that are answered from copies while the records and a reach change, and
   two entities under one key.
+* `SenecaAccess.TrackerExamples`: an issue tracker and eleven requests of one user, each with
+  what the plain check answers, and each list with its condition and what a store gives for
+  it.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

@@ -47,7 +47,7 @@ plugin and the stores, and no step of the Lean waits on them.
 | Page | What it holds |
 |---|---|
 | [plan.md](plan.md) | The plan: the model to add, the plain check as a procedure, each faster method with what it must prove, the store's contract, the Lean in nine steps, and how parity is kept |
-| [queries.md](queries.md) | A worked example: eleven requests on issues and projects, each taken through the plan |
+| [queries.md](queries.md) | A worked example: eleven requests on issues and projects, each taken through the plan. The specification works them as examples, in the set-up under the scope rule (`spec/SenecaAccess/TrackerExamples.lean`) |
 | [prior-art.md](prior-art.md) | How other systems list what a subject may see, and what to take from them |
 | [seneca-today.md](seneca-today.md) | What Seneca's core and its plugins do today, with citations |
 | [interception.md](interception.md) | A second reading of the core for every way to hold a message while a policy loads, the six ways that wait today, a small change to the core that was tried, with [its patch](inward-wait.diff), and what a check has to guard against |
@@ -71,7 +71,9 @@ policies in force, the pinned policy, bounds, and saves. Six rulings of
 plan.md section 8 names them. The third, fourth, fifth and sixth steps are
 done too: what an answer depends on, the store with its conditions, the
 policy's condition, and declared conditions with helper fields. So is the
-seventh: limits, order and counts. So is the eighth: kept copies.
+seventh: limits, order and counts. So is the eighth: kept copies. So is the
+ninth: the issue tracker of queries.md, worked as examples
+(`spec/SenecaAccess/TrackerExamples.lean`). With it the nine steps are done.
 
 ## The plan in short
 
