@@ -290,7 +290,7 @@ theorem allowsSave_congr_owned
     dir.AllowsSave kinds kept limits policies who context entityKind message acting save ↔
       dir.AllowsSave kinds owned limits policies who context entityKind message acting
         save := by
-  unfold AllowsSave AllowsOperationPlaced
+  unfold AllowsSave AllowsSaveWith AllowsOperationPlaced
   rw [allowsOperationBounded_congr_owned hsame]
 
 /-! ## Kept memberships -/
