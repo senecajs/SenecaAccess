@@ -52,6 +52,22 @@ other ownership fields, every pair that the stored policy carries
 given here as a function of the policy's id. A field that names a policy
 which is not stored refuses the save.
 
+**The name is tested again at each read** (statement 65). A store of
+policies gives, for an id, the pairs that the stored policy carries and
+what it grants. The stored policy that a record holds by a naming field, as
+it is read, is the policy that the field names, where that policy is
+stored and the record carries, by its other ownership fields, every pair
+that the policy carries (`Kinds.namedPolicy`). That is the test of the
+save. A field that names any other policy holds none. The actor of such a
+record then owns the policy that grants nothing (`Kinds.storedBy`), and a
+bound that is so named is the policy that grants nothing, which refuses
+(`Kinds.boundBy`). The statement's words are of a policy which the record's
+fields from above do not give. That a bound which is named, and under
+which nothing is stored, refuses as well is this specification's reading.
+The records are given as a function of the actor, which gives the kind of
+entity that the record is, and the record. Nothing here counts what is
+read.
+
 **An update is of the stored entity.** An update gives the entity as the
 store holds it, and the entity that the client would make of it. The entity
 as it will be stored has the `id` of the stored one
@@ -156,6 +172,34 @@ actor is not stated: the actor is given.
   whose policy is in force for a stored policy is in force for each
   record that names it from above, placed by its other ownership fields
   alone (`Directory.InForce.of_namesAbove`).
+- The name is tested again at each read. A record holds a stored policy by a
+  naming field exactly where the field names an id under which that policy
+  is stored, and the record carries, by its other ownership fields, every
+  pair that the policy carries (`Kinds.namedPolicy_eq_some_iff`). A field
+  with a value holds a policy exactly where the save's test passes
+  (`Kinds.namesAbove_iff`). So a record holds no policy by a field that
+  names a policy which is not stored (`Kinds.namedPolicy_of_not_stored`), or
+  one that carries a pair which the record's other ownership fields do not
+  give (`Kinds.namedPolicy_of_not_given`). Its actor then owns the policy
+  that grants nothing (`Kinds.ownedByIn_storedBy_of_not_namesAbove`), and a
+  bound that is so named is the policy that grants nothing
+  (`Kinds.boundBy_of_not_namesAbove`, with `Kinds.boundBy_of_not_given` and
+  `Kinds.boundBy_of_not_stored` for the two cases), which refuses every
+  request on an entity that the bound applies to
+  (`Directory.not_allowsEntityBounded_of_place_not_namesAbove`,
+  `Directory.not_allowsEntityBounded_of_user_not_namesAbove`), and every
+  message that names no entity and that the bound applies to
+  (`Directory.not_allowsMessageBounded_of_place_not_namesAbove`,
+  `Directory.not_allowsMessageBounded_of_user_not_namesAbove`). Where the
+  test passes, the bound is the stored bound as it is built
+  (`Kinds.boundBy_of_namesAbove`), and for an actor with a record only there
+  (`Kinds.boundBy_eq_boundByIn_iff`). Of the store, a read uses what is
+  stored under the id that the field names, and nothing else
+  (`Kinds.namedPolicy_congr`). A record as an allowed save stores it holds a
+  policy by each naming field that has a value
+  (`Directory.AllowsSave.namedPolicy_isSome`). And a stored policy that a
+  record holds lies no lower than the record
+  (`Directory.InForce.of_namedPolicy`).
 - A membership is saved by a policy that is held where the joined actor
   lies (`Directory.CarriesScopeOf.liesIn_iff`,
   `Directory.AllowsMembershipSave.heldIn`). The membership of an actor
@@ -2213,6 +2257,455 @@ theorem InForce.of_namesAbove {policyKind : EntityKind} {policy record : Query} 
   rcases Kinds.gives_iff.mp (hlies pair hpair) with ⟨found, hsort, hcarried⟩ | hchosen
   · exact Kinds.gives_iff.mpr (.inl ⟨found, hsort, hall pair (hcarries pair hcarried)⟩)
   · exact Kinds.gives_iff.mpr (.inr hchosen)
+
+end Directory
+
+/-! ## The policy that a record names, at a read -/
+
+namespace Kinds
+
+variable {kinds : Kinds} {entityKind : EntityKind}
+variable {store other : Value → Option (Scope × StoredPolicy)}
+variable {records : Actor → Option (EntityKind × Query)}
+variable {record : Query} {field : String} {user id : Value} {actor : Actor}
+variable {pairs : Scope} {written : StoredPolicy}
+
+/-- The pairs that each stored policy carries, in a store of policies. A
+store gives, for an id, the pairs that the stored policy carries and what
+it grants, where a policy is stored under the id. -/
+def carriedIn (store : Value → Option (Scope × StoredPolicy)) (id : Value) : Option Scope :=
+  (store id).map (·.1)
+
+/--
+**The stored policy that a record holds by a naming field, as it is read**
+(statement 65 of `sketch/access-resolution/plan.md`, section 1). It is the
+stored policy that the field names, where one is stored under that id and
+the record carries, by its other ownership fields, every pair that the
+stored policy carries. A field with no value holds none, and neither does a
+field that names any other policy.
+-/
+def namedPolicy (kinds : Kinds) (entityKind : EntityKind)
+    (store : Value → Option (Scope × StoredPolicy)) (record : Query) (field : String) :
+    Option StoredPolicy :=
+  match record (markField field) with
+  | none => none
+  | some id =>
+    match store id with
+    | none => none
+    | some (pairs, written) =>
+      if ∀ pair ∈ pairs, kinds.carriedId entityKind.above record pair.1 = some pair.2 then
+        some written
+      else none
+
+/-- A record holds a stored policy by a field exactly where the field
+names an id under which that policy is stored, and the record carries, by
+its other ownership fields, every pair that the stored policy carries. -/
+theorem namedPolicy_eq_some_iff :
+    kinds.namedPolicy entityKind store record field = some written ↔
+      ∃ id pairs, record (markField field) = some id ∧ store id = some (pairs, written) ∧
+        ∀ pair ∈ pairs, kinds.carriedId entityKind.above record pair.1 = some pair.2 := by
+  unfold namedPolicy
+  constructor
+  · intro h
+    split at h
+    · cases h
+    · rename_i id hid
+      split at h
+      · cases h
+      · rename_i pairs found hstore
+        split at h
+        · rename_i hall
+          cases h
+          exact ⟨id, pairs, hid, hstore, hall⟩
+        · cases h
+  · rintro ⟨id, pairs, hid, hstore, hall⟩
+    simp only [hid, hstore]
+    split
+    · rfl
+    · rename_i hnot
+      exact absurd hall hnot
+
+/--
+**The test at a read is the test of the save.** A field names a stored
+policy that lies above the record (`Kinds.NamesAbove`) exactly where the
+field has no value, or the record holds a stored policy by it.
+-/
+theorem namesAbove_iff :
+    kinds.NamesAbove entityKind (carriedIn store) record field ↔
+      ∀ id, record (markField field) = some id →
+        (kinds.namedPolicy entityKind store record field).isSome := by
+  unfold NamesAbove namedPolicy carriedIn
+  cases hid : record (markField field) with
+  | none => simp
+  | some id =>
+    cases hstore : store id with
+    | none => simp [hstore]
+    | some entry =>
+      obtain ⟨pairs, written⟩ := entry
+      simp [hstore]
+
+/-- A record holds no stored policy by a field that does not name a stored
+policy which lies above the record. -/
+theorem namedPolicy_of_not_namesAbove
+    (hnot : ¬ kinds.NamesAbove entityKind (carriedIn store) record field) :
+    kinds.namedPolicy entityKind store record field = none := by
+  cases hheld : kinds.namedPolicy entityKind store record field with
+  | none => rfl
+  | some written =>
+    exact absurd (namesAbove_iff.mpr fun _ _ => by rw [hheld]; rfl) hnot
+
+/-- A record holds no stored policy by a field that has no value. -/
+theorem namedPolicy_of_no_value (hnone : record (markField field) = none) :
+    kinds.namedPolicy entityKind store record field = none := by
+  simp [namedPolicy, hnone]
+
+/-- A record holds no stored policy by a field that names an id under which
+nothing is stored. -/
+theorem namedPolicy_of_not_stored (hid : record (markField field) = some id)
+    (hnone : store id = none) : kinds.namedPolicy entityKind store record field = none := by
+  simp [namedPolicy, hid, hnone]
+
+/--
+**A record that names a policy which its fields from above do not give
+holds no policy** (statement 65). Take a field that names a stored policy,
+and a pair which that policy carries. Where the record does not carry the
+pair by its other ownership fields, the record holds no stored policy by
+the field.
+-/
+theorem namedPolicy_of_not_given {pair : String × Value}
+    (hid : record (markField field) = some id) (hstore : store id = some (pairs, written))
+    (hpair : pair ∈ pairs)
+    (hne : kinds.carriedId entityKind.above record pair.1 ≠ some pair.2) :
+    kinds.namedPolicy entityKind store record field = none := by
+  cases hheld : kinds.namedPolicy entityKind store record field with
+  | none => rfl
+  | some found =>
+    obtain ⟨foundId, foundPairs, hfound, hfoundStore, hall⟩ := namedPolicy_eq_some_iff.mp hheld
+    rw [hid] at hfound
+    cases hfound
+    rw [hstore] at hfoundStore
+    cases hfoundStore
+    exact absurd (hall pair hpair) hne
+
+/-- A field that names an id under which nothing is stored does not name a
+stored policy which lies above the record. -/
+theorem not_namesAbove_of_not_stored (hid : record (markField field) = some id)
+    (hnone : store id = none) :
+    ¬ kinds.NamesAbove entityKind (carriedIn store) record field := by
+  intro h
+  have hheld := namesAbove_iff.mp h id hid
+  rw [namedPolicy_of_not_stored hid hnone] at hheld
+  cases hheld
+
+/-- A field that names a stored policy does not name one which lies above
+the record, where the policy carries a pair that the record does not carry
+by its other ownership fields. -/
+theorem not_namesAbove_of_not_given {pair : String × Value}
+    (hid : record (markField field) = some id) (hstore : store id = some (pairs, written))
+    (hpair : pair ∈ pairs)
+    (hne : kinds.carriedId entityKind.above record pair.1 ≠ some pair.2) :
+    ¬ kinds.NamesAbove entityKind (carriedIn store) record field := by
+  intro h
+  have hheld := namesAbove_iff.mp h id hid
+  rw [namedPolicy_of_not_given hid hstore hpair hne] at hheld
+  cases hheld
+
+/--
+**Of the store, a read uses what is stored under the id that the field
+names, and nothing else.** Two stores of policies that hold the same under
+that id give a record the same stored policy by the field.
+-/
+theorem namedPolicy_congr
+    (hsame : ∀ id, record (markField field) = some id → store id = other id) :
+    kinds.namedPolicy entityKind store record field =
+      kinds.namedPolicy entityKind other record field := by
+  unfold namedPolicy
+  cases hid : record (markField field) with
+  | none => rfl
+  | some id => simp only [hsame id hid]
+
+/-- A record whose naming fields each name a stored policy that lies above
+it (`Kinds.NamedFromAbove`) holds a stored policy by each naming field
+that has a value. -/
+theorem NamedFromAbove.namedPolicy_isSome
+    (h : kinds.NamedFromAbove entityKind (carriedIn store) record)
+    (hfield : field ∈ entityKind.names) (hid : record (markField field) = some id) :
+    (kinds.namedPolicy entityKind store record field).isSome :=
+  namesAbove_iff.mp (h field hfield) id hid
+
+/--
+**The stored policy that each actor holds, as its record is read.**
+`records` gives, for an actor, the kind of entity that its record is, and
+the record. An actor with no record holds none, and an actor with a record
+holds what the record holds by the field (`Kinds.namedPolicy`).
+-/
+def storedBy (kinds : Kinds) (store : Value → Option (Scope × StoredPolicy))
+    (records : Actor → Option (EntityKind × Query)) (field : String) (actor : Actor) :
+    Option StoredPolicy :=
+  match records actor with
+  | none => none
+  | some (entityKind, record) => kinds.namedPolicy entityKind store record field
+
+/--
+**The bound of each actor, as its record is read**, for an acting user. An
+actor with no record has none, and neither has an actor whose record has no
+value in the field. Where the field has a value, the bound is the stored
+policy that the record holds by the field, as it is built for the user
+(`Policy.ownedByIn`). So it is the policy that grants nothing, which
+refuses, where the record holds no stored policy by the field, where what
+it holds cannot be built, and where what it holds names a system value of
+a kind.
+-/
+def boundBy (kinds : Kinds) (store : Value → Option (Scope × StoredPolicy))
+    (records : Actor → Option (EntityKind × Query)) (field : String) (user : Value)
+    (actor : Actor) : Option Policy :=
+  match records actor with
+  | none => none
+  | some (_, record) =>
+    (record (markField field)).map fun _ =>
+      Policy.ownedByIn kinds (kinds.storedBy store records field) user actor
+
+/-- An actor with a record holds the stored policy that the record holds by
+the field. -/
+theorem storedBy_of_record (hrecord : records actor = some (entityKind, record)) :
+    kinds.storedBy store records field actor =
+      kinds.namedPolicy entityKind store record field := by
+  simp [storedBy, hrecord]
+
+/-- An actor with no record holds no stored policy. -/
+theorem storedBy_of_no_record (hnone : records actor = none) :
+    kinds.storedBy store records field actor = none := by
+  simp [storedBy, hnone]
+
+/--
+**An actor whose record names a policy that does not lie above it owns the
+policy that grants nothing.** Take an actor whose record has a field that
+does not name a stored policy which lies above the record. With the stored
+policies as the records are read to hold them by that field, the actor
+owns the policy that grants nothing, for every user.
+-/
+theorem ownedByIn_storedBy_of_not_namesAbove
+    (hrecord : records actor = some (entityKind, record))
+    (hnot : ¬ kinds.NamesAbove entityKind (carriedIn store) record field) :
+    Policy.ownedByIn kinds (kinds.storedBy store records field) user actor =
+      Policy.nothing :=
+  Policy.ownedByIn_of_none
+    ((storedBy_of_record hrecord).trans (namedPolicy_of_not_namesAbove hnot))
+
+/-- An actor with no record has no bound. -/
+theorem boundBy_of_no_record (hnone : records actor = none) :
+    kinds.boundBy store records field user actor = none := by
+  simp [boundBy, hnone]
+
+/-- An actor whose record has no value in the field has no bound. -/
+theorem boundBy_of_no_value (hrecord : records actor = some (entityKind, record))
+    (hnone : record (markField field) = none) :
+    kinds.boundBy store records field user actor = none := by
+  simp [boundBy, hrecord, hnone]
+
+/--
+**A bound that is named and does not lie above its record is the policy
+that grants nothing.** Take an actor whose record has a field that does
+not name a stored policy which lies above the record. The bound of the
+actor by that field is the policy that grants nothing, for every user.
+-/
+theorem boundBy_of_not_namesAbove (hrecord : records actor = some (entityKind, record))
+    (hnot : ¬ kinds.NamesAbove entityKind (carriedIn store) record field) :
+    kinds.boundBy store records field user actor = some Policy.nothing := by
+  cases hid : record (markField field) with
+  | none => exact absurd (by simp [NamesAbove, hid]) hnot
+  | some id =>
+    simp [boundBy, hrecord, hid, ownedByIn_storedBy_of_not_namesAbove hrecord hnot]
+
+/--
+**A bound that the fields of its record do not give is the policy that
+grants nothing** (statement 65). Take an actor whose record names a stored
+bound by a field, and a pair which that bound carries. Where the record
+does not carry the pair by its other ownership fields, the bound of the
+actor by that field is the policy that grants nothing, for every user.
+-/
+theorem boundBy_of_not_given {pair : String × Value}
+    (hrecord : records actor = some (entityKind, record))
+    (hid : record (markField field) = some id) (hstore : store id = some (pairs, written))
+    (hpair : pair ∈ pairs)
+    (hne : kinds.carriedId entityKind.above record pair.1 ≠ some pair.2) :
+    kinds.boundBy store records field user actor = some Policy.nothing :=
+  boundBy_of_not_namesAbove hrecord (not_namesAbove_of_not_given hid hstore hpair hne)
+
+/-- **A bound that is named, and under which nothing is stored, is the
+policy that grants nothing**, for every user. -/
+theorem boundBy_of_not_stored (hrecord : records actor = some (entityKind, record))
+    (hid : record (markField field) = some id) (hnone : store id = none) :
+    kinds.boundBy store records field user actor = some Policy.nothing :=
+  boundBy_of_not_namesAbove hrecord (not_namesAbove_of_not_stored hid hnone)
+
+/--
+**Where the test passes, the bound is the stored bound as it is built.**
+Take an actor whose record has a field that names a stored policy which
+lies above the record, or has no value. The bound of the actor by that
+field is the bound that `Policy.boundByIn` builds from the stored policies
+as the records are read to hold them.
+-/
+theorem boundBy_of_namesAbove (hrecord : records actor = some (entityKind, record))
+    (hnames : kinds.NamesAbove entityKind (carriedIn store) record field) :
+    kinds.boundBy store records field user actor =
+      Policy.boundByIn kinds (kinds.storedBy store records field) user actor := by
+  cases hid : record (markField field) with
+  | none =>
+    rw [boundBy_of_no_value hrecord hid, Policy.boundByIn_of_none]
+    exact (storedBy_of_record hrecord).trans (namedPolicy_of_no_value hid)
+  | some id =>
+    obtain ⟨written, hheld⟩ := Option.isSome_iff_exists.mp (namesAbove_iff.mp hnames id hid)
+    simp [boundBy, hrecord, hid, Policy.boundByIn, storedBy_of_record hrecord, hheld]
+
+/--
+**The bound as a record is read is the bound that is built from what the
+records hold exactly where the test passes.** Take an actor with a record.
+The bound of the actor by a field is the bound that `Policy.boundByIn`
+builds, from the stored policies as the records are read to hold them,
+exactly where the field names a stored policy which lies above the record,
+or has no value. Where the test fails, the first is the policy that grants
+nothing and the second is no bound.
+-/
+theorem boundBy_eq_boundByIn_iff (hrecord : records actor = some (entityKind, record)) :
+    kinds.boundBy store records field user actor =
+        Policy.boundByIn kinds (kinds.storedBy store records field) user actor ↔
+      kinds.NamesAbove entityKind (carriedIn store) record field := by
+  constructor
+  · intro heq
+    by_cases hnames : kinds.NamesAbove entityKind (carriedIn store) record field
+    · exact hnames
+    · rw [boundBy_of_not_namesAbove hrecord hnames,
+        Policy.boundByIn_of_none ((storedBy_of_record hrecord).trans
+          (namedPolicy_of_not_namesAbove hnames))] at heq
+      cases heq
+  · exact boundBy_of_namesAbove hrecord
+
+/-- **The bound of an actor, as its record is read, can be defined.** -/
+theorem definable_boundBy {policy : Policy}
+    (hbound : kinds.boundBy store records field user actor = some policy) :
+    policy.Definable := by
+  unfold boundBy at hbound
+  split at hbound
+  · cases hbound
+  · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hbound
+    exact Policy.definable_ownedByIn
+
+end Kinds
+
+namespace Directory
+
+variable {dir : Directory} {kinds : Kinds} {owned : Actor → Policy}
+variable {limits : Limits} {who : Identification}
+variable {store : Value → Option (Scope × StoredPolicy)}
+variable {records : Actor → Option (EntityKind × Query)}
+variable {user actor place : Actor} {context : Scope}
+variable {entityKind : EntityKind} {message acting entity : Query} {save : Save}
+
+/--
+**A record as an allowed save stores it holds a policy by each naming
+field that has a value.** Take a save that is allowed, with the pairs that
+a store of policies gives each stored policy. Each naming field of the
+entity as it will be stored that has a value holds a stored policy, read
+with that store.
+-/
+theorem AllowsSave.namedPolicy_isSome {field : String} {id : Value}
+    (h : dir.AllowsSave kinds owned limits (Kinds.carriedIn store) who context entityKind
+      message acting save)
+    (hfield : field ∈ entityKind.names)
+    (hid : dir.toStore kinds who.user context entityKind save (markField field) = some id) :
+    (kinds.namedPolicy entityKind store (dir.toStore kinds who.user context entityKind save)
+      field).isSome :=
+  h.2.1.namedPolicy_isSome hfield hid
+
+/--
+**A stored policy that a record holds lies no lower than the record.**
+Take a record that holds a stored policy by a field, as it is read, and
+the stored policy itself: an entity that carries only pairs which the
+store says the policy carries. An actor whose policy is in force for the
+stored policy is in force for the record, placed by its other ownership
+fields alone.
+-/
+theorem InForce.of_namedPolicy {policyKind : EntityKind} {policy record : Query} {id : Value}
+    {pairs : Scope} {written : StoredPolicy} {field : String}
+    (hid : record (markField field) = some id) (hstore : store id = some (pairs, written))
+    (hheld : (kinds.namedPolicy entityKind store record field).isSome)
+    (hcarries : ∀ pair, kinds.carriedId policyKind policy pair.1 = some pair.2 → pair ∈ pairs)
+    (h : dir.InForce kinds user context policyKind policy actor) :
+    dir.InForce kinds user context entityKind.above record actor :=
+  InForce.of_namesAbove (Kinds.namesAbove_iff.mpr fun _ _ => hheld) hid
+    (by simp [Kinds.carriedIn, hstore]) hcarries h
+
+/--
+**A bound that is named and does not lie above its record refuses**, for a
+place. Take a place whose bound applies to an entity, and whose record has
+a field that does not name a stored policy which lies above the record.
+Where the bound of the place is its bound as the record is read by that
+field, no request is allowed on the entity.
+-/
+theorem not_allowsEntityBounded_of_place_not_namesAbove {placeKind : EntityKind}
+    {record : Query} {field : String}
+    (hmem : place ∈ dir.entityPlaces kinds entityKind entity)
+    (hrecord : records place = some (placeKind, record))
+    (hnot : ¬ kinds.NamesAbove placeKind (Kinds.carriedIn store) record field)
+    (hbound : limits.bound place = kinds.boundBy store records field who.user.id place) :
+    ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity :=
+  not_allowsEntityBounded_of_place_nothing hmem
+    (hbound.trans (Kinds.boundBy_of_not_namesAbove hrecord hnot))
+
+/--
+**A bound that is named and does not lie above its record refuses**, for a
+user. Take an acting user whose record has a field that does not name a
+stored policy which lies above the record. Where the bound of the user is
+the bound as the record is read by that field, no request of the user is
+allowed on an entity.
+-/
+theorem not_allowsEntityBounded_of_user_not_namesAbove {recordKind : EntityKind}
+    {record : Query} {field : String}
+    (hrecord : records who.user = some (recordKind, record))
+    (hnot : ¬ kinds.NamesAbove recordKind (Kinds.carriedIn store) record field)
+    (hbound : limits.bound who.user = kinds.boundBy store records field who.user.id who.user) :
+    ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity :=
+  not_allowsEntityBounded_of_user_nothing
+    (hbound.trans (Kinds.boundBy_of_not_namesAbove hrecord hnot))
+
+/--
+**A bound that is named and does not lie above its record refuses a
+message**, for a place. Take a message that names no entity and lies in
+the scope of a place which the completed context gives, where the record
+of the place has a field that does not name a stored policy which lies
+above the record. Where the bound of the place is its bound as the record
+is read by that field, the message is not allowed.
+-/
+theorem not_allowsMessageBounded_of_place_not_namesAbove {placeKind : EntityKind}
+    {record : Query} {field : String} {scope : Scope}
+    (hmem : place ∈ kinds.placesOf (dir.completedFor who.user context))
+    (hscope : dir.scope place = some scope)
+    (hlies : MessageLiesIn (dir.completedFor who.user context) scope)
+    (hrecord : records place = some (placeKind, record))
+    (hnot : ¬ kinds.NamesAbove placeKind (Kinds.carriedIn store) record field)
+    (hbound : limits.bound place = kinds.boundBy store records field who.user.id place) :
+    ¬ dir.AllowsMessageBounded kinds owned limits who context message acting :=
+  fun h => Policy.not_allowsMessage_nothing (h.placeAllows hmem hscope hlies
+    (hbound.trans (Kinds.boundBy_of_not_namesAbove hrecord hnot)))
+
+/--
+**A bound that is named and does not lie above its record refuses a
+message**, for a user. Take an acting user whose record has a field that
+does not name a stored policy which lies above the record. Where the bound
+of the user is the bound as the record is read by that field, no message
+of the user that names no entity is allowed.
+-/
+theorem not_allowsMessageBounded_of_user_not_namesAbove {recordKind : EntityKind}
+    {record : Query} {field : String}
+    (hrecord : records who.user = some (recordKind, record))
+    (hnot : ¬ kinds.NamesAbove recordKind (Kinds.carriedIn store) record field)
+    (hbound : limits.bound who.user = kinds.boundBy store records field who.user.id who.user) :
+    ¬ dir.AllowsMessageBounded kinds owned limits who context message acting :=
+  fun h => Policy.not_allowsMessage_nothing
+    (h.userAllows (hbound.trans (Kinds.boundBy_of_not_namesAbove hrecord hnot)))
 
 end Directory
 

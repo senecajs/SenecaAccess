@@ -748,4 +748,148 @@ example : ¬ dir.AllowsMembershipSave kinds administrators noLimits policyFields
     membership saving facts (.create newMembership) ⟨"group", "*"⟩ :=
   Directory.starFree_ofRecords.not_allowsMembershipSave_of_joined_star rfl
 
+/-! ## The policy that a record names, at a read -/
+
+/-- A stored policy that grants a save. -/
+def grantsSave : StoredPolicy := [([[("cmd", "save")]], [])]
+
+/-- The store of policies. Each stored policy carries the fields of
+`policyFields`, and grants a save. -/
+def policyStore (id : Value) : Option (Scope × StoredPolicy) :=
+  (policyFields id).map fun pairs => (pairs, grantsSave)
+
+/-- The pairs that the store gives each stored policy are those of
+`policyFields`. -/
+example (id : Value) : Kinds.carriedIn policyStore id = policyFields id := by
+  unfold Kinds.carriedIn policyStore
+  cases policyFields id <;> rfl
+
+/-- The record of a role. It carries the organisation and the project in
+which the role is held, and names the role's policy. -/
+def roleRecord : EntityKind :=
+  { carries := ["org", "project"], recordOf := some "role", names := ["policy_id"] }
+
+/-- The record of the developers of `website`, with a policy of the
+project, and with a policy of another organisation. -/
+def developersRecord :=
+  queryOf [("@id", "website-developers"), ("@org_id", "acme"), ("@project_id", "website"),
+    ("@policy_id", "p-website")]
+def developersAstray :=
+  queryOf [("@id", "website-developers"), ("@org_id", "acme"), ("@project_id", "website"),
+    ("@policy_id", "p-initech")]
+
+/-- **A record holds the policy that it names, where that policy lies above
+it.** The role is held in the project `website` of `acme`, so its record
+holds a policy of the project. It holds none by a field that names a policy
+of `initech`. The record of the project holds a policy of `acme`. It holds
+none by a field that names a policy of the project itself, or one that is
+not stored. -/
+example : kinds.namedPolicy roleRecord policyStore developersRecord "policy_id" =
+    some grantsSave := rfl
+example : kinds.namedPolicy roleRecord policyStore developersAstray "policy_id" = none := by
+  decide
+example : kinds.namedPolicy namedProject policyStore websiteWithAcme "policy_id" =
+    some grantsSave := rfl
+example : kinds.namedPolicy namedProject policyStore websiteWithOwn "policy_id" = none := by
+  decide
+example : kinds.namedPolicy namedProject policyStore websiteWithNone "policy_id" = none := by
+  decide
+
+/-- The record of `website` in the organisation `initech`, with a policy of
+`acme`. -/
+def websiteAway :=
+  queryOf [("@id", "website"), ("@org_id", "initech"), ("@policy_id", "p-acme")]
+
+/-- **The test is of the record as it is read.** The test of a save
+refuses this name. A record that is in the store with it all the same
+holds no policy by the field. -/
+example : ¬ kinds.NamedFromAbove namedProject policyFields websiteAway := by decide
+example : kinds.namedPolicy namedProject policyStore websiteAway "policy_id" = none := by
+  decide
+
+/-- The records of the roles as they are read: the record of the developers
+of `website` with a policy of the project, and with a policy of another
+organisation. -/
+def rolesRead (actor : Actor) : Option (EntityKind × Query) :=
+  if actor = websiteDevelopers then some (roleRecord, developersRecord) else none
+def rolesAstray (actor : Actor) : Option (EntityKind × Query) :=
+  if actor = websiteDevelopers then some (roleRecord, developersAstray) else none
+
+/-- The policy that each actor owns, as it is built for alice from the
+records as they are read. -/
+def readOwned : Actor → Policy :=
+  Policy.ownedByIn kinds (kinds.storedBy policyStore rolesRead "policy_id") alice.id
+def astrayOwned : Actor → Policy :=
+  Policy.ownedByIn kinds (kinds.storedBy policyStore rolesAstray "policy_id") alice.id
+
+/-- **A record that names a policy which its fields from above do not give
+holds no policy** (statement 65). Alice is a developer of `website`. Where
+the record of that role names a policy of the project, the rule allows her
+save of an issue of the project. Where it names a policy of `initech`, the
+role owns the policy that grants nothing, and the rule refuses the save. -/
+example : dir.AllowsEntityIn kinds readOwned alice [] issue saving facts websiteIssue := by
+  decide +kernel
+example : astrayOwned websiteDevelopers = Policy.nothing := by decide
+example : ¬ dir.AllowsEntityIn kinds astrayOwned alice [] issue saving facts websiteIssue := by
+  decide +kernel
+
+/-- The record of `website` with a bound of `acme`, with a bound of another
+organisation, and with a bound that is not stored. -/
+def boundedWebsite :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@bound_id", "p-acme")]
+def astrayWebsite :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@bound_id", "p-initech")]
+def unstoredWebsite :=
+  queryOf [("@id", "website"), ("@org_id", "acme"), ("@bound_id", "p-missing")]
+
+/-- The records of the places as they are read, with each of the three. No
+other actor has a record here. -/
+def placesRead (actor : Actor) : Option (EntityKind × Query) :=
+  if actor = website then some (namedProject, boundedWebsite) else none
+def placesAstray (actor : Actor) : Option (EntityKind × Query) :=
+  if actor = website then some (namedProject, astrayWebsite) else none
+def placesUnstored (actor : Actor) : Option (EntityKind × Query) :=
+  if actor = website then some (namedProject, unstoredWebsite) else none
+
+/-- The bounds that the records name, as they are read for bob, with each
+of the three. -/
+def readLimits : Limits := { bound := kinds.boundBy policyStore placesRead "bound_id" bob.id }
+def astrayLimits : Limits :=
+  { bound := kinds.boundBy policyStore placesAstray "bound_id" bob.id }
+def unstoredLimits : Limits :=
+  { bound := kinds.boundBy policyStore placesUnstored "bound_id" bob.id }
+
+/-- **A bound so named refuses** (statement 65). Bob is an administrator.
+Where the record of `website` names a bound of `acme`, the bound is the
+stored policy as it is built. It grants a save and nothing else, so the
+rule with bounds allows bob's create of an issue of the project, and
+refuses his load. Where the record names a bound of `initech`, the bound is
+the policy that grants nothing, and the rule with bounds refuses the
+create. -/
+example : dir.AllowsOperationBounded kinds administrators readLimits asBob [] issue saving
+    facts (.create websiteIssue) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators readLimits asBob [] issue loading
+    facts (.load websiteIssue) := by decide +kernel
+example : astrayLimits.bound website = some Policy.nothing := by decide
+example : ¬ dir.AllowsOperationBounded kinds administrators astrayLimits asBob [] issue saving
+    facts (.create websiteIssue) := by decide +kernel
+
+/-- A bound that is named, and under which nothing is stored, is the policy
+that grants nothing as well, and the rule with bounds refuses the create.
+An actor with no record has no bound. -/
+example : unstoredLimits.bound website = some Policy.nothing := by decide
+example : ¬ dir.AllowsOperationBounded kinds administrators unstoredLimits asBob [] issue
+    saving facts (.create websiteIssue) := by decide +kernel
+example : kinds.boundBy policyStore placesRead "bound_id" bob.id acme = none := by decide
+
+/-- **A record as an allowed save stores it holds the policy that it
+names.** Alice saves the record of the project `website` with a policy of
+`acme`, by a role of the organisation that grants a save. The record as it
+will be stored holds that policy. -/
+example : dir.AllowsSave kinds orgWriters noLimits (Kinds.carriedIn policyStore) asAlice []
+    namedProject saving facts (.update websiteRecord websiteWithAcme) := by decide +kernel
+example : kinds.namedPolicy namedProject policyStore
+    (dir.toStore kinds alice [] namedProject (.update websiteRecord websiteWithAcme))
+    "policy_id" = some grantsSave := rfl
+
 end SenecaAccess.SavesExamples

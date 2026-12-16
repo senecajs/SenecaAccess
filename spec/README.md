@@ -1665,7 +1665,8 @@ place, it refuses every request on an entity to which the bound of the
 place applies (`Directory.not_allowsEntityBounded_of_place_nothing`). A
 stored policy that cannot be built leaves its actor with no policy, and
 the request goes on with the others. A bound takes away, so leaving it out
-would allow more.
+would allow more. A bound that a record names, and that does not lie above
+the record, is the policy that grants nothing as well ([Saves](#saves)).
 
 **Where the bound of a place applies.** For an entity, it is the bound of
 each place that the entity names, and of each place that the records of
@@ -2135,6 +2136,87 @@ is in force for each record that names it, placed by its other ownership
 fields alone (`Directory.InForce.of_namesAbove`). So nobody's policy is
 in force for the stored policy and out of force for the write that names
 it. Whether that policy grants either write is for the policy.
+
+**The name is tested again at each read** (`Kinds.namedPolicy`). A ruling
+has it: a record that names a policy which its fields from above do not
+give holds no policy, and a bound so named refuses. The test of a save is
+of the record and of the stored policy as they are at the save. Nothing
+here states that a stored policy stays as it was then, so the test of a
+read is stated of what is read.
+
+A store of policies gives, for an id, the pairs that the stored policy
+carries and what it grants. As it is read, a record holds a stored policy
+by a naming field where the field names an id under which that policy is
+stored, and the record carries, by its other ownership fields, every pair
+that the stored policy carries (`Kinds.namedPolicy_eq_some_iff`). That is
+the test of the save: a field with a value holds a policy exactly where
+the save's test passes (`Kinds.namesAbove_iff`). So a record holds none by
+a field that names a policy which is not stored, or one that carries a
+pair which the record's other ownership fields do not give
+(`Kinds.namedPolicy_of_not_stored`, `Kinds.namedPolicy_of_not_given`). A
+record as an allowed save stores it holds a policy by each naming field
+that has a value (`Directory.AllowsSave.namedPolicy_isSome`).
+
+The records are given as a function of the actor: the kind of entity that
+the actor's record is, and the record. The stored policy of each actor is
+what its record holds by the field (`Kinds.storedBy`), and the policy that
+the actor owns is built from it as any stored policy is
+(`Policy.ownedByIn`). So an actor whose record names a policy that does
+not lie above the record owns the policy that grants nothing, for every
+user (`Kinds.ownedByIn_storedBy_of_not_namesAbove`). Each other actor owns
+what its own record holds.
+
+The bound of an actor, as its record is read, is the stored policy that the
+record holds by the field, as it is built for the acting user
+(`Kinds.boundBy`). An actor with no record has none, and neither has one
+whose record has no value in the field. A field that names a bound which
+does not lie above the record gives the policy that grants nothing
+(`Kinds.boundBy_of_not_namesAbove`). There are two cases. The ruling's is a
+stored bound that carries a pair which the record's other ownership fields
+do not give (`Kinds.boundBy_of_not_given`). The other is a bound under which
+nothing is stored (`Kinds.boundBy_of_not_stored`). As the bound of a place
+or of a user, the policy that grants nothing refuses every request on an
+entity to which the bound applies, and every message that names no entity to
+which it applies
+(`Directory.not_allowsEntityBounded_of_place_not_namesAbove`,
+`Directory.not_allowsEntityBounded_of_user_not_namesAbove`,
+`Directory.not_allowsMessageBounded_of_place_not_namesAbove`,
+`Directory.not_allowsMessageBounded_of_user_not_namesAbove`). Where the test
+passes, the bound is the stored bound as it is built
+(`Kinds.boundBy_of_namesAbove`). Built by `Policy.boundByIn` from the stored
+policies as the records are read to hold them, a bound that fails the test
+would be no bound, which allows more. `Kinds.boundBy` is defined apart for
+that reason. For an actor with a record, the two differ exactly where the
+test fails (`Kinds.boundBy_eq_boundByIn_iff`).
+
+`SenecaAccess/SavesExamples.lean` has each case, under "The policy that a
+record names, at a read". The record of the developers of `website` names
+a policy of the project, and holds it. Alice is a developer, and the rule
+allows her save of an issue of the project. With a record that names a
+policy of `initech`, the role owns the policy that grants nothing, and the
+rule refuses the save. The record of `website` names a bound of `acme`
+that grants a save and nothing else: the rule with bounds allows an
+administrator's create of an issue of the project, and refuses the load.
+With a record that names a bound of `initech`, the bound is the policy
+that grants nothing, and the create is refused. So it is with a record
+that names a bound which is not stored.
+
+The ruling says that the stored policy is read to be built in any case, so
+the test reads nothing more. The Lean counts no reads. It states what the
+test uses. Of the store, that is what is stored under the id that the
+field names, and nothing else (`Kinds.namedPolicy_congr`): the pairs that
+a stored policy carries are stored with what it grants. Of the records, it
+is the record itself.
+
+Three points are this specification's own reading. A bound that is named,
+and under which nothing is stored, refuses at a read: the ruling's words
+are of a policy which the record's fields do not give, and the Lean makes
+the test of a read the whole test of the save. The records are an
+argument, and nothing here states that they are the records from which the
+directory is read (`Directory.ofRecords`). And the bounds stay an argument
+of the rule with bounds (`Limits`): the theorems on a refusal are of a
+rule whose bound of the place, or of the user, is the bound as the record
+is read.
 
 ### Allowed
 
@@ -3236,7 +3318,7 @@ condition, folded.
 | Where the names are as the grammar says, each record that is passed once for the whole request is passed with the entity, and no two of those records have one name, the facts that the core writes are those of an entity of the request. A condition of stored fields reads the entity's own fields alone. So for a well formed policy an entity whose check answers yes satisfies the policy's condition, tested on its own fields. Where the policy's condition folds to `never` the check answers no, and where the sure condition folds to `always` it answers yes | `Known.of_checkedFacts`, `Condition.holds_checkedFacts`, `Policy.holds_condition_of_check`, `Policy.check_eq_false_of_never`, `Policy.check_eq_true_of_always` |
 | Whether a policy is covered by what is known can be computed, and whether a condition has neither `always` nor `never` in it | the `Decidable` instances for `Policy.Covered` and `Condition.Plain` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
-| What an actor owns names no system value of a kind and can be defined, whatever is stored. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
+| What an actor owns names no system value of a kind and can be defined, whatever is stored. An actor with no stored policy owns the policy that grants nothing. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.ownedByIn_of_none`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
 | Naming more in a context never allows an entity that was refused, whatever the core writes for either context, where no policy names a system value of a kind, and the context that names more is consistent and gives a chosen kind no more | `Directory.AllowsEntityIn.of_more_placed` |
 | A pinned policy allows a request exactly when the request lies in the scope and the policy allows it. The system values say where the request is, and for an entity it is enough that they say which chosen kinds the context gives. The completed context gives each kind one id at most, and the scope gives no kind the id `*`. For an entity the facts about the request state no ownership field, and for a message the scope names only kinds of the configuration. No entity of a kind lies in a scope that has no pins for the kind | `Policy.allowsEntity_pinnedEntity`, `Policy.allowsMessage_pinnedMessage`, `Kinds.matches_pinsEntity`, `Kinds.matches_pinEntity`, `Policy.matches_pinsMessage`, `Kinds.not_liesIn_of_pinsEntity_eq_none`, `Kinds.mem_pinsEntity` |
@@ -3270,6 +3352,9 @@ condition, folded.
 | An update that is allowed stores an entity with the `id` of the stored one, and an update that gives the entity another `id` is refused. An update that is allowed either keeps each field which names a policy or a bound, and each ownership field, or is allowed from above as the last row has it. Records that agree on each ownership field give an actor the same scope | `Directory.AllowsSave.sameEntity`, `Directory.not_allowsSave_update_of_id_differs`, `Directory.AllowsSave.kept_or_above`, `Directory.sameEntity_withMemberships`, `Kinds.scope_congr`, `Kinds.mem_ownershipFields`, `EntityKind.placedFor_update_of_renames`, `EntityKind.placedFor_update_of_moves`, `EntityKind.placedFor_update_of_kept` |
 | In a configuration with no chosen kind, only a policy that is held everywhere creates a record with no other ownership field, names its policy or its bound, gives it an ownership field, or removes it | `Directory.AllowsSave.heldIn_nil_of_create`, `Directory.AllowsSave.heldIn_nil_of_renames`, `Directory.AllowsSave.heldIn_nil_of_moves`, `Directory.AllowsOperationPlaced.heldIn_nil_of_remove`, `Kinds.carriedId_above_of_carries_nil` |
 | An actor whose policy is in force for a stored policy is in force for each record that names it from above, placed by its other ownership fields alone, where the stored policy, as an entity, carries no pair but those that are given for its id | `Directory.InForce.of_namesAbove`, `Kinds.namedFromAbove_iff` |
+| As it is read, a record holds a stored policy by a naming field exactly where the field names an id under which that policy is stored, and the record carries, by its other ownership fields, every pair that the policy carries. A field with a value holds a policy exactly where the test of the save passes. A record holds none by a field that has no value, that names a policy which is not stored, or that names one which carries a pair that those fields do not give. Of the store, a read uses what is stored under the id that the field names | `Kinds.namedPolicy_eq_some_iff`, `Kinds.namesAbove_iff`, `Kinds.namedPolicy_of_not_namesAbove`, `Kinds.namedPolicy_of_no_value`, `Kinds.namedPolicy_of_not_stored`, `Kinds.namedPolicy_of_not_given`, `Kinds.namedPolicy_congr`, `Kinds.NamedFromAbove.namedPolicy_isSome` |
+| The stored policy of an actor, as its record is read, is what the record holds by the field, and an actor with no record holds none. An actor whose record names a policy that does not lie above the record owns the policy that grants nothing, for every user. A bound that is so named is the policy that grants nothing: one that carries a pair which the record's other ownership fields do not give, and one under which nothing is stored. As the bound of a place or of a user, it refuses every request on an entity to which the bound applies, and every message that names no entity to which it applies. Where the test passes, the bound is the stored bound as it is built, and for an actor with a record only there. An actor with no record, or with no value in the field, has no bound. The bound of an actor, as its record is read, can be defined | `Kinds.storedBy_of_record`, `Kinds.storedBy_of_no_record`, `Kinds.ownedByIn_storedBy_of_not_namesAbove`, `Kinds.boundBy_of_no_record`, `Kinds.boundBy_of_no_value`, `Kinds.boundBy_of_not_namesAbove`, `Kinds.boundBy_of_not_given`, `Kinds.boundBy_of_not_stored`, `Kinds.not_namesAbove_of_not_given`, `Kinds.not_namesAbove_of_not_stored`, `Kinds.boundBy_of_namesAbove`, `Kinds.boundBy_eq_boundByIn_iff`, `Kinds.definable_boundBy`, `Directory.not_allowsEntityBounded_of_place_not_namesAbove`, `Directory.not_allowsEntityBounded_of_user_not_namesAbove`, `Directory.not_allowsMessageBounded_of_place_not_namesAbove`, `Directory.not_allowsMessageBounded_of_user_not_namesAbove` |
+| A record as an allowed save stores it holds a stored policy by each naming field that has a value. An actor whose policy is in force for a stored policy is in force for each record that holds it, as the record is read, placed by its other ownership fields alone, where the stored policy, as an entity, carries no pair but those that the store gives for its id | `Directory.AllowsSave.namedPolicy_isSome`, `Directory.InForce.of_namedPolicy` |
 | An entity that carries the ownership fields of an actor lies in a scope exactly where each pair of the scope is of a carried kind and is of the actor's scope, or is of a chosen kind that the completed context gives. A membership is saved by a policy that is held in such a scope, where its kind of entity is the record of no actor | `Directory.CarriesScopeOf.liesIn_iff`, `Directory.AllowsMembershipSave.heldIn`, `Directory.carriesScopeOf_iff` |
 | The membership of an actor with the empty scope carries nothing. An entity that carries nothing is allowed only by a policy that is held in a scope of chosen kinds which the completed context gives, and in a configuration with no chosen kind by one that is held everywhere | `Directory.CarriesScopeOf.carries_nothing`, `Kinds.LiesIn.chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_nil_of_carries_nothing` |
 | A new membership never takes a save away, and a kept copy that covers the reach gives the same answer for a save | `Directory.AllowsSave.mono`, `Directory.allowsSave_withMemberships` |
@@ -3376,21 +3461,24 @@ anything beyond Lean's three standard axioms: `propext`,
   is a save: what it stores, and how it is checked (`Directory.AllowsSave`).
   That is not yet the whole of it. The system's own saves are not stated,
   and neither is it stated that every stored entity was saved so. The policy
-  that a record names is checked when the record is saved, and not again
-  when it is read. How a membership names the actor that gains the member,
-  which pairs a stored policy carries, and the stored entity of an update,
-  are arguments. The identification is an argument: how a request is
-  identified, and that the bound which a check is given is the one that the
-  credential carries, are not stated. Nor is it stated that the saves which
-  an action makes carry the identification of the request that caused them.
-  The context reaches a check of one policy as system values, and that is
-  stated as a condition (`Kinds.Placed`): that the core writes them so, and
-  how the context reaches the core, is not stated. Nor is it stated that the
-  facts about the actor which a check is passed are those of the user whose
-  reach is read. How a kept copy of a reach is kept as memberships and
-  records change is not stated either. A configuration of kinds is not
-  checked: that it is well named (`Kinds.WellNamed`) is a condition of the
-  theorems that need it.
+  that a record names is tested when the record is saved, and again when it
+  is read. The test at a read is of records and of a store of policies that
+  are arguments. It is not stated that they are the records from which the
+  directory is read, nor that the policies and the bounds which the rule is
+  given are those that the records hold so. How a membership names the actor
+  that gains the member, which pairs a stored policy carries, and the stored
+  entity of an update, are arguments. The identification is an argument: how
+  a request is identified, and that the bound which a check is given is the
+  one that the credential carries, are not stated. Nor is it stated that the
+  saves which an action makes carry the identification of the request that
+  caused them. The context reaches a check of one policy as system values,
+  and that is stated as a condition (`Kinds.Placed`): that the core writes
+  them so, and how the context reaches the core, is not stated. Nor is it
+  stated that the facts about the actor which a check is passed are those of
+  the user whose reach is read. How a kept copy of a reach is kept as
+  memberships and records change is not stated either. A configuration of
+  kinds is not checked: that it is well named (`Kinds.WellNamed`) is a
+  condition of the theorems that need it.
 - A store is stated as far as a list needs it: what it declares that it can
   test, its own reading of a condition, and for a store that reads by key
   its declared keys ([A condition that the store is
@@ -3500,18 +3588,17 @@ anything beyond Lean's three standard axioms: `propext`,
   place, and by the places that its stored record gives, whether or not it
   lies in the scope of its place and whether or not it names those places
   ([Saves](#saves)).
-- Two rulings of the maintainer are not stated here yet. This page states
-  an earlier reading in the place of the first, and nothing in the place
-  of the second.
+- One ruling of the maintainer is not stated here yet.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 65 and 66.
-  - The policy that a record names is to be tested again at each read. A
-    record that names a policy which its fields from above do not give is
-    to hold no policy, and a bound so named is to refuse. This page tests
-    the name when the record is saved (`Kinds.NamedFromAbove`).
-  - The system's own save is to be filled, and refused where what would
-    be stored is not complete. This page does not state the system's own
-    saves.
+  it as its statement 66. The system's own save is to be filled, and
+  refused where what would be stored is not complete. This page does not
+  state the system's own saves.
+- The test of the policy that a record names, at a read, is stated of what
+  is read: the records, as a function of the actor, and a store of
+  policies. Nothing here states that those records are the ones from which
+  the directory is read, and nothing counts what a read costs. That a
+  bound which is named, and under which nothing is stored, refuses at a
+  read is this specification's own reading ([Saves](#saves)).
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
