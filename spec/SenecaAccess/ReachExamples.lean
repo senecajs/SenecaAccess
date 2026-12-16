@@ -81,8 +81,7 @@ organisations. -/
 example : twice.scope ⟨"project", "website"⟩ [("org_id", "acme"), ("owner_id", "initech")] =
     some ([("org", "acme"), ("org", "initech"), ("project", "website")] : Scope) := by decide
 
-/-- **An id that is the text `*`** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). An actor whose id is that
+/-- **An id that is the text `*`.** An actor whose id is that
 text is no actor. It has no scope, whatever its record holds, though a
 record with another id gives one. -/
 example : kinds.NoActor ⟨"group", "*"⟩ [] := by decide

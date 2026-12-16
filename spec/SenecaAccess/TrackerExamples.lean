@@ -4,9 +4,8 @@ import SenecaAccess.Saves
 /-!
 # Worked examples: an issue tracker
 
-The issue tracker of the working paper
-`sketch/access-resolution/queries.md`, as that paper sets it up under the
-scope rule, and its eleven requests. A user is a member of one organisation
+An issue tracker set up under the scope rule, and eleven requests of one
+user. A user is a member of one organisation
 and of a team of one of its projects, and a guest of a second organisation.
 For each request the examples give what the plain check answers. For each
 list they give the condition of the request, what a store gives for it, and

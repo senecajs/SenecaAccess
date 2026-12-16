@@ -129,8 +129,7 @@ def scratchIssue := queryOf [("@id", "s1"), ("@org_id", "acme"), ("@project_id",
 def scratchShut : Limits :=
   { bound := fun actor => if actor = scratch then some Policy.nothing else none }
 
-/-- **The bound of every place that an entity names applies** (statement 63
-of `sketch/access-resolution/plan.md`, section 1). The record of the
+/-- **The bound of every place that an entity names applies.** The record of the
 project `scratch` names a user, so the scope of the project gives that
 user. An issue of `scratch` carries no user, and lies outside that scope.
 The project is a place of the issue all the same, and its bound applies:
@@ -499,8 +498,7 @@ example : ¬ dir.AllowsMessageFrom kinds forAlice limits [] greeting facts .outs
 /-! ## An actor whose id is the text `*` -/
 
 /-- A user whose id is the text `*`. No directory that is read from records
-gives such a user a record (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). -/
+gives such a user a record. -/
 def asStar : Identification := { user := ⟨"user", "*"⟩ }
 
 /-- A policy that grants everything, for every actor. -/

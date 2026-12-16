@@ -81,8 +81,7 @@ id to a carried kind alone. So no actor has a scope where its kind requires
 a plain kind, a chosen kind that is not its own, or a kind that the
 configuration does not name.
 
-**An actor whose id is the text `*` is no actor** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). A pattern reads that text
+**An actor whose id is the text `*` is no actor.** A pattern reads that text
 as the star, which takes any value. An actor whose id is that text, or
 whose record gives a kind that text as its id, counts as having no record
 (`Kinds.NoActor`, `Kinds.scope_eq_none_of_noActor`). So a directory that is
@@ -589,8 +588,7 @@ theorem reach_eq_nil_of_no_record (hnone : dir.scope user = none) : dir.reach us
 /-! ### An id that is the text `*` -/
 
 /--
-**A directory with no actor whose id is the text `*`** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). No actor with that id has a
+**A directory with no actor whose id is the text `*`.** No actor with that id has a
 record, and no scope of an actor gives a kind that id. A directory that is
 read from records is one (`Directory.starFree_ofRecords`).
 -/
@@ -938,8 +936,7 @@ theorem mem_recordScope {pair : String × Value}
     · cases hgiven
 
 /--
-**An actor that is no actor** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). Its id is the text `*`, or
+**An actor that is no actor.** Its id is the text `*`, or
 the actor and its record give a kind that text as its id (`idOf`): a
 carried kind other than the actor's own, by the ownership field of the
 record.

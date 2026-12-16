@@ -358,7 +358,7 @@ example : kinds.Within (dir.withinContext []) issue initechIssue ∧
 
 /-- **No id `*`.** A directory that is written by hand gives a record to a
 user whose own id is the text `*`. No directory that is read from records
-does (statement 56 of `sketch/access-resolution/plan.md`, section 1). The
+does. The
 user's own scope gives the kind `user` that id, and the pin on it is read
 as the star. The policy of the user leaves no value open. -/
 def starUser : Actor := ⟨"user", "*"⟩

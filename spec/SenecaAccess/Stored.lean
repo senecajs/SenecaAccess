@@ -38,9 +38,8 @@ a value (`StoredPattern.matches_fill_star_iff`): "an issue assigned to the
 acting user" would be every issue that is assigned to anyone. So a policy
 that has an open value is not built for that user (`StoredPolicy.build`,
 `BuildError.star`). A policy with no open value is built as for any user
-(`StoredPolicy.policy_eq_of_hasOpen_eq_false`). Statement 56 of
-`sketch/access-resolution/plan.md`, section 1, has since made an actor of
-that id no actor. A directory that is read from records gives such a user
+(`StoredPolicy.policy_eq_of_hasOpen_eq_false`). An actor of
+that id is no actor (`Kinds.NoActor`). A directory that is read from records gives such a user
 no record, and the rule then asks no policy for it
 (`Directory.StarFree.applies_eq_nothing_of_user_star`). The build does not
 read a directory: for that id it refuses a policy that has an open value,

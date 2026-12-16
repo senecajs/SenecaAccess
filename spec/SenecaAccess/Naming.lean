@@ -201,8 +201,7 @@ variable {user actor : Actor} {context more scope : Scope} {entityKind : EntityK
 variable {message acting entity : Query}
 
 /--
-**A context that names a plain kind is not consistent** (statement 58 of
-`sketch/access-resolution/plan.md`, section 1), among the scopes that
+**A context that names a plain kind is not consistent**, among the scopes that
 records give, where the configuration names each kind once. The context
 names an actor of a kind that the configuration says is plain.
 -/

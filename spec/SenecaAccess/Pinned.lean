@@ -67,8 +67,7 @@ Each of the four asks three things, and the last of them a fourth.
 - No scope that an actor of the reach is held in gives a kind the id `*`,
   which a pin would read as "any value" (`Directory.NoStarId`). The id may
   be one that a record carries, or an actor's own: the acting user's, or
-  that of an actor of a chosen kind. An actor of that id is no actor
-  (statement 56 of `sketch/access-resolution/plan.md`, section 1), so this
+  that of an actor of a chosen kind. An actor of that id is no actor, so this
   holds in a directory with no such actor (`Directory.StarFree.noStarId`),
   and for the scopes that records give (`Directory.noStarId_ofRecords`).
 - For a message, each such scope names only kinds of the configuration
@@ -626,8 +625,7 @@ theorem noStarId_iff :
     fun h held hmem => h held.1 held.2 (mem_reach.mp hmem)⟩
 
 /-- **In a directory with no actor whose id is the text `*`, no scope of a
-reach gives a kind that id** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). -/
+reach gives a kind that id.** -/
 theorem StarFree.noStarId (hfree : dir.StarFree) : dir.NoStarId user :=
   noStarId_iff.mpr fun _ _ hheld => hfree.ne_star_of_heldIn hheld
 

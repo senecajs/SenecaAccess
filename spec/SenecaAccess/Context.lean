@@ -264,8 +264,7 @@ theorem GivesItself.isSome (h : dir.GivesItself actor) : (dir.scope actor).isSom
 /--
 **A context is consistent** when every actor that it names has a record
 which gives the actor itself, and the context and those records together
-give each kind one id at most. The first condition also states statement 58
-of `sketch/access-resolution/plan.md`, section 1. By
+give each kind one id at most. By
 `not_consistent_ofRecords_of_plain`, among the scopes that records give, a
 context that names a kind is not consistent where every kind of that name
 in the configuration is plain.
@@ -586,10 +585,8 @@ instance decidableRepeatsKind (sent : Scope) (message : Query) (kind : Kind) :
 message that the configuration names as an ownership field holds the id
 that the context names for the kind of that field. A key for a kind that
 the context does not name does not repeat it, and neither does a key that
-holds another id. Statement 55 of `sketch/access-resolution/plan.md`,
-section 1, has both. A key for a kind that the context names with two ids
-does not repeat it either, whichever of the two it holds. That is this
-specification's own reading: the statement does not word that case.
+holds another id. A key for a kind that the context names with two ids
+does not repeat it either, whichever of the two it holds.
 -/
 def Repeats (kinds : Kinds) (sent : Scope) (message : Query) : Prop :=
   ∀ kind ∈ kinds, RepeatsKind sent message kind
@@ -1362,8 +1359,7 @@ theorem not_allowsMessageIn_of_no_record (hnone : dir.scope user = none) :
 /-! ## A user whose id is the text `*` -/
 
 /-- **A user whose id is the text `*` is allowed no entity, in any
-context** (statement 56 of `sketch/access-resolution/plan.md`, section 1),
-in a directory with no actor of that id. -/
+context**, in a directory with no actor of that id. -/
 theorem StarFree.not_allowsEntityIn_of_user_star (hfree : dir.StarFree)
     (hid : user.id = star) :
     ¬ dir.AllowsEntityIn kinds owned user context entityKind message acting entity :=
@@ -1449,8 +1445,7 @@ theorem givesItself_ofRecords_iff {own : Scope}
     · exact fun hmem => ⟨own, hscope, hmem⟩
 
 /--
-**A context that names a plain kind is not consistent** (statement 58 of
-`sketch/access-resolution/plan.md`, section 1), among the scopes that
+**A context that names a plain kind is not consistent**, among the scopes that
 records give. The context names an actor of a kind, and every kind of that
 name in the configuration is plain.
 -/

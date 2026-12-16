@@ -33,8 +33,7 @@ three sorts.
   may own one. An entity names places by its ownership fields
   (`Kinds.places`). The bound of each of them applies to the entity, and so
   does the bound of each place that the records of those places give
-  (`Directory.entityPlaces`), wherever the entity lies. Statement 63 of
-  `sketch/access-resolution/plan.md`, section 1, has it so. The places of a
+  (`Directory.entityPlaces`), wherever the entity lies. The places of a
   message that names no entity are those that the completed context gives
   (`Kinds.placesOf`), and the bound of one applies where the message lies
   in the scope of the place. Each place whose bound would apply must have a
@@ -785,8 +784,7 @@ theorem mem_placesAbove {above : Actor} :
   | some scope => simp
 
 /--
-**The places whose bounds apply to an entity** (statement 63 of
-`sketch/access-resolution/plan.md`, section 1): each place that the entity
+**The places whose bounds apply to an entity**: each place that the entity
 names, and each place that the records of those places give.
 -/
 def entityPlaces (dir : Directory) (kinds : Kinds) (entityKind : EntityKind) (entity : Query) :
@@ -966,8 +964,7 @@ theorem not_allowsEntityBounded_of_no_record
   rw [hnone] at hsome
   cases hsome
 
-/-- **The bound of a place binds whoever acts, wherever the entity lies**
-(statement 63 of `sketch/access-resolution/plan.md`, section 1). A request
+/-- **The bound of a place binds whoever acts, wherever the entity lies.** A request
 on an entity is allowed only where the bound of each place whose bound
 applies to it allows the entity. Such a place is one that the entity
 names, or one that the record of such a place gives. -/
@@ -1552,8 +1549,7 @@ theorem not_allowsMessageFrom_outside :
 
 /-! ## An actor whose id is the text `*` -/
 
-/-- **A user whose id is the text `*` is allowed nothing** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1), with the guard list and the
+/-- **A user whose id is the text `*` is allowed nothing**, with the guard list and the
 bounds as without them, in a directory with no actor of that id. No request
 of such a user on an entity is allowed. -/
 theorem StarFree.not_allowsEntityBounded_of_user_star (hfree : dir.StarFree)

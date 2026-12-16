@@ -668,8 +668,7 @@ example : ¬ dir.AllowsSave kinds ownEverything noLimits policyFields wide [] ap
 
 /-! ## The record of no actor -/
 
-/-- **No record is saved with the text `*` as its `id`** (statement 56 of
-`sketch/access-resolution/plan.md`, section 1). Bob, an administrator,
+/-- **No record is saved with the text `*` as its `id`.** Bob, an administrator,
 creates the record of an organisation with another id, and not the record
 of one with that id. Nothing else refuses that save: the record is
 complete, it names no policy, and the operation is allowed. -/

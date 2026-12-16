@@ -148,16 +148,14 @@ example : dir.completed [("org", "initech"), ("project", "website"), ("user", "b
 example : ¬ dir.Consistent [("project", "intranet")] := by decide
 
 /-- Neither is a context that names an actor whose id is the text `*`,
-whatever the records hold: such an actor counts as having no record
-(statement 56 of `sketch/access-resolution/plan.md`, section 1). -/
+whatever the records hold: such an actor counts as having no record. -/
 example : ¬ dir.Consistent [("org", "*")] :=
   Directory.starFree_ofRecords.not_consistent_of_names_star (pair := ("org", "*"))
     (by decide) rfl
 example : dir.completed [("org", "*"), ("user", "bob")] = ([("user", "bob")] : Scope) := by
   decide
 
-/-- **A context that names a plain kind is not consistent** (statement 58
-of `sketch/access-resolution/plan.md`, section 1). A role is of a plain
+/-- **A context that names a plain kind is not consistent.** A role is of a plain
 kind. The record of the role `acme-members` gives the organisation `acme`,
 and it does not give the role itself. So the context is not completed with
 the organisation. -/
@@ -437,8 +435,7 @@ example : dir.AllowsMessageIn kinds forAlice alice [("org", "initech"), ("projec
 /-! ## A request in a context that names a plain kind -/
 
 /-- **A message in a context that names a role.** Such a context is not
-consistent (statement 58 of `sketch/access-resolution/plan.md`,
-section 1), so it is answered with the policies in force of the context
+consistent, so it is answered with the policies in force of the context
 that names its user alone. The members of `acme` may ask for a report in
 the organisation, and alice is one of them. The context that names their
 role is not completed with the organisation, so the report is refused

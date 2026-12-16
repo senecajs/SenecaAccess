@@ -7,8 +7,7 @@ The rule with bounds says whether an operation on an entity is allowed
 (`Directory.AllowsOperationBounded`). It takes the entity as it is given.
 This module says what a save stores, and how the save is checked. It is for
 a request that carries an identification, until its last section, which is
-for the system's own save. A statement that is cited by its number alone is
-one of `sketch/access-resolution/plan.md`, section 1.
+for the system's own save.
 
 **An entity carries every kind of where it lies.** The ownership fields of
 an entity name actors: its owners (`Kinds.owners`). On each save the empty
@@ -2359,9 +2358,8 @@ def carriedIn (store : Value → Option (Scope × StoredPolicy)) (id : Value) : 
   (store id).map (·.1)
 
 /--
-**The stored policy that a record holds by a naming field, as it is read**
-(statement 65 of `sketch/access-resolution/plan.md`, section 1). It is the
-stored policy that the field names, where one is stored under that id and
+**The stored policy that a record holds by a naming field, as it is read.**
+It is the stored policy that the field names, where one is stored under that id and
 the record carries, by its other ownership fields, every pair that the
 stored policy carries. A field with no value holds none, and neither does a
 field that names any other policy.
@@ -2802,9 +2800,7 @@ variable {entityKind : EntityKind} {message acting sent stored : Query}
 variable {key : Key} {copy : List (Actor × Actor)} {save : Save} {origin : Origin}
 
 /--
-**The entity as the system's own save will store it.** Statement 66 of
-`sketch/access-resolution/plan.md`, section 1, has the save filled from the
-records as any save is, and from its context where it has one. Here a new
+**The entity as the system's own save will store it.** A new
 entity is filled from the completed context, and each saved entity is then
 filled from the records of the actors that its ownership fields name. Only a
 new entity is filled from the context (statement 78). The system's own

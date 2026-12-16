@@ -330,8 +330,7 @@ theorem definable_appliesStored {stored : Actor → Option StoredPolicy} :
     (dir.appliesStored stored user).Definable :=
   definable_applies fun _ => Policy.definable_ownedBy
 
-/-- **No policy is asked for a user whose id is the text `*`** (statement
-56 of `sketch/access-resolution/plan.md`, section 1), in a directory with
+/-- **No policy is asked for a user whose id is the text `*`**, in a directory with
 no actor of that id. The reach of such a user holds no actor, so the policy
 that applies to it is the policy that grants nothing, whatever each actor
 owns. -/

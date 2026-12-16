@@ -10,11 +10,9 @@ then narrows no list. This module states two things that are declared. A
 declared condition gives such a pair a test. A helper field is a field of
 the stored entity. As it is read here, it is worked out from the entity's
 own fields, so that an index of its own can serve a clause which fixes those
-fields. Each is a hypothesis, with the theorem that follows from it. A
-statement that is cited by its number alone is one of
-`sketch/access-resolution/plan.md`, section 1.
+fields. Each is a hypothesis, with the theorem that follows from it.
 
-**A declared condition.** Statement 54 lets the application declare a
+**A declared condition.** The application may declare a
 condition that holds whenever a derived value has a given value, and say
 "exactly when". Here a declaration names the derived value, the value, and a
 condition of the entity (`Declaration`). It **holds** of an entity when the
