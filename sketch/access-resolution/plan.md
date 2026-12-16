@@ -883,13 +883,40 @@ implemented. The methods are grouped by what they save.
   finishes it. Both are ruled (statements 18 and 74). A version on a
   membership record alone does not show that the record is gone. loading.md
   section 5 says what is kept, under what, and how it is known to be
-  current.
+  current. The specification states the conditions
+  (`SenecaAccess/Kept.lean`, section 8 step 8): which policies and which
+  bounds a request reads, what it is for a version to be fixed, and what a
+  stamp gives. What is kept answers as a fresh read does, the limits being
+  the same, where the kept directory gives each actor the scope that the
+  fresh one gives, its memberships cover the reach of the acting user, and
+  the kept policies are the fresh ones for that reach
+  (`Directory.FreshFor`). The order of writing and reading is a hypothesis
+  there. With it, a copy that is as new as a stamp, and is kept under a
+  number which was read no later than its data, holds every change that the
+  stamp counts, where the number rises with what it counts and never falls
+  in it, and what is stored never goes back. That is less than "equal to a
+  fresh read". Copies that hold what their stamps count, and were read no
+  later than their use, are a fresh read for the user at the use where what
+  is stored never goes back, the stored copy of the reach holds what the
+  memberships give, and neither that copy, nor the scope that the records
+  give any actor, nor the policy that they give an actor of the user's reach
+  changes beyond what the stamps count, up to the use
+  (`Kept.freshFor_of_stamped`). The specification's README says where the
+  two part. Its examples have a request whose reach and whose records change
+  after its numbers are read: it is allowed from copies of different
+  moments, and the plain check refuses it at every moment.
 - **Kept answers.** The answer for a message is kept under the version of
   the policy that applies and the values of the keys it names. For an entity
   it is also kept under which records were passed, because a field of a
   record that is not passed counts as met in an exclusion. The theorem
   that the answer of one policy depends on nothing else is stated
-  (`Policy.allowsMessage_congr`, `Policy.allowsEntity_congr`).
+  (`Policy.allowsMessage_congr`, `Policy.allowsEntity_congr`). The key is
+  stated for one policy (`Policy.messageKey`, `Policy.entityKey`): two
+  requests that an answer is kept under alike get the same answer from the
+  policy (`Policy.allowsMessage_congr_messageKey`,
+  `Policy.allowsEntity_congr_entityKey`). The version of the policy is not
+  part of the key that is stated, and no key is stated for the answer of the
+  rule in a context.
 
 ### One entity
 
@@ -932,7 +959,9 @@ implemented. The methods are grouped by what they save.
   is no field of the store, so the fields that it is worked out from are
   read too, and the specification does not list them.
 - **A kept entity.** As for a kept policy, on the condition that it equals a
-  fresh read.
+  fresh read. The specification states what a request reads of an entity
+  (`Directory.allowsEntityBounded_congr_entity`), and nothing more of a kept
+  one. When a kept entity is current is not stated.
 
 ### Lists
 
@@ -1674,7 +1703,87 @@ describes the Lean as it is.
    fresh read", with the theorem that follows. The order of writing and
    reading of loading.md section 5, with writes that do not overwrite
    blindly, is stated as the condition under which a stamped request has
-   that equality.
+   that equality. The step is done (`SenecaAccess/Kept.lean`). A request of
+   a user reads the policies of the actors that the user reaches, alone, so
+   kept policies that are the fresh ones for that reach answer alike
+   (`Directory.allowsEntityBounded_congr_owned`). A kept copy that holds the
+   pairs which a fresh read of the memberships gives covers the reach
+   (`Directory.covers_of_keptCopy`). What is kept is a fresh read for a user
+   where the kept directory gives each actor the scope that the fresh one
+   gives, its memberships cover the user's reach, and the kept policies are
+   the fresh ones for that reach (`Directory.FreshFor`). It then answers as
+   the fresh read does for the acting user, the limits being the same: for
+   an entity, an operation, a list, a message that names no entity and a
+   save (`Directory.allowsEntityBounded_of_kept`,
+   `Directory.visibleBounded_of_kept`, `Directory.allowsSave_of_kept`). Of
+   the bounds that the records name, a request reads those of its places, of
+   the acting user and of the member of staff who acts as that user, alone
+   (`Directory.allowsEntityBounded_congr_bound`,
+   `Directory.allowsMessageBounded_congr_bound`). The list of the actors in
+   force is the same for two requests of a user whose completed contexts
+   give the same pairs of chosen kinds, and whose entities agree on the
+   ownership fields (`Directory.inForce_congr_completed`). A copy of a
+   version is what the policy currently is wherever the head names that
+   version, where every version is fixed (`Kept.Versions.Fixed`,
+   `Kept.Versions.Fixed.current_eq`). A stamp is stated in a model of what
+   is stored under one number, moment by moment, with the changes in the
+   order in which they are stored (`Kept.History`). The order of writing and
+   reading is taken as hypotheses: the data first and the number last
+   (`Kept.History.DataFirst`), and the number read no later than the data.
+   Two conditions are asked beside, which are the specification's own: what
+   is stored never goes back, and the number never falls
+   (`Kept.History.NeverBack`, `Kept.History.NeverFalls`). With the data
+   first and what is stored never going back, a copy that is kept under a
+   number which was read no later than its data holds every change that a
+   stamp counts, where that number counts no less than the stamp's
+   (`Kept.History.holds_of_numbered`). A number that rises with what it
+   counts, and never falls in it, counts no less where it stands no lower
+   (`Kept.History.Rises.counted_le`). That is less than the equality. Where
+   what is stored never goes back, and the use is no earlier than the read
+   of the copy, the copy is what a fresh read gives at its use where nothing
+   changes beyond what the stamp counts, up to the use
+   (`Kept.History.stored_eq_of_holds`). It is what a fresh read gives at
+   some moment from the stamp to its use, the use being no earlier than the
+   stamp, where no change is under way when the numbers are read
+   (`Kept.History.exists_stored_eq_of_holds`). Where a change is under way
+   then, the copy can be the state before it, and an example has such a
+   copy. Copies of a user's reach and of what the records give, which hold
+   what their stamps count and were read no later than their use, are a
+   fresh read for the user at the use, where what is stored never goes back,
+   the stored copy of the reach holds what the memberships give, and neither
+   that copy, nor the scope that the records give any actor, nor the policy
+   that they give an actor of the user's reach changes beyond what the
+   stamps count, up to the use (`Kept.freshFor_of_stamped`). That is the
+   theorem from a stamp to an answer, and the equality is proved under those
+   conditions. A copy within a greatest age holds every change that was
+   stored that long before its use (`Kept.History.written_le_of_age`). An
+   answer of one policy is kept under the values of the keys that the policy
+   names, and for an entity under which records were passed as well
+   (`Policy.entityKey`, `Policy.messageKey`,
+   `Policy.allowsEntity_congr_entityKey`,
+   `Policy.allowsMessage_congr_messageKey`). Examples show kept policies and
+   kept limits that are out of date where a request reads them and where it
+   does not, a copy of a reach from before a membership was removed, a
+   version that is overwritten, a change that is under way when a stamp is
+   read, a number that is written first, a writer that stops, a write that
+   puts old data back, a request that is answered from copies while the
+   policy of an actor whom the user does not reach changes, another while
+   the record of such an actor is removed, a request that is allowed as
+   before a change which is under way when its numbers are read, and a
+   request that is allowed from copies of different moments where the plain
+   check refuses at every moment (`SenecaAccess/KeptExamples.lean`). The
+   step reads fourteen points beyond the words of the rulings. The
+   specification's README says each where it states it, and the description
+   of the step's pull request lists them. Among them: what is kept has the
+   shape of what a fresh read gives, a history is of moments, of changes in
+   the order in which they are stored and of how far one number counts, the
+   order of loading.md section 5 is a hypothesis, and "as new as the stamp"
+   is read in two ways. That a writer or a reader keeps the order, that no
+   write overwrites blindly, a number that is kept in several copies, when
+   the stored copy of a reach holds what the memberships give, a combination
+   that is read at different moments while something in it changes, how long
+   a stamp is good for, which records a request reads, when a kept entity is
+   current, and a key for an answer of the rule in a context are not stated.
 9. **A worked example.** The issue tracker of [queries.md](queries.md), with
    each query's condition and list proved by `decide`.
 
