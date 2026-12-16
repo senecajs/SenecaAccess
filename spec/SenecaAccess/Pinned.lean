@@ -358,20 +358,16 @@ theorem not_liesIn_of_pinsEntity_eq_none :
 /-- **The entities of an operation are within a context**: the entity that
 is loaded, removed or created, and for an update the entity as it is
 stored and the entity as it would be written. -/
-def WithinOperation (kinds : Kinds) (context : Scope) (entityKind : EntityKind) :
-    EntityOperation → Prop
-  | .load stored => kinds.Within context entityKind stored
-  | .remove stored => kinds.Within context entityKind stored
-  | .create created => kinds.Within context entityKind created
-  | .update stored updated =>
-    kinds.Within context entityKind stored ∧ kinds.Within context entityKind updated
+def WithinOperation (kinds : Kinds) (context : Scope) (entityKind : EntityKind)
+    (operation : EntityOperation) : Prop :=
+  operation.Forall (kinds.Within context entityKind)
 
 /-- Whether the entities of an operation are within a context can be
 computed. -/
 instance decidableWithinOperation (kinds : Kinds) (context : Scope) (entityKind : EntityKind)
     (operation : EntityOperation) :
     Decidable (kinds.WithinOperation context entityKind operation) := by
-  cases operation <;> unfold WithinOperation <;> infer_instance
+  unfold WithinOperation; infer_instance
 
 end Kinds
 

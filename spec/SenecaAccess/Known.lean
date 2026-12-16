@@ -1804,11 +1804,8 @@ theorem not_allowsOperation_of_never (hnever : (policy.condition known).simplify
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ policy.AllowsOperation known.message known.actor operation := by
   cases operation with
-  | load stored => exact not_allowsEntity_of_never hnever (hof stored List.mem_cons_self)
-  | remove stored => exact not_allowsEntity_of_never hnever (hof stored List.mem_cons_self)
-  | create created => exact not_allowsEntity_of_never hnever (hof created List.mem_cons_self)
-  | update stored updated =>
-    exact fun hboth => not_allowsEntity_of_never hnever (hof stored List.mem_cons_self) hboth.1
+  | load s | remove s | create s => exact not_allowsEntity_of_never hnever (hof s List.mem_cons_self)
+  | update s _ => exact fun h => not_allowsEntity_of_never hnever (hof s List.mem_cons_self) h.1
 
 /-- Where the sure condition of the policy folds to `always`, the policy
 allows every operation whose entities are entities of the request. -/
@@ -1816,12 +1813,10 @@ theorem allowsOperation_of_always (halways : (policy.sufficient known).simplify 
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     policy.AllowsOperation known.message known.actor operation := by
   cases operation with
-  | load stored => exact allowsEntity_of_always halways (hof stored List.mem_cons_self)
-  | remove stored => exact allowsEntity_of_always halways (hof stored List.mem_cons_self)
-  | create created => exact allowsEntity_of_always halways (hof created List.mem_cons_self)
-  | update stored updated =>
-    exact ⟨allowsEntity_of_always halways (hof stored List.mem_cons_self),
-      allowsEntity_of_always halways (hof updated (List.mem_cons_of_mem _ List.mem_cons_self))⟩
+  | load s | remove s | create s => exact allowsEntity_of_always halways (hof s List.mem_cons_self)
+  | update s u =>
+    exact ⟨allowsEntity_of_always halways (hof s List.mem_cons_self),
+      allowsEntity_of_always halways (hof u (List.mem_cons_of_mem _ List.mem_cons_self))⟩
 
 /--
 **A list that is empty before the store is read.** Where the policy's
@@ -2280,13 +2275,12 @@ theorem not_allowsOperationIn_of_never
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ dir.AllowsOperationIn kinds owned user context entityKind known.message known.actor
       operation := by
-  have hrefused := fun entity (hmem : entity ∈ operation.entities) =>
-    not_allowsEntityIn_of_never hplaced hfields hstar hnever (hof entity hmem)
+  intro hallows
+  have hmem := EntityOperation.forall_iff_mem_entities.mp hallows
   cases operation with
-  | load stored => exact hrefused stored List.mem_cons_self
-  | remove stored => exact hrefused stored List.mem_cons_self
-  | create created => exact hrefused created List.mem_cons_self
-  | update stored updated => exact fun hboth => hrefused stored List.mem_cons_self hboth.1
+  | load s | remove s | create s | update s _ =>
+    exact not_allowsEntityIn_of_never hplaced hfields hstar hnever (hof s List.mem_cons_self)
+      (hmem s List.mem_cons_self)
 
 /--
 **Allowed before a read, for an operation in a context.** Where the sure
@@ -2306,37 +2300,9 @@ theorem allowsOperationIn_iff_within_of_always
         operation ↔
       ∀ entity ∈ operation.entities,
         kinds.Within (dir.withinContext context) entityKind entity := by
-  have hiff := fun entity (hmem : entity ∈ operation.entities) =>
+  rw [AllowsOperationIn, EntityOperation.forall_iff_mem_entities]
+  exact forall_congr' fun entity => imp_congr_right fun hmem =>
     allowsEntityIn_iff_within_of_always hplaced hfields hstar halways (hof entity hmem)
-  cases operation with
-  | load stored =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff stored List.mem_cons_self).mp hallows,
-      fun hwithin => (hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self)⟩
-  | remove stored =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff stored List.mem_cons_self).mp hallows,
-      fun hwithin => (hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self)⟩
-  | create created =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff created List.mem_cons_self).mp hallows,
-      fun hwithin =>
-        (hiff created List.mem_cons_self).mpr (hwithin created List.mem_cons_self)⟩
-  | update stored updated =>
-    have hsecond : updated ∈ (EntityOperation.update stored updated).entities :=
-      List.mem_cons_of_mem _ List.mem_cons_self
-    constructor
-    · rintro ⟨hstored, hupdated⟩ entity hmem
-      simp only [EntityOperation.entities, List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with rfl | rfl
-      · exact (hiff _ List.mem_cons_self).mp hstored
-      · exact (hiff _ hsecond).mp hupdated
-    · intro hwithin
-      exact ⟨(hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self),
-        (hiff updated hsecond).mpr (hwithin updated hsecond)⟩
 
 /--
 **Refused before a read, with the guard list and the bounds.** The
@@ -2375,15 +2341,10 @@ theorem not_allowsOperationBounded_of_never
       who.user context entityKind known = .never)
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ dir.AllowsOperationBounded kinds owned limits who context entityKind known.message
-      known.actor operation := by
-  have hrefused := fun entity (hmem : entity ∈ operation.entities) =>
-    not_allowsEntityBounded_of_never (owned := owned) (limits := limits) hplaced hfields hstar
-      hnever (hof entity hmem)
-  cases operation with
-  | load stored => exact hrefused stored List.mem_cons_self
-  | remove stored => exact fun hboth => hrefused stored List.mem_cons_self hboth.2
-  | create created => exact fun hboth => hrefused created List.mem_cons_self hboth.2
-  | update stored updated => exact fun hall => hrefused stored List.mem_cons_self hall.2.1
+      known.actor operation :=
+  fun hallows =>
+    not_allowsOperationIn_of_never hplaced hfields hstar hnever hof
+      (hallows.forall_entities.mono fun _ h => h.1)
 
 /--
 **A list with the guard list and the bounds that is empty before the store

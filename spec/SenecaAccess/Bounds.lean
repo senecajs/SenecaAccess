@@ -1183,16 +1183,9 @@ def AllowsOperationBounded (dir : Directory) (kinds : Kinds) (owned : Actor → 
     (message acting : Query) : EntityOperation → Prop
   | .load stored =>
     dir.AllowsEntityBounded kinds owned limits who context entityKind message acting stored
-  | .remove stored =>
+  | op =>
     ¬ who.Barred entityKind ∧
-      dir.AllowsEntityBounded kinds owned limits who context entityKind message acting stored
-  | .create created =>
-    ¬ who.Barred entityKind ∧
-      dir.AllowsEntityBounded kinds owned limits who context entityKind message acting created
-  | .update stored updated =>
-    ¬ who.Barred entityKind ∧
-      dir.AllowsEntityBounded kinds owned limits who context entityKind message acting stored ∧
-      dir.AllowsEntityBounded kinds owned limits who context entityKind message acting updated
+      op.Forall (dir.AllowsEntityBounded kinds owned limits who context entityKind message acting)
 
 /-- Whether an operation is allowed, with the guard list and the bounds,
 can be computed. -/
@@ -1203,17 +1196,22 @@ instance decidableAllowsOperationBounded (dir : Directory) (kinds : Kinds)
       acting operation) := by
   cases operation <;> unfold AllowsOperationBounded <;> infer_instance
 
+/-- Every entity checked by an allowed bounded operation is itself allowed. -/
+theorem AllowsOperationBounded.forall_entities
+    (h : dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
+      operation) :
+    operation.Forall
+      (dir.AllowsEntityBounded kinds owned limits who context entityKind message acting) := by
+  cases operation with
+  | load _ => exact h
+  | remove _ | create _ | update _ _ => exact h.2
+
 /-- **The guard list and the bounds only take away**, for an operation. -/
 theorem AllowsOperationBounded.allowsOperationIn
     (h : dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
       operation) :
-    dir.AllowsOperationIn kinds owned who.user context entityKind message acting operation := by
-  cases operation with
-  | load stored => exact AllowsEntityBounded.allowsEntityIn h
-  | remove stored => exact AllowsEntityBounded.allowsEntityIn h.2
-  | create created => exact AllowsEntityBounded.allowsEntityIn h.2
-  | update stored updated =>
-    exact ⟨AllowsEntityBounded.allowsEntityIn h.2.1, AllowsEntityBounded.allowsEntityIn h.2.2⟩
+    dir.AllowsOperationIn kinds owned who.user context entityKind message acting operation :=
+  h.forall_entities.mono fun _ => AllowsEntityBounded.allowsEntityIn
 
 /--
 **No request made with a bounded credential writes a kind of entity on the
@@ -1226,9 +1224,7 @@ theorem not_allowsOperationBounded_of_barred (hbarred : who.Barred entityKind)
       operation := by
   cases operation with
   | load stored => exact absurd rfl (hwrite stored)
-  | remove stored => exact fun h => h.1 hbarred
-  | create created => exact fun h => h.1 hbarred
-  | update stored updated => exact fun h => h.1 hbarred
+  | remove _ | create _ | update _ _ => exact fun h => h.1 hbarred
 
 /-- A request that is not barred from writing the kind is checked one
 entity at a time, as a load is. -/
@@ -1243,7 +1239,7 @@ theorem allowsOperationBounded_iff_of_not_barred (hfree : ¬ who.Barred entityKi
             stored ∧
           dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
             updated := by
-  cases operation <;> simp [AllowsOperationBounded, hfree]
+  cases operation <;> simp [AllowsOperationBounded, EntityOperation.Forall, hfree]
 
 /--
 **A list, with the guard list and the bounds.** Each entity is checked as a
@@ -1655,7 +1651,8 @@ theorem allowsOperationBounded_withMemberships (hcovers : Covers dir who.user co
       dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
         operation := by
   cases operation <;>
-    simp only [AllowsOperationBounded, allowsEntityBounded_withMemberships hcovers]
+    simp only [AllowsOperationBounded, EntityOperation.Forall,
+      allowsEntityBounded_withMemberships hcovers]
 
 /-- The same for a message that names no entity. -/
 theorem allowsMessageBounded_withMemberships (hcovers : Covers dir who.user copy) :
@@ -1700,12 +1697,9 @@ theorem AllowsOperationBounded.of_more {more : Scope} (hconsistent : dir.Consist
     dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
       operation := by
   cases operation with
-  | load stored => exact AllowsEntityBounded.of_more hconsistent hsub hchosen h
-  | remove stored => exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2⟩
-  | create created => exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2⟩
-  | update stored updated =>
-    exact ⟨h.1, AllowsEntityBounded.of_more hconsistent hsub hchosen h.2.1,
-      AllowsEntityBounded.of_more hconsistent hsub hchosen h.2.2⟩
+  | load _ => exact AllowsEntityBounded.of_more hconsistent hsub hchosen h
+  | remove _ | create _ | update _ _ =>
+    exact ⟨h.1, h.2.mono fun _ => AllowsEntityBounded.of_more hconsistent hsub hchosen⟩
 
 /--
 **A new membership never takes an entity away, with the guard list and the
@@ -1747,12 +1741,9 @@ theorem AllowsOperationBounded.mono (hscope : wider.scope = dir.scope)
     wider.AllowsOperationBounded kinds owned limits who context entityKind message acting
       operation := by
   cases operation with
-  | load stored => exact AllowsEntityBounded.mono hscope hmore h
-  | remove stored => exact ⟨h.1, AllowsEntityBounded.mono hscope hmore h.2⟩
-  | create created => exact ⟨h.1, AllowsEntityBounded.mono hscope hmore h.2⟩
-  | update stored updated =>
-    exact ⟨h.1, AllowsEntityBounded.mono hscope hmore h.2.1,
-      AllowsEntityBounded.mono hscope hmore h.2.2⟩
+  | load _ => exact AllowsEntityBounded.mono hscope hmore h
+  | remove _ | create _ | update _ _ =>
+    exact ⟨h.1, h.2.mono fun _ => AllowsEntityBounded.mono hscope hmore⟩
 
 /-- A new membership never takes an entity out of a list, with the guard
 list and the bounds. -/

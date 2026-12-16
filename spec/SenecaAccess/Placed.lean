@@ -542,4 +542,14 @@ theorem AllowsEntityIn.of_more_placed (hnames : ∀ actor, (owned actor).NamesNo
 
 end Directory
 
+theorem EntityOperation.forall_iff_mem_entities {P : Query → Prop} {operation : EntityOperation} :
+    operation.Forall P ↔ ∀ entity ∈ operation.entities, P entity := by
+  cases operation <;> simp [EntityOperation.Forall, EntityOperation.entities]
+
+theorem EntityOperation.forall_onlyKeys_iff {P : Query → Prop} {keys : List Key}
+    {operation : EntityOperation} :
+    (operation.onlyKeys keys).Forall P ↔
+      operation.Forall (fun e => P (SenecaAccess.onlyKeys keys e)) := by
+  cases operation <;> rfl
+
 end SenecaAccess

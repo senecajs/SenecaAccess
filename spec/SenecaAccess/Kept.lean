@@ -261,7 +261,8 @@ theorem allowsOperationBounded_congr_owned
       dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
         operation := by
   cases operation <;>
-    simp only [AllowsOperationBounded, allowsEntityBounded_congr_owned hsame]
+    simp only [AllowsOperationBounded, EntityOperation.Forall,
+      allowsEntityBounded_congr_owned hsame]
 
 /-- The same for a list: the two sets of policies give the same list. -/
 theorem visibleBounded_congr_owned

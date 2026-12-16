@@ -266,14 +266,9 @@ theorem allowsOperationIn_onlyKeys
       ∀ key ∈ (owned actor).reads, key ∈ keys) :
     dir.AllowsOperationIn kinds owned user context entityKind message acting
         (operation.onlyKeys keys) ↔
-      dir.AllowsOperationIn kinds owned user context entityKind message acting operation := by
-  cases operation with
-  | load stored => exact allowsEntityIn_onlyKeys hownership hreads
-  | remove stored => exact allowsEntityIn_onlyKeys hownership hreads
-  | create created => exact allowsEntityIn_onlyKeys hownership hreads
-  | update stored updated =>
-    exact and_congr (allowsEntityIn_onlyKeys hownership hreads)
-      (allowsEntityIn_onlyKeys hownership hreads)
+      dir.AllowsOperationIn kinds owned user context entityKind message acting operation :=
+  EntityOperation.forall_onlyKeys_iff.trans <|
+    EntityOperation.Forall.iff fun _ => allowsEntityIn_onlyKeys hownership hreads
 
 /-- **A list in a context, of entities that are cut down, is the list, cut
 down**, where the list of keys holds the ownership fields and each key that
@@ -446,22 +441,17 @@ theorem allowsOperationBounded_onlyKeys
         (operation.onlyKeys keys) ↔
       dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
         operation := by
+  have hall : (operation.onlyKeys keys).Forall
+      (dir.AllowsEntityBounded kinds owned limits who context entityKind message acting) ↔
+      operation.Forall
+        (dir.AllowsEntityBounded kinds owned limits who context entityKind message acting) := by
+    rw [EntityOperation.forall_onlyKeys_iff, EntityOperation.forall_iff_mem_entities,
+      EntityOperation.forall_iff_mem_entities]
+    exact forall_congr' fun entity => imp_congr_right fun hmem =>
+      allowsEntityBounded_onlyKeys hownership hreads (hbounds entity hmem)
   cases operation with
-  | load stored =>
-    exact allowsEntityBounded_onlyKeys hownership hreads
-      (hbounds stored (List.mem_singleton.mpr rfl))
-  | remove stored =>
-    exact and_congr_right fun _ => allowsEntityBounded_onlyKeys hownership hreads
-      (hbounds stored (List.mem_singleton.mpr rfl))
-  | create created =>
-    exact and_congr_right fun _ => allowsEntityBounded_onlyKeys hownership hreads
-      (hbounds created (List.mem_singleton.mpr rfl))
-  | update stored updated =>
-    exact and_congr_right fun _ => and_congr
-      (allowsEntityBounded_onlyKeys hownership hreads
-        (hbounds stored (List.mem_cons_self ..)))
-      (allowsEntityBounded_onlyKeys hownership hreads
-        (hbounds updated (List.mem_cons_of_mem _ (List.mem_singleton.mpr rfl))))
+  | load _ => exact hall
+  | remove _ | create _ | update _ _ => exact and_congr_right fun _ => hall
 
 /-- **An operation from wherever it comes, on entities that are cut down**,
 gets the answer that the operation gets. For a request that carries an
