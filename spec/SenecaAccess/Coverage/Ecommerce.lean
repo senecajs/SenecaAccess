@@ -402,49 +402,17 @@ def carl : Actor :=
 /-- Ada, an admin. -/
 def ada : Actor := ⟨"ada", "active", [.role .admin], []⟩
 
-/-! ## Every policy can be defined
-
-Every key that the policy of each actor of the world names is one a policy
-may name, and each pattern of it gives each key once. So each policy can be
-defined (`Policy.Definable`), and an implementation is given it back when
-it defines it (`Policy.define`). The larger policies list more keys than
-the elaborator's `decide` walks within its depth of recursion, so the
-kernel checks each policy (`decide +kernel`).
--/
-
-example : (policyOf visitor).Definable := by decide +kernel
-example : (policyOf guest).Definable := by decide +kernel
-example : (policyOf guestWithOpenReturn).Definable := by decide +kernel
-example : (policyOf alice).Definable := by decide +kernel
-example : (policyOf aliceDisabled).Definable := by decide +kernel
-example : (policyOf bob).Definable := by decide +kernel
-example : (policyOf sam).Definable := by decide +kernel
-example : (policyOf sue).Definable := by decide +kernel
-example : (policyOf fran).Definable := by decide +kernel
-example : (policyOf carl).Definable := by decide +kernel
-example : (policyOf ada).Definable := by decide +kernel
-
-/-! ## The records every check is passed
-
-A record that is not passed counts as left out, and a pair of an
-exclusion that tests one of its fields counts as met. So every check
-passes each record that an exclusion of some policy tests, with no fields
-where the entity has none. The exclusions test two: `shop`, for
-`@shop.maintenance`, and `order`, for `@order.customer` and
-`@order.email`. The actor's record is never left out, and `customer` is
-tested by a grant alone.
--/
+/-! ## Every policy can be defined, and every excluded record is passed -/
 
 /-- The records that every check passes, as the exclusions of every policy need. -/
 def passedRecords : List String := ["shop", "order"]
 
-/-- The actors of the world. Among them they hold each staff role, an account with a
-role and without, a session, order tokens and an open return. -/
+/-- The actors of the world. -/
 def actors : List Actor :=
   [visitor, guest, guestWithOpenReturn, alice, aliceDisabled, bob, sam, sue, fran, carl, ada]
 
-/-- **Every record an exclusion tests is passed.** For the policy of every actor of
-the world, each record of `Policy.excludedRecords` is one of `passedRecords`. -/
+example : ∀ actor ∈ actors, (policyOf actor).Definable := by decide +kernel
+
 example : ∀ actor ∈ actors, ∀ record ∈ (policyOf actor).excludedRecords,
     record ∈ passedRecords := by decide +kernel
 
@@ -753,246 +721,85 @@ def settings : Facts := [("@id", "shop")]
 /-- An entry of the audit log. -/
 def auditEntry : Facts := [("@id", "e1")]
 
-/-! ## Accounts and the shop -/
+private abbrev may (a : Actor) (msg entity : Query) : Prop :=
+  (policyOf a).AllowsEntity msg a.query entity
 
-/-! ### Rule 1: A disabled account is refused everything, whatever it holds (Covered)
+private abbrev mayOp (a : Actor) (msg : Query) (op : EntityOperation) : Prop :=
+  (policyOf a).AllowsOperation msg a.query op
 
-The state is a field of the actor's record, `@actor.status`, which the
-application passes at every check.
--/
+/-! ## Accounts and the shop (Rules 1–8) -/
 
-example : (policyOf alice).AllowsOperation (request "load" "address") alice.query
-    (.load (inShop aliceAddress)) := by decide
-example : ¬ (policyOf aliceDisabled).AllowsOperation (request "load" "address")
-    aliceDisabled.query (.load (inShop aliceAddress)) := by decide
-example : ¬ (policyOf aliceDisabled).AllowsOperation (request "load" "product")
-    aliceDisabled.query (.load (inShop shirt)) := by decide
-example : ¬ (policyOf aliceDisabled).AllowsEntity (request "export" "profile")
-    aliceDisabled.query (inShop aliceProfile) := by decide
-
-/-- The exclusion of a disabled account matches a gathered query whose actor's
-record says the account is disabled. -/
+/-- The exclusion of a disabled account matches a gathered query whose actor is disabled. -/
 theorem matches_disabled {message facts entity : Query}
     (hdisabled : facts "@actor.status" = some "disabled") :
     Matches [("@actor.status", "disabled")] (gather message facts entity) := by
   refine (matches_single_iff (by decide)).mpr ?_
-  rw [gather_of_stored (key := "@actor.status") (by decide), hdisabled]
-  rfl
+  rw [gather_of_stored (key := "@actor.status") (by decide), hdisabled]; rfl
 
-/--
-**No disabled account is allowed anything**, for every actor, message and
-entity. The exclusion is around the whole policy, so no record, role or
-consent reaches past it.
--/
+/-- **No disabled account is allowed anything**, for every actor, message and entity. -/
 theorem policyOf_refuses_disabled (actor : Actor) {message facts entity : Query}
     (hdisabled : facts "@actor.status" = some "disabled") :
     ¬ (policyOf actor).AllowsEntity message facts entity := fun h =>
   Policy.not_allows_excluding_of_permits
     ⟨_, List.mem_cons_self, matches_disabled hdisabled⟩ h.allows
 
-/-! ### Rule 2: While the shop is closed for maintenance, only staff reach it (Covered)
+-- Rule 1 (disabled) & Rule 2 (maintenance + missing/empty shop record)
+example :
+    mayOp alice (request "load" "address") (.load (inShop aliceAddress)) ∧
+    ¬ mayOp aliceDisabled (request "load" "address") (.load (inShop aliceAddress)) ∧
+    ¬ mayOp aliceDisabled (request "load" "product") (.load (inShop shirt)) ∧
+    ¬ may aliceDisabled (request "export" "profile") (inShop aliceProfile) ∧
+    mayOp visitor (request "load" "product") (.load (inShop shirt)) ∧
+    ¬ mayOp visitor (request "load" "product") (.load (inClosedShop shirt)) ∧
+    ¬ mayOp alice (request "load" "address") (.load (inClosedShop aliceAddress)) ∧
+    mayOp carl (request "load" "product") (.load (inClosedShop draftShirt)) ∧
+    leftOut (gather (request "load" "product") visitor.query (passed orderPassed shirt []))
+      "@shop.maintenance" = true ∧
+    ¬ mayOp visitor (request "load" "product") (.load (passed orderPassed shirt [])) ∧
+    mayOp carl (request "load" "product") (.load (passed orderPassed draftShirt [])) ∧
+    leftOut (gather (request "load" "product") visitor.query
+      (passed (emptyShop ++ orderPassed) shirt [])) "@shop.maintenance" = false ∧
+    mayOp visitor (request "load" "product")
+      (.load (passed (emptyShop ++ orderPassed) shirt [])) := by decide
 
-The setting is a field of the shop's record, `@shop.maintenance`, which
-the application passes at every check, as `true` or `false`.
+-- Rules 3–5 (own records, profile update invariants, export/erase)
+example :
+    mayOp alice (request "load" "address") (.load (inShop aliceAddress)) ∧
+    ¬ mayOp alice (request "load" "address") (.load (inShop bobAddress)) ∧
+    ¬ mayOp alice (request "update" "address")
+      (.update (inShop aliceAddress) (inShop aliceAddressGiven)) ∧
+    ¬ mayOp alice (request "create" "cart") (.create (inShop aliceCartInSession)) ∧
+    mayOp alice (request "update" "profile")
+      (.update (inShop aliceProfile) (inShop aliceProfileRenamed)) ∧
+    ¬ mayOp alice (request "update" "profile")
+      (.update (inShop aliceProfile) (inShop aliceProfileBobEmail)) ∧
+    ¬ mayOp alice (request "update" "profile")
+      (.update (inShop aliceProfile) (inShop aliceProfileStaff)) ∧
+    ¬ mayOp alice (request "update" "profile")
+      (.update (inShop bobProfile) (inShop bobProfile)) ∧
+    may alice (request "export" "profile") (inShop aliceProfile) ∧
+    ¬ may alice (request "export" "profile") (inShop bobProfile) ∧
+    may alice (request "erase" "profile") (inShop aliceProfile) ∧
+    ¬ may alice (request "erase" "profile") (inShop bobProfile) := by decide
 
-The shop's record is one that an exclusion tests. When it is not passed,
-the pair counts as met, and the exclusion has nothing else to test: the
-whole shopper part is refused, as though the shop were closed. When it is
-passed with no fields, the field is absent and the pair is not met: the
-exclusion does not apply, so the application passes the field at every
-check.
--/
+-- Rules 6–8 (disable/enable customer & staff accounts, visitor session cart)
+example :
+    may sue (request "disable" "profile") (inShop bobProfile) ∧
+    may ada (request "enable" "profile") (inShop bobProfile) ∧
+    ¬ may carl (request "disable" "profile") (inShop bobProfile) ∧
+    ¬ may alice (request "disable" "profile") (inShop aliceProfile) ∧
+    may ada (request "disable" "profile") (inShop sueProfile [("%admin_remains", true)]) ∧
+    ¬ may sam (request "disable" "profile") (inShop adaProfile) ∧
+    ¬ may sam (request "disable" "profile") (inShop sueProfile) ∧
+    ¬ may sue (request "erase" "profile") (inShop sueProfile) ∧
+    mayOp visitor (request "update" "cart")
+      (.update (inShop sessionCart) (inShop sessionCart)) ∧
+    ¬ mayOp visitor (request "load" "cart") (.load (inShop otherSessionCart)) ∧
+    ¬ mayOp visitor (request "create" "cart") (.create (inShop sessionCartForBob)) := by decide
 
-example : (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
-    (.load (inShop shirt)) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
-    (.load (inClosedShop shirt)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "address") alice.query
-    (.load (inClosedShop aliceAddress)) := by decide
-example : (policyOf carl).AllowsOperation (request "load" "product") carl.query
-    (.load (inClosedShop draftShirt)) := by decide
--- With the shop's record not passed, `@shop.maintenance` is left out, and the visitor is
--- refused. The staff part does not test the record, so Carl still reaches the catalogue.
-example : leftOut (gather (request "load" "product") visitor.query (passed orderPassed shirt []))
-    "@shop.maintenance" = true := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
-    (.load (passed orderPassed shirt [])) := by decide
-example : (policyOf carl).AllowsOperation (request "load" "product") carl.query
-    (.load (passed orderPassed draftShirt [])) := by decide
--- With the shop's record passed with no fields, `@shop.maintenance` is absent and not
--- left out. The exclusion does not apply, and the visitor reads the product.
-example : leftOut (gather (request "load" "product") visitor.query
-    (passed (emptyShop ++ orderPassed) shirt [])) "@shop.maintenance" = false := by decide
-example : (policyOf visitor).AllowsOperation (request "load" "product") visitor.query
-    (.load (passed (emptyShop ++ orderPassed) shirt [])) := by decide
+/-! ## The catalogue (Rules 9–13) -/
 
-/-! ### Rule 3: A customer reads and changes their own records, and nobody else's (Covered)
-
-The records are addresses, saved payment methods, carts and wishlists. A
-customer's own record cannot name a browser session, so that no customer
-puts a record in a visitor's reach.
--/
-
-example : (policyOf alice).AllowsOperation (request "load" "address") alice.query
-    (.load (inShop aliceAddress)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "address") alice.query
-    (.load (inShop bobAddress)) := by decide
--- An update cannot hand an address to someone else: the written address is not hers.
-example : ¬ (policyOf alice).AllowsOperation (request "update" "address") alice.query
-    (.update (inShop aliceAddress) (inShop aliceAddressGiven)) := by decide
--- A cart of hers that names the visitor's session is refused.
-example : ¬ (policyOf alice).AllowsOperation (request "create" "cart") alice.query
-    (.create (inShop aliceCartInSession)) := by decide
-
-/-! ### Rule 4: A customer changes their profile, but not its email or staff status (Covered)
-
-The verified email, and whether the account is a member of staff's, are
-written into the grant from the account record. The grant is checked on
-the stored and the written profile, so both must hold them. The email is
-changed by verifying a new address, outside the rule.
--/
-
-example : (policyOf alice).AllowsOperation (request "update" "profile") alice.query
-    (.update (inShop aliceProfile) (inShop aliceProfileRenamed)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "profile") alice.query
-    (.update (inShop aliceProfile) (inShop aliceProfileBobEmail)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "profile") alice.query
-    (.update (inShop aliceProfile) (inShop aliceProfileStaff)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "profile") alice.query
-    (.update (inShop bobProfile) (inShop bobProfile)) := by decide
-
-/-! ### Rule 5: A customer exports and erases their own data (Covered)
-
-Both are actions on the stored profile, whose `@customer` decides. The
-message names the profile asked for, and says nothing that is trusted.
--/
-
-example : (policyOf alice).AllowsEntity (request "export" "profile") alice.query
-    (inShop aliceProfile) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "export" "profile") alice.query
-    (inShop bobProfile) := by decide
-example : (policyOf alice).AllowsEntity (request "erase" "profile") alice.query
-    (inShop aliceProfile) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "erase" "profile") alice.query
-    (inShop bobProfile) := by decide
-
-/-! ### Rule 6: Support staff and admins disable and enable a customer's account (Covered) -/
-
-example : (policyOf sue).AllowsEntity (request "disable" "profile") sue.query
-    (inShop bobProfile) := by decide
-example : (policyOf ada).AllowsEntity (request "enable" "profile") ada.query
-    (inShop bobProfile) := by decide
-example : ¬ (policyOf carl).AllowsEntity (request "disable" "profile") carl.query
-    (inShop bobProfile) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "disable" "profile") alice.query
-    (inShop aliceProfile) := by decide
-
-/-! ### Rule 7: Only an admin disables or enables a staff account; none erases their own (Covered)
-
-The profile stores `@staff_account: true` when it is the account of a
-member of staff. Support's grant asks for `@staff_account: false`, so a
-missing field refuses. The admin's grant asks for the derived value of
-rule 51. The customer's `erase` grant of rule 5 asks for
-`@staff_account: false` as well, so a member of staff does not take their
-own account away, and rule 51 is not passed by.
--/
-
-example : (policyOf ada).AllowsEntity (request "disable" "profile") ada.query
-    (inShop sueProfile [("%admin_remains", true)]) := by decide
-example : ¬ (policyOf sam).AllowsEntity (request "disable" "profile") sam.query
-    (inShop adaProfile) := by decide
-example : ¬ (policyOf sam).AllowsEntity (request "disable" "profile") sam.query
-    (inShop sueProfile) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "erase" "profile") sue.query
-    (inShop sueProfile) := by decide
-
-/-! ### Rule 8: A visitor reads and changes the cart of their own browser session (Covered)
-
-A record in a session cannot name a customer, so that no visitor puts a
-record in a customer's reach.
--/
-
-example : (policyOf visitor).AllowsOperation (request "update" "cart") visitor.query
-    (.update (inShop sessionCart) (inShop sessionCart)) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "load" "cart") visitor.query
-    (.load (inShop otherSessionCart)) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "create" "cart") visitor.query
-    (.create (inShop sessionCartForBob)) := by decide
-
-/-! ## The catalogue -/
-
-/-! ### Rule 9: Anyone reads a published product or category, and an approved review (Covered) -/
-
-example : (policyOf visitor).AllowsOperation (request "load" "category") visitor.query
-    (.load (inShop shirts)) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "load" "category") visitor.query
-    (.load (inShop newCategory)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "product") alice.query
-    (.load (inShop draftShirt)) := by decide
-example : (policyOf visitor).AllowsOperation (request "load" "review") visitor.query
-    (.load (inShop (review "r1" "bob" "p1" "approved"))) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "load" "review") visitor.query
-    (.load (inShop (review "r3" "bob" "p1" "pending"))) := by decide
-
--- A list of products shows a visitor the published ones. Each product it returns is
--- checked with the message that loads one product, not the message that asked for the
--- list (`Policy.visible`).
-example : ids ((policyOf visitor).visible (request "load" "product") visitor.query
-    [inShop shirt, inShop draftShirt, inShop wine]) = ids [inShop shirt, inShop wine] := by
-  decide
-
-/-! ### Rule 10: Anyone reads a wishlist its owner has shared (Covered) -/
-
-example : (policyOf visitor).AllowsOperation (request "load" "wishlist") visitor.query
-    (.load (inShop bobShared)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "wishlist") alice.query
-    (.load (inShop bobPrivate)) := by decide
-
-/-! ### Rule 11: Catalogue staff manage products, categories, prices and coupons (Covered) -/
-
-example : (policyOf carl).AllowsOperation (request "update" "product") carl.query
-    (.update (inShop draftShirt) (inShop shirt)) := by decide
-example : (policyOf carl).AllowsOperation (request "create" "coupon") carl.query
-    (.create (inShop publicCoupon)) := by decide
-example : ¬ (policyOf sue).AllowsOperation (request "update" "product") sue.query
-    (.update (inShop draftShirt) (inShop shirt)) := by decide
-
-/-! ### Rule 12: Fulfilment staff change stock levels, and catalogue staff read them (Covered) -/
-
-example : (policyOf fran).AllowsOperation (request "update" "stock") fran.query
-    (.update (inShop shirtStock) (inShop shirtStock)) := by decide
-example : (policyOf carl).AllowsOperation (request "load" "stock") carl.query
-    (.load (inShop shirtStock)) := by decide
-example : ¬ (policyOf carl).AllowsOperation (request "update" "stock") carl.query
-    (.update (inShop shirtStock) (inShop shirtStock)) := by decide
-
-/-! ### Rule 13: A product restricted by age is sold only to a customer of age (Derived value)
-
-The derived value is `%of_age`: `true` when the customer's date of birth,
-stored on their account, the day's date and the product's `@age_limit` put
-the customer at or over the limit. The policy asks for `%of_age: true` on
-a product whose `@age_limit` is `18`. A product with no limit stores
-`@age_limit: 0`. Working the value out reads the clock and compares two
-numbers, which no policy does (`Policy.no_policy_orders_two_keys`, applied
-in `no_policy_checks_age`).
--/
-
-example : (policyOf alice).AllowsEntity (request "add_to_cart" "product") alice.query
-    (inShop wine [("%of_age", true)]) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "add_to_cart" "product") alice.query
-    (inShop wine [("%of_age", false)]) := by decide
--- With the derived value left out, the grant gives nothing.
-example : ¬ (policyOf alice).AllowsEntity (request "add_to_cart" "product") alice.query
-    (inShop wine) := by decide
--- Without a customer account there is no date of birth, and nothing restricted is sold.
-example : ¬ (policyOf visitor).AllowsEntity (request "add_to_cart" "product") visitor.query
-    (inShop wine [("%of_age", true)]) := by decide
-example : (policyOf visitor).AllowsEntity (request "add_to_cart" "product") visitor.query
-    (inShop shirt) := by decide
-
-/-- **No policy checks an age.** No policy allows exactly the queries in which the
-age limit of the product is below the customer's age, both as numbers, even were the
-age stored on the actor's record. -/
+/-- **No policy checks an age.** -/
 theorem no_policy_checks_age (write : Nat → Value)
     (hwrite : ∀ low high, write low = write high → low = high) :
     ¬ ∃ policy : Policy, ∀ low high : Nat,
@@ -1000,179 +807,65 @@ theorem no_policy_checks_age (write : Nat → Value)
           low < high :=
   Policy.no_policy_orders_two_keys (by decide) write hwrite
 
-/-! ## Coupons -/
+-- Rules 9–12 (public catalogue, shared wishlist, catalogue & fulfilment staff)
+example :
+    mayOp visitor (request "load" "category") (.load (inShop shirts)) ∧
+    ¬ mayOp visitor (request "load" "category") (.load (inShop newCategory)) ∧
+    ¬ mayOp alice (request "load" "product") (.load (inShop draftShirt)) ∧
+    mayOp visitor (request "load" "review")
+      (.load (inShop (review "r1" "bob" "p1" "approved"))) ∧
+    ¬ mayOp visitor (request "load" "review")
+      (.load (inShop (review "r3" "bob" "p1" "pending"))) ∧
+    ids ((policyOf visitor).visible (request "load" "product") visitor.query
+      [inShop shirt, inShop draftShirt, inShop wine]) = ids [inShop shirt, inShop wine] ∧
+    mayOp visitor (request "load" "wishlist") (.load (inShop bobShared)) ∧
+    ¬ mayOp alice (request "load" "wishlist") (.load (inShop bobPrivate)) ∧
+    mayOp carl (request "update" "product") (.update (inShop draftShirt) (inShop shirt)) ∧
+    mayOp carl (request "create" "coupon") (.create (inShop publicCoupon)) ∧
+    ¬ mayOp sue (request "update" "product") (.update (inShop draftShirt) (inShop shirt)) ∧
+    mayOp fran (request "update" "stock") (.update (inShop shirtStock) (inShop shirtStock)) ∧
+    mayOp carl (request "load" "stock") (.load (inShop shirtStock)) ∧
+    ¬ mayOp carl (request "update" "stock") (.update (inShop shirtStock) (inShop shirtStock)) := by
+  decide
 
-/-- The derived values of a coupon that has uses left, overall and for this customer,
-and is within its dates. -/
+-- Rule 13 (age-restricted product via `%of_age`)
+example :
+    may alice (request "add_to_cart" "product") (inShop wine [("%of_age", true)]) ∧
+    ¬ may alice (request "add_to_cart" "product") (inShop wine [("%of_age", false)]) ∧
+    ¬ may alice (request "add_to_cart" "product") (inShop wine) ∧
+    ¬ may visitor (request "add_to_cart" "product") (inShop wine [("%of_age", true)]) ∧
+    may visitor (request "add_to_cart" "product") (inShop shirt) := by decide
+
+/-! ## Coupons (Rules 14–18) -/
+
 def redeemable : Facts :=
   [("%uses", "left"), ("%dates", "valid"), ("%customer_uses", "left")]
-
-/-- The message that redeems a coupon. -/
 def redeeming := request "redeem" "coupon"
 
-/-! ### Rule 14: Any customer redeems a public coupon, only its customer a tied one (Covered) -/
+example :
+    may alice redeeming (inShop publicCoupon redeemable) ∧
+    may alice redeeming (inShop aliceCoupon redeemable) ∧
+    ¬ may alice redeeming (inShop bobCoupon redeemable) ∧
+    may visitor redeeming (inShop publicCoupon redeemable) ∧
+    ¬ may visitor redeeming (inShop aliceCoupon redeemable) ∧
+    ¬ may alice redeeming
+      (inShop publicCoupon [("%uses", "used_up"), ("%dates", "valid"), ("%customer_uses", "left")]) ∧
+    ¬ may alice redeeming
+      (inShop publicCoupon [("%dates", "valid"), ("%customer_uses", "left")]) ∧
+    ¬ may alice redeeming
+      (inShop aliceCoupon [("%uses", "left"), ("%dates", "valid"), ("%customer_uses", "used_up")]) ∧
+    ¬ may visitor redeeming
+      (inShop publicCoupon [("%uses", "left"), ("%dates", "valid"), ("%customer_uses", "used_up")]) ∧
+    ¬ may visitor redeeming
+      (inShop publicCoupon [("%uses", "left"), ("%dates", "valid")]) ∧
+    ¬ may alice redeeming
+      (inShop aliceCoupon [("%uses", "left"), ("%dates", "expired"), ("%customer_uses", "left")]) ∧
+    ¬ may alice redeeming
+      (inShop aliceCoupon [("%uses", "left"), ("%customer_uses", "left")]) := by decide
 
-example : (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop publicCoupon redeemable) := by decide
-example : (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon redeemable) := by decide
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop bobCoupon redeemable) := by decide
+/-! ## Checkout and orders (Rules 19–37) -/
 
-/-! ### Rule 15: A guest redeems a public coupon at checkout (Covered) -/
-
-example : (policyOf visitor).AllowsEntity redeeming visitor.query
-    (inShop publicCoupon redeemable) := by decide
-example : ¬ (policyOf visitor).AllowsEntity redeeming visitor.query
-    (inShop aliceCoupon redeemable) := by decide
-
-/-! ### Rule 16: A coupon is refused once its uses, by everyone, are used up (Derived value)
-
-The derived value is `%uses`: `left` while the coupon has been used fewer
-times than its limit, and `used_up` after. Working it out counts the orders
-that used the coupon and compares the count with the limit
-(`Policy.no_policy_orders_two_keys`).
--/
-
-example : (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop publicCoupon redeemable) := by decide
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop publicCoupon
-      [("%uses", "used_up"), ("%dates", "valid"), ("%customer_uses", "left")]) := by decide
--- With `%uses` left out, the grant gives nothing.
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop publicCoupon [("%dates", "valid"), ("%customer_uses", "left")]) := by decide
-
-/-! ### Rule 17: A customer is refused a coupon once they have used up their share (Derived value)
-
-The derived value is `%customer_uses`: `left` while this customer, or for a
-guest this checkout's email, has used the coupon fewer times than its
-limit for one customer, and `used_up` after. Working it out counts and
-compares (`Policy.no_policy_orders_two_keys`). Where the limit is one use
-for each customer, the record of that use would give an exclusion, and no
-count would be needed.
--/
-
-example : (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon redeemable) := by decide
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon
-      [("%uses", "left"), ("%dates", "valid"), ("%customer_uses", "used_up")]) := by decide
-example : ¬ (policyOf visitor).AllowsEntity redeeming visitor.query
-    (inShop publicCoupon
-      [("%uses", "left"), ("%dates", "valid"), ("%customer_uses", "used_up")]) := by decide
--- With `%customer_uses` left out, the grant gives nothing.
-example : ¬ (policyOf visitor).AllowsEntity redeeming visitor.query
-    (inShop publicCoupon [("%uses", "left"), ("%dates", "valid")]) := by decide
-
-/-! ### Rule 18: A coupon is redeemed only between its start and end dates (Derived value)
-
-The derived value is `%dates`: `valid` when the day's date is within the
-coupon's dates, `expired` or `early` when it is not. Working it out reads
-the clock and puts times in order (`Policy.no_policy_orders_two_keys`).
--/
-
-example : (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon redeemable) := by decide
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon
-      [("%uses", "left"), ("%dates", "expired"), ("%customer_uses", "left")]) := by decide
--- With `%dates` left out, the grant gives nothing.
-example : ¬ (policyOf alice).AllowsEntity redeeming alice.query
-    (inShop aliceCoupon [("%uses", "left"), ("%customer_uses", "left")]) := by decide
-
-/-! ## Checkout and orders -/
-
-/-! ### Rule 19: A visitor checks out as a guest, while guest checkout is on (Covered)
-
-The setting is a field of the shop's record, `@shop.guest_checkout`. The
-grant asks for `true`, so a record left out, or passed without the field,
-refuses. A guest order names no customer: the session's grants exclude
-any entity with a `@customer`.
--/
-
-example : (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
-    (.create (inShop newGuestOrder)) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
-    (.create (passed (shop false false ++ orderPassed) newGuestOrder [])) := by decide
--- The shop's record passed with no fields has no `guest_checkout`, and the grant gives
--- nothing.
-example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
-    (.create (passed (emptyShop ++ orderPassed) newGuestOrder [])) := by decide
-example : ¬ (policyOf visitor).AllowsOperation (request "create" "order") visitor.query
-    (.create (inShop guestOrderForBob)) := by decide
-
-/-! ### Rule 20: A customer places an order for themselves, as pending (Covered) -/
-
-example : (policyOf alice).AllowsOperation (request "create" "order") alice.query
-    (.create (inShop alicePending)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "create" "order") alice.query
-    (.create (inShop (order "o12" "bob" "pending" "bob@example.com"))) := by decide
--- An order is not placed as paid: payment moves it there.
-example : ¬ (policyOf alice).AllowsOperation (request "create" "order") alice.query
-    (.create (inShop alicePaid)) := by decide
-
-/-! ### Rule 21: A customer reads their own orders, and a list shows them no other (Covered)
-
-A list checks each order it returns with the message that loads one order,
-`request "load" "order"`, and not the message that asked for the list.
--/
-
-example : (policyOf alice).AllowsOperation (request "load" "order") alice.query
-    (.load (inShop aliceShipped)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "order") alice.query
-    (.load (inShop bobPaid)) := by decide
-example : ids ((policyOf alice).visible (request "load" "order") alice.query
-    [inShop alicePending, inShop bobPaid, inShop aliceDelivered, inShop otherGuestOrder]) =
-    ids [inShop alicePending, inShop aliceDelivered] := by decide
-
-/-! ### Rule 22: A customer reads their own payments (Covered) -/
-
-example : (policyOf alice).AllowsOperation (request "load" "payment") alice.query
-    (.load (inShop alicePayment)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "payment") alice.query
-    (.load (inShop bobPayment)) := by decide
-
-/-! ### Rule 23: A guest reaches the one order whose token they hold (Covered)
-
-The token the guest presents is checked by the application, which gives
-the guest the token's record. The record names its order, and the grant
-asks for that order's `@id`. The derived value of rule 24 is passed.
--/
-
-/-- The derived value of a token that is still within its period. -/
 def tokenValid : Facts := [("%token_valid", true)]
-
-example : (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop guestOrder tokenValid)) := by decide
-example : ¬ (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop otherGuestOrder tokenValid)) := by decide
-
-/-! ### Rule 24: A guest's order token stops working after a period (Derived value)
-
-The derived value is `%token_valid`: `true` while the day's date is within
-the period from when the token was issued, `false` after. Working it out
-reads the clock and puts times in order (`Policy.no_policy_orders_two_keys`).
--/
-
-example : (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop guestOrder tokenValid)) := by decide
-example : ¬ (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop guestOrder [("%token_valid", false)])) := by decide
--- With `%token_valid` left out, the grant gives nothing.
-example : ¬ (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop guestOrder)) := by decide
-
-/-! ### Rule 25: A guest finds their order by its number and email, to read it (Derived value)
-
-The guest holds no record: they name the order and type an email address,
-which the message carries as `email`. The derived value is
-`%email_matches`: `true` when the typed email is the `@email` of the order
-named. No policy relates the two values (`Policy.no_policy_relates_two_keys`,
-applied in `no_policy_finds_order_by_email`). With the value given, the
-policy decides the rest: the lookup only reads, reaches only guest orders,
-and is refused in maintenance and to a disabled account.
--/
 
 /-- **No policy matches a typed email with the order's.** -/
 theorem no_policy_finds_order_by_email :
@@ -1181,127 +874,72 @@ theorem no_policy_finds_order_by_email :
           ∃ value, query "email" = some value ∧ query "@email" = some value :=
   Policy.no_policy_relates_two_keys (by decide)
 
-/-- The message of a guest's lookup, with the email they typed. -/
-def lookup (cmd email : Value) : Query :=
-  request cmd "order" [("email", email)]
+def lookup (cmd email : Value) : Query := request cmd "order" [("email", email)]
 
-example : (policyOf visitor).AllowsEntity (lookup "load" "other@example.com") visitor.query
-    (inShop otherGuestOrder [("%email_matches", true)]) := by decide
-example : ¬ (policyOf visitor).AllowsEntity (lookup "load" "guest@example.com") visitor.query
-    (inShop otherGuestOrder [("%email_matches", false)]) := by decide
--- With `%email_matches` left out, the grant gives nothing.
-example : ¬ (policyOf visitor).AllowsEntity (lookup "load" "other@example.com") visitor.query
-    (inShop otherGuestOrder) := by decide
-example : ¬ (policyOf visitor).AllowsEntity (lookup "cancel" "other@example.com")
-    visitor.query (inShop otherGuestOrder [("%email_matches", true)]) := by decide
-example : ¬ (policyOf visitor).AllowsEntity (lookup "load" "bob@example.com") visitor.query
-    (inShop bobPaid [("%email_matches", true)]) := by decide
-example : ¬ (policyOf visitor).AllowsEntity (lookup "load" "other@example.com") visitor.query
-    (inClosedShop otherGuestOrder [("%email_matches", true)]) := by decide
+-- Rules 19–24 (guest checkout, customer orders/payments, order token & expiry)
+example :
+    mayOp visitor (request "create" "order") (.create (inShop newGuestOrder)) ∧
+    ¬ mayOp visitor (request "create" "order")
+      (.create (passed (shop false false ++ orderPassed) newGuestOrder [])) ∧
+    ¬ mayOp visitor (request "create" "order")
+      (.create (passed (emptyShop ++ orderPassed) newGuestOrder [])) ∧
+    ¬ mayOp visitor (request "create" "order") (.create (inShop guestOrderForBob)) ∧
+    mayOp alice (request "create" "order") (.create (inShop alicePending)) ∧
+    ¬ mayOp alice (request "create" "order")
+      (.create (inShop (order "o12" "bob" "pending" "bob@example.com"))) ∧
+    ¬ mayOp alice (request "create" "order") (.create (inShop alicePaid)) ∧
+    mayOp alice (request "load" "order") (.load (inShop aliceShipped)) ∧
+    ¬ mayOp alice (request "load" "order") (.load (inShop bobPaid)) ∧
+    ids ((policyOf alice).visible (request "load" "order") alice.query
+      [inShop alicePending, inShop bobPaid, inShop aliceDelivered, inShop otherGuestOrder]) =
+      ids [inShop alicePending, inShop aliceDelivered] ∧
+    mayOp alice (request "load" "payment") (.load (inShop alicePayment)) ∧
+    ¬ mayOp alice (request "load" "payment") (.load (inShop bobPayment)) ∧
+    mayOp guest (request "load" "order") (.load (inShop guestOrder tokenValid)) ∧
+    ¬ mayOp guest (request "load" "order") (.load (inShop otherGuestOrder tokenValid)) ∧
+    ¬ mayOp guest (request "load" "order")
+      (.load (inShop guestOrder [("%token_valid", false)])) ∧
+    ¬ mayOp guest (request "load" "order") (.load (inShop guestOrder)) := by decide
 
-/-! ### Rule 26: A customer reads the guest orders placed with their verified email (Covered)
+-- Rules 25–28 (guest email lookup, customer verified-email orders, cancellations)
+example :
+    may visitor (lookup "load" "other@example.com")
+      (inShop otherGuestOrder [("%email_matches", true)]) ∧
+    ¬ may visitor (lookup "load" "guest@example.com")
+      (inShop otherGuestOrder [("%email_matches", false)]) ∧
+    ¬ may visitor (lookup "load" "other@example.com") (inShop otherGuestOrder) ∧
+    ¬ may visitor (lookup "cancel" "other@example.com")
+      (inShop otherGuestOrder [("%email_matches", true)]) ∧
+    ¬ may visitor (lookup "load" "bob@example.com") (inShop bobPaid [("%email_matches", true)]) ∧
+    ¬ may visitor (lookup "load" "other@example.com")
+      (inClosedShop otherGuestOrder [("%email_matches", true)]) ∧
+    mayOp alice (request "load" "order") (.load (inShop aliceGuestOrder)) ∧
+    ¬ mayOp alice (request "load" "order") (.load (inShop otherGuestOrder)) ∧
+    ¬ mayOp alice (request "load" "order") (.load (inShop bobOrderAliceEmail)) ∧
+    may alice (request "cancel" "order") (inShop alicePaid) ∧
+    ¬ may alice (request "cancel" "order") (inShop aliceShipped) ∧
+    ¬ may alice (request "cancel" "order") (inShop bobPaid) ∧
+    may guest (request "cancel" "order") (inShop guestOrder tokenValid) ∧
+    ¬ may guest (request "cancel" "order") (inShop otherGuestOrder tokenValid) ∧
+    may sue (request "cancel" "order") (inShop bobPaid) ∧
+    ¬ may sue (request "cancel" "order") (inShop aliceShipped) ∧
+    ¬ may fran (request "cancel" "order") (inShop bobPaid) := by decide
 
-The grant on `@email` excludes any order with a `@customer`, so it reaches
-guest orders only.
--/
-
-example : (policyOf alice).AllowsOperation (request "load" "order") alice.query
-    (.load (inShop aliceGuestOrder)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "order") alice.query
-    (.load (inShop otherGuestOrder)) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "load" "order") alice.query
-    (.load (inShop bobOrderAliceEmail)) := by decide
-
-/-! ### Rule 27: A customer, or a guest by token, cancels an order before it ships (Covered) -/
-
-example : (policyOf alice).AllowsEntity (request "cancel" "order") alice.query
-    (inShop alicePaid) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "cancel" "order") alice.query
-    (inShop aliceShipped) := by decide
-example : ¬ (policyOf alice).AllowsEntity (request "cancel" "order") alice.query
-    (inShop bobPaid) := by decide
-example : (policyOf guest).AllowsEntity (request "cancel" "order") guest.query
-    (inShop guestOrder tokenValid) := by decide
-example : ¬ (policyOf guest).AllowsEntity (request "cancel" "order") guest.query
-    (inShop otherGuestOrder tokenValid) := by decide
-
-/-! ### Rule 28: Support staff cancel a customer's order before it ships (Covered) -/
-
-example : (policyOf sue).AllowsEntity (request "cancel" "order") sue.query
-    (inShop bobPaid) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "cancel" "order") sue.query
-    (inShop aliceShipped) := by decide
-example : ¬ (policyOf fran).AllowsEntity (request "cancel" "order") fran.query
-    (inShop bobPaid) := by decide
-
-/-! ### Rule 29: A customer changes the delivery of their own order before it ships (Covered)
-
-The update carries the derived value of rule 30, `%changes: delivery`, on
-both sides. What this rule adds is the state: the stored order and the
-written order must both be pending or paid.
--/
-
-/-- The derived value of an update that changes only delivery details. -/
 def deliveryOnly : Facts := [("%changes", "delivery")]
-
-/-- Alice's pending order with a new delivery note. -/
 def alicePendingNoted : Facts :=
   [("@id", "o1"), ("@customer", "alice"), ("@status", "pending"),
     ("@email", "alice@example.com"), ("@total", 50), ("@note", "leave at door")]
-
-/-- Alice's shipped order with a new delivery note. -/
 def aliceShippedNoted : Facts :=
   [("@id", "o3"), ("@customer", "alice"), ("@status", "shipped"),
     ("@email", "alice@example.com"), ("@total", 50), ("@note", "leave at door")]
-
-example : (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop alicePending deliveryOnly) (inShop alicePendingNoted deliveryOnly)) := by
-  decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop aliceShipped deliveryOnly) (inShop aliceShippedNoted deliveryOnly)) := by
-  decide
-
-/-! ### Rule 30: A customer's update of an order changes no total, price or state (Derived value)
-
-The derived value is `%changes`: `delivery` when the written order differs
-from the stored one only in its delivery details, and another value, such
-as `total`, when it does not. It is worked out from the stored order and
-the written one, and passed with each. The rule checks the stored and the
-written order each on its own, so it cannot hold a field to its value
-(`Policy.AllowsOperation.update_mix`, applied in `update_cannot_hold_total`).
-The first case below shows the policy cannot see the total: given the
-value, a change of total passes, so the working out is all in the value.
--/
-
-/-- Alice's pending order with its total changed. -/
 def alicePendingCheap : Facts :=
   [("@id", "o1"), ("@customer", "alice"), ("@status", "pending"),
     ("@email", "alice@example.com"), ("@total", 1)]
-
-/-- Alice's pending order, written as paid. -/
 def alicePendingMarkedPaid : Facts :=
   [("@id", "o1"), ("@customer", "alice"), ("@status", "paid"),
     ("@email", "alice@example.com"), ("@total", 50)]
 
-example : (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop alicePending deliveryOnly) (inShop alicePendingCheap deliveryOnly)) := by
-  decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop alicePending [("%changes", "total")])
-      (inShop alicePendingCheap [("%changes", "total")])) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop alicePending [("%changes", "status")])
-      (inShop alicePendingMarkedPaid [("%changes", "status")])) := by decide
--- With `%changes` left out, the grant gives nothing.
-example : ¬ (policyOf alice).AllowsOperation (request "update" "order") alice.query
-    (.update (inShop alicePending) (inShop alicePendingNoted)) := by decide
-
-/--
-**An update cannot hold the total.** Whatever policy lets Alice note her
-pending order, and lets her write her noted order with a total of 1, lets
-her write the pending order over with that total, for the same message and
-the same derived values.
--/
+/-- **An update cannot hold the total.** -/
 theorem update_cannot_hold_total {policy : Policy} {message : Query} {derived : Facts}
     (hnote : policy.AllowsOperation message alice.query
       (.update (inShop alicePending derived) (inShop alicePendingNoted derived)))
@@ -1311,96 +949,14 @@ theorem update_cannot_hold_total {policy : Policy} {message : Query} {derived : 
       (.update (inShop alicePending derived) (inShop alicePendingCheap derived)) :=
   hnote.update_mix hcheap
 
-/-! ### Rule 31: Fulfilment staff read orders to ship, with their delivery address (Covered)
-
-The delivery address is the order's own part, named in the message as
-`part: delivery_address`, a copy made when the order is placed. Fulfilment
-reads no address book.
--/
-
-example : (policyOf fran).AllowsOperation (request "load" "order") fran.query
-    (.load (inShop alicePaid)) := by decide
-example : (policyOf fran).AllowsOperation
-    (request "load" "order" [("part", "delivery_address")]) fran.query
-    (.load (inShop aliceShipped)) := by decide
-example : ¬ (policyOf fran).AllowsOperation
-    (request "load" "order" [("part", "delivery_address")]) fran.query
-    (.load (inShop alicePending)) := by decide
-example : ¬ (policyOf fran).AllowsOperation (request "load" "address") fran.query
-    (.load (inShop bobAddress)) := by decide
-
-/-! ### Rule 32: Fulfilment staff ship a paid order, and mark a shipped order delivered (Covered) -/
-
-example : (policyOf fran).AllowsEntity (request "ship" "order") fran.query
-    (inShop alicePaid) := by decide
-example : ¬ (policyOf fran).AllowsEntity (request "ship" "order") fran.query
-    (inShop alicePending) := by decide
-example : (policyOf fran).AllowsEntity (request "deliver" "order") fran.query
-    (inShop aliceShipped) := by decide
-example : ¬ (policyOf fran).AllowsEntity (request "deliver" "order") fran.query
-    (inShop aliceCancelled) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "ship" "order") sue.query
-    (inShop alicePaid) := by decide
-
-/-! ### Rule 33: Support staff read any customer's records, orders and payments (Covered) -/
-
-example : (policyOf sue).AllowsOperation (request "load" "payment") sue.query
-    (.load (inShop alicePayment)) := by decide
-example : (policyOf sue).AllowsOperation (request "load" "profile") sue.query
-    (.load (inShop bobProfile)) := by decide
-example : ¬ (policyOf fran).AllowsOperation (request "load" "payment") fran.query
-    (.load (inShop alicePayment)) := by decide
-
-/-! ### Rule 34: Staff read the staff part of an order, and no customer or guest does (Covered)
-
-The staff part, named in the message as `part: internal`, holds notes and
-the fraud check. The shopper part excludes it, so no record a customer or
-a guest holds, and no consent, reaches it. A read that names no part is
-served without the staff part.
--/
-
-/-- The message of reading the staff part of an order. -/
 def internalPart : Query := request "load" "order" [("part", "internal")]
-
-example : (policyOf sue).AllowsOperation internalPart sue.query
-    (.load (inShop alicePaid)) := by decide
-example : ¬ (policyOf alice).AllowsOperation internalPart alice.query
-    (.load (inShop alicePaid)) := by decide
-example : ¬ (policyOf guest).AllowsOperation internalPart guest.query
-    (.load (inShop guestOrder tokenValid)) := by decide
-example : (policyOf guest).AllowsOperation (request "load" "order") guest.query
-    (.load (inShop guestOrder tokenValid)) := by decide
-
-/-! ### Rule 35: No staff role, the admin's included, gives a customer's card details (Covered)
-
-Card details are a part, named in the message as `part: card`, and served
-only to a message that names it. The exclusion is around the staff part,
-so it holds whatever roles are held (`staffPolicy_refuses_card`). A member
-of staff who shops reads the card details of their own payment method as
-any customer does, through their account record, and nobody else's.
--/
-
-/-- A message that asks for the card details of an entity of one kind. -/
 def cardOf (name : Value) : Query := request "load" name [("part", "card")]
 
-example : ¬ (policyOf sue).AllowsOperation (cardOf "payment") sue.query
-    (.load (inShop alicePayment)) := by decide
-example : (policyOf alice).AllowsOperation (cardOf "payment_method") alice.query
-    (.load (inShop aliceCard)) := by decide
-example : (policyOf sue).AllowsOperation (cardOf "payment_method") sue.query
-    (.load (inShop [("@id", "m7"), ("@customer", "sue")])) := by decide
-example : ¬ (policyOf ada).AllowsOperation (cardOf "payment_method") ada.query
-    (.load (inShop aliceCard)) := by decide
-example : (policyOf ada).AllowsOperation (request "load" "payment_method") ada.query
-    (.load (inShop aliceCard)) := by decide
-
-/-- A pattern of the part, written in a query, matches it. -/
 theorem matches_card {query : Query} (hcard : query "part" = some "card") :
     Matches [("part", "card")] query :=
   (matches_single_iff (by decide)).mpr hcard
 
-/-- **No staff role reads card details**, whatever roles are held, for every
-message that names that part, and whatever facts are passed. -/
+/-- **No staff role reads card details**, whatever roles are held. -/
 theorem staffPolicy_refuses_card (records : List Record) {message facts entity : Query}
     (hcard : message "part" = some "card") :
     ¬ (staffPolicy records).AllowsEntity message facts entity := fun h =>
@@ -1408,266 +964,132 @@ theorem staffPolicy_refuses_card (records : List Record) {message facts entity :
     ⟨_, List.mem_cons_self,
       matches_card (by rw [gather_of_message (key := "part") (by decide), hcard])⟩ h.allows
 
-/-! ### Rule 36: Support staff refund an order that is paid or delivered (Covered) -/
-
-/-- The derived value of a refund at or below the limit for support. -/
 def smallRefund : Facts := [("%refund_size", "small")]
-
-/-- The message that refunds an order. -/
 def refunding := request "refund" "order"
-
-example : (policyOf sue).AllowsEntity refunding sue.query
-    (inShop aliceDelivered smallRefund) := by decide
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop aliceCancelled smallRefund) := by decide
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop alicePending smallRefund) := by decide
-example : ¬ (policyOf fran).AllowsEntity refunding fran.query
-    (inShop aliceDelivered smallRefund) := by decide
-
-/-! ### Rule 37: A refund above the limit for support needs an admin (Derived value)
-
-The derived value is `%refund_size`: `small` when the amount of the refund
-is at or below the shop's limit for support, `large` above it. Working it
-out puts two amounts in order (`Policy.no_policy_orders_two_keys`). The
-support grant asks for `small`, so a missing value refuses. The admin
-grant does not ask.
--/
-
-/-- The derived value of a refund above the limit for support. -/
 def largeRefund : Facts := [("%refund_size", "large")]
 
-example : (policyOf ada).AllowsEntity refunding ada.query
-    (inShop aliceDelivered largeRefund) := by decide
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop aliceDelivered largeRefund) := by decide
--- With `%refund_size` left out, support's grant gives nothing.
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop aliceDelivered) := by decide
+-- Rules 29–33 (delivery updates, fulfilment & support reads/transitions)
+example :
+    mayOp alice (request "update" "order")
+      (.update (inShop alicePending deliveryOnly) (inShop alicePendingNoted deliveryOnly)) ∧
+    ¬ mayOp alice (request "update" "order")
+      (.update (inShop aliceShipped deliveryOnly) (inShop aliceShippedNoted deliveryOnly)) ∧
+    mayOp alice (request "update" "order")
+      (.update (inShop alicePending deliveryOnly) (inShop alicePendingCheap deliveryOnly)) ∧
+    ¬ mayOp alice (request "update" "order")
+      (.update (inShop alicePending [("%changes", "total")])
+        (inShop alicePendingCheap [("%changes", "total")])) ∧
+    ¬ mayOp alice (request "update" "order")
+      (.update (inShop alicePending [("%changes", "status")])
+        (inShop alicePendingMarkedPaid [("%changes", "status")])) ∧
+    ¬ mayOp alice (request "update" "order")
+      (.update (inShop alicePending) (inShop alicePendingNoted)) ∧
+    mayOp fran (request "load" "order") (.load (inShop alicePaid)) ∧
+    mayOp fran (request "load" "order" [("part", "delivery_address")])
+      (.load (inShop aliceShipped)) ∧
+    ¬ mayOp fran (request "load" "order" [("part", "delivery_address")])
+      (.load (inShop alicePending)) ∧
+    ¬ mayOp fran (request "load" "address") (.load (inShop bobAddress)) ∧
+    may fran (request "ship" "order") (inShop alicePaid) ∧
+    ¬ may fran (request "ship" "order") (inShop alicePending) ∧
+    may fran (request "deliver" "order") (inShop aliceShipped) ∧
+    ¬ may fran (request "deliver" "order") (inShop aliceCancelled) ∧
+    ¬ may sue (request "ship" "order") (inShop alicePaid) ∧
+    mayOp sue (request "load" "payment") (.load (inShop alicePayment)) ∧
+    mayOp sue (request "load" "profile") (.load (inShop bobProfile)) ∧
+    ¬ mayOp fran (request "load" "payment") (.load (inShop alicePayment)) := by decide
 
-/-! ## Returns -/
+-- Rules 34–37 (internal part, card details exclusion, refunds & limit)
+example :
+    mayOp sue internalPart (.load (inShop alicePaid)) ∧
+    ¬ mayOp alice internalPart (.load (inShop alicePaid)) ∧
+    ¬ mayOp guest internalPart (.load (inShop guestOrder tokenValid)) ∧
+    mayOp guest (request "load" "order") (.load (inShop guestOrder tokenValid)) ∧
+    ¬ mayOp sue (cardOf "payment") (.load (inShop alicePayment)) ∧
+    mayOp alice (cardOf "payment_method") (.load (inShop aliceCard)) ∧
+    mayOp sue (cardOf "payment_method") (.load (inShop [("@id", "m7"), ("@customer", "sue")])) ∧
+    ¬ mayOp ada (cardOf "payment_method") (.load (inShop aliceCard)) ∧
+    mayOp ada (request "load" "payment_method") (.load (inShop aliceCard)) ∧
+    may sue refunding (inShop aliceDelivered smallRefund) ∧
+    ¬ may sue refunding (inShop aliceCancelled smallRefund) ∧
+    ¬ may sue refunding (inShop alicePending smallRefund) ∧
+    ¬ may fran refunding (inShop aliceDelivered smallRefund) ∧
+    may ada refunding (inShop aliceDelivered largeRefund) ∧
+    ¬ may sue refunding (inShop aliceDelivered largeRefund) ∧
+    ¬ may sue refunding (inShop aliceDelivered) := by decide
 
-/-- The message that opens a return. -/
+/-! ## Returns and reviews (Rules 38–47) -/
+
 def openingReturn := request "create" "return"
-
-/-- The derived value of a return opened within the period. -/
 def windowOpen : Facts := [("%return_window", "open")]
-
-/-- The derived values of a return opened within the period, by a valid token. -/
 def windowOpenByToken : Facts := [("%return_window", "open"), ("%token_valid", true)]
-
-/-! ### Rule 38: A customer opens a return, as requested, for their own delivered order (Covered)
-
-The customer, the email and the state of the order are stored on the order
-the return points to, which is passed as the record named `order`:
-`@order.customer`, `@order.email` and `@order.status`. The grant asks for
-the customer and the state, so the `@customer` the return names, which the
-customer writes, decides nothing alone. A return is opened as `requested`.
-The facts carry the derived value of rule 41.
--/
-
-example : (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturn windowOpen)) := by decide
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceEarlyReturn windowOpen)) := by decide
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturnOnBobs windowOpen)) := by decide
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturnApproved windowOpen)) := by decide
-example : ¬ (policyOf bob).AllowsOperation openingReturn bob.query
-    (.create (inShop aliceReturn windowOpen)) := by decide
-
-/-! ### Rule 39: A guest opens a return of their delivered order by its token (Covered) -/
-
-example : (policyOf guest).AllowsOperation openingReturn guest.query
-    (.create (inShop guestReturn windowOpenByToken)) := by decide
-example : ¬ (policyOf guest).AllowsOperation openingReturn guest.query
-    (.create (inShop guestEarlyReturn windowOpenByToken)) := by decide
-example : ¬ (policyOf guest).AllowsOperation openingReturn guest.query
-    (.create (inShop otherGuestReturn windowOpenByToken)) := by decide
-
-/-! ### Rule 40: An order has one open return at a time (Covered)
-
-An open return is a record the actor holds, and it takes away: it gives an
-exclusion of opening a return of the same order. A customer holds the
-record by their account. A guest holds it by the token of the order: the
-application follows the stored link from the token to its order. A limit
-of one is not a count.
--/
-
-example : (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturn windowOpen)) := by decide
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceSecondReturn windowOpen)) := by decide
-example : (policyOf guest).AllowsOperation openingReturn guest.query
-    (.create (inShop guestReturn windowOpenByToken)) := by decide
-example : ¬ (policyOf guestWithOpenReturn).AllowsOperation openingReturn
-    guestWithOpenReturn.query (.create (inShop guestSecondReturn windowOpenByToken)) := by
-  decide
-
-/-! ### Rule 41: A return is opened only within 30 days of delivery (Derived value)
-
-The derived value is `%return_window`: `open` when the day's date is within
-30 days of the order's delivery, `closed` after. Working it out reads the
-clock and puts times in order (`Policy.no_policy_orders_two_keys`).
--/
-
-example : (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturn windowOpen)) := by decide
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturn [("%return_window", "closed")])) := by decide
-example : ¬ (policyOf guest).AllowsOperation openingReturn guest.query
-    (.create (inShop guestReturn [("%return_window", "closed"), ("%token_valid", true)])) := by
-  decide
--- With `%return_window` left out, the grant gives nothing.
-example : ¬ (policyOf alice).AllowsOperation openingReturn alice.query
-    (.create (inShop aliceReturn)) := by decide
-
-/-! ### Rule 42: Support staff approve or reject a return that is requested (Covered)
-
-The grant asks for the record of the order as well, by its `@order.email`
-with the star, for rule 52.
--/
-
-example : (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop aliceReturn) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "reject" "return") sue.query
-    (inShop approvedReturn) := by decide
-example : ¬ (policyOf fran).AllowsEntity (request "approve" "return") fran.query
-    (inShop aliceReturn) := by decide
--- A return whose order's record is passed with no fields is refused, whoever asks: the
--- grant asks for the order's email.
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop aliceReturnFields) := by decide
-
-/-! ## Reviews -/
-
-/-- The message that writes a review. -/
 def writingReview := request "create" "review"
-
-/-! ### Rule 43: A customer writes a review only of a product they have received (Covered)
-
-A purchase record is kept for each product of a delivered order. It is a
-record the customer holds, and names the product.
--/
-
-example : (policyOf alice).AllowsOperation writingReview alice.query
-    (.create (inShop (review "r2" "alice" "p1" "pending"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation writingReview alice.query
-    (.create (inShop (review "r4" "alice" "p3" "pending"))) := by decide
-example : ¬ (policyOf bob).AllowsOperation writingReview bob.query
-    (.create (inShop (review "r5" "bob" "p1" "pending"))) := by decide
-
-/-! ### Rule 44: A customer writes one review of a product, and no more (Covered)
-
-A review the customer has written is a record they hold, and it takes
-away: it gives an exclusion of writing a review of the same product. A
-limit of one is not a count. Alice has received `p1` and `p4`, and has
-reviewed `p4`.
--/
-
-example : (policyOf alice).AllowsOperation writingReview alice.query
-    (.create (inShop (review "r2" "alice" "p1" "pending"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation writingReview alice.query
-    (.create (inShop (review "r7" "alice" "p4" "pending"))) := by decide
-
-/-! ### Rule 45: A customer edits their own waiting review, not its state or product (Covered)
-
-The review record gives the editing of that one review, with its id and
-its product written in, on both sides. So an edit cannot approve the
-review, nor make it a review of another product, even one the customer has
-received. The purchase record gives the writing only. Alice's review of
-`p4` is `r8`.
--/
-
-/-- The message that edits a review. -/
 def editingReview := request "update" "review"
 
-example : (policyOf alice).AllowsOperation editingReview alice.query
-    (.update (inShop (review "r8" "alice" "p4" "pending"))
-      (inShop (review "r8" "alice" "p4" "pending"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation editingReview alice.query
-    (.update (inShop (review "r8" "alice" "p4" "pending"))
-      (inShop (review "r8" "alice" "p4" "approved"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation editingReview alice.query
-    (.update (inShop (review "r8" "alice" "p4" "approved"))
-      (inShop (review "r8" "alice" "p4" "pending"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation editingReview alice.query
-    (.update (inShop (review "r8" "alice" "p4" "pending"))
-      (inShop (review "r8" "alice" "p1" "pending"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation editingReview alice.query
-    (.update (inShop (review "r2" "alice" "p1" "pending"))
-      (inShop (review "r2" "alice" "p4" "pending"))) := by decide
+-- Rules 38–42 (returns: customer, guest token, one-open-return limit, 30-day window, approval)
+example :
+    mayOp alice openingReturn (.create (inShop aliceReturn windowOpen)) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceEarlyReturn windowOpen)) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceReturnOnBobs windowOpen)) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceReturnApproved windowOpen)) ∧
+    ¬ mayOp bob openingReturn (.create (inShop aliceReturn windowOpen)) ∧
+    mayOp guest openingReturn (.create (inShop guestReturn windowOpenByToken)) ∧
+    ¬ mayOp guest openingReturn (.create (inShop guestEarlyReturn windowOpenByToken)) ∧
+    ¬ mayOp guest openingReturn (.create (inShop otherGuestReturn windowOpenByToken)) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceSecondReturn windowOpen)) ∧
+    ¬ mayOp guestWithOpenReturn openingReturn
+      (.create (inShop guestSecondReturn windowOpenByToken)) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceReturn [("%return_window", "closed")])) ∧
+    ¬ mayOp guest openingReturn
+      (.create (inShop guestReturn [("%return_window", "closed"), ("%token_valid", true)])) ∧
+    ¬ mayOp alice openingReturn (.create (inShop aliceReturn)) ∧
+    may sue (request "approve" "return") (inShop aliceReturn) ∧
+    ¬ may sue (request "reject" "return") (inShop approvedReturn) ∧
+    ¬ may fran (request "approve" "return") (inShop aliceReturn) ∧
+    ¬ may sue (request "approve" "return") (inShop aliceReturnFields) := by decide
 
-/-! ### Rule 46: A customer removes their own review (Covered) -/
+-- Rules 43–47 (reviews: verified purchase, one review per product, edit invariants, remove, approve)
+example :
+    mayOp alice writingReview (.create (inShop (review "r2" "alice" "p1" "pending"))) ∧
+    ¬ mayOp alice writingReview (.create (inShop (review "r4" "alice" "p3" "pending"))) ∧
+    ¬ mayOp bob writingReview (.create (inShop (review "r5" "bob" "p1" "pending"))) ∧
+    ¬ mayOp alice writingReview (.create (inShop (review "r7" "alice" "p4" "pending"))) ∧
+    mayOp alice editingReview
+      (.update (inShop (review "r8" "alice" "p4" "pending"))
+        (inShop (review "r8" "alice" "p4" "pending"))) ∧
+    ¬ mayOp alice editingReview
+      (.update (inShop (review "r8" "alice" "p4" "pending"))
+        (inShop (review "r8" "alice" "p4" "approved"))) ∧
+    ¬ mayOp alice editingReview
+      (.update (inShop (review "r8" "alice" "p4" "approved"))
+        (inShop (review "r8" "alice" "p4" "pending"))) ∧
+    ¬ mayOp alice editingReview
+      (.update (inShop (review "r8" "alice" "p4" "pending"))
+        (inShop (review "r8" "alice" "p1" "pending"))) ∧
+    ¬ mayOp alice editingReview
+      (.update (inShop (review "r2" "alice" "p1" "pending"))
+        (inShop (review "r2" "alice" "p4" "pending"))) ∧
+    mayOp alice (request "remove" "review")
+      (.remove (inShop (review "r6" "alice" "p1" "approved"))) ∧
+    ¬ mayOp alice (request "remove" "review")
+      (.remove (inShop (review "r1" "bob" "p1" "approved"))) ∧
+    may carl (request "approve" "review") (inShop (review "r2" "alice" "p1" "pending")) ∧
+    ¬ may carl (request "approve" "review") (inShop (review "r1" "bob" "p1" "approved")) ∧
+    ¬ may sue (request "approve" "review") (inShop (review "r2" "alice" "p1" "pending")) := by
+  decide
 
-example : (policyOf alice).AllowsOperation (request "remove" "review") alice.query
-    (.remove (inShop (review "r6" "alice" "p1" "approved"))) := by decide
-example : ¬ (policyOf alice).AllowsOperation (request "remove" "review") alice.query
-    (.remove (inShop (review "r1" "bob" "p1" "approved"))) := by decide
+/-! ## Staff, running the shop, and assisting customers (Rules 48–56) -/
 
-/-! ### Rule 47: Catalogue staff approve or reject a review that waits (Covered) -/
-
-example : (policyOf carl).AllowsEntity (request "approve" "review") carl.query
-    (inShop (review "r2" "alice" "p1" "pending")) := by decide
-example : ¬ (policyOf carl).AllowsEntity (request "approve" "review") carl.query
-    (inShop (review "r1" "bob" "p1" "approved")) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "review") sue.query
-    (inShop (review "r2" "alice" "p1" "pending")) := by decide
-
-/-! ## Staff and the running of the shop -/
-
-/-! ### Rule 48: An admin may do whatever any staff role may (Covered) -/
-
-example : (policyOf ada).AllowsEntity (request "ship" "order") ada.query
-    (inShop alicePaid) := by decide
-example : (policyOf ada).AllowsEntity (request "approve" "review") ada.query
-    (inShop (review "r2" "alice" "p1" "pending")) := by decide
-example : ¬ (policyOf carl).AllowsEntity (request "ship" "order") carl.query
-    (inShop alicePaid) := by decide
-
-/-! ### Rule 49: Only an admin manages staff accounts, role grants and settings (Covered) -/
-
-/-- The derived value of a change to staff after which an admin remains. -/
 def adminRemains : Facts := [("%admin_remains", true)]
 
-example : (policyOf ada).AllowsOperation (request "create" "role_grant") ada.query
-    (.create (inShop (roleGrant "g1" "sam" "support"))) := by decide
-example : (policyOf ada).AllowsOperation (request "update" "staff") ada.query
-    (.update (inShop samAccount adminRemains) (inShop samAccount adminRemains)) := by decide
-example : (policyOf ada).AllowsOperation (request "update" "settings") ada.query
-    (.update (inShop settings) (inShop settings)) := by decide
-example : ¬ (policyOf sue).AllowsOperation (request "create" "role_grant") sue.query
-    (.create (inShop (roleGrant "g1" "sam" "support"))) := by decide
-example : ¬ (policyOf carl).AllowsOperation (request "update" "settings") carl.query
-    (.update (inShop settings) (inShop settings)) := by decide
-
-/-! ### Rule 50: No member of staff changes a role grant of their own (Covered)
-
-The exclusion names the actor's id under `@staff`, the field of the role
-grant that names its member of staff.
--/
-
-example : (policyOf ada).AllowsOperation (request "remove" "role_grant") ada.query
-    (.remove (inShop (roleGrant "g2" "ana" "admin") adminRemains)) := by decide
-example : ¬ (policyOf ada).AllowsOperation (request "remove" "role_grant") ada.query
-    (.remove (inShop (roleGrant "g3" "ada" "admin") adminRemains)) := by decide
-example : ¬ (policyOf ada).AllowsOperation (request "create" "role_grant") ada.query
-    (.create (inShop (roleGrant "g4" "ada" "support"))) := by decide
-
-/-- The exclusion of an actor's own role grants, in a query that names them, matches it. -/
 theorem matches_own_role {id : Value} {query : Query}
     (hname : query "name" = some "role_grant") (hstaff : query "@staff" = some id) :
-    Matches [("name", "role_grant"), ("@staff", id)] query := by
-  intro pair hpair
-  rcases List.mem_cons.mp hpair with rfl | hpair
-  · exact ⟨_, hname, .inr rfl⟩
-  · rcases List.mem_singleton.mp hpair with rfl
-    exact ⟨_, hstaff, .inr rfl⟩
+    Matches [("name", "role_grant"), ("@staff", id)] query :=
+  Policy.matches_of_values fun pair hpair => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpair
+    rcases hpair with rfl | rfl <;> assumption
 
-/-- **No actor changes a role grant of their own**, whatever records they hold: not
-when the role grant's `@staff` is the actor's id, and the actor's facts do not give
-`@staff` a value of their own. -/
+/-- **No actor changes a role grant of their own.** -/
 theorem policyOf_refuses_own_role (actor : Actor) {message facts entity : Query}
     (hname : message "name" = some "role_grant") (hfacts : facts "@staff" = none)
     (hstaff : entity "@staff" = some actor.id) :
@@ -1678,141 +1100,18 @@ theorem policyOf_refuses_own_role (actor : Actor) {message facts entity : Query}
         (by rw [gather_of_stored (key := "@staff") (by decide), hfacts, hstaff]; rfl)⟩
     h.allows
 
-/-! ### Rule 51: An admin is taken away only while another admin remains (Derived value)
-
-The derived value is `%admin_remains`: `true` when, after the change, at
-least one account that is active and holds the admin role remains, and
-`false` when none would. It is worked out from the role grants and the
-staff accounts. Working it out counts the admins, and a policy tests one
-stored value at a time. The admin's grants to remove a role grant, to
-change or remove a staff account, and to disable or enable the account of
-a member of staff, ask for `%admin_remains: true`.
-
-Only an admin acts on a staff account or a role grant (rules 7 and 49),
-and none on a role grant of their own (rule 50). So when an admin acts on
-another person, the acting admin remains, and the value is always `true`.
-The count matters only when an admin changes, disables or removes their
-own staff account. A shop that forbids acting on one's own staff account
-needs no count: an exclusion naming the actor says it.
--/
-
-example : (policyOf ada).AllowsOperation (request "remove" "role_grant") ada.query
-    (.remove (inShop (roleGrant "g2" "ana" "admin") adminRemains)) := by decide
--- Ada removing her own staff account turns on the count.
-example : (policyOf ada).AllowsOperation (request "remove" "staff") ada.query
-    (.remove (inShop [("@id", "ada")] adminRemains)) := by decide
-example : ¬ (policyOf ada).AllowsOperation (request "remove" "staff") ada.query
-    (.remove (inShop [("@id", "ada")] [("%admin_remains", false)])) := by decide
--- With `%admin_remains` left out, the grant gives nothing.
-example : ¬ (policyOf ada).AllowsOperation (request "remove" "staff") ada.query
-    (.remove (inShop [("@id", "ada")])) := by decide
-
-/-! ### Rule 52: No member of staff decides their own case as a customer (Covered)
-
-For each customer account the actor holds, the staff part excludes: a
-refund of its orders, by `@customer` or by the `@email` of a guest order;
-a decision on its returns, the same, by `@order.customer` or
-`@order.email` of the order's record; a decision on its reviews; and
-making or changing a coupon tied to it. The account is a record of the
-actor's own, so the exclusion names it.
-
-The exclusions on a return test the record named `order`, so every check
-passes it. When it is not passed, its fields count as left out, the pairs
-that test them count as met, and the exclusions apply to every decision on
-a return: Sue decides none, her own or another's. When it is passed with
-no fields, or without a field tested, the field is absent and the pair is
-not met. So the grant of a decision on a return asks for `@order.email`
-with the star, and a return whose order is passed without its email is
-refused. The grant cannot ask for the order's `customer`, as a guest
-order rightly has none, and a return of it is caught by the email. So the
-application passes the order's `customer` whenever the order has one. An
-order placed from an account with another email, passed without its
-`customer`, escapes the exclusions.
--/
-
-example : (policyOf sue).AllowsEntity refunding sue.query
-    (inShop aliceDelivered smallRefund) := by decide
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop sueDelivered smallRefund) := by decide
-example : ¬ (policyOf sue).AllowsEntity refunding sue.query
-    (inShop sueGuestOrder smallRefund) := by decide
-example : (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop aliceReturn) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturn) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "reject" "return") sue.query
-    (inShop sueGuestReturn) := by decide
--- With the record of the order not passed, `@order.customer` and `@order.email` are left
--- out. The exclusions count as met, and refuse Sue her own return and Alice's alike.
-example : leftOut (gather (request "approve" "return") sue.query
-    (passed (shop false true) sueReturnFields [])) "@order.customer" = true := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (passed (shop false true) sueReturnFields []) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (passed (shop false true) aliceReturnFields []) := by decide
--- With the record passed with no fields, or with its state alone, the fields tested are
--- absent and no exclusion is met. The grant asks for the order's email, so Sue's own
--- return is refused all the same.
-example : leftOut (gather (request "approve" "return") sue.query (inShop sueReturnFields))
-    "@order.customer" = false := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturnFields) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturnWithStateAlone) := by decide
--- A field missing from a record that was passed is absent. Sue's order placed with
--- another email, passed without its `customer`, meets no exclusion, and she approves
--- her own return. Passed with its `customer`, it is refused.
-example : (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturnOtherEmail) := by decide
-example : ¬ (policyOf sue).AllowsEntity (request "approve" "return") sue.query
-    (inShop sueReturnOtherEmailWhole) := by decide
-example : ¬ (policyOf carl).AllowsEntity (request "approve" "review") carl.query
-    (inShop (review "r9" "carl" "p1" "pending")) := by decide
-example : ¬ (policyOf carl).AllowsOperation (request "create" "coupon") carl.query
-    (.create (inShop [("@id", "q9"), ("@customer", "carl")])) := by decide
-example : (policyOf carl).AllowsOperation (request "create" "coupon") carl.query
-    (.create (inShop aliceCoupon)) := by decide
-
-/-! ### Rule 53: An admin views every report, and catalogue staff the product report (Covered)
-
-A report is a message of its own, which names the report in `report`. No
-entity is stored for it, so the facts are the shop's record alone.
--/
-
-/-- The message that asks for a report. -/
 def report (name : Value) : Query :=
   queryOf [("sys", "report"), ("cmd", "view"), ("report", name)]
 
-example : (policyOf ada).AllowsEntity (report "sales") ada.query (inShop []) := by decide
-example : (policyOf carl).AllowsEntity (report "products") carl.query (inShop []) := by
-  decide
-example : ¬ (policyOf carl).AllowsEntity (report "sales") carl.query (inShop []) := by decide
-example : ¬ (policyOf sue).AllowsEntity (report "products") sue.query (inShop []) := by
-  decide
-
-/-! ### Rule 54: An admin reads the audit log, and no one changes it (Covered) -/
-
-example : (policyOf ada).AllowsOperation (request "load" "audit") ada.query
-    (.load (inShop auditEntry)) := by decide
-example : ¬ (policyOf ada).AllowsOperation (request "remove" "audit") ada.query
-    (.remove (inShop auditEntry)) := by decide
-example : ¬ (policyOf carl).AllowsOperation (request "load" "audit") carl.query
-    (.load (inShop auditEntry)) := by decide
-
-/-- The exclusion of a write to the audit log, in a query of that write, matches it. -/
 theorem matches_audit {cmd : Value} {query : Query}
     (hsys : query "sys" = some "entity") (hcmd : query "cmd" = some cmd)
     (hname : query "name" = some "audit") :
-    Matches (onEntity cmd "audit" []) query := by
-  intro pair hpair
-  simp only [onEntity, List.mem_cons, List.not_mem_nil, or_false] at hpair
-  rcases hpair with rfl | rfl | rfl
-  · exact ⟨_, hsys, .inr rfl⟩
-  · exact ⟨_, hcmd, .inr rfl⟩
-  · exact ⟨_, hname, .inr rfl⟩
+    Matches (onEntity cmd "audit" []) query :=
+  Policy.matches_of_values fun pair hpair => by
+    simp only [onEntity, List.mem_cons, List.not_mem_nil, or_false] at hpair
+    rcases hpair with rfl | rfl | rfl <;> assumption
 
-/-- **No actor writes to the audit log**: not to create, change or remove an entry,
-whatever facts are passed. -/
+/-- **No actor writes to the audit log.** -/
 theorem policyOf_refuses_audit_write (actor : Actor) {cmd : Value}
     {message facts entity : Query}
     (hcmd : cmd = "create" ∨ cmd = "update" ∨ cmd = "remove")
@@ -1827,110 +1126,105 @@ theorem policyOf_refuses_audit_write (actor : Actor) {cmd : Value}
   · rw [gather_of_message (key := "cmd") (by decide), hcmdMessage]
   · rw [gather_of_message (key := "name") (by decide), hname]
 
-/-! ### Rule 55: Support acts for a customer who allowed it, within both reaches (Covered)
+-- Rules 48–51 (admin powers, own role grant exclusion, last-admin guard)
+example :
+    may ada (request "ship" "order") (inShop alicePaid) ∧
+    may ada (request "approve" "review") (inShop (review "r2" "alice" "p1" "pending")) ∧
+    ¬ may carl (request "ship" "order") (inShop alicePaid) ∧
+    mayOp ada (request "create" "role_grant") (.create (inShop (roleGrant "g1" "sam" "support"))) ∧
+    mayOp ada (request "update" "staff")
+      (.update (inShop samAccount adminRemains) (inShop samAccount adminRemains)) ∧
+    mayOp ada (request "update" "settings") (.update (inShop settings) (inShop settings)) ∧
+    ¬ mayOp sue (request "create" "role_grant")
+      (.create (inShop (roleGrant "g1" "sam" "support"))) ∧
+    ¬ mayOp carl (request "update" "settings") (.update (inShop settings) (inShop settings)) ∧
+    mayOp ada (request "remove" "role_grant")
+      (.remove (inShop (roleGrant "g2" "ana" "admin") adminRemains)) ∧
+    ¬ mayOp ada (request "remove" "role_grant")
+      (.remove (inShop (roleGrant "g3" "ada" "admin") adminRemains)) ∧
+    ¬ mayOp ada (request "create" "role_grant")
+      (.create (inShop (roleGrant "g4" "ada" "support"))) ∧
+    mayOp ada (request "remove" "staff") (.remove (inShop [("@id", "ada")] adminRemains)) ∧
+    ¬ mayOp ada (request "remove" "staff")
+      (.remove (inShop [("@id", "ada")] [("%admin_remains", false)])) ∧
+    ¬ mayOp ada (request "remove" "staff") (.remove (inShop [("@id", "ada")])) := by decide
 
-Each entity of the customer that support acts on carries the state of the
-customer's account, from the record of that customer, passed under the
-name `customer`, for rule 56.
--/
+-- Rule 52 (no staff decides own customer case, plus missing/empty `order` record edge cases)
+example :
+    may sue refunding (inShop aliceDelivered smallRefund) ∧
+    ¬ may sue refunding (inShop sueDelivered smallRefund) ∧
+    ¬ may sue refunding (inShop sueGuestOrder smallRefund) ∧
+    may sue (request "approve" "return") (inShop aliceReturn) ∧
+    ¬ may sue (request "approve" "return") (inShop sueReturn) ∧
+    ¬ may sue (request "reject" "return") (inShop sueGuestReturn) ∧
+    leftOut (gather (request "approve" "return") sue.query
+      (passed (shop false true) sueReturnFields [])) "@order.customer" = true ∧
+    ¬ may sue (request "approve" "return") (passed (shop false true) sueReturnFields []) ∧
+    ¬ may sue (request "approve" "return") (passed (shop false true) aliceReturnFields []) ∧
+    leftOut (gather (request "approve" "return") sue.query (inShop sueReturnFields))
+      "@order.customer" = false ∧
+    ¬ may sue (request "approve" "return") (inShop sueReturnFields) ∧
+    ¬ may sue (request "approve" "return") (inShop sueReturnWithStateAlone) ∧
+    may sue (request "approve" "return") (inShop sueReturnOtherEmail) ∧
+    ¬ may sue (request "approve" "return") (inShop sueReturnOtherEmailWhole) ∧
+    ¬ may carl (request "approve" "review") (inShop (review "r9" "carl" "p1" "pending")) ∧
+    ¬ mayOp carl (request "create" "coupon")
+      (.create (inShop [("@id", "q9"), ("@customer", "carl")])) ∧
+    mayOp carl (request "create" "coupon") (.create (inShop aliceCoupon)) := by decide
 
-example : (policyOf sam).AllowsOperation (request "create" "order") sam.query
-    (.create (inShop (assisted "o1" "alice" "active"))) := by decide
-example : (policyOf sam).AllowsOperation (request "create" "cart") sam.query
-    (.create (inShop (assistedCart "k9" "alice" "active"))) := by decide
-example : ¬ (policyOf sam).AllowsOperation (request "create" "cart") sam.query
-    (.create (inShop (assistedCart "k10" "bob" "active"))) := by decide
--- The customer may erase her account, but assisting does not reach it.
-example : ¬ (policyOf sam).AllowsEntity (request "erase" "profile") sam.query
-    (inShop aliceProfile) := by decide
--- Assisting reaches orders, but only the customer's own.
-example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
-    (.create (inShop (assisted "o12" "bob" "active"))) := by decide
--- Without the customer's consent, support places no order for her.
-example : ¬ (policyOf sue).AllowsOperation (request "create" "order") sue.query
-    (.create (inShop (assisted "o1" "alice" "active"))) := by decide
+-- Rules 53–56 (reports, audit log, support assisting customers & disabled customer guard)
+example :
+    may ada (report "sales") (inShop []) ∧
+    may carl (report "products") (inShop []) ∧
+    ¬ may carl (report "sales") (inShop []) ∧
+    ¬ may sue (report "products") (inShop []) ∧
+    mayOp ada (request "load" "audit") (.load (inShop auditEntry)) ∧
+    ¬ mayOp ada (request "remove" "audit") (.remove (inShop auditEntry)) ∧
+    ¬ mayOp carl (request "load" "audit") (.load (inShop auditEntry)) ∧
+    mayOp sam (request "create" "order") (.create (inShop (assisted "o1" "alice" "active"))) ∧
+    mayOp sam (request "create" "cart") (.create (inShop (assistedCart "k9" "alice" "active"))) ∧
+    ¬ mayOp sam (request "create" "cart")
+      (.create (inShop (assistedCart "k10" "bob" "active"))) ∧
+    ¬ may sam (request "erase" "profile") (inShop aliceProfile) ∧
+    ¬ mayOp sam (request "create" "order") (.create (inShop (assisted "o12" "bob" "active"))) ∧
+    ¬ mayOp sue (request "create" "order") (.create (inShop (assisted "o1" "alice" "active"))) ∧
+    ¬ mayOp sam (request "create" "order")
+      (.create (inShop (assisted "o1" "alice" "disabled"))) ∧
+    ¬ mayOp sam (request "create" "order") (.create (inShop alicePending)) := by decide
 
-/-! ### Rule 56: Assisting a customer stops while that customer's account is disabled (Covered)
+/-! ## The names a check is passed -/
 
-The assist table asks for `@customer.status: active`, a field of the
-record of the customer the entity points to. A grant asks for the safe
-value, so a record left out refuses.
--/
-
-example : (policyOf sam).AllowsOperation (request "create" "order") sam.query
-    (.create (inShop (assisted "o1" "alice" "active"))) := by decide
-example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
-    (.create (inShop (assisted "o1" "alice" "disabled"))) := by decide
-example : ¬ (policyOf sam).AllowsOperation (request "create" "order") sam.query
-    (.create (inShop alicePending)) := by decide
-
-/-! ## The names a check is passed
-
-The application passes the fields of the actor's record, the fields of the
-entity under their own names, three records with their fields (`shop` and
-`order` at every check, and `customer` while a member of support acts for a
-customer), and the derived values. The check tests every one of those
-names, on seven conditions (`WellNamed`): each field of the actor's record,
-of an entity and of each record has a field name, each record is passed
-under a field name, no two records are passed under one name, none is named
-`actor`, and each derived value's name is a name. The names the analysis
-passes meet them, taken together, so the check answers (`Policy.check`).
-Were a record passed under the name `actor`, it would give no answer, and
-an error that names it. The check does not test the names of the system
-values, which the core fills. The analysis takes the core to fill none.
--/
-
-/-- Names, each with a value, for a check of the names alone: the values are not
-read. -/
 def named (names : List String) : List (String × Value) :=
   names.map fun name => (name, .boolean true)
-
-/-- The facts about Sue on a request: the fields of her record, and no system value. -/
 def sueFields : List (String × Value) := [("id", "sue"), ("status", "active")]
-
-/-- The shop's record as the application passes it, open and with guest checkout on. -/
 def shopRecord : String × List (String × Value) :=
   ("shop", [("maintenance", false), ("guest_checkout", true)])
-
-/-- The fields of Sue's own return, as the application passes them. -/
 def sueReturnNamed : List (String × Value) :=
   [("id", "u4"), ("customer", "sue"), ("order", "o15"), ("status", "requested")]
-
-/-- The records passed with Sue's own return. -/
 def sueReturnRecords : List (String × List (String × Value)) :=
   [shopRecord,
     ("order", [("customer", "sue"), ("email", "sue@example.com"), ("status", "delivered")])]
-
-/-- The fields of Alice's return, as the application passes them. -/
 def aliceReturnNamed : List (String × Value) :=
   [("id", "u1"), ("customer", "alice"), ("order", "o4"), ("status", "requested")]
-
-/-- The records passed with Alice's return. -/
 def aliceReturnRecords : List (String × List (String × Value)) :=
   [shopRecord,
-    ("order",
-      [("customer", "alice"), ("email", "alice@example.com"), ("status", "delivered")])]
+    ("order", [("customer", "alice"), ("email", "alice@example.com"), ("status", "delivered")])]
 
-example : checkNames sueFields sueReturnNamed sueReturnRecords [] = .ok () := by decide
-
--- The seven conditions hold of every name the analysis passes, taken together: the
--- fields of the actor's record, the fields of an entity, each record with its fields,
--- and the derived values.
-example : WellNamed (named ["id", "status"])
-    (named ["age_limit", "audience", "customer", "display", "email", "id", "note", "order",
-      "product", "role", "session", "staff", "staff_account", "status", "total", "visibility"])
-    [("shop", named ["guest_checkout", "maintenance"]),
-      ("order", named ["customer", "email", "status"]),
-      ("customer", named ["status"])]
-    (named ["admin_remains", "changes", "customer_uses", "dates", "email_matches", "of_age",
-      "refund_size", "return_window", "token_valid", "uses"]) := by decide
-
-example : (policyOf sue).check (request "approve" "return") [] sueFields aliceReturnNamed
-    aliceReturnRecords [] = .ok true := by decide
-example : (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
-    sueReturnRecords [] = .ok false := by decide
--- A record passed under the name `actor` gives an error, and no answer.
-example : (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
-    (("actor", [("status", "active")]) :: sueReturnRecords) [] = .error .actor := by decide
+example :
+    checkNames sueFields sueReturnNamed sueReturnRecords [] = .ok () ∧
+    WellNamed (named ["id", "status"])
+      (named ["age_limit", "audience", "customer", "display", "email", "id", "note", "order",
+        "product", "role", "session", "staff", "staff_account", "status", "total", "visibility"])
+      [("shop", named ["guest_checkout", "maintenance"]),
+        ("order", named ["customer", "email", "status"]),
+        ("customer", named ["status"])]
+      (named ["admin_remains", "changes", "customer_uses", "dates", "email_matches", "of_age",
+        "refund_size", "return_window", "token_valid", "uses"]) ∧
+    (policyOf sue).check (request "approve" "return") [] sueFields aliceReturnNamed
+      aliceReturnRecords [] = .ok true ∧
+    (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
+      sueReturnRecords [] = .ok false ∧
+    (policyOf sue).check (request "approve" "return") [] sueFields sueReturnNamed
+      (("actor", [("status", "active")]) :: sueReturnRecords) [] = .error .actor := by decide
 
 end SenecaAccess.Coverage.Ecommerce
