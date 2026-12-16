@@ -295,10 +295,10 @@ with its question. Fourteen settle points that the second step of the Lean
 raised, and two answer questions of this plan. The Lean already has four as
 they are ruled: statements 57, 59, 60 and 61. Four change what it states,
 and it has them: statements 55, 56, 58 and 63. Six are for its part on
-writes. That part has the rule of four of them, statements 62, 64, 67 and
-68, and section 8 says under which conditions it proves what statements 62
-and 68 say follows. It does not state the other two yet, statements 65 and
-66. Two are for step 7: statements 69 and 70.
+writes. That part has the rule of five of them, statements 62, 64, 65, 67
+and 68, and section 8 says under which conditions it proves what statements
+62 and 68 say follows. It does not state the last yet, statement 66. Two
+are for step 7: statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -1169,9 +1169,19 @@ the scope of its place and whether or not it names those places. The answer
 changes for a kind of record that does not carry every kind which the stored
 record gives: a load of such a record was free of the bound of its own
 place, and of the bound of each place that it does not name, and is now
-bound by them. The other two are still to be made.
-Until then the Lean states an earlier reading in the place of statement 65,
-and nothing in the place of statement 66, and
+bound by them. Statement 65 is made (`Kinds.namedPolicy`, `Kinds.storedBy`,
+`Kinds.boundBy`). As it is read, a record holds the stored policy that a
+naming field names where that policy is stored and the record carries, by
+its other ownership fields, every pair that the policy carries. That is the
+test of the save. The actor of a record that names any other policy owns the
+policy that grants nothing. A bound that is so named is the policy that
+grants nothing, which refuses. The Lean counts no reads: it states that the
+test uses, of the store, what is stored under the id that the field names.
+Three points are the specification's own. A bound that is named, and under
+which nothing is stored, refuses at a read. The records are an argument, and
+nothing states that they are the records from which the directory is read.
+And the bounds stay an argument of the rule with bounds. Statement 66 is
+still to be made. Until then the Lean states nothing in its place, and
 [spec/README.md](../../spec/README.md) describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
@@ -1308,12 +1318,14 @@ and nothing in the place of statement 66, and
    owns, and the Lean does not require that of a configuration. And where
    the record of a user carries an organisation, a role of that organisation
    removes it. A record may name only a policy that is stored (statement
-   64), and a membership carries the whole scope of the actor that gains the
-   member (statement 67). Two rulings on writes are not stated yet: the
-   policy that a record names is tested again at each read (statement 65),
-   and the system's own save is filled and checked (statement 66). The part
-   reads sixteen points beyond the words of the rulings, and the
-   description of its pull request lists them.
+   64), the policy that it names is tested again at each read (statement
+   65), and a membership carries the whole scope of the actor that gains the
+   member (statement 67). One ruling on writes is not stated yet: the
+   system's own save is filled and checked (statement 66). The part reads
+   sixteen points beyond the words of the rulings, and the description of
+   its pull request lists them. The test at each read was added afterwards,
+   with its own pull request, whose description lists what it reads beyond
+   the words of statement 65.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

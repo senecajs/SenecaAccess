@@ -407,6 +407,11 @@ theorem ownedByIn_of_namesNoKind (hnames : (ownedBy stored user actor).NamesNoKi
     ownedByIn kinds stored user actor = ownedBy stored user actor := by
   simp only [ownedByIn, hnames, ↓reduceIte]
 
+/-- An actor with no stored policy owns the policy that grants nothing. -/
+theorem ownedByIn_of_none (hnone : stored actor = none) :
+    ownedByIn kinds stored user actor = nothing := by
+  simp [ownedByIn, ownedBy_of_none hnone]
+
 /-- **The policy that an actor owns names no system value of a kind.** -/
 theorem namesNoKind_ownedByIn : (ownedByIn kinds stored user actor).NamesNoKind kinds := by
   unfold ownedByIn

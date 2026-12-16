@@ -486,7 +486,10 @@ names may carry. The other points are proposed.
   is saved, and a save that names one which is not stored is refused. A
   name that leads nowhere could come to lead somewhere later, when someone
   else stores a policy under that id. The Lean refuses the save
-  (`Kinds.NamedFromAbove`), and does not state the test at a read yet.
+  (`Kinds.NamedFromAbove`). It states the test at a read of the records and
+  of the store of policies as they are read (`Kinds.namedPolicy`,
+  `Kinds.boundBy`). That a bound which is named, and under which nothing is
+  stored, refuses at a read is the specification's own reading.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
