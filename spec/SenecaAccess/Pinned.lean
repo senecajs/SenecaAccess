@@ -642,21 +642,9 @@ theorem allowsOperationIn_iff_pinnedEntity
     dir.AllowsOperationIn kinds owned user context entityKind message acting operation ↔
       kinds.WithinOperation (dir.withinContext context) entityKind operation ∧
         (dir.pinnedEntity kinds owned user entityKind).AllowsOperation message acting
-          operation := by
-  have hentity : ∀ entity,
-      dir.AllowsEntityIn kinds owned user context entityKind message acting entity ↔
-        kinds.Within (dir.withinContext context) entityKind entity ∧
-          (dir.pinnedEntity kinds owned user entityKind).AllowsEntity message acting entity :=
-    fun _ => allowsEntityIn_iff_pinnedEntity hplaced hfields hstar
-  cases operation with
-  | load stored => exact hentity stored
-  | remove stored => exact hentity stored
-  | create created => exact hentity created
-  | update stored updated =>
-    show _ ∧ _ ↔ _
-    rw [hentity stored, hentity updated]
-    exact ⟨fun ⟨⟨hfirst, hallowed⟩, hsecond, hother⟩ => ⟨⟨hfirst, hsecond⟩, hallowed, hother⟩,
-      fun ⟨⟨hfirst, hsecond⟩, hallowed, hother⟩ => ⟨⟨hfirst, hallowed⟩, hsecond, hother⟩⟩
+          operation :=
+  (EntityOperation.Forall.iff fun _ => allowsEntityIn_iff_pinnedEntity hplaced hfields hstar).trans
+    EntityOperation.Forall.and
 
 /--
 **For a list, the rule shows what the merge of the pinned policies shows,

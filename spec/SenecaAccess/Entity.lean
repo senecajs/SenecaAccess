@@ -80,26 +80,26 @@ def gather (message actor entity : Query) : Query :=
 variable {message actor entity : Query}
 
 /-- A key with no mark is read from the message. -/
-theorem gather_of_message {key : Key} (hsource : sourceOf key = .message) :
+@[simp] theorem gather_of_message {key : Key} (hsource : sourceOf key = .message) :
     gather message actor entity key = message key := by
   simp only [gather, hsource]
 
 /-- A key marked `@` is read from the stored facts: the actor's, or else
 the entity's. -/
-theorem gather_of_stored {key : Key} (hsource : sourceOf key = .stored) :
+@[simp] theorem gather_of_stored {key : Key} (hsource : sourceOf key = .stored) :
     gather message actor entity key = (actor key).or (entity key) := by
   simp only [gather, hsource]
 
 /-- A key marked `%` is read from the facts about the entity, where the
 values derived for the check are. -/
-theorem gather_of_derived {key : Key} (hsource : sourceOf key = .derived) :
+@[simp] theorem gather_of_derived {key : Key} (hsource : sourceOf key = .derived) :
     gather message actor entity key = entity key := by
   simp only [gather, hsource]
 
 /-- A key marked `$` is read from the system values, which come with the
 facts about the actor. The message and the facts about the entity give it
 no value. -/
-theorem gather_of_system {key : Key} (hsource : sourceOf key = .system) :
+@[simp] theorem gather_of_system {key : Key} (hsource : sourceOf key = .system) :
     gather message actor entity key = actor key := by
   simp only [gather, hsource]
 
@@ -280,6 +280,33 @@ did not pass. An exclusion must not be escaped by leaving a value out, so a
 pair of an exclusion whose key was left out counts as met.
 -/
 
+/-- Which named records were passed alongside an entity check. The actor's
+own record is always passed. -/
+abbrev PassedRecords := String → Bool
+
+/-- Read passed-record presence from a query's `markRecord` sentinel keys. -/
+def passedIn (query : Query) : PassedRecords :=
+  fun record => (query (markRecord record)).isSome
+
+/-- Read passed-record presence directly from a passed list of named records. -/
+def passedOf (records : List (String × List (String × Value))) : PassedRecords :=
+  fun record => records.any fun entry => entry.1 == record
+
+/--
+**Whether a key was left out**, given explicit passed-record presence
+(`PassedRecords`) rather than sentinel keys inside the query.
+-/
+def leftOutWith (passed : PassedRecords) (query : Query) (key : Key) : Bool :=
+  (query key).isNone &&
+    match sourceOf key with
+    | .message => false
+    | .stored =>
+      match recordOf key with
+      | none => false
+      | some record => record != "actor" && !passed record
+    | .derived => true
+    | .system => true
+
 /--
 **A key that was left out.** The query has no value for it, and cannot say
 that there is none:
@@ -304,6 +331,40 @@ def leftOut (query : Query) (key : Key) : Bool :=
       | some record => record != "actor" && (query (markRecord record)).isNone
     | .derived => true
     | .system => true
+
+/-- `leftOut` agrees with `leftOutWith` using `passedIn`. -/
+theorem leftOut_eq_leftOutWith (query : Query) (key : Key) :
+    leftOut query key = leftOutWith (passedIn query) query key := by
+  unfold leftOut leftOutWith passedIn
+  cases hnone : (query key).isNone <;> simp only [Bool.false_and, Bool.true_and]
+  cases sourceOf key <;> try rfl
+  cases recordOf key with
+  | none => rfl
+  | some record =>
+    cases query (markRecord record) <;> simp
+
+/-- For well-named records, the sentinel-based `passedIn` of a gathered check
+query equals direct membership in `records` (`passedOf`). -/
+theorem passedIn_gather_eq_passedOf {system actorFields fields derived : List (String × Value)}
+    {records : List (String × List (String × Value))} {record : String}
+    (hfields : ∀ pair ∈ fields, isFieldName pair.1 = true)
+    (hnames : ∀ entry ∈ records, isFieldName entry.1 = true)
+    (hrecord : isFieldName record = true) (hother : record ≠ "actor") :
+    passedIn (gather message (queryOf (requestFacts system actorFields))
+        (queryOf (checkedFacts fields records derived))) record =
+      passedOf records record := by
+  unfold passedIn passedOf
+  by_cases hmem : ∃ recordFields, (record, recordFields) ∈ records
+  · obtain ⟨recordFields, hin⟩ := hmem
+    rw [gather_markRecord hfields hnames hin hother]
+    symm
+    exact List.any_eq_true.mpr ⟨(record, recordFields), hin, beq_self_eq_true _⟩
+  · have hnot : ∀ entry ∈ records, entry.1 ≠ record := fun entry hentry heq =>
+      hmem ⟨entry.2, by rw [← heq]; exact hentry⟩
+    rw [markRecord, gather_markRecordField_of_not_passed "" hfields hnames hrecord hother hnot]
+    simp only [Option.isSome_none]
+    symm
+    exact List.any_eq_false.mpr fun entry hentry h => hnot entry hentry (beq_iff_eq.mp h)
 
 /-- A key that has a value was not left out. -/
 theorem leftOut_of_some {query : Query} {key : Key} {value : Value}
@@ -434,6 +495,11 @@ theorem leftOut_of_passed {record : String} {recordFields : List (String × Valu
 
 end LeftOutPassed
 
+/-- The pairs of a pattern that a query can answer, given explicit
+passed-record presence. -/
+def answerableWith (passed : PassedRecords) (query : Query) (pattern : Pattern) : Pattern :=
+  pattern.filter fun pair => !leftOutWith passed query pair.1
+
 /--
 The pairs of a pattern that a query can answer: every pair but those whose
 key was left out (`leftOut`).
@@ -441,8 +507,13 @@ key was left out (`leftOut`).
 def answerable (query : Query) (pattern : Pattern) : Pattern :=
   pattern.filter fun pair => !leftOut query pair.1
 
+/-- `answerable` agrees with `answerableWith` using `passedIn`. -/
+theorem answerable_eq_answerableWith (query : Query) (pattern : Pattern) :
+    answerable query pattern = answerableWith (passedIn query) query pattern :=
+  List.filter_congr fun pair _ => by rw [leftOut_eq_leftOutWith]
+
 /-- Which pairs of a pattern a query can answer. -/
-theorem mem_answerable_iff {query : Query} {pattern : Pattern} {pair : Key × Value} :
+@[simp] theorem mem_answerable_iff {query : Query} {pattern : Pattern} {pair : Key × Value} :
     pair ∈ answerable query pattern ↔ pair ∈ pattern ∧ leftOut query pair.1 = false := by
   simp only [answerable, List.mem_filter, Bool.not_eq_true']
 
@@ -513,10 +584,54 @@ inductive EntityOperation where
   store, and `updated` is the entity as it would be written. -/
   | update (stored updated : Query)
 
+namespace EntityOperation
+
+/-- A property holds on every entity checked by an operation. -/
+def Forall (P : Query → Prop) : EntityOperation → Prop
+  | .load stored | .remove stored | .create stored => P stored
+  | .update stored updated => P stored ∧ P updated
+
+instance decidableForall {P : Query → Prop} [DecidablePred P] (operation : EntityOperation) :
+    Decidable (operation.Forall P) := by
+  cases operation <;> unfold Forall <;> infer_instance
+
+theorem Forall.mono {P Q : Query → Prop} {operation : EntityOperation}
+    (himp : ∀ e, P e → Q e) (h : operation.Forall P) : operation.Forall Q := by
+  cases operation with
+  | load _ | remove _ | create _ => exact himp _ h
+  | update _ _ => exact ⟨himp _ h.1, himp _ h.2⟩
+
+theorem Forall.iff {P Q : Query → Prop} {operation : EntityOperation}
+    (hiff : ∀ e, P e ↔ Q e) : operation.Forall P ↔ operation.Forall Q :=
+  ⟨Forall.mono fun e => (hiff e).mp, Forall.mono fun e => (hiff e).mpr⟩
+
+theorem Forall.and {P Q : Query → Prop} {operation : EntityOperation} :
+    operation.Forall (fun e => P e ∧ Q e) ↔ operation.Forall P ∧ operation.Forall Q := by
+  cases operation with
+  | load _ | remove _ | create _ => exact Iff.rfl
+  | update _ _ =>
+    exact ⟨fun ⟨⟨p1, q1⟩, p2, q2⟩ => ⟨⟨p1, p2⟩, q1, q2⟩,
+      fun ⟨⟨p1, p2⟩, q1, q2⟩ => ⟨⟨p1, q1⟩, p2, q2⟩⟩
+
+theorem Forall.not_of_not {P : Query → Prop} {operation : EntityOperation}
+    (hnot : ∀ e, ¬ P e) : ¬ operation.Forall P := by
+  cases operation with
+  | load _ | remove _ | create _ => exact hnot _
+  | update _ _ => exact fun h => hnot _ h.1
+
+end EntityOperation
+
 namespace Policy
 
 variable {policy other base first second : Policy} {permission excluded : Permission}
 variable {query wider : Query}
+
+/-- The policy as asked of a query, given explicit passed-record presence. -/
+def askedWith (passed : PassedRecords) (query : Query) : Policy → Policy
+  | .grant permission => .grant permission
+  | .union first second => .union (first.askedWith passed query) (second.askedWith passed query)
+  | .excluding base excluded =>
+    .excluding (base.askedWith passed query) (excluded.map (answerableWith passed query))
 
 /--
 **The policy as it is asked of a query.** In every exclusion, a pair whose
@@ -528,6 +643,16 @@ def asked (query : Query) : Policy → Policy
   | .grant permission => .grant permission
   | .union first second => .union (first.asked query) (second.asked query)
   | .excluding base excluded => .excluding (base.asked query) (excluded.map (answerable query))
+
+/-- `asked` agrees with `askedWith` using `passedIn`. -/
+theorem asked_eq_askedWith :
+    policy.asked query = policy.askedWith (passedIn query) query := by
+  induction policy with
+  | grant _ => rfl
+  | union _ _ ih1 ih2 => simp only [asked, askedWith, ih1, ih2]
+  | excluding _ _ ih =>
+    simp only [asked, askedWith, ih]
+    rw [List.map_congr_left fun p _ => answerable_eq_answerableWith query p]
 
 /-- Asking leaves the grants as they are written. -/
 theorem grants_asked : (policy.asked query).grants = policy.grants := by
@@ -681,12 +806,25 @@ theorem asked_merge {policies : List Policy} :
 
 /-! ## The entity check -/
 
+/-- The entity check with explicit passed-record presence (`PassedRecords`),
+decoupled from sentinel keys in the gathered query. -/
+def AllowsEntityWith (policy : Policy) (passed : PassedRecords)
+    (message actor entity : Query) : Prop :=
+  (policy.askedWith passed (gather message actor entity)).Allows (gather message actor entity)
+
 /--
 **The entity check.** A policy allows an entity, for a given message and
 actor, when it allows, as asked, the query gathered from all three.
 -/
 def AllowsEntity (policy : Policy) (message actor entity : Query) : Prop :=
   (policy.asked (gather message actor entity)).Allows (gather message actor entity)
+
+/-- The sentinel-key entity check is equivalent to `AllowsEntityWith` using `passedIn`. -/
+theorem allowsEntity_iff_allowsEntityWith :
+    policy.AllowsEntity message actor entity ↔
+      policy.AllowsEntityWith (passedIn (gather message actor entity)) message actor entity := by
+  unfold AllowsEntity AllowsEntityWith
+  rw [asked_eq_askedWith]
 
 /-- Whether a policy allows an entity can be computed. -/
 instance decidableAllowsEntity (policy : Policy) (message actor entity : Query) :
@@ -703,18 +841,15 @@ instance decidableAllowsEntity (policy : Policy) (message actor entity : Query) 
   actor must be allowed to touch what is there, and allowed to leave behind
   what they write.
 -/
-def AllowsOperation (policy : Policy) (message actor : Query) : EntityOperation → Prop
-  | .load stored => policy.AllowsEntity message actor stored
-  | .remove stored => policy.AllowsEntity message actor stored
-  | .create created => policy.AllowsEntity message actor created
-  | .update stored updated =>
-    policy.AllowsEntity message actor stored ∧ policy.AllowsEntity message actor updated
+def AllowsOperation (policy : Policy) (message actor : Query)
+    (operation : EntityOperation) : Prop :=
+  operation.Forall (policy.AllowsEntity message actor)
 
 /-- Whether a policy allows an operation can be computed. -/
 instance decidableAllowsOperation (policy : Policy) (message actor : Query)
     (operation : EntityOperation) :
     Decidable (policy.AllowsOperation message actor operation) := by
-  cases operation <;> unfold AllowsOperation <;> infer_instance
+  unfold AllowsOperation; infer_instance
 
 /--
 **List.** A list shows the actor the entities that the actor may load, and
@@ -925,20 +1060,9 @@ theorem AllowsEntity.supply_record {wider : Query} {record : String}
     policy.AllowsEntity message actor wider := by
   refine h.supply hsame fun key hnone hwider => ?_
   have hkey := honly key hnone hwider
-  have hsource : sourceOf key = .stored := by
-    cases hs : sourceOf key with
-    | stored => rfl
-    | message => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
-    | derived => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
-    | system => rw [recordOf_of_sourceOf_ne (by rw [hs]; decide)] at hkey; cases hkey
-  have hgathered : gather message actor entity key = none := by
-    rw [gather_of_stored hsource, hactor key hkey, hnone]
-    rfl
-  have hmarker : gather message actor entity (markRecord record) = none := by
-    rw [gather_of_stored (sourceOf_markRecord record),
-      hactor _ (recordOf_markRecord hrecord), hnot]
-    rfl
-  simp [leftOut, hgathered, hsource, hkey, hother, hmarker]
+  have hsource := sourceOf_of_recordOf hkey
+  simp [leftOut, hsource, hkey, hother, hactor key hkey, hnone,
+    sourceOf_markRecord record, hactor _ (recordOf_markRecord hrecord), hnot]
 
 /--
 **Leaving a derived value out never helps.** Take an entity that the
@@ -1009,12 +1133,8 @@ theorem not_allowsEntity_of_grants_eq_nil (hnone : policy.grants = []) :
 
 /-- **Default deny**, for operations. -/
 theorem not_allowsOperation_of_grants_eq_nil (hnone : policy.grants = []) :
-    ¬ policy.AllowsOperation message actor operation := by
-  cases operation with
-  | load stored => exact not_allowsEntity_of_grants_eq_nil hnone
-  | remove stored => exact not_allowsEntity_of_grants_eq_nil hnone
-  | create created => exact not_allowsEntity_of_grants_eq_nil hnone
-  | update stored updated => exact fun h => not_allowsEntity_of_grants_eq_nil hnone h.1
+    ¬ policy.AllowsOperation message actor operation :=
+  EntityOperation.Forall.not_of_not fun _ => not_allowsEntity_of_grants_eq_nil hnone
 
 /--
 **Allowing more entities allows more operations.** A policy that allows
@@ -1026,12 +1146,8 @@ allows. So merging a policy in only adds operations
 theorem AllowsOperation.mono (h : policy.AllowsOperation message actor operation)
     (hmore : ∀ entity, policy.AllowsEntity message actor entity →
       other.AllowsEntity message actor entity) :
-    other.AllowsOperation message actor operation := by
-  cases operation with
-  | load stored => exact hmore _ h
-  | remove stored => exact hmore _ h
-  | create created => exact hmore _ h
-  | update stored updated => exact ⟨hmore _ h.1, hmore _ h.2⟩
+    other.AllowsOperation message actor operation :=
+  EntityOperation.Forall.mono hmore h
 
 /--
 An update cannot touch an entity the policy does not allow. Writing allowed

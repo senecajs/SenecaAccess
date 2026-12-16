@@ -793,43 +793,6 @@ theorem AllowsEntityIn.applies
   let ⟨_, actor, hforce, hallows⟩ := h
   allowsEntity_applies.mpr ⟨actor, hforce.reaches, hallows⟩
 
-/-- A property holds on every entity checked by an operation. -/
-def _root_.SenecaAccess.EntityOperation.Forall (P : Query → Prop) : EntityOperation → Prop
-  | .load stored | .remove stored | .create stored => P stored
-  | .update stored updated => P stored ∧ P updated
-
-instance _root_.SenecaAccess.EntityOperation.decidableForall {P : Query → Prop}
-    [DecidablePred P] (operation : EntityOperation) : Decidable (operation.Forall P) := by
-  cases operation <;> unfold EntityOperation.Forall <;> infer_instance
-
-theorem _root_.SenecaAccess.EntityOperation.Forall.mono {P Q : Query → Prop}
-    {operation : EntityOperation} (himp : ∀ e, P e → Q e) (h : operation.Forall P) :
-    operation.Forall Q := by
-  cases operation with
-  | load _ | remove _ | create _ => exact himp _ h
-  | update _ _ => exact ⟨himp _ h.1, himp _ h.2⟩
-
-theorem _root_.SenecaAccess.EntityOperation.Forall.iff {P Q : Query → Prop}
-    {operation : EntityOperation} (hiff : ∀ e, P e ↔ Q e) :
-    operation.Forall P ↔ operation.Forall Q :=
-  ⟨EntityOperation.Forall.mono fun e => (hiff e).mp,
-   EntityOperation.Forall.mono fun e => (hiff e).mpr⟩
-
-theorem _root_.SenecaAccess.EntityOperation.Forall.and {P Q : Query → Prop}
-    {operation : EntityOperation} :
-    operation.Forall (fun e => P e ∧ Q e) ↔ operation.Forall P ∧ operation.Forall Q := by
-  cases operation with
-  | load _ | remove _ | create _ => exact Iff.rfl
-  | update _ _ =>
-    exact ⟨fun ⟨⟨p1, q1⟩, p2, q2⟩ => ⟨⟨p1, p2⟩, q1, q2⟩,
-      fun ⟨⟨p1, p2⟩, q1, q2⟩ => ⟨⟨p1, q1⟩, p2, q2⟩⟩
-
-theorem _root_.SenecaAccess.EntityOperation.Forall.not_of_not {P : Query → Prop}
-    {operation : EntityOperation} (hnot : ∀ e, ¬ P e) : ¬ operation.Forall P := by
-  cases operation with
-  | load _ | remove _ | create _ => exact hnot _
-  | update _ _ => exact fun h => hnot _ h.1
-
 /--
 **What each operation checks, in a context.** A load, a remove and a create
 check one entity. An update checks the stored entity with the policies in
@@ -853,10 +816,8 @@ instance decidableAllowsOperationIn (dir : Directory) (kinds : Kinds) (owned : A
 in a context is allowed by the policy that applies to the user. -/
 theorem AllowsOperationIn.applies
     (h : dir.AllowsOperationIn kinds owned user context entityKind message acting operation) :
-    (dir.applies owned user).AllowsOperation message acting operation := by
-  cases operation with
-  | load _ | remove _ | create _ => exact AllowsEntityIn.applies h
-  | update _ _ => exact ⟨AllowsEntityIn.applies h.1, AllowsEntityIn.applies h.2⟩
+    (dir.applies owned user).AllowsOperation message acting operation :=
+  EntityOperation.Forall.mono (fun _ => AllowsEntityIn.applies) h
 
 /--
 **A list, in a context.** Each entity is checked as a load, with the
