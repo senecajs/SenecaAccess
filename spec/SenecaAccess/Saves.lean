@@ -1915,10 +1915,10 @@ theorem AllowsSave.kept_or_above {name : String} (hnot : name ∉ entityKind.car
       (dir.toStore kinds who.user context entityKind (.update stored sent))
   · exact .inr (h.heldIn_above_of_moves hnot hchosen hmoves)
   refine .inl ⟨fun field hfield => ?_, fun field hfield => ?_⟩
-  · apply Classical.byContradiction
+  · apply Decidable.byContradiction
     intro hne
     exact hrenames ⟨field, hfield, fun hsame => hne hsame.symm⟩
-  · apply Classical.byContradiction
+  · apply Decidable.byContradiction
     intro hne
     exact hmoves ⟨field, hfield, fun hsame => hne hsame.symm⟩
 

@@ -277,21 +277,11 @@ cannot, together. -/
 theorem definable_congr {first second : Policy}
     (hkeys : first.patterns.map Pattern.keys = second.patterns.map Pattern.keys) :
     first.Definable ↔ second.Definable := by
-  have hnot : ∀ {one other : Policy},
-      one.patterns.map Pattern.keys = other.patterns.map Pattern.keys →
-        ¬ one.Definable → ¬ other.Definable := by
-    intro one other hsame hone hother
-    cases hdefine : one.define with
-    | ok given => exact hone (define_eq_ok_iff.mp hdefine).1
-    | error raised =>
-      have hraised := (define_error_congr hsame).mp hdefine
-      rw [define_of_definable hother] at hraised
-      cases hraised
-  constructor
-  · intro hfirst
-    exact Classical.byContradiction fun hsecond => hnot hkeys.symm hsecond hfirst
-  · intro hsecond
-    exact Classical.byContradiction fun hfirst => hnot hkeys hfirst hsecond
+  have hflat : first.keys = second.keys := by simp only [keys, List.flatMap_def, hkeys]
+  have hnodup : first.KeyedOnce ↔ second.KeyedOnce :=
+    (List.forall_mem_map (P := List.Nodup) (f := Pattern.keys)).symm.trans
+      (by rw [hkeys]; exact List.forall_mem_map)
+  exact and_congr (by simp only [WellFormed, hflat]) hnodup
 
 end Policy
 

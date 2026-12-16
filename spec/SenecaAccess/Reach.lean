@@ -421,7 +421,7 @@ theorem mem_grow {found : List (Actor × Scope)} {pair : Actor × Scope} :
 theorem closed_of_length_grow_eq {found : List (Actor × Scope)}
     (hsame : (dir.grow user found).length = found.length) : dir.Closed user found := by
   intro from_ hfrom to hto
-  apply Classical.byContradiction
+  apply Decidable.byContradiction
   intro hout
   have hlonger : found.length < (dir.grow user found).length :=
     length_lt_addNew (List.mem_flatMap.mpr ⟨from_, hfrom, hto⟩) hout
@@ -436,7 +436,7 @@ theorem closed_closure : ∀ (fuel : Nat) {found : List (Actor × Scope)},
   | 0, found, hnodup, hsub, hfull => by
     intro from_ hfrom to hto
     show to ∈ found
-    apply Classical.byContradiction
+    apply Decidable.byContradiction
     intro hout
     have hlonger : (to :: found).length ≤ (dir.candidates user).length :=
       List.Nodup.length_le_of_subset (List.nodup_cons.mpr ⟨hout, hnodup⟩)

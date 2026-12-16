@@ -540,12 +540,12 @@ theorem plan_eq_none_iff :
       ∃ clause ∈ clauses, ∀ index ∈ keys.indexes, keys.canServe index clause = false := by
   constructor
   · intro hnone
-    apply Classical.byContradiction
+    apply Decidable.byContradiction
     intro hno
     have hall : ∀ clause ∈ clauses, ∃ index ∈ keys.indexes,
         keys.canServe index clause = true := by
       intro clause hmem
-      apply Classical.byContradiction
+      apply Decidable.byContradiction
       intro hnot
       refine hno ⟨clause, hmem, fun index hindex => ?_⟩
       cases hserve : keys.canServe index clause with
