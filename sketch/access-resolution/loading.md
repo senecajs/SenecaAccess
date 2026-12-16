@@ -19,10 +19,11 @@ force, and the costs of [dynamodb.md](dynamodb.md). Where the step that
 waits can sit in Seneca is the subject of
 [interception.md](interception.md).
 
-**Rulings of 2026-12-11, 2026-12-14 and 2026-12-15.** The maintainer ruled
-on five of this page's questions on 2026-12-11, and [section
-9](#9-questions-this-raises) marks them. A ruling of 2026-12-14 adds to the
-third point, and one of 2026-12-15 takes the place of a part of it.
+**Rulings of 2026-12-11, 2026-12-14, 2026-12-15 and 2026-12-16.** The
+maintainer ruled on five of this page's questions on 2026-12-11, and on the
+other three on 2026-12-16. [Section 9](#9-questions-this-raises) marks them.
+A ruling of 2026-12-14 adds to the third point, and one of 2026-12-15 takes
+the place of a part of it.
 
 - The gateway stamps each request with two numbers, the version of the
   user's reach and one policy number (question 2).
@@ -39,8 +40,16 @@ third point, and one of 2026-12-15 takes the place of a part of it.
   nothing.
 - A stored policy that cannot be defined when it is loaded leaves its actor
   with no policy, and a bound that cannot be defined refuses (question 5).
-- The kept copy of a reach holds memberships alone. The scope and the
-  policy of each actor are read from the actors' records (question 8).
+- The kept copy of a reach holds memberships alone. The scope and the policy
+  of each actor are read from the actors' records (question 8).
+- A version of a stored policy is fixed once it is written. A change writes
+  a new version and moves the head of the policy (question 1, 2026-12-16).
+- The plugin writes the kept copy of a reach, in its own actions that write
+  a membership. The actions that write an actor's record raise the policy
+  number in the same way, and a change of membership is recorded before it
+  starts (question 6, 2026-12-16).
+- The policy number is one number for the installation, kept in several
+  copies where the rate of requests needs it (question 7, 2026-12-16).
 
 Nine other rulings bear on this page. The rule of contexts.md is the rule
 for contexts. Bounds are wanted, all three sorts. A policy is refused when
@@ -667,10 +676,15 @@ The second has the reach and its kept copy (`Directory.HeldIn`,
 
 ## 9. Questions this raises
 
-These add to the questions of [README.md](README.md). Five are ruled, on
-2026-12-11: 2, 3, 4, 5 and 8. The other three are open.
+These add to the questions of [README.md](README.md). All eight are ruled:
+2, 3, 4, 5 and 8 on 2026-12-11, and 1, 6 and 7 on 2026-12-16.
 
-1. **Is a version of a stored policy fixed once written?** Proposed: yes.
+1. **Is a version of a stored policy fixed once written?** Ruled, on
+   2026-12-16: yes. A change writes a new version and moves the head of the
+   policy. A prepared policy that is kept under the policy's id and version
+   is then never out of date, and only the head has to be known to be
+   current. The other choice was a stored policy that is changed where it
+   stands, with no versions.
 2. **Does the gateway stamp each request with the two numbers?** Ruled: yes.
    It costs one small read for each request, and it lets a service know
    whether what it keeps is current. The gateway reads the numbers and no
@@ -695,14 +709,18 @@ These add to the questions of [README.md](README.md). Five are ruled, on
    bound that cannot be defined refuses instead, since a bound takes away.
    The other choice was to refuse every request of every user who holds the
    policy.
-6. **Who writes the kept copy of a reach?** Proposed: the plugin, in the
-   actions that write a membership, so that the application cannot forget.
-   The actions that write an actor's record raise the policy number in the
-   same way. A change of membership is recorded before it starts, so that
-   another process finishes one that stops part way.
-7. **Is the policy number one number?** Proposed: yes, kept in several
-   copies where the rate of requests needs it. The other choice is a number
-   for each organisation, which a request with an empty context cannot use.
+6. **Who writes the kept copy of a reach?** Ruled, on 2026-12-16: the
+   plugin, in its own actions that write a membership, so that the
+   application cannot forget. The actions that write an actor's record raise
+   the policy number in the same way. A change of membership is recorded
+   before it starts, so that another process finishes one that stops part
+   way. The other choices were the application, which calls the plugin to
+   work the copies out again, and no stored copy at all.
+7. **Is the policy number one number?** Ruled, on 2026-12-16: yes, one for
+   the installation, kept in several copies where the rate of requests needs
+   it. A change anywhere makes every service read again the heads and the
+   records that it keeps. The other choice was a number for each
+   organisation, which a request with an empty context cannot use.
 8. **Does the reach copy what an actor's record holds?** Ruled: no. It
    copies memberships alone. The scope and the policy of each actor are read
    from the actors' records, which are kept under the policy number. A

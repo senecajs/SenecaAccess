@@ -62,11 +62,10 @@ save. A field that names any other policy holds none. The actor of such a
 record then owns the policy that grants nothing (`Kinds.storedBy`), and a
 bound that is so named is the policy that grants nothing, which refuses
 (`Kinds.boundBy`). The statement's words are of a policy which the record's
-fields from above do not give. That a bound which is named, and under
-which nothing is stored, refuses as well is this specification's reading.
-The records are given as a function of the actor, which gives the kind of
-entity that the record is, and the record. Nothing here counts what is
-read.
+fields from above do not give. Statement 82 rules the same of a bound which
+is named, and under which nothing is stored: it refuses. The records are
+given as a function of the actor, which gives the kind of entity that the
+record is, and the record. Nothing here counts what is read.
 
 **An update is of the stored entity.** An update gives the entity as the
 store holds it, and the entity that the client would make of it. The entity
@@ -116,26 +115,25 @@ entity. And the entity as it will be stored is not the record of no actor.
 No other policy is asked, and neither is a guard list or a bound (statements
 61 and 66), nor "within".
 
-Five things there are this specification's own reading, which no ruling
-gives. The save keeps the other three conditions on what is stored that the
-save of a user has: statements 42, 48 and 64 say what a record may name,
-statement 56 has the plugin refuse to save the record of no actor, and the
-condition on an update is kept for the reason that it has for a user. Only a
-new entity is filled from the context: statement 39 has a new entity filled
-so for a user, and that an update is not filled so, by a user or by the
-system, is this specification's own. The request carries no user, so no
-acting user is among what fills a new entity. A save with no context has the
-empty context. And the context fills, and is asked nothing else, so a value
-that the system gives need not lie within it: statement 61 has the system's
-own request read no "within", and statement 66 has the save filled from its
-context.
+Five things there go beyond the words of statement 66, and statements 77,
+78, 79 and 81 rule each as it is here. The save keeps the other three
+conditions on what is stored that the save of a user has (statement 77):
+statements 42, 48 and 64 say what a record may name, statement 56 has the
+plugin refuse to save the record of no actor, and an update is of the stored
+entity. Only a new entity is filled from the context, for a user and for the
+system alike (statements 39 and 78). The request carries no user, so no
+acting user is among what fills a new entity, and a save with no context has
+the empty context (statement 81). And the context fills, and is asked
+nothing else, so a value that the system gives need not lie within it
+(statements 61, 66 and 79).
 
 A save is one of three by where it comes from (`Directory.AllowsSaveFrom`):
 one that carries an identification, the system's own, and one with no
 identification that arrived from outside, which is refused. The system's own
 save of a membership (`Directory.AllowsSystemMembershipSave`) keeps the
-condition that the save of a membership has, which is this specification's
-own reading as well.
+condition that the save of a membership has. Statement 77 has what may be
+stored the same for every save, which this specification reads of a
+membership too.
 
 **What is proved.**
 
@@ -1312,7 +1310,7 @@ def fillFrom (dir : Directory) (user : Actor) (context : Scope) (entityKind : En
 **The entity as it will be stored.** A new entity is filled from the
 context (statement 39), and each saved entity is then filled from the
 records of the actors that its ownership fields name (statement 37). An
-update is not filled from the context.
+update is not filled from the context (statement 78).
 -/
 def toStore (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
     (entityKind : EntityKind) : Save → Query
@@ -2808,12 +2806,11 @@ variable {key : Key} {copy : List (Actor × Actor)} {save : Save} {origin : Orig
 `sketch/access-resolution/plan.md`, section 1, has the save filled from the
 records as any save is, and from its context where it has one. Here a new
 entity is filled from the completed context, and each saved entity is then
-filled from the records of the actors that its ownership fields name. Three
-things are this specification's own reading. Only a new entity is filled
-from the context: statement 39 has a new entity filled so for a user, and
-that an update is not filled so is this specification's own. The system's
-own request carries no acting user, so none is added to what a new entity is
-filled from. And a save with no context has the empty context.
+filled from the records of the actors that its ownership fields name. Only a
+new entity is filled from the context (statement 78). The system's own
+request carries no acting user, so none is added to what a new entity is
+filled from, and a save with no context has the empty context (statement
+81).
 -/
 def systemToStore (dir : Directory) (kinds : Kinds) (context : Scope)
     (entityKind : EntityKind) : Save → Query
@@ -2859,12 +2856,11 @@ configuration gives the system allows the operation on it (statement 66). An
 update is of the stored entity. And the entity as it will be stored is not
 the record of no actor. No policy of an actor is asked, and neither is the
 guard list or a bound (statements 61 and 66), nor the placing of a record's
-writes from above. "Within" is not asked either. Statement 61 has the
-system's own request read none. That it stays so where statement 66 has the
-save filled from its context is this specification's own reading. Statement
-66 names the first condition and the third. That the system's own save keeps
-the other three, which the save of a user has, is this specification's own
-reading as well.
+writes from above. "Within" is not asked either: statement 61 has the
+system's own request read none, and statement 79 has the context of the save
+fill and ask nothing. Statement 66 names the first condition and the third,
+and statement 77 has the system's own save keep the other three, which the
+save of a user has.
 -/
 def AllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : Limits)
     (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
@@ -3040,8 +3036,8 @@ Take a save by the system whose entity as it will be stored is complete,
 names only stored policies that lie above it and is not the record of no
 actor, and that, where it is an update, is of the stored entity. It is
 allowed exactly where the policy that the configuration gives the system
-allows the operation on that entity. That is how this specification reads
-the sentence of statement 66 that the system policy alone decides.
+allows the operation on that entity. So the sentence of statement 66 that
+the system policy alone decides is of who may save, as statement 77 has it.
 -/
 theorem allowsSystemSave_iff_systemAllows
     (hcomplete : dir.Complete kinds entityKind
@@ -3279,8 +3275,8 @@ theorem AllowsSaveFrom.not_starRecord
 stored carries the ownership fields of the actor that gains the member, and
 the save is allowed as the system's own save of any entity is. The actor is
 given, as for the save of a membership by a user. Statement 66 does not
-speak of a membership: that the system's own save of one keeps this
-condition is this specification's own reading.
+speak of a membership. Statement 77 has what may be stored the same for
+every save, which this specification reads of a membership too.
 -/
 def AllowsSystemMembershipSave (dir : Directory) (kinds : Kinds) (limits : Limits)
     (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)

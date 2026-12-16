@@ -5,9 +5,9 @@ on it. It adds detail to [plan.md](plan.md) sections 6 and 7, on a point the
 maintainer raised: the plan has to run on DynamoDB, with every list answered
 from keys and indexes, and no scan of a table. It writes no Lean.
 
-**Rulings of 2026-12-11 and 2026-12-14.** The maintainer ruled on four of
-this page's questions, and [section 14](#14-questions-this-raises) marks
-them.
+**Rulings of 2026-12-11, 2026-12-14 and 2026-12-16.** The maintainer ruled
+on seven of this page's questions, and [section
+14](#14-questions-this-raises) marks them.
 
 - A list that cannot be planned as Queries on declared keys is refused
   before anything is read. The caller is told that it cannot be answered,
@@ -20,6 +20,18 @@ them.
   (question 2, 2026-12-14).
 - The plugin writes a helper attribute where the configuration declares one
   for a kind of entity (question 7, 2026-12-14).
+- A list may be as out of date as the index that it is read from, and parity
+  is stated against what the index shows. A setting, for a kind of entity
+  that needs it, reads each item again from the table before it is checked
+  (question 4, 2026-12-16).
+- The configuration may declare an attribute required for a kind of entity,
+  and the plugin refuses a save that lacks it. An index whose key holds the
+  attribute can then serve a list that does not test it, once every stored
+  item has been checked to carry it (question 8, 2026-12-16).
+- The cursor is sealed: encrypted under a key of the service, and tied to
+  the user's id and to a digest of the query and of the plan. One that does
+  not fit the request it comes back with is refused (question 9,
+  2026-12-16).
 
 Three rulings of 2026-12-14 on the plan's own questions bear on this page
 as well. A store that reads by key declares its keys and indexes, with the
@@ -383,9 +395,9 @@ the index catches up.
   more for each item of 4 KB or less. An entity that the index has not yet
   received is still missed.
 
-Proposed: the first, with the second as a setting for a kind of entity that
-needs it. A load by id, and every write, go to the table and are not
-affected.
+Ruled, on 2026-12-16: the first, with the second as a setting for a kind of
+entity that needs it. A load by id, and every write, go to the table and are
+not affected.
 
 ## 8. One entity
 
@@ -595,8 +607,9 @@ below assume 0.15 KB for each actor in a reach.
 - **The policy number is a hot key.** Every request reads it. It is raised
   by UpdateItem's `ADD`, which adds to a stored number in one step. One key
   takes about 3,000 read units a second, which is about 3,000 such requests
-  a second. Proposed, as question 7 of loading.md has it: above that rate
-  the number is kept in several copies. A request reads one copy, and a
+  a second. Ruled, on 2026-12-16, with question 7 of loading.md: the number
+  is kept in several copies where the rate of requests needs it. That is
+  above the rate just given. Still proposed: a request reads one copy, and a
   writer raises them all. Two copies can stand at the same number for
   different changes. So a stamp says which copy it was read from, and a
   service compares it only with what it keeps for that copy. The change is
@@ -674,8 +687,9 @@ not apply IAM, so this was not run.
 
 ## 14. Questions this raises
 
-These add to the questions of [README.md](README.md). Four are ruled: 1
-and 3 on 2026-12-11, and 2 and 7 on 2026-12-14. The other five are open.
+These add to the questions of [README.md](README.md). Seven are ruled: 1 and
+3 on 2026-12-11, 2 and 7 on 2026-12-14, and 4, 8 and 9 on 2026-12-16. The
+other two are open: 5 and 6.
 
 1. **Is a list that cannot be keyed refused?** Ruled: yes, before the store
    is read. The caller is told that the list cannot be answered, and the
@@ -692,8 +706,12 @@ and 3 on 2026-12-11, and 2 and 7 on 2026-12-14. The other five are open.
    and returns a cursor, so a page may be short or empty without being the
    end. The end of a list is a reply with no cursor, and a number of rows to
    skip is refused on this store.
-4. **May a list be as out of date as an index?** Proposed: yes by default,
-   with a second read from the table as a setting.
+4. **May a list be as out of date as an index?** Ruled, on 2026-12-16: yes.
+   A list is as fresh as its index, and parity is stated against what the
+   index shows. A setting, for a kind of entity that needs it, reads each
+   item again from the table before it is checked, at one read unit more for
+   each item. The other choices were to read every item again always, and to
+   accept the index with no setting.
 5. **Is seneca-dynamo-store changed, or is a new store written?** Proposed:
    a new interface for planned reads, which that store then implements.
 6. **One table for each kind of entity, or one for all?** Proposed: one for
@@ -702,11 +720,20 @@ and 3 on 2026-12-11, and 2 and 7 on 2026-12-14. The other five are open.
    the plan's question 17: yes, where the configuration declares one for a
    kind of entity. Each costs an index, and the writes to it on each save
    that changes it.
-8. **May the plugin require an attribute on every entity of a kind?**
-   Proposed: yes, where an index sorts by it. Otherwise that index cannot
-   serve a list soundly. The attribute counts for a plan once every stored
-   item has been checked to carry it.
-9. **Is the cursor sealed?** Proposed: yes. It can hold the key of an entity
-   that the caller may not see. It is tied to the user, the query and the
-   plan. It marks the place before which every item has been dealt with.
-   That is the last item read only where nothing returned is left over.
+8. **May the plugin require an attribute on every entity of a kind?** Ruled,
+   on 2026-12-16: yes, where the configuration declares it. The plugin
+   refuses a save that lacks the attribute. An index whose key holds it can
+   then serve a list that does not test it. The attribute counts for a plan
+   only once every stored item has been checked to carry it. The other
+   choice was to require nothing, so that an index serves a clause only
+   where the clause fixes every key attribute of the index.
+9. **Is the cursor sealed?** Ruled, on 2026-12-16: yes. It is encrypted
+   under a key of the service, and tied to the user's id and to a digest of
+   the query and of the plan. A cursor that does not fit the request it
+   comes back with is refused, and the caller starts the list again. A
+   caller learns no key from it, and a change of policy between two pages
+   cannot point a place into another plan. The other choices were a cursor
+   that is signed and can be read, and the store's own place as it is. Still
+   proposed: the cursor marks the place before which every item has been
+   dealt with. That is the last item read only where nothing returned is
+   left over.

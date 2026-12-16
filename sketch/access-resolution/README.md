@@ -1,7 +1,7 @@
 # Resolving access quickly, and keeping to the specification
 
-Working papers. The maintainer ruled on 47 of their 64 questions, on
-2026-12-11, 2026-12-12 and 2026-12-14, and each question says whether it is
+Working papers. The maintainer ruled on 54 of their 64 questions, between
+2026-12-11 and 2026-12-16, and each question says whether it is
 ruled. What is ruled is adopted. The rest is proposed, and nothing of it is
 adopted. The specification under [spec/](../../spec/README.md) takes six
 things from these papers. One is the principle that they serve, [The plain
@@ -34,13 +34,15 @@ operation context adds policies, the loading and building of a policy need
 to be set out, and the plan has to run on DynamoDB with no scan of a table.
 The last five pages of the table take those up.
 
-On 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15 the maintainer ruled
-on 48 of the 64 questions, and on sixteen points that the Lean raised.
-Three rulings went against what these papers proposed: Seneca's core is not
-changed, all three sorts of bound are wanted, and a message that names no
-entity is checked by the rule itself. Each page opens with the rulings that
-bear on it, and [plan.md section 1](plan.md#1-what-was-set-out) has them
-all, as its statements 15 to 70.
+On 2026-12-11, 2026-12-12, 2026-12-14, 2026-12-15 and 2026-12-16 the
+maintainer ruled on 54 of the 64 questions, on sixteen points that the Lean
+raised, and on six readings that the Lean had made on its own. Three rulings
+went against what these papers proposed: Seneca's core is not changed, all
+three sorts of bound are wanted, and a message that names no entity is
+checked by the rule itself. Each page opens with the rulings that bear on
+it, and [plan.md section 1](plan.md#1-what-was-set-out) has them all, as its
+statements 15 to 82. The ten questions that are still open are for the
+plugin and the stores, and no step of the Lean waits on them.
 
 | Page | What it holds |
 |---|---|
@@ -55,20 +57,20 @@ all, as its statements 15 to 70.
 | [dynamodb.md](dynamodb.md) | What DynamoDB can do, a rule for planning every list on keys, the eleven requests planned with their cost, and what the store for DynamoDB lacks |
 
 The Lean is written in the nine steps of [plan.md section
-8](plan.md#8-the-lean-in-order). A step starts once the questions that it
-waits on are ruled, and that section says which those are. The first step
-is done, in four parts: `Policy.define` refuses a policy with a pattern
-that gives one key twice, a stored policy is built for an acting user,
-whose id it may leave open (`StoredPolicy.build`), a policy is asked of
-patrun routers, which is the prepared policy
-(`Policy.allows_iff_collect`), and the reach of a user gives the policy
-that applies (`Directory.reach`, `Directory.applies`). The second step is
-done as well, in four parts: the operation context with the policies in
-force, the pinned policy, bounds, and saves. Six rulings of 2026-12-15 are
-not in the Lean yet. Four change what the first three parts state, and two
-are of writes: plan.md section 8 names them. The third, fourth and fifth
-steps are done too: what an answer depends on, the store with its
-conditions, and the policy's condition.
+8](plan.md#8-the-lean-in-order). It states what is allowed, what a list is,
+and the hypothesis under which a faster method gives the same answer. No
+step waits on a question that is still open. The first step is done, in four
+parts: `Policy.define` refuses a policy with a pattern that gives one key
+twice, a stored policy is built for an acting user, whose id it may leave
+open (`StoredPolicy.build`), a policy is asked of patrun routers, which is
+the prepared policy (`Policy.allows_iff_collect`), and the reach of a user
+gives the policy that applies (`Directory.reach`, `Directory.applies`). The
+second step is done as well, in four parts: the operation context with the
+policies in force, the pinned policy, bounds, and saves. Six rulings of
+2026-12-15 changed what those parts state, and the Lean has each of them:
+plan.md section 8 names them. The third, fourth and fifth steps are done
+too: what an answer depends on, the store with its conditions, and the
+policy's condition.
 
 ## The plan in short
 
@@ -324,7 +326,7 @@ adds](#questions-added-by-the-reply) follow the list.
 ## Questions added by the reply
 
 Each page ends with its own questions. Each question there says whether it
-is ruled, and gives the ruling or what the page proposes. Twenty-six of
+is ruled, and gives the ruling or what the page proposes. Thirty-two of
 the 38 are ruled. In short, by each page's own numbers:
 
 - **[interception.md](interception.md#9-questions-this-raises), seven.**
@@ -349,22 +351,22 @@ the 38 are ruled. In short, by each page's own numbers:
   (12) Does an entity carry every kind of where it lies? (13) May a stored
   pattern name a system value of a kind? (14) Who may write a stored policy,
   and which may an actor own?
-- **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: 2 to
-  5 and 8. (1) Is a version of a stored policy fixed once written? (2) Does
-  the gateway stamp each request with the two numbers? (3) Does a change
-  take effect at the next request, and not at the next check? (4) May a
-  stored policy leave the acting user's id open? (5) What becomes of a
-  stored policy that cannot be defined when it is loaded? (6) Who writes
-  the kept copy of a reach? (7) Is the policy number one number? (8) Does
-  the reach copy what an actor's record holds?
+- **[loading.md](loading.md#9-questions-this-raises), eight.** Ruled: all
+  eight, of which 1, 6 and 7 on 2026-12-16. (1) Is a version of a stored
+  policy fixed once written? (2) Does the gateway stamp each request with
+  the two numbers? (3) Does a change take effect at the next request, and
+  not at the next check? (4) May a stored policy leave the acting user's id
+  open? (5) What becomes of a stored policy that cannot be defined when it
+  is loaded? (6) Who writes the kept copy of a reach? (7) Is the policy
+  number one number? (8) Does the reach copy what an actor's record holds?
 - **[dynamodb.md](dynamodb.md#14-questions-this-raises), nine.** Ruled: 1
-  and 3, and 2 and 7 on 2026-12-14. (1) Is a list that cannot be keyed
-  refused? (2) Is a filtered read allowed, and within what budget? (3) May a
-  page be short? (4) May a list be as out of date as an index? (5) Is
-  seneca-dynamo-store changed, or is a new store written? (6) One table for
-  each kind of entity, or one for all? (7) Does the plugin write helper
-  attributes? (8) May the plugin require an attribute on every entity of a
-  kind? (9) Is the cursor sealed?
+  and 3, 2 and 7 on 2026-12-14, and 4, 8 and 9 on 2026-12-16. Open: 5 and 6.
+  (1) Is a list that cannot be keyed refused? (2) Is a filtered read
+  allowed, and within what budget? (3) May a page be short? (4) May a list
+  be as out of date as an index? (5) Is seneca-dynamo-store changed, or is a
+  new store written? (6) One table for each kind of entity, or one for all?
+  (7) Does the plugin write helper attributes? (8) May the plugin require an
+  attribute on every entity of a kind? (9) Is the cursor sealed?
 
 ## Sessions
 
@@ -372,5 +374,5 @@ the 38 are ruled. In short, by each page's own numbers:
   readings](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
 - [The reply: waiting, contexts, loading and
   DynamoDB](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The rulings of 2026-12-11, 2026-12-12, 2026-12-14 and
-  2026-12-15](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The rulings of 2026-12-11, 2026-12-12, 2026-12-14, 2026-12-15 and
+  2026-12-16](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
