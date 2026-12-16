@@ -2536,11 +2536,11 @@ hold for every one of them.
   paths against the cases this specification checks. Where the two paths
   differ, the plain check is right.
 
-Six faster methods are stated here. The pinned policy of a reach is
+Seven faster methods are stated here. The pinned policy of a reach is
 under [The pinned policy](#the-pinned-policy), beside the rule that it
 answers for: it merges the policies of a reach once, where the plain
 check finds the policies in force for each entity in its turn. The bound
-of a credential is pinned and merged in the same way. The other five
+of a credential is pinned and merged in the same way. Five more
 follow: the prepared policy, a kept copy of a user's reach, an entity
 that is read at the fields which a check asks, a condition that the store
 is sent with the query, and an answer that is given before an entity is
@@ -2562,6 +2562,18 @@ fields](#declared-conditions-and-helper-fields).
 A list may be asked for with a limit, as a count, or page by page. What each
 of those means, and what a store may take of it, is under [Limits, order and
 counts](#limits-order-and-counts).
+
+The seventh is what else a process may keep between requests: the policy of
+each actor, the actors in force, and answers that it has worked out. It is
+stated as conditions under which what is kept answers as a fresh read does
+([Kept copies](#kept-copies)), and the first rule above is proved of it
+under those conditions only. That section says as well what a stamp gives of
+a copy, and what more is asked before copies that hold what a request's
+stamps count meet those conditions. A stamp alone does not give them. In the
+examples there, a request whose numbers are read while a change is under way
+is allowed as the plain check allowed before the change, and the plain check
+refuses it from then on. Another is handled while the user's reach and a
+policy change, and is allowed what the plain check refuses at every moment.
 
 ### The prepared policy
 
@@ -2684,6 +2696,9 @@ By a copy that was made before a membership was removed, a user still
 reaches an organisation that the memberships no longer give her. By the
 copy that the change of a record left short, she does not reach an
 organisation that the memberships give her.
+
+What else a process may keep between requests, and what a stamp gives of a
+copy that is used, is under [Kept copies](#kept-copies).
 
 ### Reading only the fields that a check asks
 
@@ -3721,6 +3736,356 @@ not match. It removes the same two from a store that does not hold bob's
 issue. A remove of one match takes the first of the two, and that actor may
 load none of the five.
 
+### Kept copies
+
+A process that answers many requests may keep what it has read between them:
+the memberships of a user's reach, the policy of each actor, the actors in
+force, and answers that it has worked out. `SenecaAccess/Kept.lean` states
+conditions under which an answer that is worked out from what is kept is the
+answer that a fresh read gives. How a copy is kept, and how it is brought up
+to date, are not stated.
+
+**What a request reads of what is kept.** A fresh read gives the rule a
+directory, the policy that each actor owns, and the limits. What a process
+keeps is given here in the same shape: another directory, other policies and
+other limits. That shape is this specification's own reading.
+
+- **Policies.** A request of a user reads the policies of the actors that
+  the user reaches, alone. Two sets of policies that give each actor of the
+  user's reach the same policy answer alike. That is stated in a context,
+  for an entity and for a message that names no entity
+  (`Directory.allowsEntityIn_congr_owned`,
+  `Directory.allowsMessageIn_congr_owned`). It is stated with the guard list
+  and the bounds, the limits being the same, for an entity, an operation, a
+  list, a message that names no entity and a save
+  (`Directory.allowsEntityBounded_congr_owned`,
+  `Directory.allowsOperationBounded_congr_owned`,
+  `Directory.visibleBounded_congr_owned`,
+  `Directory.allowsMessageBounded_congr_owned`,
+  `Directory.allowsSave_congr_owned`). With the guard list, the two sets ask
+  the same policy of each actor of that reach
+  (`Directory.guarded_congr_owned`). So a kept policy that is out of date
+  changes no answer of a user who does not reach its actor.
+- **Memberships.** By statement 36 of plan.md section 1, the kept copy of a
+  reach holds memberships alone. A copy that covers the reach changes no
+  answer, as [A kept copy of the reach](#a-kept-copy-of-the-reach) has it. A
+  copy that holds the pairs which `Directory.keptCopy` gives of the
+  memberships as they are stored, and no others, covers the reach, whatever
+  the records are (`Directory.covers_of_keptCopy`). That is how this
+  specification reads "equal to a fresh read" of a kept reach. Those pairs
+  are the memberships of every actor that the memberships lead to from the
+  user. The statement lists the memberships of the actors that the user
+  reaches, which can be fewer, and that section says why a copy holds the
+  others.
+- **Policies and memberships together.** What is kept is a fresh read for a
+  user where three things hold (`Directory.FreshFor`). The kept directory
+  gives each actor the scope that the fresh one gives. Its memberships cover
+  the user's reach. And the kept policies give each actor of that reach the
+  policy that the fresh ones give. What is kept then answers as the fresh
+  read does for the acting user. That is stated with the guard list and the
+  bounds, the limits being the same, for an entity, an operation, a list, a
+  message that names no entity and a save
+  (`Directory.allowsEntityBounded_of_kept`,
+  `Directory.allowsOperationBounded_of_kept`,
+  `Directory.visibleBounded_of_kept`,
+  `Directory.allowsMessageBounded_of_kept`, `Directory.allowsSave_of_kept`).
+  The first of the three is asked of every actor. That is this
+  specification's own choice: which records a request reads is not stated.
+- **Bounds.** Of the bounds that the records name, a request on an entity
+  reads those of the places whose bounds apply to the entity
+  (`Directory.entityPlaces`), of the acting user, and of the member of staff
+  who acts as that user, alone. Two sets of limits answer alike where they
+  have the same guard list and give each of those the same bound
+  (`Directory.allowsEntityBounded_congr_bound`): the bounds that apply are
+  then the same (`Directory.boundsFor_congr_bound`). For a message that
+  names no entity the places are those that the completed context gives
+  (`Directory.allowsMessageBounded_congr_bound`). The examples put kept
+  limits with a kept directory and kept policies, for one entity.
+- **The actors in force.** The list of the actors in force for an entity is
+  the same for two requests of a user whose completed contexts give the same
+  pairs of chosen kinds, and whose entities agree on the ownership fields
+  (`Directory.inForce_congr_completed`). For a message that names no entity
+  it is the same where the two contexts, as they are completed for the user,
+  give the same pairs (`Directory.inForceMessage_congr_completed`). Both are
+  stated of one directory. loading.md section 5 proposes that such a list is
+  kept, under the completed context and the entity's ownership fields, with
+  the reach's version and the policy number. That the pairs of chosen kinds
+  are enough of the completed context is this specification's own, and the
+  two numbers are not stated here. loading.md is a working paper beside
+  plan.md.
+- **Entities.** What a request reads of an entity is stated under [Reading
+  only the fields that a check
+  asks](#reading-only-the-fields-that-a-check-asks): two entities that agree
+  there get the same answer (`Directory.allowsEntityBounded_congr_entity`).
+  Nothing more is stated of a kept entity, and when one is current is not
+  stated.
+
+**A version is fixed once it is written.** By statement 73 of plan.md
+section 1, a version of a stored policy is fixed once it is written: a
+change writes a new version and moves the head of the policy.
+`Kept.Versions` is the versions of one policy, each under a number, and its
+head, which is a number where the policy has one. That shape is this
+specification's own reading. What a version holds is left open: a stored
+policy, or what is prepared from one. `Kept.Versions.Fixed` says of two
+states that each version which the earlier holds is in the later under the
+same number, and is the same there. That is how the statement is read here.
+It holds from a state to itself, and from a first state to a third where it
+holds from the first to a second and from the second to the third
+(`Kept.Versions.Fixed.refl`, `Kept.Versions.Fixed.trans`). Where it holds, a
+copy of a version that was taken in the earlier state is what the policy
+currently is in the later one, wherever the head there names that version
+(`Kept.Versions.current`, `Kept.Versions.Fixed.current_eq`). So only the
+head has to be known to be current, as the statement has it. That a write
+leaves every version fixed is a condition: how a version is written is not
+stated.
+
+**Stamps.** By statement 18 of plan.md section 1, the gateway stamps each
+request with the version of the user's reach and one policy number, and a
+kept copy is used only where it is as new as the stamp. The later messages
+of one request use the numbers read at its start, and a kept copy is read
+again after a minute, whatever the numbers say. Statements 74 and 75 bear on
+the numbers. By statement 74 the plugin writes the kept copy of a user's
+reach in its own actions that write a membership, the actions that write an
+actor's record raise the policy number, and another process finishes a
+change of membership that stops part way. By statement 75 the policy number
+is one number for the installation, kept in several copies where the rate of
+requests needs it. This part states none of the three as a rule. It states
+what a stamp gives where an order of writing and of reading is kept. Who
+keeps the order, and how, is not stated.
+
+`Kept.History` is this specification's own model of what is stored under one
+number. Moments are natural numbers. The changes are taken in one order, the
+order in which they are stored, and each write is one of them. At each
+moment what is stored holds the first so many of them
+(`Kept.History.written`), and each change that the number counts is one of
+the first so many (`Kept.History.counted`). What is stored at a moment is
+the state after the changes that it holds (`Kept.History.stored`), and that
+is what a fresh read gives then. A part of what is stored has a history with
+the same counts, and what is stored of the part is the part of what is
+stored (`Kept.History.map`, `Kept.History.stored_map`). So one number may
+count the changes of many things, of which a process keeps some, as the
+policy number of statement 75 does.
+
+loading.md section 5 proposes an order of writing and of reading. It is not
+a ruling, and it is taken here as hypotheses, of which each theorem asks
+only those that it needs. A writer puts the data first and the number last:
+at no moment does the number count further than what is stored holds
+(`Kept.History.DataFirst`). A reader takes the number first and the data
+after, which the first theorem below asks of a copy. The paper has every
+read be up to date. The model has that in what a read gives: what is stored
+at its moment, and the number as it counts then. Two conditions are asked of
+a history beside, and they are this specification's own. What is stored
+holds at a later moment at least as many of the changes as at an earlier
+one, and the number counts at least as far (`Kept.History.NeverBack`,
+`Kept.History.NeverFalls`).
+
+The paper's rule that no write overwrites blindly is not stated, beyond what
+`Kept.Versions.Fixed` says of the versions of a policy. In the model each
+write is one more change, and what is stored is what a fresh read gives,
+whatever was written. A write that puts old data back is a change like any
+other, and the three conditions above can hold of a history that has one:
+the examples have such a history. So this part states when a copy is what is
+stored. Whether two writers at once leave what each meant to store is not
+stated.
+
+What "as new as the stamp" means is this specification's own reading too,
+and it is read in two ways. A copy that is kept under a number is as new as
+a stamp where that number is no lower than the stamp's. A copy that carries
+its own version, as loading.md has a kept reach do, is as new as a stamp
+where it holds at least the changes that the stamp counts
+(`Kept.History.Holds`).
+
+A process compares numbers, and the theorems compare what the numbers count.
+`Kept.History.Rises` says of a number, given as it stands at each moment,
+that it rises with what it counts: from a moment to a later one, where it
+counts further at the later, it is higher there. That is this
+specification's own reading of a number that each change raises, as
+loading.md has a writer raise the policy number. A number that rises so, and
+never falls in what it counts, counts no less at a moment where it stands no
+lower (`Kept.History.Rises.counted_le`). Where the number is kept in several
+copies, a history is of one of them. Nothing is stated of a stamp that was
+read from one copy and a number that was read from another.
+
+- A copy that is kept under a number which was read no later than its data
+  holds every change that a stamp counts, where that number counts no less
+  than the stamp's, the data is written first and what is stored never goes
+  back (`Kept.History.holds_of_numbered`).
+- What holds every change that the number counts at one moment holds every
+  change that it counted at any earlier moment, where the number never falls
+  (`Kept.History.Holds.earlier`). So, where the number never falls, a change
+  that it counted at any moment up to the reading of a request's numbers is
+  held by each copy that holds every change which the request's stamp
+  counts. A copy that carries its own version and is as new as the stamp is
+  such a copy. By the first, so is a copy that is as new as the stamp and is
+  kept under a number which was read no later than its data, where the
+  number rises with what it counts as well, the data is written first and
+  what is stored never goes back. That is how this specification reads "a
+  change takes effect at the next request".
+- A copy that holds every change which a stamp counts is what a fresh read
+  gives when the copy is used, where nothing changes beyond what the stamp
+  counts, up to the use (`Kept.History.stored_eq_of_holds`). Nothing changes
+  so where the state is the same after every number of changes from what the
+  stamp counts to what is stored at the use (`Kept.History.Unchanged`). The
+  theorem asks as well that what is stored never goes back, and that the use
+  is no earlier than the read of the copy.
+- Such a copy is what a fresh read gives at some moment from the reading of
+  the numbers to its use, where no change is under way when the numbers are
+  read (`Kept.History.exists_stored_eq_of_holds`): nothing changes beyond
+  what the stamp counts, up to that moment. The theorem asks as well that
+  what is stored never goes back, that the use is no earlier than the read
+  of the copy, and that it is no earlier than the reading of the numbers.
+- A copy that was read no longer before its use than a greatest age holds
+  every change that was stored that long before the use, where what is
+  stored never goes back (`Kept.History.written_le_of_age`). The minute of
+  the statement is here a number of moments, which is this specification's
+  own reading.
+
+A copy that is used is not always what a fresh read gives when the numbers
+are read. Where a change is under way then, written and not yet counted, a
+copy that is as new as the stamp can be the state before the change, which
+no fresh read gives from that moment on. And a copy that was read later can
+hold a change that was made after the numbers were read. The examples have
+both.
+
+The model does not say when the number comes to count a change that is
+written. The examples have a writer that stops between the data and the
+number. The number never counts the change, and a copy from before it is as
+new as a stamp long after. The greatest age is what bounds the use of such a
+copy. Statement 74 has another process finish a change of membership that
+stops part way, and no such process is stated here. How long a stamp is good
+for is not stated either.
+
+**From a stamp to an answer.** `Kept.Records` is what the records of the
+actors give a check: the scope of each actor, and the policy that each owns.
+Take a history of the stored copy of a user's reach, under its version, and
+a history of the records, under the policy number. A process keeps a copy of
+the reach, and for each actor what the records gave at the moment when it
+read them. Each of the two numbers of a stamp is read at a moment. Those
+shapes are this specification's own reading.
+
+The copies are a fresh read for the user, of the moment when they are used,
+where six things hold (`Kept.freshFor_of_stamped`). The fresh read is the
+scopes and the policies that the records give at that moment, with a list of
+memberships that stands for the memberships as they are stored then.
+
+- What is stored never goes back, in either history.
+- Each copy holds every change that its stamp counts, and was read no later
+  than the use.
+- Nothing of the stored copy of the reach changes beyond what its stamp
+  counts, up to the use.
+- At the use, the stored copy of the reach holds the pairs that
+  `Directory.keptCopy` gives of the memberships, and no others.
+- The scope that the records give each actor does not change beyond what
+  their stamp counts, up to the use.
+- Nor does the policy that the records give each actor of the user's reach.
+
+With the five theorems on what is kept, a request that is answered from the
+copies then gets the answer that the plain check gives on that fresh read,
+the limits being the same. A change of the policy of an actor that the user
+does not reach breaks none of the six, and the examples have one. The fifth
+is asked of every actor, as `Directory.FreshFor` asks the scopes. In the
+examples the record of a user whom alice does not reach is removed while a
+request of hers is handled. The fifth fails, and the copies are not a fresh
+read for her. Her load is answered from them as the plain check answers at
+the use. The part on the reach is stated alone as well: such a copy of a
+reach covers the user's reach in a directory that has those memberships
+(`Kept.covers_of_stamped`).
+
+When the stored copy of a reach holds the pairs of `Directory.keptCopy` is
+not stated. loading.md section 5 proposes that a change of membership writes
+the membership first and the reaches after: between the two, the stored copy
+is behind the memberships. The limits are no part of the theorem: the five
+theorems are stated with the same limits on both sides.
+
+Where the third or the sixth fails, copies that hold what their stamps count
+can answer otherwise than the plain check answers at the use. The examples
+have two requests of alice that show it. In the first, a change that takes
+the policy of a group of hers away is under way when her numbers are read:
+it is written, and the number does not count it yet. Records that were read
+before it hold every change that the stamp counts. A load is allowed from
+them, as the plain check allows it on what was stored before the change. On
+what is stored at any moment from the reading of her numbers, the plain
+check refuses it. The stamp does not count the change, and this
+specification's reading of "a change takes effect at the next request"
+speaks only of a change that the number counts when a request's numbers are
+read. In the second, she leaves a group, and the group is then given its
+policy, while her request is handled. Both changes are made after her
+numbers are read, so the stamps count neither, and a copy holds what they
+count whenever it is read. The copy of her reach is from before she left,
+and the records are from after the policy was given. A load is allowed from
+the two, and the plain check refuses it on what is stored at every moment.
+The copies of one request are read at different moments, and those two were
+never stored together. Nothing is stated of such a combination. loading.md
+section 5 proposes that a stamp is good for a stated time, after which the
+numbers are read again. No such time is stated here.
+
+**Kept answers.** An answer of one policy may be kept under what the check
+reads. For an entity that is the value of each key that the policy names, in
+the query that is gathered from the request, and whether each record that an
+exclusion of the policy names was passed (`Policy.entityKey`). Two requests
+that are alike in those get the same answer from the policy
+(`Policy.allowsEntity_congr_entityKey`). For a message that names no entity
+it is the value of each key that the policy names (`Policy.messageKey`,
+`Policy.allowsMessage_congr_messageKey`). That an answer is kept so is this
+specification's own reading, which plan.md section 6 proposes. The paper
+keeps an answer under the version of the policy as well: here the policy is
+one policy, and its version is not stated. The answer of the rule in a
+context, with the guard list and the bounds, reads more, and no key is
+stated for it.
+
+`SenecaAccess/KeptExamples.lean` uses the directory of
+`SenecaAccess/ContextExamples.lean` and the limits of
+`SenecaAccess/BoundsExamples.lean`. Kept policies that are out of date for a
+group which alice does not reach answer her as the fresh ones do, and kept
+policies that are out of date for a group which she reaches refuse a load
+that the fresh ones allow. A copy of her reach that was kept from before she
+left a group does not cover her reach, and allows a load that a fresh read
+refuses. A copy that holds the pairs which a fresh read gives is, with the
+first kept policies, a fresh read for her, and gives the list that a fresh
+read gives. Kept limits that are out of date for another organisation answer
+alike for an issue of her project, and refuse a load of that organisation's
+settings which the fresh limits allow. The kept directory, the first kept
+policies and those kept limits, taken together, answer as a fresh read does
+for the issue. Two issues of one project have the same actors in force. A
+second version of a policy leaves the first fixed. A write that overwrites
+the first leaves the head as it was, and the copy that was kept is then not
+what the policy currently is. In one history a change is written at one
+moment and counted at the next. A copy from before it is as new as the stamp
+that is read once the change is written and before it is counted. It is the
+state before the change, which no fresh read gives from then on. A copy that
+was read after the change holds what an earlier stamp counts, and is not
+what was stored when that stamp was read. A copy whose data was read before
+its number is as new as a stamp by that number, and does not hold the change
+that the stamp counts. With the number first, a copy that is read once the
+number counts the change and before it is written is as new as a later
+stamp, and does not hold the change. With a writer that stops before the
+number, a copy from before the change is as new as the stamp of moment 60,
+and is not what is stored then. Within a greatest age of five moments, a
+copy that is used at moment 60 holds the change. In a history of two writes
+the second puts the old data back. The data is written first in it, what is
+stored never goes back and the number never falls, and the old data is
+stored while the number counts two changes. One number for an installation
+rises with what it counts in the history of the one change that is counted a
+moment after it is written. A copy that is kept under it as it stood once it
+counted the change stands no lower than a later stamp, and holds every
+change that the stamp counts. A number that the change does not raise does
+not rise so. In a history of the records, a change gives a group that alice
+does not reach its policy while a request of hers is handled. The copies
+that were read before the change are a fresh read for her when they are
+used, and her request is answered as the plain check answers then. In a
+second, the record of a user whom she does not reach is removed. The copies
+that were read before it are not a fresh read for her, and her load is
+answered from them as the plain check answers at the use. In a third, a
+change that takes the policy of a group of hers away is under way when her
+numbers are read. A load is allowed from records that were read before it,
+and the plain check refuses it from then on. In the last, she leaves a group
+and the group is then given its policy. A load is allowed from a copy of her
+reach that is from before the one and records that are from after the other,
+and the plain check refuses it at every moment. Two entities that an answer
+is kept under alike get the same answer. Two that have the same value at
+each key which the policy names, and differ in whether a record was passed,
+get different answers.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -3912,6 +4277,20 @@ load none of the five.
 | **Pages that are read in turn to the end are the list.** Where each place is no earlier than those before it, the pages, joined, are the page from the first place to the last. They are the list where they start at the first place and the last place is the end as well, wherever each of them stops. There are as many pages as places where a page stops. Where each place is past those before it, and no page stops past the number of the entities, there are no more pages than entities | `Listing.flatten_pages`, `Listing.flatten_pages_of_end`, `Listing.length_pages`, `Listing.length_pages_le` |
 | What the store gives of the entities between two places, each checked, is the page, where the store keeps the contract, and the condition is of stored fields and is sound for the check among the entities that the application's query matches | `Store.filter_read_page` |
 | **A remove of every match removes what passes, and leaves the others.** An entity is removed exactly when it is stored, the query matches it and it passes the check of a remove. It is left exactly when it is stored, and the query does not match it or the check refuses it. What is removed and what is left are, together, the stored entities. The same entities are removed from two lists of stored entities that are the same once the matches that the check refuses are taken out of each, and so from a list without those matches. Where the store keeps the contract, and the condition is of stored fields and is sound for the check of a remove among the stored entities that the query matches, the entities that the store gives of those, each checked as a remove, are what is removed | `Listing.mem_removed_iff`, `Listing.mem_kept_iff`, `Listing.removed_append_kept_perm`, `Listing.removed_congr_refused`, `Listing.removed_without_refused`, `Store.filter_read_eq_removed` |
+| **A request reads the policies of the actors that the acting user reaches, alone.** Two sets of policies that give each actor of the user's reach the same policy answer alike: in a context, for an entity and for a message that names no entity, and with the guard list and the bounds, the limits being the same, for an entity, an operation, a list, a message that names no entity and a save. With the guard list they ask the same policy of each actor of that reach | `Directory.allowsEntityIn_congr_owned`, `Directory.allowsMessageIn_congr_owned`, `Directory.allowsEntityBounded_congr_owned`, `Directory.allowsOperationBounded_congr_owned`, `Directory.visibleBounded_congr_owned`, `Directory.allowsMessageBounded_congr_owned`, `Directory.allowsSave_congr_owned`, `Directory.guarded_congr_owned` |
+| A kept copy that holds the pairs which `Directory.keptCopy` gives of the memberships, and no others, covers the user's reach, whatever the records are | `Directory.covers_of_keptCopy` |
+| **What is kept answers as a fresh read does**, with the guard list and the bounds, where it is a fresh read for the acting user and the limits are the same: for an entity, an operation, a list, a message that names no entity and a save. It is a fresh read for a user where the kept directory gives each actor the scope that the fresh one gives, its memberships cover the user's reach, and the kept policies give each actor of that reach the policy that the fresh ones give (`Directory.FreshFor`) | `Directory.allowsEntityBounded_of_kept`, `Directory.allowsOperationBounded_of_kept`, `Directory.visibleBounded_of_kept`, `Directory.allowsMessageBounded_of_kept`, `Directory.allowsSave_of_kept` |
+| Of the bounds that the records name, a request reads those of its places, of the acting user and of the member of staff who acts as that user, alone. Two sets of limits answer alike where they have the same guard list and give each of those the same bound: for an entity, of the places whose bounds apply to it, and for a message that names no entity, of the places that the completed context gives. The bounds that apply are the same for two sets of limits that give the same bound to each of the places, to the acting user and to that member of staff | `Directory.allowsEntityBounded_congr_bound`, `Directory.allowsMessageBounded_congr_bound`, `Directory.boundsFor_congr_bound` |
+| The list of the actors in force for an entity is the same for two requests of a user whose completed contexts give the same pairs of chosen kinds, and whose entities agree on the ownership fields. For a message that names no entity it is the same where the two contexts, as they are completed for the user, give the same pairs | `Directory.inForce_congr_completed`, `Directory.inForceMessage_congr_completed` |
+| **A copy of a version is what the policy currently is, wherever the head names that version**, where every version is fixed from the state that the copy was taken in to the later one: each version of the earlier state is in the later under the same number, and is the same there. Every version is fixed from a state to itself, and from a first state to a third where it is from the first to a second and from the second to the third | `Kept.Versions.Fixed.current_eq`, `Kept.Versions.Fixed.refl`, `Kept.Versions.Fixed.trans` |
+| **A copy that is kept under a number which was read no later than its data holds every change that a stamp counts**, where that number counts no less than the stamp's, the data is written first and what is stored never goes back. What holds every change that the number counts at a moment holds every change that it counted at any earlier moment, where the number never falls | `Kept.History.holds_of_numbered`, `Kept.History.Holds.earlier` |
+| A number that stands no lower at one moment than at another counts no less there, where it rises with what it counts and never falls in what it counts. It rises so where, from a moment to a later one at which it counts further, it is higher at the later (`Kept.History.Rises`) | `Kept.History.Rises.counted_le` |
+| A copy that holds every change which a stamp counts, and that is used no earlier than it was read, is what a fresh read gives at its use, where what is stored never goes back and nothing changes beyond what the stamp counts, up to the use: the state is the same after every number of changes from what the stamp counts to what is stored at the use (`Kept.History.Unchanged`). Where the use is no earlier than the stamp either, and nothing changes beyond what the stamp counts, up to the moment when the stamp is read, the copy is what a fresh read gives at some moment from the stamp to the use | `Kept.History.stored_eq_of_holds`, `Kept.History.exists_stored_eq_of_holds` |
+| What is stored of a part at a moment is the part of what is stored then, where the part has the changes and the number of the whole | `Kept.History.stored_map` |
+| **Copies that hold what their stamps count are a fresh read for a user when they are used**, where what is stored never goes back, each copy was read no later than the use, and three things do not change beyond what their stamps count, up to the use: the stored copy of the reach, the scope that the records give each actor, and the policy that they give each actor of the user's reach. The copies are of the stored copy of the user's reach, and of what the records give each actor. At the use the stored copy of the reach holds the pairs that `Directory.keptCopy` gives of the memberships, and no others. The fresh read is the scopes and the policies that the records give at the use, with those memberships. The part on the reach alone: such a copy covers the user's reach in a directory that has those memberships | `Kept.freshFor_of_stamped`, `Kept.covers_of_stamped` |
+| A copy that was read no longer before its use than a greatest age holds at least the changes that what was stored held at the moment which is earlier than the use by the age, where what is stored never goes back | `Kept.History.written_le_of_age` |
+| Two requests that an answer of a policy is kept under alike get the same answer from the policy: for an entity, with the same value at each key that the policy names, in the query that is gathered from the request, and alike in whether each record that an exclusion names was passed; for a message that names no entity, with the same value at each key that the policy names | `Policy.allowsEntity_congr_entityKey`, `Policy.allowsMessage_congr_messageKey` |
+| Whether what was read at one moment holds every change that the number counts at another can be computed | the `Decidable` instance for `Kept.History.Holds` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. An actor with no stored policy owns the policy that grants nothing. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.ownedByIn_of_none`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -4237,10 +4616,28 @@ anything beyond Lean's three standard axioms: `propext`,
   is the one whose record a check is given. A stored policy is saved as
   any entity is ([Saves](#saves)), and the specification gives it no kind
   of entity of its own.
+  That a version is fixed once it is written is stated as a condition ([Kept
+  copies](#kept-copies)).
 - A prepared policy is stated as routers and as what is asked of them. The
   routers are those of patrun's definition, which are given no globs and
-  no intervals. How long an implementation keeps a prepared policy, under
-  what, and how it is known to be current, are outside this spec.
+  no intervals. How long an implementation keeps a prepared policy is
+  outside this spec. Under what it is kept, and how it is known to be
+  current, are stated only as conditions ([Kept copies](#kept-copies)).
+- What a process may keep between requests is stated as conditions under
+  which it answers as a fresh read does ([Kept copies](#kept-copies)). The
+  moments, the changes and the counts of a history are a model of this
+  specification's own. The order of writing and of reading is a hypothesis,
+  which loading.md section 5 proposes and no ruling has. It is not stated
+  that a writer or a reader keeps that order, that no write overwrites
+  blindly, how a number is stored or read, what a stamp is carried in, how
+  long a stamp is good for, or what the greatest age is. Nothing is stated
+  of a number that is kept in several copies, or of when the stored copy of
+  a reach holds what the memberships give. Where the stored copy of a reach,
+  the scope of an actor or the policy of an actor of the user's reach
+  changes beyond what a request's stamps count, nothing is stated of the
+  copies that the request uses, taken together. Which records a request
+  reads is not stated, and neither is when a kept entity is current. No key
+  is stated under which an answer of the rule in a context is kept.
 - The yes or no answer is fixed by the policy alone: its sets of patterns,
   and where its exclusions sit. It does not depend on the order patterns
   were added in, on the order of a merge, or on which match is the most
@@ -4387,6 +4784,10 @@ are written. So it can be defined where the two policies can
   In `SenecaAccess/LimitedExamples.lean`, thirty-two of the fifty-nine
   examples are proved `by decide`. The other twenty-seven apply a theorem,
   or hold by the definitions.
+  In `SenecaAccess/KeptExamples.lean`, thirty-two of the eighty-two examples
+  are proved `by decide`, and sixteen, which walk the memberships, `by
+  decide +kernel`. The other thirty-four apply a theorem or are proved in
+  full.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -4426,4 +4827,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields. Limits, order and counts](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields. Limits, order and counts. Kept copies](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

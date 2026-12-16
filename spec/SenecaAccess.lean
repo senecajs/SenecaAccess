@@ -25,6 +25,7 @@ import SenecaAccess.Keyed
 import SenecaAccess.Known
 import SenecaAccess.Declared
 import SenecaAccess.Limited
+import SenecaAccess.Kept
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -40,6 +41,7 @@ import SenecaAccess.KeyedExamples
 import SenecaAccess.KnownExamples
 import SenecaAccess.DeclaredExamples
 import SenecaAccess.LimitedExamples
+import SenecaAccess.KeptExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -131,6 +133,10 @@ The modules, in reading order:
 * `SenecaAccess.Limited`: the list that a limit means, a count and the first match, what a
   store may take of them, reading on, a page as the next part of the list, and a remove of
   every match.
+* `SenecaAccess.Kept`: what a process keeps between requests. The policies and the bounds that a
+  request reads, what is kept beside a fresh read, a version that is fixed once it is written, what
+  a copy that is as new as a stamp holds, when copies that hold what their stamps count are a
+  fresh read, and what an answer is kept under.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -163,6 +169,11 @@ The modules, in reading order:
   first match, a store that takes them, a store that gives every entity, a condition that is
   sound and not exact, pages, a page that is cut to a limit, a skip of rows, and a remove of
   every match.
+* `SenecaAccess.KeptExamples`: kept policies and a kept copy of a reach that are out of date, a
+  version that is overwritten, a change that is under way when the numbers are read, the number
+  written first, a writer that stops, a write that puts old data back, one number for an
+  installation, requests that are answered from copies while the records and a reach change, and
+  two entities under one key.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

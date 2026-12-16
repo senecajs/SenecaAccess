@@ -536,18 +536,44 @@ Three smaller points.
   numbers read at its start. That is accepted, by the ruling of 2026-12-11.
 
 To prove, once and for all three ways: where what is kept equals what a
-fresh read would give, every answer is the same. The first way makes that
-condition true as of the moment the gateway read the numbers. The other two
-make it true most of the time, and the specification would say so in those
-words.
+fresh read would give, every answer is the same. The specification states
+that, with which policies and which bounds a request reads
+(`SenecaAccess/Kept.lean`). This paper had the first way make that condition
+true as of the moment the gateway read the numbers. It does not, quite. With
+the order above, a copy that is as new as a stamp, and is kept under a
+number which was read no later than its data, holds every change that the
+stamp's number counts, where the number rises with what it counts and never
+falls in it, and what is stored never goes back
+(`Kept.History.holds_of_numbered`, `Kept.History.Rises.counted_le`). Where
+no change is under way when the numbers are read, such a copy is what a
+fresh read gives at some moment from then to its use, what is stored never
+going back, and the use being no earlier than the read of the copy and no
+earlier than the reading of the numbers
+(`Kept.History.exists_stored_eq_of_holds`). Where a change is under way
+then, with its data written and its number not yet raised, the copy can be
+the state before the change, which a fresh read no longer gives. That is the
+state that the number stood for. The specification's examples have such a
+copy, and a request that is allowed from one as before the change. The
+copies of a request are together a fresh read of the moment of use where
+each holds what its stamp counts and was read no later than the use, what is
+stored never goes back, the stored copy of the reach holds what the
+memberships give, and neither that copy, nor the scope of any actor, nor the
+policy of an actor of the user's reach changes beyond what the stamps count,
+up to the use (`Kept.freshFor_of_stamped`). The specification takes the
+order as hypotheses, and it does not state the rule that no write overwrites
+blindly: in its model a write that puts old data back is a change like any
+other. The other two ways make the condition true most of the time, and the
+specification would say so in those words.
 
 The records of one request are read at different moments: the numbers, then
 perhaps the reach, then perhaps a head. Each record read is a state that did
 exist. The combination may never have: a request can meet a membership as it
 was before one change with a policy as it is after another. The window is
 the life of one request. It is stated here so that nobody assumes otherwise.
-A store that can read several records in one transaction closes the gap
-where a use needs that.
+The specification's examples have such a request: it is allowed, and the
+plain check refuses it on what is stored at every moment
+(`SenecaAccess/KeptExamples.lean`). A store that can read several records in
+one transaction closes the gap where a use needs that.
 
 A stamp that is forged is no worse than an identification that is forged. A
 sender who can write the meta data can already name another user.
@@ -672,7 +698,14 @@ The second has the reach and its kept copy (`Directory.HeldIn`,
    The order of writing and reading, with writes that do not overwrite
    blindly, is stated as the condition under which the first way gives that
    equality. The theorem is about writers that finish. Section 5 says what
-   bounds the harm of one that does not.
+   bounds the harm of one that does not. The step is done
+   (`SenecaAccess/Kept.lean`). The order is a hypothesis there, and what it
+   gives is that a copy which is as new as a stamp holds every change that
+   the stamp counts, under the conditions that section 5 names. That section
+   says where that falls short of the equality. Writes that do not overwrite
+   blindly are not stated there, beyond the versions of a policy
+   (`Kept.Versions.Fixed`). A writer that does not finish is in the
+   examples, with the greatest age (`Kept.History.written_le_of_age`).
 
 ## 9. Questions this raises
 

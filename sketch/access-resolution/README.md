@@ -71,7 +71,7 @@ policies in force, the pinned policy, bounds, and saves. Six rulings of
 plan.md section 8 names them. The third, fourth, fifth and sixth steps are
 done too: what an answer depends on, the store with its conditions, the
 policy's condition, and declared conditions with helper fields. So is the
-seventh: limits, order and counts.
+seventh: limits, order and counts. So is the eighth: kept copies.
 
 ## The plan in short
 
