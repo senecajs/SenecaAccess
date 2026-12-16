@@ -6,9 +6,9 @@ import SenecaAccess.Bounds
 The rule with bounds says whether an operation on an entity is allowed
 (`Directory.AllowsOperationBounded`). It takes the entity as it is given.
 This module says what a save stores, and how the save is checked. It is for
-a request that carries an identification: the system's own saves are not
-stated. A statement that is cited by its number alone is one of
-`sketch/access-resolution/plan.md`, section 1.
+a request that carries an identification, until its last section, which is
+for the system's own save. A statement that is cited by its number alone is
+one of `sketch/access-resolution/plan.md`, section 1.
 
 **An entity carries every kind of where it lies.** The ownership fields of
 an entity name actors: its owners (`Kinds.owners`). On each save the empty
@@ -102,6 +102,40 @@ The save of a membership is allowed when the membership as it will be
 stored carries those fields, and the save is allowed as the save of any
 entity is (`Directory.AllowsMembershipSave`). How a membership names the
 actor is not stated: the actor is given.
+
+**The system's own save** is filled and checked (statement 66). The
+statement has it filled from the records as any save is, and from its
+context where it has one. Here a new entity is filled from the completed
+context, and each saved entity is then filled from the records
+(`Directory.systemToStore`). The save is allowed
+(`Directory.AllowsSystemSave`) when five things hold. The entity as it will
+be stored is complete, which the statement asks. Each of its naming fields
+names a stored policy that lies above it. The policy that the configuration
+gives the system allows the operation on it. An update is of the stored
+entity. And the entity as it will be stored is not the record of no actor.
+No other policy is asked, and neither is a guard list or a bound (statements
+61 and 66), nor "within".
+
+Five things there are this specification's own reading, which no ruling
+gives. The save keeps the other three conditions on what is stored that the
+save of a user has: statements 42, 48 and 64 say what a record may name,
+statement 56 has the plugin refuse to save the record of no actor, and the
+condition on an update is kept for the reason that it has for a user. Only a
+new entity is filled from the context: statement 39 has a new entity filled
+so for a user, and that an update is not filled so, by a user or by the
+system, is this specification's own. The request carries no user, so no
+acting user is among what fills a new entity. A save with no context has the
+empty context. And the context fills, and is asked nothing else, so a value
+that the system gives need not lie within it: statement 61 has the system's
+own request read no "within", and statement 66 has the save filled from its
+context.
+
+A save is one of three by where it comes from (`Directory.AllowsSaveFrom`):
+one that carries an identification, the system's own, and one with no
+identification that arrived from outside, which is refused. The system's own
+save of a membership (`Directory.AllowsSystemMembershipSave`) keeps the
+condition that the save of a membership has, which is this specification's
+own reading as well.
 
 **What is proved.**
 
@@ -231,6 +265,48 @@ actor is not stated: the actor is given.
   saves nothing (`Directory.StarFree.not_allowsSave_of_user_star`). And no
   membership is saved in an actor of that id
   (`Directory.StarFree.not_allowsMembershipSave_of_joined_star`).
+- The system's own save. It stores what the save of a user stores, for a
+  kind of entity that is not configured to fill `user` from the acting user,
+  for any kind where the completed context gives a user, and for every
+  update (`Directory.toStore_eq_systemToStore`,
+  `Directory.toStore_eq_systemToStore_of_user`,
+  `Directory.toStore_update_eq_systemToStore`). Where the completed context
+  is empty, it is filled from the records alone
+  (`Directory.systemToStore_of_completed_nil`). That is so with the empty
+  context (`Directory.systemToStore_nil`), and in a context that is not
+  consistent and gives the kind `user` no id
+  (`Directory.completed_of_not_consistent_of_no_user`). An entity whose
+  other ownership fields name no actor is complete
+  (`Directory.complete_of_owners_nil`). So where the completed context is
+  empty, a new entity of that sort is stored as it was sent
+  (`Directory.systemToStore_create_of_owners_nil`), and its create is
+  allowed exactly where its names lie above it, the policy of the system
+  allows the create, and it is not the record of no actor
+  (`Directory.allowsSystemSave_create_of_owners_nil`). For a kind that is
+  not the record of an actor and has no naming field, that is exactly where
+  the policy of the system allows the create
+  (`Directory.allowsSystemSave_create_iff_systemAllows_of_owners_nil`). The
+  save is refused where what would be stored is not complete, whatever the
+  policy of the system grants
+  (`Directory.not_allowsSystemSave_of_not_complete`). Where the entity as it
+  will be stored meets the four conditions on it, the save is allowed
+  exactly where the policy of the system allows the operation
+  (`Directory.allowsSystemSave_iff_systemAllows`). The save reads no bound
+  and no guard list (`Directory.allowsSystemSave_congr_limits`), and no
+  membership (`Directory.allowsSystemSave_of_scope_eq`). It reads its
+  context only for what it stores
+  (`Directory.allowsSystemSave_congr_stored`), and an update reads none
+  (`Directory.allowsSystemSave_update_congr_context`). One that is allowed
+  is, on the entity as it will be stored, a request of the system that is
+  allowed (`Directory.AllowsSystemSave.allowsOperationFrom`). From wherever
+  an allowed save comes, the entity that it stores carries every kind of
+  where it lies (`Directory.AllowsSaveFrom.complete`), lies in the scope of
+  each actor that its ownership fields name
+  (`Directory.AllowsSaveFrom.liesIn_owner`), and is not the record of no
+  actor (`Directory.AllowsSaveFrom.not_starRecord`). Placed by its other
+  ownership fields alone, the places whose bounds apply to it are those that
+  it names (`Directory.AllowsSaveFrom.entityPlaces_eq_places`). Nothing here
+  states that every stored entity was saved so.
 -/
 
 namespace SenecaAccess
@@ -755,6 +831,14 @@ theorem complete_iff :
       rw [hscope] at hother
       cases hother
       exact hcarries pair hmem
+
+/-- **An entity whose other ownership fields name no actor is complete**:
+no record is asked of it. -/
+theorem complete_of_owners_nil (hnone : kinds.owners entityKind entity = []) :
+    dir.Complete kinds entityKind entity :=
+  complete_iff.mpr fun owner howner => by
+    rw [hnone] at howner
+    cases howner
 
 /-- **An entity that names an actor with no record is not complete.** -/
 theorem not_complete_of_no_record (howner : owner ∈ kinds.owners entityKind entity)
@@ -2706,6 +2790,535 @@ theorem not_allowsMessageBounded_of_user_not_namesAbove {recordKind : EntityKind
     ¬ dir.AllowsMessageBounded kinds owned limits who context message acting :=
   fun h => Policy.not_allowsMessage_nothing
     (h.userAllows (hbound.trans (Kinds.boundBy_of_not_namesAbove hrecord hnot)))
+
+end Directory
+
+/-! ## The system's own save -/
+
+namespace Directory
+
+variable {dir wider : Directory} {kinds : Kinds} {owned : Actor → Policy}
+variable {limits other : Limits} {who : Identification} {policies : Value → Option Scope}
+variable {user owner joined : Actor} {context scope : Scope}
+variable {entityKind : EntityKind} {message acting sent stored : Query}
+variable {key : Key} {copy : List (Actor × Actor)} {save : Save} {origin : Origin}
+
+/--
+**The entity as the system's own save will store it.** Statement 66 of
+`sketch/access-resolution/plan.md`, section 1, has the save filled from the
+records as any save is, and from its context where it has one. Here a new
+entity is filled from the completed context, and each saved entity is then
+filled from the records of the actors that its ownership fields name. Three
+things are this specification's own reading. Only a new entity is filled
+from the context: statement 39 has a new entity filled so for a user, and
+that an update is not filled so is this specification's own. The system's
+own request carries no acting user, so none is added to what a new entity is
+filled from. And a save with no context has the empty context.
+-/
+def systemToStore (dir : Directory) (kinds : Kinds) (context : Scope)
+    (entityKind : EntityKind) : Save → Query
+  | .create sent =>
+    dir.completion kinds entityKind (kinds.fill entityKind (dir.completed context) sent)
+  | .update _ sent => dir.completion kinds entityKind sent
+
+/-- The operation that the system's own save is, on the entity as it will
+be stored. -/
+def systemOperation (dir : Directory) (kinds : Kinds) (context : Scope)
+    (entityKind : EntityKind) : Save → EntityOperation
+  | .create sent => .create (dir.systemToStore kinds context entityKind (.create sent))
+  | .update stored sent =>
+    .update stored (dir.systemToStore kinds context entityKind (.update stored sent))
+
+/--
+**An update by the system is of the stored entity.** The entity as it will
+be stored has the `id` of the stored one. A create asks nothing here.
+-/
+def SystemSameEntity (dir : Directory) (kinds : Kinds) (context : Scope)
+    (entityKind : EntityKind) : Save → Prop
+  | .create _ => True
+  | .update stored sent =>
+    dir.systemToStore kinds context entityKind (.update stored sent) (markField "id") =
+      stored (markField "id")
+
+/-- Whether an update by the system is of the stored entity can be
+computed. -/
+instance decidableSystemSameEntity (dir : Directory) (kinds : Kinds) (context : Scope)
+    (entityKind : EntityKind) (save : Save) :
+    Decidable (dir.SystemSameEntity kinds context entityKind save) := by
+  cases save with
+  | create sent => exact isTrue trivial
+  | update stored sent =>
+    unfold SystemSameEntity
+    infer_instance
+
+/--
+**The system's own save is allowed** where five things hold. The entity as
+it will be stored carries every kind of where it lies (statement 66). The
+policy and the bound that it names lie above it. The policy that the
+configuration gives the system allows the operation on it (statement 66). An
+update is of the stored entity. And the entity as it will be stored is not
+the record of no actor. No policy of an actor is asked, and neither is the
+guard list or a bound (statements 61 and 66), nor the placing of a record's
+writes from above. "Within" is not asked either. Statement 61 has the
+system's own request read none. That it stays so where statement 66 has the
+save filled from its context is this specification's own reading. Statement
+66 names the first condition and the third. That the system's own save keeps
+the other three, which the save of a user has, is this specification's own
+reading as well.
+-/
+def AllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : Limits)
+    (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
+    (message acting : Query) (save : Save) : Prop :=
+  dir.Complete kinds entityKind (dir.systemToStore kinds context entityKind save) ∧
+    kinds.NamedFromAbove entityKind policies
+      (dir.systemToStore kinds context entityKind save) ∧
+    limits.system.AllowsOperation message acting
+      (dir.systemOperation kinds context entityKind save) ∧
+    dir.SystemSameEntity kinds context entityKind save ∧
+    ¬ kinds.StarRecord entityKind (dir.systemToStore kinds context entityKind save)
+
+/-- Whether the system's own save is allowed can be computed. -/
+instance decidableAllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : Limits)
+    (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
+    (message acting : Query) (save : Save) :
+    Decidable (dir.AllowsSystemSave kinds limits policies context entityKind message acting
+      save) := by
+  unfold AllowsSystemSave
+  infer_instance
+
+/-! ### What the system's own save stores -/
+
+/-- **A value that the system gives is kept**, on a create and on an
+update. -/
+theorem systemToStore_of_isSome :
+    ∀ {save : Save}, (save.sent key).isSome →
+      dir.systemToStore kinds context entityKind save key = save.sent key
+  | .create sent, hsome => by
+    show dir.completion kinds entityKind _ key = sent key
+    have hfilled : kinds.fill entityKind (dir.completed context) sent key = sent key :=
+      Kinds.fill_of_isSome hsome
+    rw [completion_of_isSome (by rw [hfilled]; exact hsome), hfilled]
+  | .update _ sent, hsome => completion_of_isSome hsome
+
+/-- **Where the completed context is empty, the system's own save is filled
+from the records alone**: what it stores is the completion of the entity as
+it was sent. -/
+theorem systemToStore_of_completed_nil (hnone : dir.completed context = []) :
+    dir.systemToStore kinds context entityKind save =
+      dir.completion kinds entityKind save.sent := by
+  cases save with
+  | create sent =>
+    show dir.completion kinds entityKind (kinds.fill entityKind (dir.completed context) sent) = _
+    rw [hnone]
+    rfl
+  | update stored sent => rfl
+
+/-- With the empty context, the system's own save is filled from the
+records alone: what it stores is the completion of the entity as it was
+sent. -/
+theorem systemToStore_nil :
+    dir.systemToStore kinds [] entityKind save = dir.completion kinds entityKind save.sent :=
+  systemToStore_of_completed_nil completed_nil
+
+/-- A context that is not consistent, and that gives the kind `user` no id,
+is completed as the empty context. -/
+theorem completed_of_not_consistent_of_no_user (hnot : ¬ dir.Consistent context)
+    (huser : context.lookup userKind = none) : dir.completed context = [] := by
+  rw [completed_of_not_consistent hnot]
+  simp only [userAlone, huser]
+
+/--
+**Where nothing fills it, a new entity that names no actor is stored as it
+was sent.** The context is completed as the empty context, and the other
+ownership fields of the entity name no actor.
+-/
+theorem systemToStore_create_of_owners_nil (hcontext : dir.completed context = [])
+    (hnone : kinds.owners entityKind sent = []) :
+    dir.systemToStore kinds context entityKind (.create sent) = sent := by
+  rw [systemToStore_of_completed_nil hcontext]
+  exact completion_of_complete (complete_of_owners_nil hnone)
+
+/-- An update by a user stores what the same update by the system
+stores. -/
+theorem toStore_update_eq_systemToStore :
+    dir.toStore kinds user context entityKind (.update stored sent) =
+      dir.systemToStore kinds context entityKind (.update stored sent) :=
+  rfl
+
+/--
+**The system's own save stores what the save of a user stores**, for a kind
+of entity that is not configured to fill `user` from the acting user.
+-/
+theorem toStore_eq_systemToStore (hfills : entityKind.fillsUser = false) :
+    dir.toStore kinds user context entityKind save =
+      dir.systemToStore kinds context entityKind save := by
+  cases save with
+  | create sent =>
+    show dir.completion kinds entityKind
+      (kinds.fill entityKind (dir.fillFrom user context entityKind) sent) = _
+    simp only [fillFrom, hfills, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  | update stored sent => rfl
+
+/-- The system's own save stores what the save of a user stores, for any
+kind of entity, where the completed context gives the kind `user` an id. -/
+theorem toStore_eq_systemToStore_of_user
+    (hsome : ((dir.completed context).lookup userKind).isSome) :
+    dir.toStore kinds user context entityKind save =
+      dir.systemToStore kinds context entityKind save := by
+  cases save with
+  | create sent =>
+    show dir.completion kinds entityKind
+      (kinds.fill entityKind (dir.fillFrom user context entityKind) sent) = _
+    have hfrom : dir.fillFrom user context entityKind = dir.completed context := by
+      unfold fillFrom completedFor
+      simp [hsome]
+    rw [hfrom]
+    rfl
+  | update stored sent => rfl
+
+/-! ### What follows for the system's own save -/
+
+/-- **What an allowed save by the system stores carries every kind of where
+it lies** (statement 66). -/
+theorem AllowsSystemSave.complete
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting save) :
+    dir.Complete kinds entityKind (dir.systemToStore kinds context entityKind save) :=
+  h.1
+
+/-- **The system's own save is refused where what would be stored is not
+complete** (statement 66), whatever the policy of the system grants. -/
+theorem not_allowsSystemSave_of_not_complete
+    (hnot : ¬ dir.Complete kinds entityKind
+      (dir.systemToStore kinds context entityKind save)) :
+    ¬ dir.AllowsSystemSave kinds limits policies context entityKind message acting save :=
+  fun h => hnot h.1
+
+/-- The system's own save that is allowed is allowed, on the entity as it
+will be stored, by the policy that the configuration gives the system. -/
+theorem AllowsSystemSave.systemAllows
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting save) :
+    limits.system.AllowsOperation message acting
+      (dir.systemOperation kinds context entityKind save) :=
+  h.2.2.1
+
+/-- The system's own save that is allowed is, on the entity as it will be
+stored, a request of the system that is allowed. -/
+theorem AllowsSystemSave.allowsOperationFrom
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting save) :
+    dir.AllowsOperationFrom kinds owned limits context entityKind message acting
+      (dir.systemOperation kinds context entityKind save) .system :=
+  h.systemAllows
+
+/-- What an allowed save by the system stores names only stored policies
+that lie above it. -/
+theorem AllowsSystemSave.namedFromAbove
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting save) :
+    kinds.NamedFromAbove entityKind policies
+      (dir.systemToStore kinds context entityKind save) :=
+  h.2.1
+
+/-- An update by the system that is allowed is of the stored entity: the
+entity as it will be stored has the `id` of the stored one. -/
+theorem AllowsSystemSave.sameEntity
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting
+      (.update stored sent)) :
+    dir.systemToStore kinds context entityKind (.update stored sent) (markField "id") =
+      stored (markField "id") :=
+  h.2.2.2.1
+
+/-- What an allowed save by the system stores is not the record of no
+actor. -/
+theorem AllowsSystemSave.not_starRecord
+    (h : dir.AllowsSystemSave kinds limits policies context entityKind message acting save) :
+    ¬ kinds.StarRecord entityKind (dir.systemToStore kinds context entityKind save) :=
+  h.2.2.2.2
+
+/--
+**Where what would be stored passes, the system policy alone decides.**
+Take a save by the system whose entity as it will be stored is complete,
+names only stored policies that lie above it and is not the record of no
+actor, and that, where it is an update, is of the stored entity. It is
+allowed exactly where the policy that the configuration gives the system
+allows the operation on that entity. That is how this specification reads
+the sentence of statement 66 that the system policy alone decides.
+-/
+theorem allowsSystemSave_iff_systemAllows
+    (hcomplete : dir.Complete kinds entityKind
+      (dir.systemToStore kinds context entityKind save))
+    (hnamed : kinds.NamedFromAbove entityKind policies
+      (dir.systemToStore kinds context entityKind save))
+    (hsame : dir.SystemSameEntity kinds context entityKind save)
+    (hactor : ¬ kinds.StarRecord entityKind
+      (dir.systemToStore kinds context entityKind save)) :
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting save ↔
+      limits.system.AllowsOperation message acting
+        (dir.systemOperation kinds context entityKind save) :=
+  ⟨fun h => h.2.2.1, fun h => ⟨hcomplete, hnamed, h, hsame, hactor⟩⟩
+
+/--
+**The system's create of an entity that names no actor, where nothing
+fills it.** Take a context that is completed as the empty context, and a
+new entity whose other ownership fields name no actor. Its create by the
+system is allowed exactly where three things hold of the entity as it was
+sent: it names only stored policies that lie above it, the policy that the
+configuration gives the system allows its create, and it is not the record
+of no actor.
+-/
+theorem allowsSystemSave_create_of_owners_nil (hcontext : dir.completed context = [])
+    (hnone : kinds.owners entityKind sent = []) :
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting
+        (.create sent) ↔
+      kinds.NamedFromAbove entityKind policies sent ∧
+        limits.system.AllowsOperation message acting (.create sent) ∧
+        ¬ kinds.StarRecord entityKind sent := by
+  unfold AllowsSystemSave
+  simp only [systemOperation, SystemSameEntity]
+  rw [systemToStore_create_of_owners_nil hcontext hnone]
+  exact ⟨fun ⟨_, hnamed, hallows, _, hstar⟩ => ⟨hnamed, hallows, hstar⟩,
+    fun ⟨hnamed, hallows, hstar⟩ =>
+      ⟨complete_of_owners_nil hnone, hnamed, hallows, trivial, hstar⟩⟩
+
+/--
+**For a kind that is not the record of an actor and has no naming field,
+the policy of the system alone decides that create.** Take a context that
+is completed as the empty context, and a new entity of such a kind whose
+ownership fields name no actor. Its create by the system is allowed exactly
+where the policy that the configuration gives the system allows the create
+of the entity as it was sent.
+-/
+theorem allowsSystemSave_create_iff_systemAllows_of_owners_nil
+    (hcontext : dir.completed context = []) (hnone : kinds.owners entityKind sent = [])
+    (hrecord : entityKind.recordOf = none) (hnames : entityKind.names = []) :
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting
+        (.create sent) ↔
+      limits.system.AllowsOperation message acting (.create sent) := by
+  rw [allowsSystemSave_create_of_owners_nil hcontext hnone]
+  refine ⟨fun h => h.2.1, fun h => ⟨?_, h, Kinds.not_starRecord_of_not_record hrecord⟩⟩
+  intro field hfield
+  rw [hnames] at hfield
+  cases hfield
+
+/--
+**The system's own save reads no bound and no guard list.** Two sets of
+limits that give the system the same policy answer alike.
+-/
+theorem allowsSystemSave_congr_limits (hsystem : other.system = limits.system) :
+    dir.AllowsSystemSave kinds other policies context entityKind message acting save ↔
+      dir.AllowsSystemSave kinds limits policies context entityKind message acting save := by
+  unfold AllowsSystemSave
+  rw [hsystem]
+
+/-- What the system's own save stores is found from no membership. -/
+theorem systemToStore_withMemberships :
+    (dir.withMemberships copy).systemToStore kinds context entityKind save =
+      dir.systemToStore kinds context entityKind save := by
+  cases save <;> rfl
+
+/-- The operation that the system's own save is reads no membership. -/
+theorem systemOperation_withMemberships :
+    (dir.withMemberships copy).systemOperation kinds context entityKind save =
+      dir.systemOperation kinds context entityKind save := by
+  cases save <;> rfl
+
+/-- Whether an update by the system is of the stored entity is found from
+no membership. -/
+theorem systemSameEntity_withMemberships :
+    (dir.withMemberships copy).SystemSameEntity kinds context entityKind save =
+      dir.SystemSameEntity kinds context entityKind save := by
+  cases save <;> rfl
+
+/--
+**The system's own save reads no membership.** Two directories that give
+each actor the same scope answer alike, whatever memberships each holds.
+-/
+theorem allowsSystemSave_of_scope_eq (hscope : wider.scope = dir.scope) :
+    wider.AllowsSystemSave kinds limits policies context entityKind message acting save ↔
+      dir.AllowsSystemSave kinds limits policies context entityKind message acting save := by
+  rw [eq_withMemberships hscope]
+  unfold AllowsSystemSave
+  rw [systemToStore_withMemberships, systemOperation_withMemberships,
+    systemSameEntity_withMemberships]
+  constructor
+  · rintro ⟨hcomplete, hrest⟩
+    exact ⟨hcomplete.of_scope_eq rfl, hrest⟩
+  · rintro ⟨hcomplete, hrest⟩
+    exact ⟨hcomplete.of_scope_eq rfl, hrest⟩
+
+/--
+**The system's own save reads its context only for what it stores.** Two
+contexts under which the save would store the same entity answer alike: the
+context is asked nothing of that entity.
+-/
+theorem allowsSystemSave_congr_stored {elsewhere : Scope}
+    (hstored : dir.systemToStore kinds context entityKind save =
+      dir.systemToStore kinds elsewhere entityKind save) :
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting save ↔
+      dir.AllowsSystemSave kinds limits policies elsewhere entityKind message acting save := by
+  cases save with
+  | create sent =>
+    unfold AllowsSystemSave
+    simp only [systemOperation, SystemSameEntity]
+    rw [hstored]
+  | update stored sent => exact Iff.rfl
+
+/-- **An update by the system reads no context**: it answers alike in any
+two. -/
+theorem allowsSystemSave_update_congr_context {elsewhere : Scope} :
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting
+        (.update stored sent) ↔
+      dir.AllowsSystemSave kinds limits policies elsewhere entityKind message acting
+        (.update stored sent) :=
+  Iff.rfl
+
+/-! ### A save, from wherever it comes -/
+
+/--
+**A save, from wherever it comes.** One that carries an identification is
+allowed as `Directory.AllowsSave` has it. The system's own is allowed as
+`Directory.AllowsSystemSave` has it. One with no identification that
+arrived from outside is refused, as every such request is.
+-/
+def AllowsSaveFrom (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (limits : Limits)
+    (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
+    (message acting : Query) (save : Save) : Origin → Prop
+  | .identified who =>
+    dir.AllowsSave kinds owned limits policies who context entityKind message acting save
+  | .system => dir.AllowsSystemSave kinds limits policies context entityKind message acting save
+  | .outside => False
+
+/-- Whether a save is allowed can be computed, from wherever it comes. -/
+instance decidableAllowsSaveFrom (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
+    (limits : Limits) (policies : Value → Option Scope) (context : Scope)
+    (entityKind : EntityKind) (message acting : Query) (save : Save) (origin : Origin) :
+    Decidable (dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting
+      save origin) := by
+  cases origin <;> unfold AllowsSaveFrom <;> infer_instance
+
+/--
+**The entity as a save will store it, from wherever the save comes.** No
+save that arrived from outside with no identification is allowed, so
+nothing is stored for one: the entity is given here as it was sent.
+-/
+def storedFrom (dir : Directory) (kinds : Kinds) (context : Scope) (entityKind : EntityKind)
+    (save : Save) : Origin → Query
+  | .identified who => dir.toStore kinds who.user context entityKind save
+  | .system => dir.systemToStore kinds context entityKind save
+  | .outside => save.sent
+
+/-- The system's own save is allowed as `Directory.AllowsSystemSave` has
+it. -/
+theorem allowsSaveFrom_system :
+    dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+        .system ↔
+      dir.AllowsSystemSave kinds limits policies context entityKind message acting save :=
+  Iff.rfl
+
+/-- A save with no identification that arrived from outside is refused. -/
+theorem not_allowsSaveFrom_outside :
+    ¬ dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+      .outside :=
+  id
+
+/--
+**The entity that an allowed save stores carries every kind of where it
+lies**, from wherever the save comes (statement 66).
+-/
+theorem AllowsSaveFrom.complete
+    (h : dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+      origin) :
+    dir.Complete kinds entityKind (dir.storedFrom kinds context entityKind save origin) := by
+  cases origin with
+  | identified who => exact AllowsSave.complete h
+  | system => exact AllowsSystemSave.complete h
+  | outside => exact absurd h id
+
+/--
+**The entity that an allowed save stores lies in the scope of each actor
+that its ownership fields name**, from wherever the save comes. It is
+placed by its other ownership fields alone.
+-/
+theorem AllowsSaveFrom.liesIn_owner {completed : Scope}
+    (h : dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+      origin)
+    (howner : owner ∈ kinds.owners entityKind
+      (dir.storedFrom kinds context entityKind save origin))
+    (hscope : dir.scope owner = some scope) :
+    kinds.LiesIn completed entityKind.above
+      (dir.storedFrom kinds context entityKind save origin) scope :=
+  h.complete.liesIn_owner howner hscope
+
+/--
+**The places whose bounds apply to the entity that an allowed save stores
+are those that it names**, from wherever the save comes. The entity is
+placed by its other ownership fields alone.
+-/
+theorem AllowsSaveFrom.entityPlaces_eq_places
+    (h : dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+      origin) :
+    dir.entityPlaces kinds entityKind.above
+        (dir.storedFrom kinds context entityKind save origin) =
+      kinds.places entityKind.above (dir.storedFrom kinds context entityKind save origin) :=
+  h.complete.entityPlaces_eq_places
+
+/-- **The entity that an allowed save stores is not the record of no
+actor**, from wherever the save comes. -/
+theorem AllowsSaveFrom.not_starRecord
+    (h : dir.AllowsSaveFrom kinds owned limits policies context entityKind message acting save
+      origin) :
+    ¬ kinds.StarRecord entityKind (dir.storedFrom kinds context entityKind save origin) := by
+  cases origin with
+  | identified who => exact AllowsSave.not_starRecord h
+  | system => exact AllowsSystemSave.not_starRecord h
+  | outside => exact absurd h id
+
+/-! ### The system's own save of a membership -/
+
+/--
+**The system's own save of a membership.** The membership as it will be
+stored carries the ownership fields of the actor that gains the member, and
+the save is allowed as the system's own save of any entity is. The actor is
+given, as for the save of a membership by a user. Statement 66 does not
+speak of a membership: that the system's own save of one keeps this
+condition is this specification's own reading.
+-/
+def AllowsSystemMembershipSave (dir : Directory) (kinds : Kinds) (limits : Limits)
+    (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
+    (message acting : Query) (save : Save) (joined : Actor) : Prop :=
+  dir.CarriesScopeOf kinds entityKind (dir.systemToStore kinds context entityKind save)
+      joined ∧
+    dir.AllowsSystemSave kinds limits policies context entityKind message acting save
+
+/-- Whether the system's own save of a membership is allowed can be
+computed. -/
+instance decidableAllowsSystemMembershipSave (dir : Directory) (kinds : Kinds)
+    (limits : Limits) (policies : Value → Option Scope) (context : Scope)
+    (entityKind : EntityKind) (message acting : Query) (save : Save) (joined : Actor) :
+    Decidable (dir.AllowsSystemMembershipSave kinds limits policies context entityKind message
+      acting save joined) := by
+  unfold AllowsSystemMembershipSave
+  infer_instance
+
+/-- A membership that an allowed save by the system stores carries the
+ownership fields of the actor that gains the member. -/
+theorem AllowsSystemMembershipSave.carriesScopeOf
+    (h : dir.AllowsSystemMembershipSave kinds limits policies context entityKind message
+      acting save joined) :
+    dir.CarriesScopeOf kinds entityKind (dir.systemToStore kinds context entityKind save)
+      joined :=
+  h.1
+
+/-- **The system saves no membership in an actor whose id is the text
+`*`**, in a directory with no actor of that id: the actor that would gain
+the member has no record. -/
+theorem StarFree.not_allowsSystemMembershipSave_of_joined_star
+    (hfree : dir.StarFree) (hid : joined.id = star) :
+    ¬ dir.AllowsSystemMembershipSave kinds limits policies context entityKind message acting
+      save joined := by
+  rintro ⟨hcarries, -⟩
+  obtain ⟨scope, hscope, -⟩ := carriesScopeOf_iff.mp hcarries
+  rw [hfree.scope_eq_none hid] at hscope
+  cases hscope
 
 end Directory
 

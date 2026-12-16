@@ -1590,7 +1590,9 @@ allowed with them is allowed by the rule in the context
 `Directory.AllowsMessageBounded.allowsMessageIn`,
 `Directory.mem_visibleIn_of_mem_visibleBounded`). The system's own request
 is not checked by the rule. The policy that the configuration gives the
-system allows it, whatever the rule would answer.
+system allows it, whatever the rule would answer. That is the check of an
+operation as it is given: the system's own save is filled first, and more is
+asked of what it would store ([Saves](#saves)).
 
 ### The identification
 
@@ -1795,7 +1797,9 @@ off the list is a way out of every such bound.
   `Directory.allowsMessageFrom_system`). A request with no identification
   that arrived from outside is refused
   (`Directory.not_allowsOperationFrom_outside`,
-  `Directory.not_allowsMessageFrom_outside`).
+  `Directory.not_allowsMessageFrom_outside`). That is the check of an
+  operation as it is given. The system's own save is more: it is filled
+  first, from the records and from its context ([Saves](#saves)).
 
 Each of these can be computed. What follows from the definitions:
 
@@ -1909,11 +1913,11 @@ a member of staff and a place whose id is the text `*`.
 
 ## Saves
 
-The rule with the guard list and the bounds takes an entity as it is
-given. A save does not. It stores an entity that the plugin has filled,
-and that entity is the one which is checked
-(`SenecaAccess/Saves.lean`). This section is for a request that carries
-an identification. The system's own saves are not stated.
+The rule with the guard list and the bounds takes an entity as it is given.
+A save does not. It stores an entity that the plugin has filled, and that
+entity is the one which is checked (`SenecaAccess/Saves.lean`). This section
+is for a request that carries an identification, until its part on the
+system's own save.
 
 ### An entity carries every kind of where it lies
 
@@ -2323,31 +2327,169 @@ everywhere, as the ruling has it
 kind it need not be: a policy that is held in a scope of chosen kinds
 alone is in force for such an entity where the context chooses them.
 
+### The system's own save
+
+A request with no identification that began in this process is the system's
+own. A ruling has its save filled and checked. It is filled from the records
+as any save is, and from its context where it has one, and it is refused
+where what would be stored is not complete. The system policy alone decides
+whether it is allowed.
+
+The entity as it will be stored is filled as for a user
+(`Directory.systemToStore`): a new entity from the completed context, and
+each saved entity from the records of the actors that its ownership fields
+name. No acting user is added to what fills a new entity, since the request
+carries none. So the system's own save stores what a user's save stores for
+a kind of entity that is not configured to fill `user` from the acting user,
+for any kind where the completed context gives a user, and for every update
+(`Directory.toStore_eq_systemToStore`,
+`Directory.toStore_eq_systemToStore_of_user`,
+`Directory.toStore_update_eq_systemToStore`). A value that the system gives
+is kept (`Directory.systemToStore_of_isSome`). A save with no context has
+the empty context. Where the completed context is empty, the save is filled
+from the records alone (`Directory.systemToStore_of_completed_nil`). That is
+so with the empty context (`Directory.systemToStore_nil`), and in a context
+that is not consistent and gives the kind `user` no id
+(`Directory.completed_of_not_consistent_of_no_user`).
+
+The save is allowed (`Directory.AllowsSystemSave`) when five things hold.
+The entity as it will be stored is complete. Each of its naming fields names
+a stored policy that lies above it. The policy that the configuration gives
+the system allows the operation on it (`Directory.systemOperation`). An
+update is of the stored entity (`Directory.SystemSameEntity`). And the
+entity as it will be stored is not the record of no actor. So the save is
+refused where what would be stored is not complete, whatever that policy
+grants (`Directory.not_allowsSystemSave_of_not_complete`). And a save that
+is allowed is, on the entity as it will be stored, a request of the system
+that is allowed (`Directory.AllowsSystemSave.allowsOperationFrom`).
+
+No policy of an actor is asked, and neither is "within", the guard list, a
+bound, or the placing of a record's writes from above. Two sets of limits
+that give the system the same policy answer alike
+(`Directory.allowsSystemSave_congr_limits`), and so do two directories that
+give each actor the same scope, whatever memberships each holds
+(`Directory.allowsSystemSave_of_scope_eq`). The context is read only for
+what the save stores: two contexts under which it would store the same
+entity answer alike (`Directory.allowsSystemSave_congr_stored`), and an
+update reads no context (`Directory.allowsSystemSave_update_congr_context`).
+So a context that is not consistent refuses nothing by itself: a new entity
+is filled from what such a context completes to, as any create is. Of a save
+whose entity as it will be stored meets the other four conditions, the
+system policy alone decides (`Directory.allowsSystemSave_iff_systemAllows`).
+
+An entity whose other ownership fields name no actor is complete, since no
+record is asked of it (`Directory.complete_of_owners_nil`). So where the
+completed context is empty, a new entity of that sort is stored as it was
+sent (`Directory.systemToStore_create_of_owners_nil`). Its create is allowed
+exactly where three things hold of it: its names lie above it, the policy of
+the system allows the create, and it is not the record of no actor
+(`Directory.allowsSystemSave_create_of_owners_nil`). For a kind that is not
+the record of an actor and has no naming field, that is exactly where the
+policy of the system allows the create
+(`Directory.allowsSystemSave_create_iff_systemAllows_of_owners_nil`). An
+entity that names no place may still name an actor: a user is no place
+(`Kinds.places`), so a profile that names a user with no record names no
+place, and is not complete.
+
+Five things in this part are this specification's own reading, and none has
+been put to the maintainer. The first is which conditions the system's own
+save keeps. The ruling names one condition on what is stored: that it is
+complete. The Lean keeps three more, for the system as for a user. Two rest
+on rulings that speak of every record: a record names only a stored policy
+that lies above it, and the plugin refuses to save the record of no actor.
+That an update is of the stored entity is this specification's own
+condition, and it is kept for the reason that it has for a user. So the
+ruling's sentence that the system policy alone decides is read of who may
+save, and not of what may be stored. The second is that only a new entity is
+filled from the context. A ruling has a new entity filled so for the save of
+a user. That an update is not filled so is this specification's own, for a
+user as for the system: an update by the system is filled from the records
+alone. The third is that no acting user is among what fills a new entity.
+The fourth is that a save with no context has the empty context. The fifth
+is that the context fills, and is asked nothing else. An earlier ruling has
+the system's own request read no "within", and this one has the save filled
+from its context. So a value that the system gives is kept, and need not lie
+within the context.
+
+A save is one of three, by where it comes from (`Directory.AllowsSaveFrom`):
+one that carries an identification, the system's own, and one with no
+identification that arrived from outside, which is refused
+(`Directory.not_allowsSaveFrom_outside`). The ruling says that every entity
+which is saved through the plugin is then true to where it lies, which the
+bound of a place rests on. The Lean states four things of the entity that an
+allowed save stores, from wherever the save comes (`Directory.storedFrom`).
+It carries every kind of where it lies
+(`Directory.AllowsSaveFrom.complete`). So it lies in the scope of each actor
+that its ownership fields name (`Directory.AllowsSaveFrom.liesIn_owner`).
+Placed by its other ownership fields alone, the places whose bounds apply to
+it are those that it names
+(`Directory.AllowsSaveFrom.entityPlaces_eq_places`). And it is not the
+record of no actor (`Directory.AllowsSaveFrom.not_starRecord`). None of this
+says that every stored entity was saved so.
+
+The system's own save of a membership asks, as a user's does, that the
+membership as it will be stored carries the ownership fields of the actor
+that gains the member (`Directory.AllowsSystemMembershipSave`). The ruling
+does not speak of memberships: this follows the first reading above.
+
+`SenecaAccess/SavesExamples.lean` has the cases, under "The system's own
+save". In the context of the project `website`, the system's create of an
+issue is stored with the organisation and the project. A policy of the
+system that grants a save allows it, while the project is frozen and alice's
+create is refused. With no context, an issue that names the project alone is
+stored with the organisation that the record of the project gives, and an
+issue that names no actor is stored with none. Both saves are allowed. Under
+a policy of the system that grants everything, four creates are refused,
+since what would be stored is not complete: a profile that names a user with
+no record, which names no place, an issue that names a project and an
+organisation other than the project's own, an issue of a project with no
+record, and a note, whose kind has no field for the organisation. Under a
+policy of the system that grants a load alone, the save is refused. In the
+context of `website` the system creates an issue of another project, which
+alice does not. In a context that is not consistent and names no user, the
+new issue is stored with no place, and the save is allowed. The system
+creates the record of a project, and names a policy of the organisation for
+one, and no policy that is held above is asked. Under the policy that grants
+everything it is refused a name that does not lie above the record, a name
+under which nothing is stored, the record of no actor, and an update that
+would store an entity under the `id` of another. With no context, a profile
+that alice's create fills with the acting user is stored by the system with
+no user. The create of the issue is shown from each of the three. The
+system's own is allowed by the policy of the system, where the project is
+frozen. Alice's is allowed by the rule where there is no limit, and is
+refused where the project is frozen. One that arrived from outside is
+refused. And the system saves a membership of the developers of `website`
+that carries the organisation and the project, and not one that carries the
+organisation alone.
+
+### What the examples show, and what is not stated
+
 `SenecaAccess/SavesExamples.lean` makes saves among the actors of
 `SenecaAccess/ContextExamples.lean`: an issue that is filled from the
-records and from the context, a profile that is filled from the acting
-user, a task of a project whose record names a user, the record of a new
-project, a record that names a policy, an update that gives a record the
-`id` of another, the move of a project to another organisation, the remove
-of its record, a user who may not name her own policy or move her own
-record, and the memberships of a role of a project, of a role of an
-organisation, of an organisation, of a project and of a group with no scope.
-It also shows the records of no actor that are refused, a record that holds
-the text `*` in the field of its own kind, and a membership in a group of
-that id.
+records and from the context, a profile that is filled from the acting user,
+a task of a project whose record names a user, the record of a new project,
+a record that names a policy, an update that gives a record the `id` of
+another, the move of a project to another organisation, the remove of its
+record, a user who may not name her own policy or move her own record, and
+the memberships of a role of a project, of a role of an organisation, of an
+organisation, of a project and of a group with no scope. It also shows the
+records of no actor that are refused, a record that holds the text `*` in
+the field of its own kind, and a membership in a group of that id. Its last
+two parts are for the test of a name at a read and for the system's own
+saves, and this section describes the examples of each where it states them.
 
-Some of what bears on a save is not stated. The system's own saves are not.
-A remove is not a save, and neither is a load: each is checked as the
-operation that it is, placed as this section has it
-(`Directory.AllowsOperationPlaced`). An update is given the stored entity:
-that the store holds it
-under the `id` is for the plugin, which reads it by the `id` that the
-client sends. Which of the two a save is, is given as well: that a create
-is of an `id` which the store does not hold is for the plugin too.
-Nothing ties a stored membership to the memberships of the directory, or
-a stored policy to the policy that its actor owns. And nothing says that
-every stored entity was saved so: an entity that was written before the
-plugin was installed, or behind its back, is outside what is proved.
+Some of what bears on a save is not stated. A remove is not a save, and
+neither is a load: each is checked as the operation that it is, placed as
+this section has it (`Directory.AllowsOperationPlaced`), and the system's
+own against the policy of the system (`Directory.AllowsOperationFrom`). An
+update is given the stored entity: that the store holds it under the `id` is
+for the plugin, which reads it by the `id` that the client sends. Which of
+the two a save is, is given as well: that a create is of an `id` which the
+store does not hold is for the plugin too. Nothing ties a stored membership
+to the memberships of the directory, or a stored policy to the policy that
+its actor owns. And nothing says that every stored entity was saved so: an
+entity that was written before the plugin was installed, or behind its back,
+is outside what is proved.
 
 ## The plain check and faster methods
 
@@ -2579,8 +2721,8 @@ reads that applies to an entity which is checked
 `Directory.allowsOperationBounded_onlyKeys`,
 `Directory.visibleBounded_onlyKeys`). Which bounds apply depends on the
 entity too, so those keys are not found for the user alone. The system's
-own request is checked against the policy that the configuration gives the
-system, and reads what that policy reads
+own request, on an operation as it is given, is checked against the policy
+that the configuration gives the system, and reads what that policy reads
 (`Directory.allowsOperationFrom_onlyKeys`).
 
 Four things lie outside those theorems.
@@ -2610,7 +2752,9 @@ the developer is refused that move, and is allowed it where the stored
 record is cut down to the fields of its own kind. And it has an update that
 gives an issue a title, which is refused of the stored issue without its
 ownership fields, and of the stored issue without its `id`. Nothing is said
-of the entity that is sent: a save stores it whole.
+of the entity that is sent: a save stores it whole. And nothing is said of
+what the check of the system's own save reads
+(`Directory.AllowsSystemSave`).
 
 **The remove of a record reads the record as it is placed from above**
 (`Directory.AllowsOperationPlaced`). The remove of the record of an actor is
@@ -3281,7 +3425,7 @@ condition, folded.
 | An entity that is cut down to the keys which a policy reads, or to those and more, gets the answer of the whole entity, for an entity and for an operation. A list of entities that are cut down so is the list of the whole entities, cut down. Where the names that it is passed meet the seven conditions, the check that is passed names gives the answer of the entity that is cut down. It gives the same answer of shorter lists: the fields and the derived values whose keys are kept, and each record of which the mark or the key of a field is kept | `Policy.allowsEntity_onlyKeys`, `Policy.allowsOperation_onlyKeys`, `Policy.visible_onlyKeys`, `Policy.check_eq_onlyKeys`, `Policy.check_cut`, `queryOf_checkedFacts_cut`, `wellNamed_cut` |
 | "Within", "lies in", the places that an entity names, which policies are in force and which bounds apply are read from the ownership fields of the entity alone | `Kinds.within_congr`, `Kinds.liesIn_congr`, `Kinds.places_congr`, `Directory.inForce_congr`, `Directory.entityBounds_congr` |
 | In a context, an entity that is cut down gets the answer of the whole entity where the keys that are kept hold the ownership fields and each key that the policy of an actor which is in force for the entity reads, and with the guard list and the bounds each key that a bound which applies reads | `Directory.allowsEntityIn_congr_entity`, `Directory.allowsEntityIn_onlyKeys_inForce`, `Directory.allowsEntityBounded_congr_entity`, `Directory.allowsEntityBounded_onlyKeys_inForce` |
-| The same holds where the keys hold the ownership fields and each key that the policy of an actor of the user's reach reads, and with the guard list and the bounds each key that a bound reads which applies to an entity that is checked: for an entity, for an operation, and for a list, which is then the list, cut down. The system's own request reads what the policy that the configuration gives the system reads | `Directory.allowsEntityIn_onlyKeys`, `Directory.allowsOperationIn_onlyKeys`, `Directory.visibleIn_onlyKeys`, `Directory.allowsEntityBounded_onlyKeys`, `Directory.allowsOperationBounded_onlyKeys`, `Directory.visibleBounded_onlyKeys`, `Directory.allowsOperationFrom_onlyKeys` |
+| The same holds where the keys hold the ownership fields and each key that the policy of an actor of the user's reach reads, and with the guard list and the bounds each key that a bound reads which applies to an entity that is checked: for an entity, for an operation, and for a list, which is then the list, cut down. The system's own request, on an operation as it is given, reads what the policy that the configuration gives the system reads | `Directory.allowsEntityIn_onlyKeys`, `Directory.allowsOperationIn_onlyKeys`, `Directory.visibleIn_onlyKeys`, `Directory.allowsEntityBounded_onlyKeys`, `Directory.allowsOperationBounded_onlyKeys`, `Directory.visibleBounded_onlyKeys`, `Directory.allowsOperationFrom_onlyKeys` |
 | An update is allowed of a stored entity that is cut down as it is of the whole, where the keys hold `id`, each key that the policy of an actor of the user's reach reads, each key that a bound reads which applies to the stored entity as the update places it, the ownership fields of a kind that is not the record of an actor, and of the record of an actor the fields that place the update: each field that names a policy or a bound and each ownership field of the configuration. The same holds of the update of a membership | `Directory.allowsSave_update_onlyKeys`, `Directory.allowsMembershipSave_update_onlyKeys`, `EntityKind.renames_onlyKeys`, `Kinds.moves_onlyKeys`, `EntityKind.placedFor_update_onlyKeys`, `Kinds.ownership_id_or_field` |
 | The remove of a record is allowed of a stored record that is cut down as it is of the whole, where the keys hold the ownership fields of the kind as the remove places it from above, each key that the policy of an actor of the user's reach reads, and each key that a bound reads which applies to the record so placed. Where the kind of record carries its own kind by no field, those ownership fields are among the ownership fields of the kind | `Directory.allowsOperationPlaced_remove_onlyKeys`, `Kinds.ownership_above_subset`, `Kinds.fieldOf_above_of_ne` |
 | A condition reads an entity at the fields that it names, and at nothing else | `Condition.holds_congr` |
@@ -3336,7 +3480,7 @@ condition, folded.
 | In a directory with no actor whose id is the text `*`, a user of that id is allowed nothing with the guard list and the bounds, a member of staff of that id acts as no user, an entity that names a place of that id is refused whoever acts, and no completed context gives a place of that id | `Directory.StarFree.not_allowsEntityBounded_of_user_star`, `Directory.StarFree.not_allowsOperationBounded_of_user_star`, `Directory.StarFree.visibleBounded_eq_nil_of_user_star`, `Directory.StarFree.not_allowsMessageBounded_of_user_star`, `Directory.StarFree.not_allowsEntityBounded_of_staff_star`, `Directory.StarFree.not_allowsMessageBounded_of_staff_star`, `Directory.StarFree.not_allowsEntityBounded_of_place_star`, `Directory.StarFree.ne_star_of_mem_placesOf` |
 | A credential whose every part is scoped to one place reads nothing outside that place, and a bound with no part refuses. No request made with a bounded credential writes a kind of entity on the configuration's list | `Directory.AllowsEntityBounded.carries_of_credential`, `Directory.not_allowsEntityBounded_of_no_part`, `Directory.not_allowsOperationBounded_of_barred` |
 | In a context that is not consistent, no bound of a place applies to a message | `Directory.placesOf_completedFor_of_not_consistent`, `Directory.allowsMessageBounded_iff_of_not_consistent` |
-| The system's own request is checked against the system's policy and against no bound. A request with no identification that arrived from outside is refused | `Directory.allowsOperationFrom_system`, `Directory.allowsMessageFrom_system`, `Directory.not_allowsOperationFrom_outside`, `Directory.not_allowsMessageFrom_outside` |
+| The system's own request is checked against the system's policy and against no bound: an operation as it is given, and a message that names no entity. A request with no identification that arrived from outside is refused | `Directory.allowsOperationFrom_system`, `Directory.allowsMessageFrom_system`, `Directory.not_allowsOperationFrom_outside`, `Directory.not_allowsMessageFrom_outside` |
 | With bounds, a request is still the check of one policy, which can be defined. The pinned policy of the reach still answers, and the bound of a credential can be pinned and merged once | `Policy.allows_bounded_iff`, `Policy.allowsEntity_bounded_iff`, `Policy.allowsMessage_bounded_iff`, `Policy.Definable.bounded`, `Directory.allowsEntityBounded_iff_bounded`, `Directory.allowsMessageBounded_iff_bounded`, `Directory.definable_bounded_policyInForce`, `Directory.definable_bounded_policyInForceMessage`, `Directory.definable_boundsFor`, `Directory.definable_guarded`, `Directory.definable_credentialBound`, `Directory.allowsEntityBounded_iff_pinnedEntity`, `Directory.allowsMessageBounded_iff_pinnedMessage`, `Directory.allowsEntity_credentialPinnedEntity`, `Directory.allowsMessage_credentialPinnedMessage` |
 | With the guard list and the bounds, a new membership never takes access away, and a kept copy that covers the reach gives the same answers | `Directory.AllowsEntityBounded.mono`, `Directory.AllowsOperationBounded.mono`, `Directory.mem_visibleBounded_mono`, `Directory.AllowsMessageBounded.mono`, `Directory.allowsEntityBounded_withMemberships`, `Directory.allowsOperationBounded_withMemberships`, `Directory.visibleBounded_withMemberships`, `Directory.allowsMessageBounded_withMemberships`, `Directory.guarded_withMemberships`, `Directory.entityBounds_withMemberships`, `Directory.messageBounds_withMemberships` |
 | Naming more in a context never allows, with the guard list and the bounds, an entity or an operation that was refused, where the context that names more is consistent and gives a chosen kind no more | `Directory.AllowsEntityBounded.of_more`, `Directory.AllowsOperationBounded.of_more` |
@@ -3358,6 +3502,12 @@ condition, folded.
 | An entity that carries the ownership fields of an actor lies in a scope exactly where each pair of the scope is of a carried kind and is of the actor's scope, or is of a chosen kind that the completed context gives. A membership is saved by a policy that is held in such a scope, where its kind of entity is the record of no actor | `Directory.CarriesScopeOf.liesIn_iff`, `Directory.AllowsMembershipSave.heldIn`, `Directory.carriesScopeOf_iff` |
 | The membership of an actor with the empty scope carries nothing. An entity that carries nothing is allowed only by a policy that is held in a scope of chosen kinds which the completed context gives, and in a configuration with no chosen kind by one that is held everywhere | `Directory.CarriesScopeOf.carries_nothing`, `Kinds.LiesIn.chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_chosen_of_carries_nothing`, `Directory.AllowsEntityIn.heldIn_nil_of_carries_nothing` |
 | A new membership never takes a save away, and a kept copy that covers the reach gives the same answer for a save | `Directory.AllowsSave.mono`, `Directory.allowsSave_withMemberships` |
+| The system's own save stores what a user's save stores, for a kind of entity that is not configured to fill `user` from the acting user, for any kind where the completed context gives a user, and for every update. A value that the system gives is kept. Where the completed context is empty, the save is filled from the records alone: with the empty context, and in a context that is not consistent and gives the kind `user` no id | `Directory.toStore_eq_systemToStore`, `Directory.toStore_eq_systemToStore_of_user`, `Directory.toStore_update_eq_systemToStore`, `Directory.systemToStore_of_isSome`, `Directory.systemToStore_of_completed_nil`, `Directory.systemToStore_nil`, `Directory.completed_of_not_consistent_of_no_user` |
+| An entity whose other ownership fields name no actor is complete. Where the completed context is empty, the system's create of a new entity of that sort stores it as it was sent, and is allowed exactly where its names lie above it, the policy of the system allows the create, and it is not the record of no actor. For a kind that is not the record of an actor and has no naming field, that is exactly where the policy of the system allows the create | `Directory.complete_of_owners_nil`, `Directory.systemToStore_create_of_owners_nil`, `Directory.allowsSystemSave_create_of_owners_nil`, `Directory.allowsSystemSave_create_iff_systemAllows_of_owners_nil` |
+| The system's own save is refused where what would be stored is not complete, whatever the policy of the system grants. One that is allowed stores an entity that is complete, that names only stored policies which lie above it, that is not the record of no actor and, for an update, that has the `id` of the stored entity, and the policy of the system allows the operation on it, so it is a request of the system that is allowed. Of a save whose entity as it will be stored meets those four conditions, the system policy alone decides | `Directory.not_allowsSystemSave_of_not_complete`, `Directory.AllowsSystemSave.complete`, `Directory.AllowsSystemSave.namedFromAbove`, `Directory.AllowsSystemSave.not_starRecord`, `Directory.AllowsSystemSave.sameEntity`, `Directory.AllowsSystemSave.systemAllows`, `Directory.AllowsSystemSave.allowsOperationFrom`, `Directory.allowsSystemSave_iff_systemAllows` |
+| The system's own save reads no bound, no guard list and no membership: two sets of limits that give the system the same policy answer alike, and so do two directories that give each actor the same scope. It reads its context only for what it stores: two contexts under which it would store the same entity answer alike, and an update reads none | `Directory.allowsSystemSave_congr_limits`, `Directory.allowsSystemSave_of_scope_eq`, `Directory.systemToStore_withMemberships`, `Directory.systemOperation_withMemberships`, `Directory.systemSameEntity_withMemberships`, `Directory.allowsSystemSave_congr_stored`, `Directory.allowsSystemSave_update_congr_context` |
+| From wherever an allowed save comes, the entity that it stores carries every kind of where it lies, lies in the scope of each actor that its ownership fields name, and is not the record of no actor, and the places whose bounds apply to it, placed by its other ownership fields alone, are those that it names. The system's own save is allowed as the rows above have it, and a save with no identification that arrived from outside is refused | `Directory.AllowsSaveFrom.complete`, `Directory.AllowsSaveFrom.liesIn_owner`, `Directory.AllowsSaveFrom.not_starRecord`, `Directory.AllowsSaveFrom.entityPlaces_eq_places`, `Directory.allowsSaveFrom_system`, `Directory.not_allowsSaveFrom_outside` |
+| A membership that an allowed save by the system stores carries the ownership fields of the actor that gains the member. In a directory with no actor whose id is the text `*`, the system saves no membership in an actor of that id | `Directory.AllowsSystemMembershipSave.carriesScopeOf`, `Directory.StarFree.not_allowsSystemMembershipSave_of_joined_star` |
 | Roles are a special case                      | `Policy.ofRoles_allows_iff`, `Permission.permits_flatMap` |
 | Access lists are a special case               | `Permission.permits_ofValues_iff`, `Permission.permits_ofValues_iff_of_star_not_mem` |
 | Exceptions are a special case of a policy     | `Policy.allows_excluding_ofValues_iff`                 |
@@ -3458,12 +3608,13 @@ anything beyond Lean's three standard axioms: `propext`,
   applies is not the answer to a request, and neither is the rule in a
   context alone: the guard list and the bounds are stated as well
   (`Directory.AllowsOperationFrom`, `Directory.AllowsMessageFrom`), and so
-  is a save: what it stores, and how it is checked (`Directory.AllowsSave`).
-  That is not yet the whole of it. The system's own saves are not stated,
-  and neither is it stated that every stored entity was saved so. The policy
-  that a record names is tested when the record is saved, and again when it
-  is read. The test at a read is of records and of a store of policies that
-  are arguments. It is not stated that they are the records from which the
+  is a save, from wherever it comes: what it stores, and how it is checked
+  (`Directory.AllowsSave`, `Directory.AllowsSystemSave`,
+  `Directory.AllowsSaveFrom`). That is not yet the whole of it. It is not
+  stated that every stored entity was saved so. The policy that a record
+  names is tested when the record is saved, and again when it is read. The
+  test at a read is of records and of a store of policies that are
+  arguments. It is not stated that they are the records from which the
   directory is read, nor that the policies and the bounds which the rule is
   given are those that the records hold so. How a membership names the actor
   that gains the member, which pairs a stored policy carries, and the stored
@@ -3588,11 +3739,21 @@ anything beyond Lean's three standard axioms: `propext`,
   place, and by the places that its stored record gives, whether or not it
   lies in the scope of its place and whether or not it names those places
   ([Saves](#saves)).
-- One ruling of the maintainer is not stated here yet.
-  [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  it as its statement 66. The system's own save is to be filled, and
-  refused where what would be stored is not complete. This page does not
-  state the system's own saves.
+- The system's own save is stated with the conditions on what is stored that
+  a user's save has, and with the policy of the system in the place of the
+  rule, the guard list and the bounds. A ruling names one of those
+  conditions, that what would be stored is complete. Five things are this
+  specification's own reading, and none has been put to the maintainer
+  ([Saves](#saves)): that the save keeps the other three conditions, that
+  only a new entity is filled from the context, that no acting user is among
+  what fills it, that a save with no context has the empty context, and that
+  a value which the system gives is not asked to lie within its context. One
+  thing that follows has not been put either. With no context, or in a
+  context that is not consistent and names no user, a new entity whose other
+  ownership fields name no actor is stored as it was sent, where its names
+  lie above it, the policy of the system allows the create, and it is not
+  the record of no actor. What the check of the system's own save reads of
+  an entity is not stated.
 - The test of the policy that a record names, at a read, is stated of what
   is read: the records, as a function of the actor, and a store of
   policies. Nothing here states that those records are the ones from which
