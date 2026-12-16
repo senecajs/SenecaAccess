@@ -234,37 +234,24 @@ def pinEntity (kinds : Kinds) (entityKind : EntityKind) (pair : String × Value)
 /-- **The pins of a scope, for a request on an entity of a kind**: the pin
 of each pair of the scope, as one pattern. There are none where some pair
 of the scope has no pin. -/
-def pinsEntity (kinds : Kinds) (entityKind : EntityKind) : Scope → Option Pattern
-  | [] => some []
-  | pair :: rest =>
-    (kinds.pinEntity entityKind pair).bind fun pin =>
-      (pinsEntity kinds entityKind rest).map (pin :: ·)
+def pinsEntity (kinds : Kinds) (entityKind : EntityKind) (scope : Scope) : Option Pattern :=
+  scope.mapM (kinds.pinEntity entityKind)
 
 /-- Each of the pins of a scope is the pin of a pair of the scope. -/
 theorem mem_pinsEntity : ∀ {scope : Scope} {pins : Pattern},
     kinds.pinsEntity entityKind scope = some pins →
       ∀ pin ∈ pins, ∃ pair ∈ scope, kinds.pinEntity entityKind pair = some pin
   | [], pins, hpins, pin, hmem => by
-    simp only [pinsEntity, Option.some.injEq] at hpins
-    subst hpins
-    exact absurd hmem List.not_mem_nil
+    simp only [pinsEntity, List.mapM_nil, Option.pure_def, Option.some.injEq] at hpins
+    subst hpins; cases hmem
   | pair :: rest, pins, hpins, pin, hmem => by
-    simp only [pinsEntity] at hpins
-    cases hpin : kinds.pinEntity entityKind pair with
-    | none => rw [hpin] at hpins; cases hpins
-    | some first =>
-      rw [hpin] at hpins
-      simp only [Option.bind_some] at hpins
-      cases hrest : kinds.pinsEntity entityKind rest with
-      | none => rw [hrest] at hpins; cases hpins
-      | some restPins =>
-        rw [hrest] at hpins
-        simp only [Option.map_some, Option.some.injEq] at hpins
-        subst hpins
-        rcases List.mem_cons.mp hmem with rfl | htail
-        · exact ⟨pair, List.mem_cons_self, hpin⟩
-        · obtain ⟨other, hother, hsome⟩ := mem_pinsEntity hrest pin htail
-          exact ⟨other, List.mem_cons_of_mem _ hother, hsome⟩
+    simp only [pinsEntity, List.mapM_cons, Option.pure_def, Option.bind_eq_bind,
+      Option.bind_eq_some_iff, Option.some.injEq] at hpins
+    obtain ⟨first, hpin, restPins, hrest, rfl⟩ := hpins
+    rcases List.mem_cons.mp hmem with rfl | htail
+    · exact ⟨pair, List.mem_cons_self, hpin⟩
+    · obtain ⟨other, hother, hsome⟩ := mem_pinsEntity hrest pin htail
+      exact ⟨other, List.mem_cons_of_mem _ hother, hsome⟩
 
 /-- In a configuration that is well named, a pin is under a key that a
 policy may name. -/
@@ -273,16 +260,10 @@ theorem isPolicyKey_of_pinEntity (hwell : kinds.WellNamed) {pair : String × Val
     isPolicyKey pin.1 = true := by
   unfold pinEntity at hpin
   split at hpin
-  · cases hfield : kinds.fieldOf entityKind pair.1 with
-    | none => rw [hfield] at hpin; cases hpin
-    | some held =>
-      rw [hfield] at hpin
-      simp only [Option.map_some, Option.some.injEq] at hpin
-      subst hpin
-      exact isPolicyKey_markField (hwell.isFieldName hfield)
+  · obtain ⟨held, hfield, rfl⟩ := Option.map_eq_some_iff.mp hpin
+    exact isPolicyKey_markField (hwell.isFieldName hfield)
   · rename_i hsort
-    simp only [Option.some.injEq] at hpin
-    subst hpin
+    cases hpin
     exact isPolicyKey_markSystem (hwell.isNameChars (mem_names_of_sort hsort))
   · cases hpin
 
@@ -301,38 +282,20 @@ theorem matches_pinEntity (hplaced : kinds.PlacedChosen completed acting)
   unfold Gives
   split at hpin
   · rename_i field hsort
-    rw [hsort]
-    simp only
-    cases hfield : kinds.fieldOf entityKind pair.1 with
-    | none => rw [hfield] at hpin; cases hpin
-    | some held =>
-      rw [hfield] at hpin
-      simp only [Option.map_some, Option.some.injEq] at hpin
-      subst hpin
-      rw [matches_pair_iff, gather_of_stored (sourceOf_markField held),
-        hfields pair.1 held hfield, Option.none_or]
-      unfold carriedId
-      rw [hfield]
-      simp only [Option.bind_some]
-      constructor
-      · rintro ⟨found, hfound, hvalue | hvalue⟩
-        · exact absurd hvalue hstar
-        · rw [hfound, hvalue]
-      · intro hfound
-        exact ⟨pair.2, hfound, .inr rfl⟩
+    obtain ⟨held, hfield, rfl⟩ := Option.map_eq_some_iff.mp hpin
+    rw [hsort, matches_pair_iff, gather_of_stored (sourceOf_markField held),
+      hfields pair.1 held hfield, Option.none_or]
+    simp only [carriedId, hfield, Option.bind_some]
+    exact ⟨fun ⟨found, hfound, hval⟩ => by rcases hval with h | rfl; exact absurd h hstar; exact hfound,
+      fun hfound => ⟨pair.2, hfound, .inr rfl⟩⟩
   · rename_i hsort
-    rw [hsort]
-    simp only [Option.some.injEq] at hpin
-    subst hpin
+    cases hpin
     have hgiven := hplaced.eq_some_iff hone (id := pair.2) hsort
-    rw [matches_pair_iff, gather_of_system (sourceOf_markSystem pair.1)]
+    rw [hsort, matches_pair_iff, gather_of_system (sourceOf_markSystem pair.1)]
     simp only
-    constructor
-    · rintro ⟨found, hfound, hvalue | hvalue⟩
-      · exact absurd hvalue hstar
-      · exact hgiven.mp (by rw [hfound, hvalue])
-    · intro hmem
-      exact ⟨pair.2, hgiven.mpr hmem, .inr rfl⟩
+    exact ⟨fun ⟨found, hfound, hval⟩ => by
+      rcases hval with h | rfl; exact absurd h hstar; exact hgiven.mp hfound,
+      fun hmem => ⟨pair.2, hgiven.mpr hmem, .inr rfl⟩⟩
   · cases hpin
 
 /-- **The pins of a scope match exactly when the entity lies in the
@@ -347,62 +310,39 @@ theorem matches_pinsEntity (hplaced : kinds.PlacedChosen completed acting)
       (Matches pins (gather message acting entity) ↔
         kinds.LiesIn completed entityKind entity scope)
   | [], pins, _, hpins => by
-    simp only [pinsEntity, Option.some.injEq] at hpins
+    simp only [pinsEntity, List.mapM_nil, Option.pure_def, Option.some.injEq] at hpins
     subst hpins
     exact ⟨fun _ => liesIn_nil, fun _ => matches_nil _⟩
   | pair :: rest, pins, hstar, hpins => by
-    simp only [pinsEntity] at hpins
-    cases hpin : kinds.pinEntity entityKind pair with
-    | none => rw [hpin] at hpins; cases hpins
-    | some pin =>
-      rw [hpin] at hpins
-      simp only [Option.bind_some] at hpins
-      cases hrest : kinds.pinsEntity entityKind rest with
-      | none => rw [hrest] at hpins; cases hpins
-      | some restPins =>
-        rw [hrest] at hpins
-        simp only [Option.map_some, Option.some.injEq] at hpins
-        subst hpins
-        rw [matches_cons_iff,
-          matches_pinEntity hplaced hone hfields (hstar pair List.mem_cons_self) hpin,
-          matches_pinsEntity hplaced hone hfields
-            (fun other hmem => hstar other (List.mem_cons_of_mem _ hmem)) hrest]
-        unfold LiesIn
-        constructor
-        · rintro ⟨hhead, htail⟩ other hmem
-          rcases List.mem_cons.mp hmem with rfl | hin
-          · exact hhead
-          · exact htail other hin
-        · intro hall
-          exact ⟨hall pair List.mem_cons_self,
-            fun other hmem => hall other (List.mem_cons_of_mem _ hmem)⟩
+    simp only [pinsEntity, List.mapM_cons, Option.pure_def, Option.bind_eq_bind,
+      Option.bind_eq_some_iff, Option.some.injEq] at hpins
+    obtain ⟨pin, hpin, restPins, hrest, rfl⟩ := hpins
+    rw [matches_cons_iff,
+      matches_pinEntity hplaced hone hfields (hstar pair List.mem_cons_self) hpin,
+      matches_pinsEntity hplaced hone hfields
+        (fun other hmem => hstar other (List.mem_cons_of_mem _ hmem)) hrest]
+    simp [LiesIn]
 
 /-- **No entity of the kind lies in a scope that has no pins.** -/
 theorem not_liesIn_of_pinsEntity_eq_none :
     ∀ {scope : Scope}, kinds.pinsEntity entityKind scope = none →
       ¬ kinds.LiesIn completed entityKind entity scope
   | pair :: rest, hnone, hlies => by
-    simp only [pinsEntity] at hnone
+    simp only [pinsEntity, List.mapM_cons, Option.pure_def, Option.bind_eq_bind] at hnone
     cases hpin : kinds.pinEntity entityKind pair with
     | none =>
       have hgives := hlies pair List.mem_cons_self
-      unfold pinEntity at hpin
-      unfold Gives at hgives
+      unfold pinEntity at hpin; unfold Gives at hgives
       split at hpin
       · rename_i field hsort
         rw [hsort] at hgives
-        simp only at hgives
-        unfold carriedId at hgives
-        cases hfield : kinds.fieldOf entityKind pair.1 with
-        | none => rw [hfield] at hgives; cases hgives
-        | some held => rw [hfield] at hpin; cases hpin
+        cases hfield : kinds.fieldOf entityKind pair.1 <;>
+          simp [hfield, carriedId] at hpin hgives
       · cases hpin
       · rename_i hcarried hchosen
         split at hgives
-        · rename_i field hsort
-          exact hcarried field hsort
-        · rename_i hsort
-          exact hchosen hsort
+        · exact hcarried _ ‹_›
+        · exact hchosen ‹_›
         · exact hgives
     | some pin =>
       rw [hpin] at hnone
@@ -411,7 +351,9 @@ theorem not_liesIn_of_pinsEntity_eq_none :
       | none =>
         exact not_liesIn_of_pinsEntity_eq_none hrest
           fun other hmem => hlies other (List.mem_cons_of_mem _ hmem)
-      | some restPins => rw [hrest] at hnone; cases hnone
+      | some restPins =>
+        change (kinds.pinsEntity entityKind rest).bind (fun ys => some (pin :: ys)) = none at hnone
+        rw [hrest] at hnone; cases hnone
 
 /-- **The entities of an operation are within a context**: the entity that
 is loaded, removed or created, and for an update the entity as it is
@@ -957,28 +899,15 @@ theorem names_of_scope_ofRecords
 kinds of the configuration. -/
 theorem names_of_handsOn_ofRecords
     (h : HandsOn (Directory.ofRecords kinds records memberships) user actor handed) :
-    ∀ pair ∈ handed, pair.1 ∈ kinds.map (·.name) := by
-  induction h with
-  | user _ => exact fun _ hmem => absurd hmem List.not_mem_nil
-  | member _ _ _ hown ih =>
-    intro pair hmem
-    unfold handOn at hmem
-    split at hmem
-    · exact ih pair hmem
-    · exact names_of_scope_ofRecords hown pair hmem
+    ∀ pair ∈ handed, pair.1 ∈ kinds.map (·.name) :=
+  h.forall_mem fun _ _ hown => names_of_scope_ofRecords hown
 
 /-- **A scope that an actor is held in, among the scopes that records give,
 names only kinds of the configuration.** -/
 theorem names_of_heldIn_ofRecords
     (h : HeldIn (Directory.ofRecords kinds records memberships) user actor scope) :
-    ∀ pair ∈ scope, pair.1 ∈ kinds.map (·.name) := by
-  rcases h with ⟨_, hown⟩ | ⟨_, member, handed, own, hhands, _, hown, rfl⟩
-  · exact names_of_scope_ofRecords hown
-  · intro pair hmem
-    unfold handOn at hmem
-    split at hmem
-    · exact names_of_handsOn_ofRecords hhands pair hmem
-    · exact names_of_scope_ofRecords hown pair hmem
+    ∀ pair ∈ scope, pair.1 ∈ kinds.map (·.name) :=
+  h.forall_mem fun _ _ hown => names_of_scope_ofRecords hown
 
 /-- **Each scope of a reach names only kinds of the configuration, among
 the scopes that records give.** -/

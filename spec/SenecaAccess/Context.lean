@@ -697,25 +697,29 @@ theorem inForce_of_heldIn_nil (hheld : HeldIn dir user actor []) :
     dir.InForce kinds user context entityKind entity actor :=
   ⟨[], hheld, Kinds.liesIn_nil⟩
 
+/-- The actors of a user's reach held in a scope satisfying a predicate. -/
+def reachWhere (dir : Directory) (user : Actor) (p : Scope → Prop) [DecidablePred p] :
+    List Actor :=
+  ((dir.reach user).filter fun pair => decide (p pair.2)).map (·.1)
+
+/-- An actor is in `reachWhere` iff held in some scope satisfying `p`. -/
+theorem mem_reachWhere {p : Scope → Prop} [DecidablePred p] :
+    actor ∈ dir.reachWhere user p ↔ ∃ scope, HeldIn dir user actor scope ∧ p scope := by
+  simp only [reachWhere, List.mem_map, List.mem_filter, decide_eq_true_eq, Prod.exists,
+    mem_reach]
+  exact ⟨fun ⟨_, scope, h, rfl⟩ => ⟨scope, h⟩, fun ⟨scope, h⟩ => ⟨actor, scope, h, rfl⟩⟩
+
 /-- The actors whose policies are in force for an entity, as a list. An
 actor that is held in two scopes which the entity lies in is listed twice. -/
 def inForce (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
     (entityKind : EntityKind) (entity : Query) : List Actor :=
-  ((dir.reach user).filter fun pair =>
-    decide (kinds.LiesIn (dir.completed context) entityKind entity pair.2)).map (·.1)
+  dir.reachWhere user (kinds.LiesIn (dir.completed context) entityKind entity)
 
 /-- **The list holds exactly the actors whose policies are in force.** -/
 theorem mem_inForce :
     actor ∈ dir.inForce kinds user context entityKind entity ↔
-      dir.InForce kinds user context entityKind entity actor := by
-  unfold inForce InForce
-  rw [List.mem_map]
-  constructor
-  · rintro ⟨pair, hpair, rfl⟩
-    rw [List.mem_filter] at hpair
-    exact ⟨pair.2, mem_reach.mp hpair.1, of_decide_eq_true hpair.2⟩
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨(actor, scope), List.mem_filter.mpr ⟨mem_reach.mpr hheld, decide_eq_true hlies⟩, rfl⟩
+      dir.InForce kinds user context entityKind entity actor :=
+  mem_reachWhere
 
 /-- Whether the policy of an actor is in force for an entity can be
 computed. -/
@@ -902,21 +906,13 @@ theorem inForceMessage_of_heldIn_nil (hheld : HeldIn dir user actor []) :
 
 /-- The actors whose policies are in force for a message, as a list. -/
 def inForceMessage (dir : Directory) (user : Actor) (context : Scope) : List Actor :=
-  ((dir.reach user).filter fun pair =>
-    decide (MessageLiesIn (dir.completedFor user context) pair.2)).map (·.1)
+  dir.reachWhere user (MessageLiesIn (dir.completedFor user context))
 
 /-- **The list holds exactly the actors whose policies are in force for a
 message.** -/
 theorem mem_inForceMessage :
-    actor ∈ dir.inForceMessage user context ↔ dir.InForceMessage user context actor := by
-  unfold inForceMessage InForceMessage
-  rw [List.mem_map]
-  constructor
-  · rintro ⟨pair, hpair, rfl⟩
-    rw [List.mem_filter] at hpair
-    exact ⟨pair.2, mem_reach.mp hpair.1, of_decide_eq_true hpair.2⟩
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨(actor, scope), List.mem_filter.mpr ⟨mem_reach.mpr hheld, decide_eq_true hlies⟩, rfl⟩
+    actor ∈ dir.inForceMessage user context ↔ dir.InForceMessage user context actor :=
+  mem_reachWhere
 
 /-- Whether the policy of an actor is in force for a message can be
 computed. -/

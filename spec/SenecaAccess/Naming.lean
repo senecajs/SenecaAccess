@@ -87,30 +87,9 @@ theorem gives_iff :
           kinds.carriedId entityKind entity pair.1 = some pair.2) ∨
         ((kinds.kind pair.1).map Kind.sort = some .chosen ∧ pair ∈ completed) := by
   unfold Gives
-  split
-  · rename_i field hsort
-    constructor
-    · intro h
-      exact .inl ⟨field, hsort, h⟩
-    · rintro (⟨_, _, h⟩ | ⟨hchosen, _⟩)
-      · exact h
-      · rw [hsort] at hchosen
-        cases hchosen
-  · rename_i hsort
-    constructor
-    · intro h
-      exact .inr ⟨hsort, h⟩
-    · rintro (⟨field, hcarried, _⟩ | ⟨_, h⟩)
-      · rw [hsort] at hcarried
-        cases hcarried
-      · exact h
-  · rename_i hcarried hchosen
-    constructor
-    · intro h
-      exact h.elim
-    · rintro (⟨field, hsort, _⟩ | ⟨hsort, _⟩)
-      · exact hcarried field hsort
-      · exact hchosen hsort
+  cases hsort : (kinds.kind pair.1).map Kind.sort with
+  | none => simp
+  | some sort => cases sort <;> simp
 
 /-- An entity that lies in a scope lies in it under any completed context
 that gives the chosen kinds of the scope as much. -/

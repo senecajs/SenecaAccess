@@ -119,20 +119,12 @@ def addNew (found more : List α) : List α :=
 /-- What `insertNew` holds: what the list held, and the element. -/
 theorem mem_insertNew {found : List α} {item other : α} :
     other ∈ insertNew found item ↔ other ∈ found ∨ other = item := by
-  unfold insertNew
-  split
-  · rename_i hin
-    constructor
-    · exact .inl
-    · rintro (hmem | rfl)
-      · exact hmem
-      · exact hin
-  · simp
+  unfold insertNew; split <;> simp_all [or_comm]
 
 /-- What `addNew` holds: what the list held, and what was added. -/
 theorem mem_addNew : ∀ {more found : List α} {item : α},
     item ∈ addNew found more ↔ item ∈ found ∨ item ∈ more
-  | [], found, item => by simp [addNew]
+  | [], _, _ => by simp [addNew]
   | head :: tail, found, item => by
     show item ∈ addNew (insertNew found head) tail ↔ _
     rw [mem_addNew, mem_insertNew, List.mem_cons, or_assoc]
@@ -142,18 +134,14 @@ theorem addNew_eq_self : ∀ {more found : List α}, (∀ item ∈ more, item �
     addNew found more = found
   | [], _, _ => rfl
   | head :: tail, found, hall => by
-    have hhead : insertNew found head = found := by
-      unfold insertNew
-      simp [hall head List.mem_cons_self]
     show addNew (insertNew found head) tail = found
-    rw [hhead]
+    rw [show insertNew found head = found by simp [insertNew, hall head List.mem_cons_self]]
     exact addNew_eq_self fun item hmem => hall item (List.mem_cons_of_mem _ hmem)
 
 /-- `insertNew` keeps a list free of repeats. -/
 theorem nodup_insertNew {found : List α} {item : α} (hnodup : found.Nodup) :
     (insertNew found item).Nodup := by
-  unfold insertNew
-  split
+  unfold insertNew; split
   · exact hnodup
   · rename_i hout
     exact List.nodup_append.mpr ⟨hnodup, List.pairwise_singleton _ _,
@@ -167,10 +155,7 @@ theorem nodup_addNew : ∀ {more found : List α}, found.Nodup → (addNew found
 /-- `insertNew` makes no list shorter. -/
 theorem length_le_insertNew {found : List α} {item : α} :
     found.length ≤ (insertNew found item).length := by
-  unfold insertNew
-  split
-  · exact Nat.le_refl _
-  · simp
+  unfold insertNew; split <;> simp
 
 /-- `addNew` makes no list shorter. -/
 theorem length_le_addNew : ∀ {more found : List α}, found.length ≤ (addNew found more).length
@@ -183,14 +168,11 @@ theorem length_lt_addNew : ∀ {more found : List α} {item : α}, item ∈ more
   | head :: tail, found, item, hmem, hout => by
     show found.length < (addNew (insertNew found head) tail).length
     by_cases hhead : head ∈ found
-    · have hsame : insertNew found head = found := by simp [insertNew, hhead]
-      rw [hsame]
+    · rw [show insertNew found head = found by simp [insertNew, hhead]]
       rcases List.mem_cons.mp hmem with rfl | htail
       · exact absurd hhead hout
       · exact length_lt_addNew htail hout
-    · have hlonger : found.length < (insertNew found head).length := by
-        simp [insertNew, hhead]
-      exact Nat.lt_of_lt_of_le hlonger (length_le_addNew (more := tail))
+    · exact Nat.lt_of_lt_of_le (by simp [insertNew, hhead]) (length_le_addNew (more := tail))
 
 
 /-- An actor: a kind and an id. -/
@@ -631,30 +613,38 @@ theorem StarFree.reach_eq_nil_of_user_star (hfree : dir.StarFree) (hid : user.id
     dir.reach user = [] :=
   reach_eq_nil_of_no_record (hfree.scope_eq_none hid)
 
+/-- Any pair property held by every actor's own scope is held by every pair handed on. -/
+theorem HandsOn.forall_mem {P : String × Value → Prop}
+    (hall : ∀ actor own, dir.scope actor = some own → ∀ pair ∈ own, P pair)
+    (h : HandsOn dir user actor handed) : ∀ pair ∈ handed, P pair := by
+  induction h with
+  | user _ => exact fun _ hmem => absurd hmem List.not_mem_nil
+  | member _ _ _ hown ih =>
+    intro pair hmem; unfold handOn at hmem; split at hmem
+    · exact ih pair hmem
+    · exact hall _ _ hown pair hmem
+
+/-- Any pair property held by every actor's own scope is held by every pair in a held scope. -/
+theorem HeldIn.forall_mem {P : String × Value → Prop}
+    (hall : ∀ actor own, dir.scope actor = some own → ∀ pair ∈ own, P pair)
+    (h : HeldIn dir user actor scope) : ∀ pair ∈ scope, P pair := by
+  rcases h with ⟨_, hown⟩ | ⟨_, _, _, _, hhands, _, hown, rfl⟩
+  · exact hall _ _ hown
+  · intro pair hmem; unfold handOn at hmem; split at hmem
+    · exact hhands.forall_mem hall pair hmem
+    · exact hall _ _ hown pair hmem
+
 /-- In such a directory, what an actor hands on gives no kind the id
 `*`. -/
 theorem StarFree.ne_star_of_handsOn (hfree : dir.StarFree)
-    (h : HandsOn dir user actor handed) : ∀ pair ∈ handed, pair.2 ≠ star := by
-  induction h with
-  | user _ => exact fun _ hmem => absurd hmem List.not_mem_nil
-  | @member _ joined _ own _ _ _ hown ih =>
-    intro pair hmem
-    unfold handOn at hmem
-    split at hmem
-    · exact ih pair hmem
-    · exact (hfree joined own hown).2 pair hmem
+    (h : HandsOn dir user actor handed) : ∀ pair ∈ handed, pair.2 ≠ star :=
+  h.forall_mem fun a o hs => (hfree a o hs).2
 
 /-- **In such a directory, no scope that an actor is held in gives a kind
 the id `*`.** -/
 theorem StarFree.ne_star_of_heldIn (hfree : dir.StarFree) (h : HeldIn dir user actor scope) :
-    ∀ pair ∈ scope, pair.2 ≠ star := by
-  rcases h with ⟨_, hown⟩ | ⟨_, member, handed, own, hhands, _, hown, rfl⟩
-  · exact (hfree user scope hown).2
-  · intro pair hmem
-    unfold handOn at hmem
-    split at hmem
-    · exact hfree.ne_star_of_handsOn hhands pair hmem
-    · exact (hfree actor own hown).2 pair hmem
+    ∀ pair ∈ scope, pair.2 ≠ star :=
+  h.forall_mem fun a o hs => (hfree a o hs).2
 
 /-! ### More memberships -/
 

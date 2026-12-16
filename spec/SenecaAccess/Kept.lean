@@ -315,30 +315,20 @@ theorem boundsFor_congr_bound {placed lies : Scope → Prop} [DecidablePred plac
     (huser : held.bound who.user = limits.bound who.user)
     (hstaff : ∀ member, who.staff = some member → held.bound member = limits.bound member) :
     dir.boundsFor held who placed lies places = dir.boundsFor limits who placed lies places := by
-  have hfirst : ∀ list : List Actor,
-      (∀ place ∈ list, held.bound place = limits.bound place) →
-        list.filterMap (dir.placeBound held.bound placed) =
-          list.filterMap (dir.placeBound limits.bound placed) := by
-    intro list
-    induction list with
-    | nil => intro _; rfl
+  have hfirst : places.filterMap (dir.placeBound held.bound placed) =
+      places.filterMap (dir.placeBound limits.bound placed) := by
+    induction places with
+    | nil => rfl
     | cons place rest ih =>
-      intro hall
-      have hplace : dir.placeBound held.bound placed place =
-          dir.placeBound limits.bound placed place := by
-        unfold placeBound
-        rw [hall place List.mem_cons_self]
-      simp only [List.filterMap_cons, hplace,
-        ih fun later hlater => hall later (List.mem_cons_of_mem _ hlater)]
-  have hthird : ∀ staff : Option Actor,
-      (∀ member, staff = some member → held.bound member = limits.bound member) →
-        dir.staffBounds held.bound staff = dir.staffBounds limits.bound staff := by
-    intro staff hsame
-    cases staff with
+      simp only [List.filterMap_cons,
+        show dir.placeBound held.bound placed place = dir.placeBound limits.bound placed place by
+          simp only [placeBound, hplaces place List.mem_cons_self],
+        ih fun later hlater => hplaces later (List.mem_cons_of_mem _ hlater)]
+  have hthird : dir.staffBounds held.bound who.staff = dir.staffBounds limits.bound who.staff := by
+    cases h : who.staff with
     | none => rfl
-    | some member => simp only [staffBounds, hsame member rfl]
-  unfold boundsFor
-  rw [hfirst places hplaces, huser, hthird who.staff hstaff]
+    | some member => simp only [staffBounds, hstaff member h]
+  simp only [boundsFor, hfirst, huser, hthird]
 
 /--
 **Which bounds of the records a request on an entity reads.** Two sets of
@@ -621,9 +611,8 @@ theorem Rises.counted_le (hrises : history.Rises number) (hfalls : history.Never
     history.counted moment ≤ history.counted numbered := by
   by_cases horder : moment ≤ numbered
   · exact hfalls moment numbered horder
-  · refine Nat.le_of_not_lt fun hless => ?_
-    exact absurd (hrises numbered moment (Nat.le_of_lt (Nat.lt_of_not_ge horder)) hless)
-      (Nat.not_lt.mpr hnew)
+  · exact Nat.le_of_not_lt fun hless =>
+      Nat.not_lt.mpr hnew (hrises numbered moment (by omega) hless)
 
 /--
 **Nothing changes beyond what a stamp counts, up to a moment**: the state
