@@ -293,13 +293,12 @@ answer questions of this plan and of dynamodb.md.
 Sixteen more followed on 2026-12-15, each the choice that was put forward
 with its question. Fourteen settle points that the second step of the Lean
 raised, and two answer questions of this plan. The Lean already has four as
-they are ruled: statements 57, 59, 60 and 61. Four change what it states. It
-has three of them, statements 55, 56 and 58, and does not have the fourth
-yet: statement 63. Six are for its part on writes. That part has the rule of
-four of them, statements 62, 64, 67 and 68, and section 8 says under which
-conditions it proves what statements 62 and 68 say follows. It does not
-state the other two yet, statements 65 and 66. Two are for step 7:
-statements 69 and 70.
+they are ruled: statements 57, 59, 60 and 61. Four change what it states,
+and it has them: statements 55, 56, 58 and 63. Six are for its part on
+writes. That part has the rule of four of them, statements 62, 64, 67 and
+68, and section 8 says under which conditions it proves what statements 62
+and 68 say follows. It does not state the other two yet, statements 65 and
+66. Two are for step 7: statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -1152,11 +1151,28 @@ Statement 25 leaves it in force in one that is not, where the context names
 no user and the user's own scope is the user alone. So the answers to a
 message that the policy alone grants show which organisation the project
 lies in. The bound of a place applies to a message by the completed context,
-and so does the bound of a credential. The other three are still to be
-made. Until then the Lean states
-an earlier reading in the place of statements 63 and 65, and nothing in the
-place of statement 66, and [spec/README.md](../../spec/README.md) describes
-the Lean as it is.
+and so does the bound of a credential. Statement 63 is made
+(`Directory.entityPlaces`, `Directory.placesAbove`). The bound of each place
+that an entity names applies, and of each place that the records of those
+places give, wherever the entity lies. An entity that names every place
+which those records give is bound by the places that it names alone
+(`Directory.entityPlaces_eq_places`). Three readings are the specification's
+own: a place that such a record gives must have a record, the records are
+followed one step, and a message that names no entity is bound as it was.
+Three consequences have not been put to the maintainer. The statement's
+sentence on the records that are read does not hold as a count over a whole
+entity that is untrue to where it lies. "Bound at least as much as a true
+one" is stated of the bounds of places, and not of the bound of a
+credential. And a record that is placed as itself is bound by its own place,
+and by the places that its stored record gives, whether or not it lies in
+the scope of its place and whether or not it names those places. The answer
+changes for a kind of record that does not carry every kind which the stored
+record gives: a load of such a record was free of the bound of its own
+place, and of the bound of each place that it does not name, and is now
+bound by them. The other two are still to be made.
+Until then the Lean states an earlier reading in the place of statement 65,
+and nothing in the place of statement 66, and
+[spec/README.md](../../spec/README.md) describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
@@ -1236,9 +1252,10 @@ the Lean as it is.
    them: the guard list is read for a request on an entity (statement
    59), a remove is a write for a bounded credential (statement 60), and
    the system's own request reads no context and neither list (statement
-   61). The fourth is not: the bound of a place holds in the Lean only
-   for the entities that carry every kind of where they lie, and
-   statement 63 has the bound of every place that an entity names apply.
+   61). The fourth was not, and is made since: the bound of a place held
+   in the Lean only for the entities that carry every kind of where they
+   lie, and statement 63 has the bound of every place that an entity
+   names apply (`Directory.entityPlaces`).
    One more of the twelve waited on saves: by the rule of the third part
    alone, the record of a new organisation or project cannot be created.
    The fourth part is done, and it ends the step: what a save stores
@@ -1249,10 +1266,13 @@ the Lean as it is.
    (`Kinds.NamedFromAbove`), the save that is allowed
    (`Directory.AllowsSave`) and the save of a membership
    (`Directory.AllowsMembershipSave`). Proved with it: a save only takes
-   away (`Directory.AllowsSave.applies`), the bound of each place that an
-   ownership field names binds an entity that is complete
-   (`Directory.AllowsEntityBounded.placeAllows_of_complete`,
-   `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`), and
+   away (`Directory.AllowsSave.applies`), the places whose bounds apply
+   to an entity that is complete, placed by its other ownership fields
+   alone, are those that it names
+   (`Directory.Complete.entityPlaces_eq_places`), the bound of each place
+   that an ownership field names binds a record that is placed as itself,
+   where the kind that it is the record of is carried by no ownership
+   field (`Directory.AllowsEntityBounded.placeAllows_placed`), and
    statement 7 of contexts.md section 6
    (`Directory.AllowsSave.heldIn_above_of_create`,
    `Directory.AllowsSave.heldIn_above_of_renames`,

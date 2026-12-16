@@ -28,12 +28,17 @@ on an entity as it is for a message that names no entity.
 three sorts.
 
 - **The bound of a place.** An actor of a carried kind other than `user`
-  may own one. The places of an entity are the actors that it names by its
-  ownership fields (`Kinds.places`). The places of a message that names no
-  entity are those that the completed context gives (`Kinds.placesOf`).
-  Each place must have a record, or the request is refused. Where the
-  request lies in the scope of a place, the bound that the place's record
-  names must allow it (`Directory.placeBound`). It binds whoever acts.
+  may own one. An entity names places by its ownership fields
+  (`Kinds.places`). The bound of each of them applies to the entity, and so
+  does the bound of each place that the records of those places give
+  (`Directory.entityPlaces`), wherever the entity lies. Statement 63 of
+  `sketch/access-resolution/plan.md`, section 1, has it so. The places of a
+  message that names no entity are those that the completed context gives
+  (`Kinds.placesOf`), and the bound of one applies where the message lies
+  in the scope of the place. Each place whose bound would apply must have a
+  record, or the request is refused. The bound that the place's record
+  names must allow the request (`Directory.placeBound`). It binds whoever
+  acts.
 - **The bound of a user.** The record of the acting user may name one. It
   must allow every request that the user makes. Where a member of staff
   acts as the user, the member must have a record, and the bound that it
@@ -88,6 +93,7 @@ What is proved of them:
   (`Directory.not_allowsEntityBounded_of_place_nothing`,
   `Directory.not_allowsEntityBounded_of_user_nothing`).
 - **Each bound binds** (`Directory.AllowsEntityBounded.placeAllows`,
+  `Directory.AllowsEntityBounded.aboveAllows`,
   `Directory.AllowsEntityBounded.userAllows`,
   `Directory.AllowsEntityBounded.staffAllows`,
   `Directory.AllowsEntityBounded.credentialAllows`, and the same for a
@@ -122,8 +128,13 @@ What is proved of them:
   the reach gives the same answers** (`Directory.AllowsEntityBounded.mono`,
   `Directory.allowsEntityBounded_withMemberships`, and the theorems beside
   them).
-- **Among the scopes that records give, the places that a request names are
-  all that can bind it** (`Directory.mem_places_of_liesIn_ofRecords`,
+- **The places whose bounds apply to an entity are those that it names,
+  where it names every place that the records of those places give**
+  (`Directory.entityPlaces_eq_places`). An entity that lies in the scope of
+  each place that it names is such an entity
+  (`Directory.entityPlaces_eq_places_of_liesIn`).
+- **Among the scopes that records give, a request names every place whose
+  scope it lies in** (`Directory.mem_places_of_liesIn_ofRecords`,
   `Directory.mem_placesOf_of_messageLiesIn_ofRecords`).
 
 - **Naming more in a context never allows, with the guard list and the
@@ -141,15 +152,19 @@ for the rule of this module alone.
   an identification: the place has no record yet. A save places such a
   create by the record's other ownership fields alone
   (`EntityKind.placedFor`).
-- The bound of a place applies where the request lies in the scope of the
-  place. An entity that names a place, and does not carry every kind that
-  the scope of the place gives, lies outside that scope, and the bound of
-  the place does not apply to it. A save refuses an entity that names such a
-  place by an ownership field (`Directory.Complete`,
-  `Directory.Complete.liesIn_owner`). For a record that is placed by its own
-  `id` as well, that holds where the kind which the entity is the record of
-  is carried by no ownership field
-  (`Directory.Complete.liesIn_owner_placed`).
+- The bound of each place that an entity names applies, and of each place
+  that the records of those places give, whether or not the entity lies in
+  the scope of the place. So the bound of a place applies to an entity that
+  names the place and does not carry every kind that the scope of the place
+  gives, and so does the bound of each place that the record of the place
+  gives. The rule of this module still allows such an entity where no bound
+  refuses it. A save refuses it (`Directory.Complete`). For a complete
+  entity, placed by its other ownership fields alone, the places whose
+  bounds apply are those that it names
+  (`Directory.Complete.entityPlaces_eq_places`).
+- The bound of a credential asks where the entity lies, and the bound of
+  each sort is put to the entity as it is. So nothing here sets an entity
+  that names a place and lies outside its scope beside one that lies there.
 -/
 
 namespace SenecaAccess
@@ -675,13 +690,15 @@ theorem definable_credentialBound (hall : ∀ part ∈ parts, part.2.Definable) 
 
 /--
 **The bounds that apply to a request**, as policies. They are the bounds of
-the places that the request names, the bound of the acting user, the bound
-of the member of staff who acts as that user, and the bound of the
-credential. `lies` says which scopes the request lies in.
+the places of the request, the bound of the acting user, the bound of the
+member of staff who acts as that user, and the bound of the credential.
+`placed` says of which places' scopes the bound applies, and `lies` says
+which scopes the request lies in, for the bound of the credential.
 -/
-def boundsFor (dir : Directory) (limits : Limits) (who : Identification) (lies : Scope → Prop)
-    [DecidablePred lies] (places : List Actor) : List Policy :=
-  places.filterMap (dir.placeBound limits.bound lies) ++
+def boundsFor (dir : Directory) (limits : Limits) (who : Identification)
+    (placed lies : Scope → Prop) [DecidablePred placed] [DecidablePred lies]
+    (places : List Actor) : List Policy :=
+  places.filterMap (dir.placeBound limits.bound placed) ++
     ((limits.bound who.user).toList ++ (dir.staffBounds limits.bound who.staff ++
       (who.credential.map (credentialBound lies)).toList))
 
@@ -689,10 +706,11 @@ def boundsFor (dir : Directory) (limits : Limits) (who : Identification) (lies :
 which grants nothing does not pass: what the places ask, that the bound of
 the acting user allows the request, what the member of staff asks, and that
 the bound of the credential allows the request. -/
-theorem forall_boundsFor_iff (hnothing : ¬ allows Policy.nothing) :
-    (∀ policy ∈ dir.boundsFor limits who lies places, allows policy) ↔
+theorem forall_boundsFor_iff {placed : Scope → Prop} [DecidablePred placed]
+    (hnothing : ¬ allows Policy.nothing) :
+    (∀ policy ∈ dir.boundsFor limits who placed lies places, allows policy) ↔
       (∀ place ∈ places, ∃ scope, dir.scope place = some scope ∧
-        (lies scope → ∀ policy, limits.bound place = some policy → allows policy)) ∧
+        (placed scope → ∀ policy, limits.bound place = some policy → allows policy)) ∧
       (∀ policy, limits.bound who.user = some policy → allows policy) ∧
       (∀ member, who.staff = some member →
         (dir.scope member).isSome ∧
@@ -709,10 +727,10 @@ theorem forall_boundsFor_iff (hnothing : ¬ allows Policy.nothing) :
 
 /-- The bounds that apply can be defined where each bound that a record
 names can, and the policy of each part of the credential's bound can. -/
-theorem definable_boundsFor (hbound : ∀ actor policy, limits.bound actor = some policy →
-      policy.Definable)
+theorem definable_boundsFor {placed : Scope → Prop} [DecidablePred placed]
+    (hbound : ∀ actor policy, limits.bound actor = some policy → policy.Definable)
     (hparts : ∀ parts, who.credential = some parts → ∀ part ∈ parts, part.2.Definable) :
-    ∀ policy ∈ dir.boundsFor limits who lies places, policy.Definable := by
+    ∀ policy ∈ dir.boundsFor limits who placed lies places, policy.Definable := by
   intro policy hmem
   unfold boundsFor at hmem
   rcases List.mem_append.mp hmem with hmem | hmem
@@ -742,13 +760,103 @@ theorem definable_boundsFor (hbound : ∀ actor policy, limits.bound actor = som
       rw [hmem]
       exact definable_credentialBound (hparts parts hcredential)
 
+/--
+**The places that the record of a place gives**: the places of the scope
+of its record. A scope may hold the actor that it is the scope of, so the
+place itself can be among them. A place with no record gives none.
+-/
+def placesAbove (dir : Directory) (kinds : Kinds) (place : Actor) : List Actor :=
+  match dir.scope place with
+  | none => []
+  | some scope => kinds.placesOf scope
+
+/-- A place that the record of a place gives is one that the scope of its
+record gives. -/
+theorem mem_placesAbove {above : Actor} :
+    above ∈ dir.placesAbove kinds place ↔
+      ∃ scope, dir.scope place = some scope ∧ above ∈ kinds.placesOf scope := by
+  unfold placesAbove
+  cases dir.scope place with
+  | none => simp
+  | some scope => simp
+
+/--
+**The places whose bounds apply to an entity** (statement 63 of
+`sketch/access-resolution/plan.md`, section 1): each place that the entity
+names, and each place that the records of those places give.
+-/
+def entityPlaces (dir : Directory) (kinds : Kinds) (entityKind : EntityKind) (entity : Query) :
+    List Actor :=
+  addNew (kinds.places entityKind entity)
+    ((kinds.places entityKind entity).flatMap (dir.placesAbove kinds))
+
+/-- A place whose bound applies to an entity is one that the entity names,
+or one that the scope of such a place gives. -/
+theorem mem_entityPlaces :
+    place ∈ dir.entityPlaces kinds entityKind entity ↔
+      place ∈ kinds.places entityKind entity ∨
+        ∃ named ∈ kinds.places entityKind entity, ∃ scope, dir.scope named = some scope ∧
+          place ∈ kinds.placesOf scope := by
+  unfold entityPlaces
+  rw [mem_addNew, List.mem_flatMap]
+  simp only [mem_placesAbove]
+
+/-- A place that an entity names is one whose bound applies to it. -/
+theorem mem_entityPlaces_of_mem_places (hmem : place ∈ kinds.places entityKind entity) :
+    place ∈ dir.entityPlaces kinds entityKind entity :=
+  mem_entityPlaces.mpr (.inl hmem)
+
+/-- A place that the record of a named place gives is one whose bound
+applies to the entity. -/
+theorem mem_entityPlaces_of_above {named : Actor}
+    (hnamed : named ∈ kinds.places entityKind entity) (hscope : dir.scope named = some scope)
+    (hmem : place ∈ kinds.placesOf scope) : place ∈ dir.entityPlaces kinds entityKind entity :=
+  mem_entityPlaces.mpr (.inr ⟨named, hnamed, scope, hscope, hmem⟩)
+
+/-- An entity that lies in a scope names every place that the scope
+gives. -/
+theorem mem_places_of_liesIn {completed : Scope}
+    (hlies : kinds.LiesIn completed entityKind entity scope)
+    (hmem : place ∈ kinds.placesOf scope) : place ∈ kinds.places entityKind entity := by
+  obtain ⟨hne, ⟨field, hsort⟩, hpair⟩ := Kinds.mem_placesOf.mp hmem
+  have hgives := hlies _ hpair
+  unfold Kinds.Gives at hgives
+  simp only [hsort] at hgives
+  exact Kinds.mem_places.mpr ⟨hne, hgives⟩
+
+/--
+**The places whose bounds apply to an entity are those that it names,
+where it names every place that the records of those places give.**
+-/
+theorem entityPlaces_eq_places
+    (htrue : ∀ named ∈ kinds.places entityKind entity, ∀ scope, dir.scope named = some scope →
+      ∀ place ∈ kinds.placesOf scope, place ∈ kinds.places entityKind entity) :
+    dir.entityPlaces kinds entityKind entity = kinds.places entityKind entity := by
+  unfold entityPlaces
+  refine addNew_eq_self fun place hmem => ?_
+  obtain ⟨named, hnamed, habove⟩ := List.mem_flatMap.mp hmem
+  obtain ⟨scope, hscope, hplace⟩ := mem_placesAbove.mp habove
+  exact htrue named hnamed scope hscope place hplace
+
+/-- **An entity that lies in the scope of each place that it names is
+bound by the places that it names alone**: the places whose bounds apply
+to it are those that it names. -/
+theorem entityPlaces_eq_places_of_liesIn {completed : Scope}
+    (hlies : ∀ named ∈ kinds.places entityKind entity, ∀ scope, dir.scope named = some scope →
+      kinds.LiesIn completed entityKind entity scope) :
+    dir.entityPlaces kinds entityKind entity = kinds.places entityKind entity :=
+  entityPlaces_eq_places fun named hnamed scope hscope _ hplace =>
+    mem_places_of_liesIn (hlies named hnamed scope hscope) hplace
+
 /-- The bounds that apply to a request on an entity. The places are those
-that the entity names, and a request lies in a scope when the entity
-does. -/
+that the entity names and those that the records of such places give, and
+the bound of each applies, wherever the entity lies. For the bound of the
+credential, a request lies in a scope when the entity does. -/
 def entityBounds (dir : Directory) (kinds : Kinds) (limits : Limits) (who : Identification)
     (context : Scope) (entityKind : EntityKind) (entity : Query) : List Policy :=
-  dir.boundsFor limits who (kinds.LiesIn (dir.completed context) entityKind entity)
-    (kinds.places entityKind entity)
+  dir.boundsFor limits who (fun _ => True)
+    (kinds.LiesIn (dir.completed context) entityKind entity)
+    (dir.entityPlaces kinds entityKind entity)
 
 /-- The bounds that apply to a message that names no entity. The places are
 those that the completed context gives, and a request lies in a scope when
@@ -756,6 +864,7 @@ the message does. -/
 def messageBounds (dir : Directory) (kinds : Kinds) (limits : Limits) (who : Identification)
     (context : Scope) : List Policy :=
   dir.boundsFor limits who (MessageLiesIn (dir.completedFor who.user context))
+    (MessageLiesIn (dir.completedFor who.user context))
     (kinds.placesOf (dir.completedFor who.user context))
 
 /-! ## A request on an entity, with the guard list and the bounds -/
@@ -787,9 +896,9 @@ instance decidableAllowsEntityBounded (dir : Directory) (kinds : Kinds)
 exactly when all of these hold.
 
 - The rule in the context allows it, with the guard list.
-- Each place that the entity names has a record. Where the entity lies in
-  the scope of that place, the bound that the place's record names allows
-  the entity.
+- Each place that the entity names has a record, and so has each place
+  that the records of those places give. The bound that the record of each
+  names allows the entity.
 - The bound that the acting user's record names allows the entity.
 - Where a member of staff acts as the user, the member has a record, and
   the bound that it names allows the entity.
@@ -800,10 +909,9 @@ theorem allowsEntityBounded_iff :
     dir.AllowsEntityBounded kinds owned limits who context entityKind message acting entity ↔
       dir.AllowsEntityIn kinds (dir.guarded limits.guard owned who.user message) who.user
           context entityKind message acting entity ∧
-        (∀ place ∈ kinds.places entityKind entity, ∃ scope, dir.scope place = some scope ∧
-          (kinds.LiesIn (dir.completed context) entityKind entity scope →
-            ∀ policy, limits.bound place = some policy →
-              policy.AllowsEntity message acting entity)) ∧
+        (∀ place ∈ dir.entityPlaces kinds entityKind entity, (dir.scope place).isSome ∧
+          ∀ policy, limits.bound place = some policy →
+            policy.AllowsEntity message acting entity) ∧
         (∀ policy, limits.bound who.user = some policy →
           policy.AllowsEntity message acting entity) ∧
         (∀ member, who.staff = some member → (dir.scope member).isSome ∧
@@ -814,7 +922,9 @@ theorem allowsEntityBounded_iff :
             part.2.AllowsEntity message acting entity) := by
   unfold AllowsEntityBounded entityBounds
   rw [forall_boundsFor_iff Policy.not_allowsEntity_nothing]
-  simp only [allowsEntity_credentialBound]
+  simp only [allowsEntity_credentialBound, true_imp_iff]
+  refine and_congr Iff.rfl (and_congr (forall_congr' fun place => imp_congr Iff.rfl ?_) Iff.rfl)
+  cases dir.scope place <;> simp
 
 /--
 **With bounds, a request on an entity is still the entity check of one
@@ -840,30 +950,41 @@ theorem AllowsEntityBounded.allowsEntityIn
   h.1.of_guarded
 
 /-- **A place with no record refuses.** No request is allowed on an entity
-that names a place which has no record, whoever acts. -/
-theorem not_allowsEntityBounded_of_no_record (hmem : place ∈ kinds.places entityKind entity)
-    (hnone : dir.scope place = none) :
+where a place whose bound applies to it has no record, whoever acts. Such
+a place is one that the entity names, or one that the record of such a
+place gives. -/
+theorem not_allowsEntityBounded_of_no_record
+    (hmem : place ∈ dir.entityPlaces kinds entityKind entity) (hnone : dir.scope place = none) :
     ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
       entity := by
   intro h
-  obtain ⟨scope, hscope, _⟩ := (allowsEntityBounded_iff.mp h).2.1 place hmem
-  rw [hnone] at hscope
-  cases hscope
+  have hsome := ((allowsEntityBounded_iff.mp h).2.1 place hmem).1
+  rw [hnone] at hsome
+  cases hsome
 
-/-- **The bound of a place binds whoever acts.** A request on an entity
-that lies in the scope of a place which it names is allowed only where the
-bound of that place allows the entity. -/
+/-- **The bound of a place binds whoever acts, wherever the entity lies**
+(statement 63 of `sketch/access-resolution/plan.md`, section 1). A request
+on an entity is allowed only where the bound of each place whose bound
+applies to it allows the entity. Such a place is one that the entity
+names, or one that the record of such a place gives. -/
 theorem AllowsEntityBounded.placeAllows
     (h : dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
       entity)
-    (hmem : place ∈ kinds.places entityKind entity) (hscope : dir.scope place = some scope)
-    (hlies : kinds.LiesIn (dir.completed context) entityKind entity scope)
+    (hmem : place ∈ dir.entityPlaces kinds entityKind entity)
     (hbound : limits.bound place = some policy) :
-    policy.AllowsEntity message acting entity := by
-  obtain ⟨found, hfound, himp⟩ := (allowsEntityBounded_iff.mp h).2.1 place hmem
-  rw [hscope] at hfound
-  cases hfound
-  exact himp hlies policy hbound
+    policy.AllowsEntity message acting entity :=
+  ((allowsEntityBounded_iff.mp h).2.1 place hmem).2 policy hbound
+
+/-- **The bound of a place above binds as well.** A request on an entity
+that names a place is allowed only where the bound of each place that the
+record of that place gives allows the entity. -/
+theorem AllowsEntityBounded.aboveAllows {named : Actor}
+    (h : dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
+      entity)
+    (hnamed : named ∈ kinds.places entityKind entity) (hscope : dir.scope named = some scope)
+    (hmem : place ∈ kinds.placesOf scope) (hbound : limits.bound place = some policy) :
+    policy.AllowsEntity message acting entity :=
+  h.placeAllows (mem_entityPlaces_of_above hnamed hscope hmem) hbound
 
 /-- **The bound of a user binds every request that the user makes**,
 whatever the context names and whatever the entity is. -/
@@ -921,15 +1042,14 @@ theorem not_allowsEntityBounded_of_no_part (hcredential : who.credential = some 
   cases hpart
 
 /-- **A bound that cannot be defined refuses**, for a place. No request is
-allowed on an entity that lies in the scope of a place which it names,
-where the bound of that place is the policy that grants nothing. -/
+allowed on an entity where the bound of a place whose bound applies to it
+is the policy that grants nothing. -/
 theorem not_allowsEntityBounded_of_place_nothing
-    (hmem : place ∈ kinds.places entityKind entity) (hscope : dir.scope place = some scope)
-    (hlies : kinds.LiesIn (dir.completed context) entityKind entity scope)
+    (hmem : place ∈ dir.entityPlaces kinds entityKind entity)
     (hbound : limits.bound place = some Policy.nothing) :
     ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
       entity :=
-  fun h => Policy.not_allowsEntity_nothing (h.placeAllows hmem hscope hlies hbound)
+  fun h => Policy.not_allowsEntity_nothing (h.placeAllows hmem hbound)
 
 /-- **A bound that cannot be defined refuses**, for a user. No request of a
 user is allowed on an entity where the user's bound is the policy that
@@ -945,18 +1065,18 @@ theorem not_allowsEntityBounded_of_user_nothing
 record.** Where the message is not on the guard list, no record names a
 bound, no member of staff acts as the user and the credential carries no
 bound, a request on an entity is allowed exactly when the rule in the
-context allows it and each place that the entity names has a record.
+context allows it and each place whose bound would apply has a record:
+each place that the entity names, and each place that the records of those
+places give.
 -/
 theorem allowsEntityBounded_iff_of_no_bound (hguard : ¬ limits.guard.Permits message)
     (hnone : ∀ actor, limits.bound actor = none) (hstaff : who.staff = none)
     (hcredential : who.credential = none) :
     dir.AllowsEntityBounded kinds owned limits who context entityKind message acting entity ↔
       dir.AllowsEntityIn kinds owned who.user context entityKind message acting entity ∧
-        ∀ place ∈ kinds.places entityKind entity, (dir.scope place).isSome := by
+        ∀ place ∈ dir.entityPlaces kinds entityKind entity, (dir.scope place).isSome := by
   rw [allowsEntityBounded_iff, guarded_of_not_permits hguard]
   simp only [hnone, hstaff, hcredential, reduceCtorEq, false_imp_iff, implies_true, and_true]
-  refine and_congr Iff.rfl (forall_congr' fun place => imp_congr Iff.rfl ?_)
-  cases dir.scope place <;> simp
 
 /-! ### The bound of a credential, pinned and merged -/
 
@@ -1479,9 +1599,10 @@ theorem StarFree.not_allowsMessageBounded_of_staff_star {member : Actor}
   cases hsome
 
 /-- **An entity that names a place whose id is the text `*` is refused,
-whoever acts**, in such a directory: a place with no record refuses. -/
+whoever acts**, in such a directory: a place with no record refuses. So is
+an entity where the record of a place that it names gives such a place. -/
 theorem StarFree.not_allowsEntityBounded_of_place_star (hfree : dir.StarFree)
-    (hmem : place ∈ kinds.places entityKind entity) (hid : place.id = star) :
+    (hmem : place ∈ dir.entityPlaces kinds entityKind entity) (hid : place.id = star) :
     ¬ dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
       entity :=
   not_allowsEntityBounded_of_no_record hmem (hfree.scope_eq_none hid)
@@ -1559,15 +1680,11 @@ theorem AllowsEntityBounded.of_more {more : Scope} (hconsistent : dir.Consistent
       entity := by
   rw [allowsEntityBounded_iff] at h ⊢
   obtain ⟨hrule, hplaces, huser, hstaff, hcredential⟩ := h
-  refine ⟨hrule.of_more hconsistent hsub hchosen, ?_, huser, hstaff, ?_⟩
-  · intro place hplace
-    obtain ⟨scope, hscope, hbound⟩ := hplaces place hplace
-    exact ⟨scope, hscope, fun hlies => hbound (hlies.of_chosen fun _ _ _ hmem =>
-      mem_completed_of_subset hconsistent hsub hmem)⟩
-  · intro parts hparts
-    obtain ⟨part, hpart, hlies, hallows⟩ := hcredential parts hparts
-    exact ⟨part, hpart, hlies.of_chosen fun pair _ hsort hmem => hchosen pair hmem hsort,
-      hallows⟩
+  refine ⟨hrule.of_more hconsistent hsub hchosen, hplaces, huser, hstaff, ?_⟩
+  intro parts hparts
+  obtain ⟨part, hpart, hlies, hallows⟩ := hcredential parts hparts
+  exact ⟨part, hpart, hlies.of_chosen fun pair _ hsort hmem => hchosen pair hmem hsort,
+    hallows⟩
 
 /-- Naming more in a context never allows, with the guard list and the
 bounds, an operation that was refused. The context that names more is
@@ -1718,10 +1835,10 @@ theorem _root_.SenecaAccess.Kinds.own_mem_scope {record : List (String × Value)
     · cases hscope
 
 /--
-**The places that an entity names are all that can bind it.** Among the
-scopes that records give, an actor of a carried kind other than `user`
-whose scope an entity lies in is a place that the entity names. So the rule
-leaves out no bound of a place that the entity lies in.
+**An entity names every place whose scope it lies in.** Among the scopes
+that records give, an actor of a carried kind other than `user` whose scope
+an entity lies in is a place that the entity names. So the rule leaves out
+no bound of a place that the entity lies in.
 -/
 theorem mem_places_of_liesIn_ofRecords {records : Actor → Option (List (String × Value))}
     {memberships : List (Actor × Actor)} {completed : Scope} {field : String}

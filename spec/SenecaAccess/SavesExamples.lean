@@ -180,18 +180,18 @@ example : ¬ dir.AllowsSave kinds forAlice noLimits policyFields asAlice [] prof
 
 /-! ## A save that is not complete is refused -/
 
-/-- **What the part on bounds left open.** An issue of the project
-`scratch` carries no user, though the record of the project names one. With
-bounds alone bob saved it while the project was shut. As a save it is
-refused: it is not complete. -/
-example : dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
+/-- **An entity that is not complete is not saved, whatever the bounds
+are.** An issue of the project `scratch` carries no user, though the record
+of the project names one. With no bound, the rule with bounds allows bob
+its create. As a save it is refused: the issue is not complete. -/
+example : dir.AllowsOperationBounded kinds administrators noLimits asBob [] issue saving
     facts (.create scratchIssue) := by decide +kernel
-example : ¬ dir.AllowsSave kinds administrators scratchShut policyFields asBob [] issue saving
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] issue saving
     facts (.create scratchIssue) := by decide +kernel
 
 /-- The same for a note of `website`, which carries no organisation, and
 for an issue that names the project `website` and another organisation. -/
-example : ¬ dir.AllowsSave kinds administrators bothShut policyFields asBob [] note saving
+example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] note saving
     facts (.create websiteNote) := by decide +kernel
 example : ¬ dir.AllowsSave kinds administrators noLimits policyFields asBob [] issue saving
     facts (.create crossedIssue) := by decide +kernel
@@ -389,8 +389,8 @@ def acmeFrozen : Limits :=
   { bound := fun actor => if actor = acme then some noWrites else none }
 
 /-- **The bound of a project does not bind the move of its record, and the
-bound of its organisation does.** Placed from above, the record lies
-outside the scope of its own project. So the freeze of `website` applies
+bound of its organisation does.** Placed from above, the record names its
+organisation, and not its own project. So the freeze of `website` applies
 to the record as itself, and not to the record as the move places it. A
 freeze of `acme` refuses the move. -/
 example : dir.entityBounds kinds frozen asAlice [] namedProject websiteRecord = [noWrites] := by
@@ -401,6 +401,43 @@ example : dir.AllowsSave kinds twoOrgs frozen policyFields asAlice [] namedProje
     facts (.update websiteRecord movedWebsite) := by decide +kernel
 example : ¬ dir.AllowsSave kinds twoOrgs acmeFrozen policyFields asAlice [] namedProject
     saving facts (.update websiteRecord movedWebsite) := by decide +kernel
+
+/-- The record of the project `scratch`, as an entity. The stored record
+gives a user, and the kind of record carries none. -/
+def scratchRecord := queryOf [("@id", "scratch"), ("@org_id", "acme"), ("@user_id", "bob")]
+
+/-- **A record that is placed as itself is bound by its own place, whether
+or not it lies in the scope of that place.** The record of `scratch` is
+complete, and names its own project by its `id`. It lies outside the scope
+of the project, which gives a user. The bound of the project applies to it
+all the same: with no bound the rule with bounds allows bob's load of the
+record, and it refuses the load where the project is shut. -/
+example : dir.Complete kinds projectRecord scratchRecord := by decide
+example : kinds.places projectRecord scratchRecord = [acme, scratch] := by decide
+example : dir.scope scratch =
+    some ([("org", "acme"), ("project", "scratch"), ("user", "bob")] : Scope) := by decide
+example : ¬ kinds.LiesIn (dir.completed []) projectRecord scratchRecord
+    ([("org", "acme"), ("project", "scratch"), ("user", "bob")] : Scope) := by decide
+example : dir.AllowsOperationBounded kinds administrators noLimits asBob [] projectRecord
+    loading facts (.load scratchRecord) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators scratchShut asBob []
+    projectRecord loading facts (.load scratchRecord) := by decide +kernel
+
+/-- A kind of record of a project that carries no organisation. -/
+def bareProject : EntityKind := { recordOf := some "project" }
+
+/-- **A complete record that is placed as itself can be bound by a place
+which it does not name.** As a record of this kind, the record of `website`
+names its own project alone. The stored record gives the organisation
+`acme`, so the bound of `acme` applies: the rule with bounds refuses bob's
+load of the record where the organisation is shut. -/
+example : dir.Complete kinds bareProject websiteRecord := by decide
+example : kinds.places bareProject websiteRecord = [website] := by decide
+example : dir.entityPlaces kinds bareProject websiteRecord = [website, acme] := by decide
+example : dir.AllowsOperationBounded kinds administrators noLimits asBob [] bareProject
+    loading facts (.load websiteRecord) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators acmeShut asBob [] bareProject
+    loading facts (.load websiteRecord) := by decide +kernel
 
 /-- The record of `website` with a user. -/
 def websiteOfAlice :=
@@ -482,10 +519,9 @@ def ownedProject : EntityKind :=
 anything. He holds it in his own scope. -/
 def bobsOwn (actor : Actor) : Policy := if actor = bob then .grant [[]] else Policy.nothing
 
-/-- A new project of `acme` with bob's id, the record of `scratch`, and
-that record moved to `initech`. -/
+/-- A new project of `acme` with bob's id, and the record of `scratch`
+moved to `initech`. -/
 def bobsProject := queryOf [("@id", "bobs"), ("@org_id", "acme"), ("@user_id", "bob")]
-def scratchRecord := queryOf [("@id", "scratch"), ("@org_id", "acme"), ("@user_id", "bob")]
 def scratchInInitech :=
   queryOf [("@id", "scratch"), ("@org_id", "initech"), ("@user_id", "bob")]
 

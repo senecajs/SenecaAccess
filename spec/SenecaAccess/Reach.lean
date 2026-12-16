@@ -138,6 +138,18 @@ theorem mem_addNew : ∀ {more found : List α} {item : α},
     show item ∈ addNew (insertNew found head) tail ↔ _
     rw [mem_addNew, mem_insertNew, List.mem_cons, or_assoc]
 
+/-- Adding what a list holds already leaves it as it was. -/
+theorem addNew_eq_self : ∀ {more found : List α}, (∀ item ∈ more, item ∈ found) →
+    addNew found more = found
+  | [], _, _ => rfl
+  | head :: tail, found, hall => by
+    have hhead : insertNew found head = found := by
+      unfold insertNew
+      simp [hall head List.mem_cons_self]
+    show addNew (insertNew found head) tail = found
+    rw [hhead]
+    exact addNew_eq_self fun item hmem => hall item (List.mem_cons_of_mem _ hmem)
+
 /-- `insertNew` keeps a list free of repeats. -/
 theorem nodup_insertNew {found : List α} {item : α} (hnodup : found.Nodup) :
     (insertNew found item).Nodup := by

@@ -104,21 +104,27 @@ actor is not stated: the actor is given.
   (`Directory.AllowsSave.applies`). No request made with a bounded
   credential saves a kind of entity on the configuration's list
   (`Directory.not_allowsSave_of_barred`).
-- The bound of each place that an ownership field names binds a complete
-  entity, placed by its other ownership fields alone
-  (`Directory.Complete.liesIn_owner`,
-  `Directory.AllowsEntityBounded.placeAllows_of_complete`). It binds one
-  that is placed as itself too, where the kind which the entity is the
-  record of is carried by no ownership field
-  (`Directory.Complete.liesIn_owner_placed`,
-  `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`). The
-  rule with bounds alone left an entity that names a place, and lies outside
-  its scope, free of that place's bound. No complete entity names such a
-  place by an ownership field, under the same condition where the entity is
-  placed as itself. A record that is placed as itself names its own actor as
-  well, by its `id`, and nothing here has it lie in the scope which the
-  directory gives that actor. An update that is placed so changes no
-  ownership field (`EntityKind.placedFor_update_of_moves`).
+- The bound of each place that an entity names binds it, by the rule with
+  bounds, and so does the bound of each place that the records of those
+  places give (`Directory.entityPlaces`). For a complete entity, placed by
+  its other ownership fields alone, those places are the ones that it names
+  (`Directory.Complete.entityPlaces_eq_places`), since it lies in the scope
+  of each (`Directory.Complete.liesIn_owner`). For such an entity the
+  bounds of places ask what they would ask if the bound of a place applied
+  only where the entity lies in the scope of the place
+  (`Directory.Complete.forall_entityPlaces_iff`). The bound of each place
+  that an ownership field names binds an entity that is placed as itself
+  too, where the kind which the entity is the record of is carried by no
+  ownership field (`Directory.AllowsEntityBounded.placeAllows_placed`),
+  and a complete one lies in the scope of each
+  (`Directory.Complete.liesIn_owner_placed`). A record that is placed as
+  itself names its own actor as well, by its `id`. The bound of that actor
+  applies to it, whether or not the record lies in the scope of the actor,
+  and so do the bounds of the places that the scope of that actor gives,
+  which the directory reads from the stored record. So a complete record
+  that is placed as itself can be bound by a place which it does not name.
+  An update that is placed so changes no ownership field
+  (`EntityKind.placedFor_update_of_moves`).
 - Set from above. Take a kind that the kind of entity carries by no
   ownership field, and that is not chosen: the kind that a record is the
   record of is one, in an ordinary configuration. A create that is allowed
@@ -1547,22 +1553,39 @@ theorem Complete.liesIn_owner {completed : Scope} (h : dir.Complete kinds entity
   exact Kinds.gives_iff.mpr (Or.inl ⟨field, hsort, hid⟩)
 
 /--
-**The bound of each place binds a complete entity.** Take an entity that
-is complete and is allowed, placed by its other ownership fields alone.
-Each place that it names has a record, and the bound that the record names
-allows the request.
+**For a complete entity, the places whose bounds apply are those that it
+names**, placed by its other ownership fields alone.
 -/
-theorem AllowsEntityBounded.placeAllows_of_complete {place : Actor} {policy : Policy}
-    (hcomplete : dir.Complete kinds entityKind entity)
-    (h : dir.AllowsEntityBounded kinds owned limits who context entityKind.above message
-      acting entity)
-    (hmem : place ∈ kinds.places entityKind.above entity)
-    (hbound : limits.bound place = some policy) :
-    policy.AllowsEntity message acting entity := by
-  have howner : place ∈ kinds.owners entityKind entity :=
-    Kinds.mem_owners.mpr (Kinds.mem_places.mp hmem).2
-  obtain ⟨scope, hscope, -⟩ := complete_iff.mp hcomplete place howner
-  exact h.placeAllows hmem hscope (hcomplete.liesIn_owner howner hscope) hbound
+theorem Complete.entityPlaces_eq_places (h : dir.Complete kinds entityKind entity) :
+    dir.entityPlaces kinds entityKind.above entity = kinds.places entityKind.above entity :=
+  entityPlaces_eq_places_of_liesIn (completed := []) fun _ hnamed _ hscope =>
+    h.liesIn_owner (Kinds.mem_owners.mpr (Kinds.mem_places.mp hnamed).2) hscope
+
+/--
+**For a complete entity, the bounds of places ask what they would ask if a
+bound applied only where the entity lies in the scope of its place.** Take
+a complete entity, placed by its other ownership fields alone, and a check
+that is put to the bound of a place. These two say the same. Each place
+whose bound applies has a record, and its bound passes the check. And each
+place that the entity names has a record, and where the entity lies in the
+scope of the place, its bound passes the check.
+-/
+theorem Complete.forall_entityPlaces_iff {completed : Scope} {allows : Policy → Prop}
+    (h : dir.Complete kinds entityKind entity) :
+    (∀ place ∈ dir.entityPlaces kinds entityKind.above entity, (dir.scope place).isSome ∧
+        ∀ policy, limits.bound place = some policy → allows policy) ↔
+      ∀ place ∈ kinds.places entityKind.above entity, ∃ scope, dir.scope place = some scope ∧
+        (kinds.LiesIn completed entityKind.above entity scope →
+          ∀ policy, limits.bound place = some policy → allows policy) := by
+  rw [h.entityPlaces_eq_places]
+  refine forall_congr' fun place => imp_congr_right fun hmem => ?_
+  have howner := Kinds.mem_owners.mpr (Kinds.mem_places.mp hmem).2
+  constructor
+  · rintro ⟨hsome, hall⟩
+    obtain ⟨scope, hscope⟩ := Option.isSome_iff_exists.mp hsome
+    exact ⟨scope, hscope, fun _ => hall⟩
+  · rintro ⟨scope, hscope, himp⟩
+    exact ⟨by rw [hscope]; rfl, himp (h.liesIn_owner howner hscope)⟩
 
 /--
 **A complete entity lies in the scope of each actor that its ownership
@@ -1585,29 +1608,26 @@ theorem Complete.liesIn_owner_placed {completed : Scope}
   exact Kinds.gives_iff.mpr (Or.inl ⟨field, hsort, hid⟩)
 
 /--
-**The bound of each place that an ownership field names binds a complete
-entity, placed as itself too.** Take a kind of entity that carries, by no
+**The bound of each place that an ownership field names binds an entity
+that is placed as itself too.** Take a kind of entity that carries, by no
 ownership field, the kind which it is the record of, and an entity of it
-that is complete and is allowed, placed as itself. Each place that an
-ownership field of it names has a record, and the bound that the record
-names allows the request.
+that is allowed, placed as itself. For each place that an ownership field
+of it names, the bound that the record of the place names allows the
+request.
 -/
-theorem AllowsEntityBounded.placeAllows_of_complete_placed {place : Actor} {policy : Policy}
+theorem AllowsEntityBounded.placeAllows_placed {place : Actor} {policy : Policy}
     (hnot : ∀ own, entityKind.recordOf = some own → own ∉ entityKind.carries)
-    (hcomplete : dir.Complete kinds entityKind entity)
     (h : dir.AllowsEntityBounded kinds owned limits who context entityKind message acting
       entity)
     (hmem : place ∈ kinds.places entityKind.above entity)
     (hbound : limits.bound place = some policy) :
     policy.AllowsEntity message acting entity := by
   have hplace := Kinds.mem_places.mp hmem
-  have howner : place ∈ kinds.owners entityKind entity := Kinds.mem_owners.mpr hplace.2
-  obtain ⟨scope, hscope, -⟩ := complete_iff.mp hcomplete place howner
   have hsame := Kinds.carriedId_above_of_ne (kinds := kinds) (entity := entity)
     (Kinds.ne_recordOf_of_carriedId_above hnot hplace.2)
   have hmem' : place ∈ kinds.places entityKind entity :=
     Kinds.mem_places.mpr ⟨hplace.1, by rw [← hsame]; exact hplace.2⟩
-  exact h.placeAllows hmem' hscope (hcomplete.liesIn_owner_placed hnot howner hscope) hbound
+  exact h.placeAllows (mem_entityPlaces_of_mem_places hmem') hbound
 
 /-- **A value that the client gives must lie within the context**
 (statement 39). A create is refused where the client gives an ownership

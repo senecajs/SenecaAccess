@@ -780,8 +780,9 @@ configuration of the plugin.
 The specification states the three sorts
 (`Directory.AllowsOperationBounded`, `Directory.AllowsMessageBounded`), in
 the third part of the second step of the Lean. The places whose bounds are
-asked are those that an entity names by its ownership fields, or that the
-completed context gives a message (`Kinds.places`, `Kinds.placesOf`). The
+asked are those that an entity names by its ownership fields with those
+that the records of such places give, or those that the completed context
+gives a message (`Directory.entityPlaces`, `Kinds.placesOf`). The
 bound of a credential is asked one request at a time, as the merge of the
 parts whose scope the request lies in (`Directory.credentialBound`), and
 pinned and merged it answers the same
@@ -808,10 +809,14 @@ system's own saves.
 - **The bound of a place** applies for each place that an entity names,
   and for each place that the records of those places give. An entity that
   names a project, and not the organisation that the project's record
-  gives, lies in neither scope, and was free of both bounds. It is now
-  bound at least as much as an entity that is true to where it lies. The
-  Lean still applies a bound only where the entity lies in the scope of
-  the place.
+  gives, lies in neither scope, and was free of both bounds. The bounds of
+  the project and of that organisation now apply to it. The Lean has it so
+  for the bounds of places (`Directory.entityPlaces`). It follows the
+  records one step, it refuses where a place that such a record gives has
+  no record, and it reads the ruling of entities alone. The three are its
+  own reading. It has no theorem that sets an untrue entity beside a true
+  one: each bound is put to the entity as it is, and the bound of a
+  credential still asks where the entity lies.
 - **The system's own save** is filled from the records as any save is, and
   from its context where it has one, and is refused where what would be
   stored is not complete. The system policy alone decides whether it is
