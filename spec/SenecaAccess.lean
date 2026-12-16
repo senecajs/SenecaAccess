@@ -23,6 +23,7 @@ import SenecaAccess.Reads
 import SenecaAccess.Condition
 import SenecaAccess.Keyed
 import SenecaAccess.Known
+import SenecaAccess.Declared
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -36,6 +37,7 @@ import SenecaAccess.ReadsExamples
 import SenecaAccess.ConditionExamples
 import SenecaAccess.KeyedExamples
 import SenecaAccess.KnownExamples
+import SenecaAccess.DeclaredExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -121,6 +123,9 @@ The modules, in reading order:
   and the list that is refused.
 * `SenecaAccess.Known`: what is known before a store is read, the condition of a pattern
   and of a policy, the three outcomes, the answer before a read, and the smallest condition.
+* `SenecaAccess.Declared`: a condition that the application declares for a derived value,
+  the policy's condition with such declarations, and a helper field with the pair that a
+  clause gains from it.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -146,6 +151,9 @@ The modules, in reading order:
   list that is refused, and a list with the application's query.
 * `SenecaAccess.KnownExamples`: the condition of a policy on the four issues, the three
   outcomes, a request in a context, and two policies whose condition is not the smallest.
+* `SenecaAccess.DeclaredExamples`: a declaration that holds one way, the same said "exactly
+  when", a declaration that is wrong, an exclusion on a derived value, a request in a context,
+  a helper field with an index of its own, and a helper under "not".
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

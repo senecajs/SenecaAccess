@@ -68,9 +68,9 @@ gives the policy that applies (`Directory.reach`, `Directory.applies`). The
 second step is done as well, in four parts: the operation context with the
 policies in force, the pinned policy, bounds, and saves. Six rulings of
 2026-12-15 changed what those parts state, and the Lean has each of them:
-plan.md section 8 names them. The third, fourth and fifth steps are done
-too: what an answer depends on, the store with its conditions, and the
-policy's condition.
+plan.md section 8 names them. The third, fourth, fifth and sixth steps are
+done too: what an answer depends on, the store with its conditions, the
+policy's condition, and declared conditions with helper fields.
 
 ## The plan in short
 

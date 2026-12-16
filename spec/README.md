@@ -2553,6 +2553,12 @@ working paper. What the maintainer has ruled of it is adopted, and the
 rest is proposed. This page relies on none of it: a ruling that the
 specification states is stated here in full.
 
+Two things that are declared bear on what a store is sent. A condition that
+the application declares for a derived value narrows it. A helper field lets
+an index of its own serve a clause that fixes the fields which the helper is
+worked out from. Both are under [Declared conditions and helper
+fields](#declared-conditions-and-helper-fields).
+
 ### The prepared policy
 
 The rule reads every pattern of a policy. An implementation keeps the
@@ -3012,6 +3018,19 @@ kind is required to carry; and the values that a key can hold. An index
 holds an entity exactly where every key attribute of the index has a value
 that a key can hold (`Keys.holds`).
 
+Statement 71 of plan.md section 1 rules that the configuration may declare
+an attribute required for a kind of entity, that an index whose key holds
+the attribute can then serve a list that does not test it, and that the
+attribute counts for a plan only once every stored item has been checked to
+carry it. The Lean reads that in three ways of its own. A required attribute
+that a clause does not fix serves in the sort key of an index alone: a read
+gives each attribute of a partition key by equality, so the clause has to
+fix those (`Keys.canServe`). To carry a required attribute is to have a
+value for it that a key can hold. And that every entity of the kind carries
+each one is a hypothesis of the theorems for a list (`Keys.Carries`). The
+statement also has a save that lacks the attribute refused, and that is not
+stated here.
+
 A list is planned before anything is read. The condition comes as clauses,
 of which an entity that the check allows satisfies one. They are the parts
 of a condition (`Condition.parts`, `Condition.SoundOn.parts`). A **plan** is
@@ -3106,7 +3125,9 @@ match for no entity of the request, and is dropped. A pattern that is left
 gives one test for each of its pairs on a field of the entity itself: a
 value gives "the field equals the value", and `*` gives "the field has a
 value" (`Known.left`, `Known.tests`, `Known.granted`, `Condition.ofPair`).
-Its unread pairs give no test.
+Its unread pairs give no test. A pair on a derived value gives one where the
+application declares a condition for it: see [Declared conditions and helper
+fields](#declared-conditions-and-helper-fields).
 
 An excluded pattern **bites** where each of its known pairs is met, or has a
 key that was left out: such a pair counts as met, as [What is left
@@ -3296,6 +3317,195 @@ another record than the request's is not an entity of the request: the
 policy allows it, and the exact store gives nothing for the request's
 condition, folded.
 
+### Declared conditions and helper fields
+
+A pair of a pattern on a derived value gives no test, so a grant on a
+derived value alone narrows no list. Two things can be declared
+(`SenecaAccess/Declared.lean`). A declared condition gives such a pair a
+test. A helper field is a field of the stored entity. As it is read here, it
+is worked out from the entity's own fields, so that an index of its own can
+serve a clause which fixes those fields. Each is a hypothesis of the
+theorems that use it.
+
+**A declared condition.** By statement 54 of plan.md section 1, the
+application may declare a condition that holds whenever a derived value has
+a given value, and may say "exactly when". Here a declaration names the
+derived value, the value, and a condition of the entity (`Declaration`). It
+**holds** of an entity when the entity satisfies the condition if its
+derived value meets what the pair asks, and, where the declaration says
+"exactly when", when the converse holds as well (`Declaration.Holds`). The
+statement has the theorem take the declaration as a hypothesis, which the
+application's tests carry, and nothing here checks it.
+
+Four things in what a declaration is here are this specification's own
+reading, and not the statement's. A declaration is given as it stands for
+one request, so its condition may name what the request knows, such as the
+id of the acting user. Its value is compared as a pair of a pattern compares
+it, so a declaration for `*` is for every entity that has the derived value.
+A declaration is for one pair: a pattern gains its condition only where the
+pattern has that very pair, and it gains the condition of each declaration
+that is for the pair. And the theorems for a list ask that each declaration
+holds of each entity that the application's query matches, whichever of them
+the patterns of the policy use, and whether or not the policy allows the
+entity.
+
+A granted pattern that is left then gives, beside its tests, the condition
+of each declaration that is for one of its pairs (`Declaration.tests`,
+`Known.grantedWith`). **The policy's condition with the declarations** is
+built from those as the policy's condition is (`Policy.declaredCondition`).
+Each entity of the request that the policy allows satisfies it, where each
+declaration holds of the entity
+(`Policy.holds_declaredCondition_of_allowsEntity`). It asks at least what
+the policy's condition asks (`Policy.weaker_condition_declaredCondition`).
+It is of stored fields where the policy is well formed and the condition of
+each declaration is of stored fields (`Policy.wellNamed_declaredCondition`).
+So, where the store keeps the contract as well, and each entity that the
+application's query matches is an entity of the request of which each
+declaration holds, a list that is read with it is the plain check's list
+(`Policy.visible_read_declaredCondition`). With no declaration it is the
+policy's condition (`Policy.declaredWith_nil`).
+
+**Exactly when.** A declaration that holds one way does not make a pattern
+covered: an entity may satisfy the declared condition while its derived
+value is not the value. A pattern is **covered with the declarations** where
+each of its pairs is known, tests a field of the entity itself, or is the
+pair of a declaration that says "exactly when" (`Known.coversWith`). The
+sure condition with the declarations counts any other granted pattern as
+dropped, and the policy allows each entity of the request that satisfies it,
+where each declaration holds of the entity (`Policy.declaredSufficient`,
+`Policy.allowsEntity_of_holds_declaredSufficient`). A policy is covered with
+the declarations where each granted pattern that is left is covered with
+them, and no excluded pattern that bites has an unread pair
+(`Policy.CoveredWith`). The two forms are then one condition
+(`Policy.declaredSufficient_eq_declaredCondition`), and it is exact for an
+entity of the request of which each declaration holds
+(`Policy.allowsEntity_iff_holds_declaredCondition`). Where the store can
+test it, and makes the test as this specification does, and each entity that
+the application's query matches is an entity of the request of which each
+declaration holds, what the store gives is already the list
+(`Policy.read_declaredCondition_eq_visible`). The statement has a count that
+is taken in the store rest on the declaration alone. No count is stated
+here. What is stated is that the store then gives the list, so a count of
+what it gives is the count of the list where each declaration holds, and
+nothing else checks that.
+
+**A wrong declaration.** The statement has the final check still run on
+every entity that is read. So whatever condition a store is read with, the
+list that is left is among the plain check's list, in its order
+(`Store.filter_read_sublist`, `Policy.visible_read_sublist`). A declaration
+that does not hold can lose an entity from a list, and can add none. In the
+examples, a declaration that is wrong only in saying "exactly when" loses
+none: the store gives one entity more than the list has, and the final check
+removes it.
+
+**An exclusion gives what it gave.** A declaration adds no test to an
+excluded pattern, and an excluded pattern that bites and has a pair on a
+derived value is not covered with any declarations. That is this
+specification's own reading: statement 54 does not speak of exclusions. A
+derived value that is missing is left out of what an exclusion asks, and its
+pair then counts as met ([What is left out](#what-is-left-out)). So an
+excluded pattern that asks for a derived value takes out an entity for which
+the application works out none, where the rest of the pattern matches,
+whatever the declared condition says of the entity. "Not the declared
+condition" would then not be exact.
+
+**In a context**, the condition with the declarations is the context's
+condition and that of the pinned policy of the user's reach with the
+declarations, folded (`Directory.declaredConditionIn`,
+`Directory.holds_declaredConditionIn_iff`). With no declaration it is the
+condition of the request in the context
+(`Directory.declaredConditionIn_nil`). Each theorem that compares it with
+the rule asks what those of [The policy's condition](#the-policys-condition)
+ask of the system values, of the facts about the request and of the scopes.
+Under those it is sound for an entity of the request of which each
+declaration holds (`Directory.holds_declaredConditionIn_of_allowsEntityIn`),
+and exact for such an entity where the pinned policy is covered with the
+declarations (`Directory.allowsEntityIn_iff_holds_declaredConditionIn`). It
+is of stored fields where the policy of each actor can be defined, the
+configuration is well named, and the condition of each declaration is of
+stored fields (`Directory.wellNamed_declaredConditionIn`). Under all of
+those, where the store keeps the contract and each entity that the
+application's query matches is an entity of the request of which each
+declaration holds, it changes no list in a context
+(`Directory.visibleIn_read_declaredConditionIn`). Built for the policies
+that are asked with the guard list, it changes none with the guard list and
+the bounds (`Directory.visibleBounded_read_declaredConditionIn`).
+
+**A helper field.** By statement 53 of plan.md section 1, helper fields are
+written where the configuration declares them, for a kind of entity. Here a
+helper has a name, the fields that it is worked out from, and how its value
+is worked out from the values of those fields (`Helper`, `Helper.valueOf`).
+That a helper is worked out from the entity's own fields, and from nothing
+else, is this specification's own reading, which plan.md section 6 proposes:
+the statement does not say what a helper is worked out from. No value is
+worked out for an entity that has no value for one of the fields, or where
+the working out gives none. An entity **carries** the helper when, where a
+value is worked out for it, it has that value for the helper field
+(`Helper.Carries`). The statement has a helper serve no list until every
+stored entity has been checked to carry it. So that every entity of the kind
+carries each helper is a hypothesis of the theorems for a list.
+
+A clause that fixes every field of a helper asks for one value of the
+helper, where the working out gives one: the value that is worked out from
+the values that the clause fixes (`Helper.tokenFor`). The clause then gains
+**the pair of the helper**, the test that the helper field has that value
+(`Helper.add`, `Helper.addAll`). An entity that carries the helper satisfies
+the clause with the pair exactly when it satisfies the clause
+(`Helper.holds_add_iff`, `Helper.holds_addAll_iff`). The clause with the
+pair fixes the helper field. So an index of the helper's own can serve it,
+where a key can hold the value (`Helper.mem_fixed_add`,
+`Helper.canServe_add`). A list by key that the store answers for the
+clauses, each with the pairs of the helpers, is then the plain check's list,
+under the conditions of [A store that reads by
+key](#a-store-that-reads-by-key), and where the name of each helper is a
+field name and every entity of the kind carries each helper
+(`Helper.list_addAll_eq_some`). The same is stated of the parts of the
+condition of a request in a context with the declarations, under the
+conditions that are given above for a list in a context as well
+(`Directory.list_declaredConditionIn_eq_some`). The pair is added beside the
+tests of the clause, which stay. Two sets of values may give one value of a
+helper, and an entity may have a value for the helper field where none is
+worked out for it. The read by the helper's key then gives more entities,
+and the filter of the read or the final check removes them.
+
+The statement has helpers stand for the patterns of grants alone. Here the
+pair is worked out from what a clause fixes, which is the equalities at its
+top (`Condition.fixed`). A granted pattern gives those, and so do the
+context's condition and a declared condition, so a helper can be worked out
+from a field that any of the three fixes. A test under "not" fixes nothing,
+so an excluded pattern gains no pair. That is this specification's own
+reading of the statement. With one value of a helper for two values of a
+field, the test of the helper under "not" would take out an entity that the
+policy allows, and no final check brings an entity back.
+
+`SenecaAccess/DeclaredExamples.lean` has four issues of `initech`, and the
+policy of a guest: the load of a public issue, and of an issue that is
+assigned to the acting user, which the application works out as `%assignee`.
+With no declaration every issue satisfies the policy's condition. With the
+declaration that `%assignee` is `true` only where `assignee_id` is alice,
+the condition asks for a public issue or one whose assignee is alice, and
+the list is the plain check's. An issue of alice's for which no `%assignee`
+is worked out satisfies that condition, and the policy refuses it: the
+declaration holds one way, and the condition is not exact. Said "exactly
+when", the declaration does not hold of that issue. It holds of the four,
+the policy is covered with it, and what the exact store gives is the list.
+With that issue in the store, the store gives one issue more than the list
+has, and the final check removes it. A declaration that names bob in the
+place of alice loses alice's issue from the list, and adds none. A policy
+that loads every issue unless `%blocked` is `true` has the condition that it
+has with no declaration, and it takes out an issue for which no `%blocked`
+is worked out. In the context of `initech`, alice's load is sent the
+organisation, and a public issue or one whose assignee is alice. A helper
+that holds `yes` where `public` is `true` gives the list of a visitor an
+index to be read by. Without it the list is refused, since a boolean cannot
+be a key there. A public issue that does not carry the helper is lost from
+that list. In the context, with the declaration and the helper, the part for
+a public issue gains the pair of the helper, the key of the table serves
+both parts, and the list is alice's issue and the public one. A helper with
+one value for the statuses `closed` and `done`, tested under "not", would
+take out an issue that is done, which a policy that loads every issue unless
+it is closed allows.
+
 ## What is proved
 
 | Property                                      | Where                                                  |
@@ -3464,6 +3674,19 @@ condition, folded.
 | **The policy's condition is the smallest.** For a policy whose granted patterns each give each key once, and whose excluded patterns that bite are covered, a condition of stored fields that is sound for the entities of the request is weaker than the policy's condition. A policy that can be defined gives each key once. The same holds of the condition of a request in a context, where the policy of each actor can be defined, the configuration is well named, each excluded pattern of the pinned policy that bites is covered, and the three conditions above hold | `Policy.weaker_condition_of_sound`, `Policy.Definable.weaker_condition_of_sound`, `Directory.weaker_conditionIn_of_sound`, `Policy.exists_granted_of_holds_condition`, `Known.of_supply`, `Known.supply_of_ownField`, `Known.meets_supply`, `Known.holds_tests_congr`, `queryOf_of_mem` |
 | Where the names are as the grammar says, each record that is passed once for the whole request is passed with the entity, and no two of those records have one name, the facts that the core writes are those of an entity of the request. A condition of stored fields reads the entity's own fields alone. So for a well formed policy an entity whose check answers yes satisfies the policy's condition, tested on its own fields. Where the policy's condition folds to `never` the check answers no, and where the sure condition folds to `always` it answers yes | `Known.of_checkedFacts`, `Condition.holds_checkedFacts`, `Policy.holds_condition_of_check`, `Policy.check_eq_false_of_never`, `Policy.check_eq_true_of_always` |
 | Whether a policy is covered by what is known can be computed, and whether a condition has neither `always` nor `never` in it | the `Decidable` instances for `Policy.Covered` and `Condition.Plain` |
+| The declared tests of a pattern are the conditions of the declarations that are for one of its pairs. A pattern is covered with the declarations exactly when each of its pairs is known, tests a field of the entity itself, or is the pair of a declaration that says "exactly when". A pattern that is covered is covered with any declarations. With no declaration, a pattern has no declared test, is covered with the declarations exactly when it is covered, and the condition of a granted pattern with the declarations is the condition of the pattern | `Declaration.mem_tests_iff`, `Declaration.tests_nil`, `Known.coversWith_iff`, `Known.coversWith_of_covers`, `Known.coversWith_nil`, `Known.grantedWith_nil` |
+| Where each declaration holds of an entity of the request, the entity satisfies the condition of a granted pattern with the declarations if the pattern matches for it, and the pattern matches for it if it satisfies the sure condition of the pattern with the declarations. An entity that satisfies the condition of a granted pattern with the declarations satisfies the condition of the pattern. The condition with the declarations is of stored fields where a policy may name the keys of the pattern and the condition of each declaration is of stored fields | `Known.holds_grantedWith_of_matches`, `Known.matches_of_holds_grantedWith`, `Known.holds_granted_of_holds_grantedWith`, `Known.wellNamed_grantedWith` |
+| **The policy's condition with the declarations is sound.** Where each declaration holds of an entity of the request, the entity satisfies the policy's condition with the declarations if the policy allows it, and the policy allows it if it satisfies the sure condition with the declarations. Each entity that satisfies the policy's condition with the declarations satisfies the policy's condition. With no declaration, the condition of a policy with the declarations is the condition of the policy, in both its forms | `Policy.holds_declaredCondition_of_allowsEntity`, `Policy.allowsEntity_of_holds_declaredSufficient`, `Policy.weaker_condition_declaredCondition`, `Policy.declaredWith_nil` |
+| For a policy that is covered with the declarations, the sure condition with the declarations is the policy's condition with them, and the policy allows an entity of the request of which each declaration holds exactly when the entity satisfies it. A policy that is covered by what is known is covered with any declarations | `Policy.declaredSufficient_eq_declaredCondition`, `Policy.allowsEntity_iff_holds_declaredCondition`, `Policy.CoveredWith.of_covered` |
+| The policy's condition with the declarations is of stored fields, in both its forms, where the policy is well formed and the condition of each declaration is of stored fields. **It changes no list.** Where the store keeps the contract as well, and each entity that the application's query matches is an entity of the request of which each declaration holds, the entities that the store gives for it, each checked, are the entities that the query matches, each checked. For a policy that is covered with the declarations, where the store can test the condition and makes that test as this specification does on each entity that the query matches, and each of those is an entity of the request of which each declaration holds, what the store gives is already the list | `Policy.wellNamed_declaredWith`, `Policy.wellNamed_declaredCondition`, `Policy.visible_read_declaredCondition`, `Policy.read_declaredCondition_eq_visible` |
+| **No condition adds an entity to a list.** Whatever condition a store is read with, and however the store reads it, the entities that it gives, each checked, are among the entities that the application's query matches, each checked, in their order. The same holds of the list of one policy | `Store.filter_read_sublist`, `Policy.visible_read_sublist` |
+| An entity satisfies the condition of a request in a context with the declarations exactly when it is within the context and satisfies the condition with the declarations of the pinned policy of the user's reach. With no declaration it is the condition of the request in the context. It is of stored fields where the policy of each actor can be defined, the configuration is well named, and the condition of each declaration is of stored fields. Each entity of the request that is allowed in the context satisfies it, where each declaration holds of the entity, and where the pinned policy is covered with the declarations such an entity is allowed exactly when it does. For the two that compare it with the rule, the system values say which chosen kinds the context gives, the facts about the request state no ownership field, and no scope that an actor is held in gives a kind the id `*` | `Directory.holds_declaredConditionIn_iff`, `Directory.declaredConditionIn_nil`, `Directory.wellNamed_declaredConditionIn`, `Directory.holds_declaredConditionIn_of_allowsEntityIn`, `Directory.allowsEntityIn_iff_holds_declaredConditionIn` |
+| Under those three conditions, where the store keeps the contract, the policy of each actor can be defined, the configuration is well named, the condition of each declaration is of stored fields, and each entity that the application's query matches is an entity of the request of which each declaration holds, the condition with the declarations changes no list in a context. The condition for the policies that are asked with the guard list changes no list with the guard list and the bounds | `Directory.visibleIn_read_declaredConditionIn`, `Directory.visibleBounded_read_declaredConditionIn` |
+| An entity that satisfies a clause has, for the fields of a helper, the values that the clause fixes for them, so the value that is worked out for it is the value of the helper that the clause asks for, where the clause asks for one. Where the entity carries the helper as well, it has that value for the helper field | `Helper.mem_fixed_of_fixedFor`, `Helper.valuesOf_of_asked`, `Helper.valueOf_of_tokenFor`, `Helper.holds_equals_of_holds` |
+| **The pair of a helper changes nothing.** An entity that satisfies a clause with the pair of a helper, or with the pair of each helper of a list, satisfies the clause. An entity that carries each of the helpers satisfies the clause with the pairs exactly when it satisfies the clause. A clause of stored fields with the pairs is of stored fields, where the name of each helper is a field name | `Helper.holds_of_holds_add`, `Helper.holds_add_iff`, `Helper.holds_of_holds_addAll`, `Helper.holds_addAll_iff`, `Helper.wellNamed_add`, `Helper.wellNamed_addAll` |
+| A clause with the pair of a helper fixes the helper field, where the clause asks for a value of the helper. Where a key can hold that value, an index whose partition key is the helper field, with no sort key, can serve the clause with the pair | `Helper.mem_fixed_add`, `Helper.canServe_add` |
+| **A list by key, with the pairs of the helpers.** Where the store keeps the contract, the name of each helper is a field name, each clause is of stored fields, every entity of the kind carries each required attribute and each helper, and the clauses are sound together for the check, a list that the store answers for the clauses, each with the pair of each helper, is the entities of the kind, each checked. So is such a list for the parts of the condition of a request in a context with the declarations, where the store keeps the contract, the policy of each actor can be defined, the configuration is well named, the condition of each declaration is of stored fields, the name of each helper is a field name, every entity of the kind carries each required attribute and each helper, each entity of the kind is an entity of the request of which each declaration holds, the system values say which chosen kinds the context gives, the facts about the request state no ownership field, and no scope that an actor is held in gives a kind the id `*` | `Helper.list_addAll_eq_some`, `Directory.list_declaredConditionIn_eq_some` |
+| Whether a declaration holds of an entity can be computed, whether a policy is covered with the declarations, and whether an entity carries a helper | the `Decidable` instances for `Declaration.Holds`, `Policy.CoveredWith` and `Helper.Carries` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. An actor with no stored policy owns the policy that grants nothing. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.ownedByIn_of_none`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -3666,7 +3889,16 @@ anything beyond Lean's three standard axioms: `propext`,
   of the check of a save, of a remove that is placed from above, or of the
   system's own request. A condition that no entity satisfies does not always
   fold to `never`. A condition that the application declares for a derived
-  value, and a helper field, are not stated.
+  value is stated as it stands for one request. That it holds of each entity
+  is a hypothesis: how the application writes a declaration, and how one is
+  made to stand for a request, are not stated, and nothing checks one. A
+  declaration adds a test to a granted pattern alone, and what one could
+  give an excluded pattern is not stated. A helper field is stated as a
+  field of the stored entity that is worked out from its own fields. That
+  every entity of the kind carries it is a hypothesis. How a save writes a
+  helper, which names are kept for helpers, a helper that holds a list of
+  values, and a helper for a pair that asks only that a field has a value
+  are not stated.
 - An actor whose id is the text `*` is no actor in a directory that is
   read from records (`Directory.ofRecords`). Each theorem on how such an
   actor fares in a directory is of a directory with no actor of that id
@@ -3913,6 +4145,9 @@ are written. So it can be defined where the two policies can
   examples are proved `by decide`, and seventeen, which walk the
   memberships, `by decide +kernel`. The other twenty-six apply a theorem or
   are proved in full.
+  In `SenecaAccess/DeclaredExamples.lean`, fifty-four of the sixty-eight
+  examples are proved `by decide`, and five, which walk the memberships, `by
+  decide +kernel`. The other nine apply a theorem.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -3952,4 +4187,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

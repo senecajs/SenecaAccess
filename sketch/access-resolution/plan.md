@@ -1019,29 +1019,45 @@ that is sound but not exact costs time and changes no answer.
   specification does not say how. Ruled (statement 54): the application may
   declare a condition that holds whenever a derived value has a given value,
   such as "`assignee_id` equals the actor's id". The theorem takes that as a
-  hypothesis. The application vouches for it, and tests it. A declaration
-  that holds one way only can never make a condition exact. So a declaration
-  may also say "exactly when", and its pair is then as good as a pair on a
+  hypothesis. The application vouches for it, and tests it. With a
+  declaration that holds one way only, an entity may satisfy the declared
+  condition while its derived value is not the value. So a declaration may
+  also say "exactly when", and its pair is then as good as a pair on a
   stored field. Proposed, and not part of the ruling: a declared condition
   may ask that a list the entity holds contains a value, as in
   "`watcher_ids` contains the actor's id", where the store can test that. A
   pattern cannot test a list, and a derived value with such a declaration
-  stands in for it.
-- **Helper fields.** Ruled (statement 53), where the configuration declares
-  one for a kind of entity: the plugin writes extra fields on an entity when
-  it is saved, worked out from the entity's own fields and from nothing
-  else. The ruling also has it that a helper serves no list until every
-  stored entity has been checked to carry it, and that helpers stand for
-  the patterns of grants alone. What a helper holds is proposed, and so is
-  the rest of this point. The patterns of the policies test a few sets of
-  fields together. For each set, the entity holds one token: a hash of the
-  set's field names and the entity's typed values for them. A pattern left
-  after the known pairs then asks for one token. There are two forms. Where
-  a store can index a list, the tokens are one list, and the policy's
-  condition is "the tokens hold one of these". DynamoDB cannot index a list,
-  and [dynamodb.md](dynamodb.md) section 6 gives the form that works there:
-  a helper attribute of its own for each set of fields, with its own index.
-  A pair that only asks that a field is present needs a token of its own. A
+  stands in for it. The Lean states the ruling, with readings of its own
+  (`SenecaAccess/Declared.lean`). Section 8 names three of them, and the
+  description of the step's pull request lists them all. The Lean has a
+  declaration (`Declaration`), when it holds of an entity
+  (`Declaration.Holds`), and the policy's condition with the declarations
+  (`Policy.declaredCondition`). That condition is sound, and it changes no
+  list (`Policy.holds_declaredCondition_of_allowsEntity`,
+  `Policy.visible_read_declaredCondition`). It is exact for a policy that is
+  covered with declarations that say "exactly when" (`Policy.CoveredWith`,
+  `Policy.allowsEntity_iff_holds_declaredCondition`). A declaration that
+  does not hold can lose an entity from a list and can add none, since the
+  final check runs on every entity that is read
+  (`Store.filter_read_sublist`). A test that a list contains a value is not
+  stated, since a condition there has no such test.
+- **Helper fields.** Ruled (statement 53): helper fields are written where
+  the configuration declares them, for a kind of entity, under names that
+  the plugin reserves. On DynamoDB a helper is one string or number with an
+  index of its own. A helper serves no list until every stored entity has
+  been checked to carry it, and helpers stand for the patterns of grants
+  alone. The rest of this point is proposed, and what a helper is worked out
+  from is part of it. The plugin writes a helper on an entity when the
+  entity is saved, worked out from the entity's own fields and from nothing
+  else. The patterns of the policies test a few sets of fields together. For
+  each set, the entity holds one token: a hash of the set's field names and
+  the entity's typed values for them. A pattern left after the known pairs
+  then asks for one token. There are two forms. Where a store can index a
+  list, the tokens are one list, and the policy's condition is "the tokens
+  hold one of these". DynamoDB cannot index a list, and
+  [dynamodb.md](dynamodb.md) section 6 gives the form that works there: a
+  helper attribute of its own for each set of fields, with its own index. A
+  pair that only asks that a field is present needs a token of its own. A
   token says nothing about any actor, so a change of membership rewrites no
   entity. A bit for each fact that patterns test often is smaller, but few
   stores can use an index for a test of bits, so bits serve only once an
@@ -1052,7 +1068,23 @@ that is sound but not exact costs time and changes no answer.
   entity out, so helpers stand for the patterns of grants alone. A policy
   that brings a new set of fields is not served by tokens until every entity
   carries the new token, and the method is off until then. See
-  [prior-art.md](prior-art.md).
+  [prior-art.md](prior-art.md). The Lean states the form with a helper
+  attribute for each set of fields (`SenecaAccess/Declared.lean`): a helper
+  is a field that is worked out from the entity's own fields (`Helper`), and
+  that every entity of the kind carries it is a hypothesis
+  (`Helper.Carries`). A clause that fixes the fields of a helper gains the
+  test of the helper's value (`Helper.add`), and an index of the helper's
+  own can then serve it, where a key can hold the value
+  (`Helper.canServe_add`). A list by key that is answered for the clauses
+  with those tests is the plain check's list (`Helper.list_addAll_eq_some`).
+  The test is added beside the clause's own. It is worked out from the
+  equalities at the top of the clause, whichever of a granted pattern, the
+  context's condition and a declared condition gives them, so nothing under
+  "not" gains one. That is how the Lean reads "the patterns of grants
+  alone". How a value is worked out is left open, so a hash is one case of
+  it. The form with one list of tokens, a token for a pair that only asks
+  that a field is present, bits, and how a save writes a helper are not
+  stated.
 - **Limits, order and counts.** Ruled (statement 69): the list that a limit
   means is the first entities, in the order asked for, that the actor may
   load, and a count counts only those. Where the condition is exact, the
@@ -1532,7 +1564,50 @@ describes the Lean as it is.
    them. A condition that the application declares, and a helper field, are
    step 6.
 6. **Declared conditions and helper fields.** Each as a hypothesis, with the
-   theorem that follows from it.
+   theorem that follows from it. The step is done
+   (`SenecaAccess/Declared.lean`). A declaration is stated as it stands for
+   one request (`Declaration`), with what it is for it to hold of an entity
+   (`Declaration.Holds`). The condition of a granted pattern is stated with
+   the declarations, and so is that of a policy, each in two forms
+   (`Known.grantedWith`, `Policy.declaredCondition`,
+   `Policy.declaredSufficient`). The policy's condition with the
+   declarations is sound, asks at least what the policy's condition asks, is
+   of stored fields, and changes no list
+   (`Policy.holds_declaredCondition_of_allowsEntity`,
+   `Policy.weaker_condition_declaredCondition`,
+   `Policy.wellNamed_declaredCondition`,
+   `Policy.visible_read_declaredCondition`). It is exact for a policy that
+   is covered with declarations that say "exactly when", and what a store
+   that can test it gives is then already the list (`Policy.CoveredWith`,
+   `Policy.allowsEntity_iff_holds_declaredCondition`,
+   `Policy.read_declaredCondition_eq_visible`). No condition adds an entity
+   to a list, which is what the final check gives where a declaration is
+   wrong (`Store.filter_read_sublist`). The condition of a request in a
+   context is stated with the declarations too
+   (`Directory.declaredConditionIn`). It is sound, of stored fields, and
+   exact where the pinned policy is covered with the declarations, and it
+   changes no list, in a context and with the guard list and the bounds
+   (`Directory.visibleBounded_read_declaredConditionIn`). A helper is a
+   field that is worked out from the entity's own fields (`Helper`), and
+   that an entity carries it is the hypothesis (`Helper.Carries`). A clause
+   that fixes its fields gains its pair (`Helper.add`), an index of its own
+   can then serve the clause (`Helper.canServe_add`), and a list by key that
+   is answered for the clauses with the pairs is the plain check's list
+   (`Helper.list_addAll_eq_some`,
+   `Directory.list_declaredConditionIn_eq_some`). The attributes that
+   statement 71 lets a kind of entity require are those of step 4
+   (`Keys.required`), where that each entity has, for each, a value that a
+   key can hold is a hypothesis (`Keys.Carries`). Examples show a
+   declaration that holds one way, one that is wrong, an entity that does
+   not carry a helper, and a helper under "not"
+   (`SenecaAccess/DeclaredExamples.lean`). The step reads seventeen points
+   beyond the words of the rulings, and the description of its pull request
+   lists them. Among them: a declaration is given as it stands for one
+   request, it gives a test to a granted pattern alone, and the pair of a
+   helper is worked out from what a clause fixes, so that the context's
+   condition and a declared condition feed a helper as a granted pattern
+   does. How a declaration is written, what one could give an excluded
+   pattern, and how a save writes a helper are not stated.
 7. **Limits, order and counts.** The meaning of a limited list, the exact
    case, reading on until enough are found, and a page as the next part of
    that list where the reading has a budget.
