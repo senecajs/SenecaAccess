@@ -6,18 +6,19 @@ nothing in it is adopted until the maintainer rules on it. Where it proposes
 something the maintainer did not state, it says "proposed", and the open
 points are gathered in [README.md](README.md#questions-for-the-maintainer).
 
-The maintainer ruled on 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15
-on twenty-two of this plan's questions, one of them in part, on twenty-six
-that the working papers add, and on sixteen points that the first two steps
-of the Lean raised. [Section 1](#1-what-was-set-out) gives the rulings as
-statements 15 to 70. What a statement rules is adopted, and this page says
+The maintainer ruled on 2026-12-11, 2026-12-12, 2026-12-14, 2026-12-15 and
+2026-12-16 on twenty-two of this plan's questions, one of them in part, on
+thirty-two that the working papers add, on sixteen points that the first two
+steps of the Lean raised, and on six readings that the Lean's part on writes
+had made on its own. [Section 1](#1-what-was-set-out) gives the rulings as
+statements 15 to 82. What a statement rules is adopted, and this page says
 "ruled" with the statement's number where it is brought in line. Where a
 passage still says "proposed" of something that a statement rules, the
-statement stands. Two rulings went against what this page proposed: the
-core is not changed (statement 16), and a message that names no entity is
-asked by the rule itself (statement 27). Two statements take the place of
-earlier ones: statement 55 that of statement 38, and statement 56 that of
-statement 32.
+statement stands. Two rulings went against what this page proposed: the core
+is not changed (statement 16), and a message that names no entity is asked
+by the rule itself (statement 27). Two statements take the place of earlier
+ones: statement 55 that of statement 38, and statement 56 that of statement
+32.
 
 The maintainer replied on 2026-12-10 with more detail, and kept the
 questions open. Five pages take up the reply:
@@ -383,6 +384,79 @@ statements 65 and 66. Two are for step 7: statements 69 and 70.
     the matches, a check of each as a remove, and a remove of each that
     passes. The others are left as they are. The caller is not told of
     them, as a list shows only what the user may load.
+
+Twelve more followed on 2026-12-16, each the choice that was put forward
+with its question. Six answer questions of loading.md and dynamodb.md on how
+a plugin and a store are built: statements 71 to 76. The Lean states none of
+them as a rule. Where a step speaks of what one of them settles, it takes a
+hypothesis, however a plugin meets it: step 8 takes the order of writing and
+reading of loading.md section 5, which statements 73 to 75 bear on. Six
+settle readings that the Lean's part on writes had made on its own:
+statements 77 to 82. The Lean already states each as it is ruled.
+
+71. **An attribute may be required of every entity of a kind.** The
+    configuration may declare an attribute required for a kind of entity,
+    and the plugin refuses a save that lacks it. An index whose key holds
+    the attribute can then serve a list that does not test it. The attribute
+    counts for a plan only once every stored item has been checked to carry
+    it.
+72. **The cursor of a list is sealed, and tied to its request.** It is
+    encrypted under a key of the service, and tied to the user's id and to a
+    digest of the query and of the plan. A cursor that does not fit the
+    request it comes back with is refused, and the caller starts the list
+    again. A caller learns no key from it, and a change of policy between
+    two pages cannot point a place into another plan.
+73. **A version of a stored policy is fixed once it is written.** A change
+    writes a new version and moves the head of the policy. A prepared policy
+    that is kept under the policy's id and version is then never out of
+    date, and only the head has to be known to be current.
+74. **The plugin writes the kept copy of a user's reach**, in its own
+    actions that write a membership, so that the application cannot forget.
+    The actions that write an actor's record raise the policy number in the
+    same way. A change of membership is recorded before it starts, so that
+    another process finishes one that stops part way.
+75. **The policy number is one number**, for the installation, kept in
+    several copies where the rate of requests needs it. A change anywhere
+    makes every service read again the heads and the records that it keeps.
+76. **A list may be as out of date as the index that it is read from.** A
+    list is as fresh as its index, and parity is stated against what the
+    index shows. A setting, for a kind of entity that needs it, reads each
+    item again from the table before it is checked, at one read unit more
+    for each item.
+77. **The system's own save keeps the conditions on what is stored that a
+    user's save has.** What may be stored is the same for every save. So the
+    system's own save is refused of a record that names a policy which is
+    not stored or does not lie above the record, of the record of no actor,
+    and of an update that would store an entity under the id of another. The
+    system policy decides who may save, in the place of the rule, the guard
+    list and the bounds.
+78. **Only a new entity is filled from the context.** An update is placed by
+    the ownership fields that it sends and by the records, and its context
+    places nothing, for a user and for the system alike.
+79. **The context of the system's own save only fills.** A value that the
+    system gives is kept, and the context fills the empty ownership fields
+    alone. What would be stored must still be complete. In the context of
+    one project, the system can so create an issue of another project of the
+    same organisation.
+80. **The system's own save may store a new entity that names no actor.**
+    Such an entity is complete, since no record is asked of it. With no
+    context, or in a context that does not hold together and names no user,
+    nothing is filled from the context, and the entity is stored as it was
+    sent where the system policy allows the save. An entity that names no
+    actor lies nowhere, and is true to that. The system's code decides where
+    what it makes belongs.
+81. **No acting user fills the system's new entity, and a save with no
+    context has the empty context.** The system's own request carries no
+    acting user. A kind of entity that is filled with the acting user in a
+    user's save is filled with a user only where the completed context gives
+    one. A save with no context is filled as with the empty context, from
+    the records alone.
+82. **A bound that a record names, and that is not stored, refuses at a
+    read.** A record that was written before the plugin was installed, or
+    whose stored bound was removed since, can name such a bound. It is the
+    policy that grants nothing, as a stored bound that cannot be built is.
+    Every request to which the bound applies is refused until the record
+    names a stored bound, or none.
 
 ## 2. What the specification has today
 
@@ -797,12 +871,15 @@ implemented. The methods are grouped by what they save.
   grows whenever a stored policy or an actor's record changes. A kept copy
   is used only where it is as new as the two numbers read for the request.
   Ruled (statement 36): the kept copy of a reach holds memberships alone,
-  and nothing of any record. Proposed: the reach is one record. Each write
-  is conditional, and the number is raised by an atomic add, so that two
-  writers at once cannot leave old data under a new number. A writer
-  that stops part way is bounded. A kept copy is read again after a minute,
-  which is ruled, and a change of membership is recorded before it starts,
-  so that another process finishes it, which is proposed. A version on a
+  and nothing of any record. Ruled (statements 73 to 75): a version of a
+  stored policy is fixed once it is written, the plugin writes the kept copy
+  of a reach in its own actions that write a membership, and the policy
+  number is one number. Proposed: the reach is one record. Each write is
+  conditional, and the number is raised by an atomic add, so that two
+  writers at once cannot leave old data under a new number. A writer that
+  stops part way is bounded. A kept copy is read again after a minute, and a
+  change of membership is recorded before it starts, so that another process
+  finishes it. Both are ruled (statements 18 and 74). A version on a
   membership record alone does not show that the record is gone. loading.md
   section 5 says what is kept, under what, and how it is known to be
   current.
@@ -995,8 +1072,8 @@ that is sound but not exact costs time and changes no answer.
   is sealed. Statement 17 rules the budget, the short page and the reply
   with no cursor, for a store that reads by key. Statement 51 rules that a
   read there may be filtered within the budget, and that the budget is set
-  in the configuration. What the cursor marks, and that it is sealed, are
-  proposed.
+  in the configuration. Statement 72 rules that the cursor is sealed, and
+  what it is tied to. What the cursor marks is proposed.
 
 ### Errors
 
@@ -1098,15 +1175,24 @@ what else the step takes beyond the rulings.
 Each step is a pull request, or several where the step is large (statement
 34). Each pull request is read by an independent reviewer, and each step
 adds its rows to "What is proved". The description of each pull request
-lists what its Lean takes beyond the words of the rulings. A step is
-started once the questions that it waits on are ruled. Three steps wait:
-step 6 on question 8 of dynamodb.md, step 7 on its question 9, and step 8
-on questions 1, 6 and 7 of loading.md and question 4 of dynamodb.md. The
-other open questions are for the plugin and the stores, and no step waits
-on them: questions 9, 14, 15 and 19 of README.md, questions 3, 5, 6 and 7
-of interception.md, and questions 5 and 6 of dynamodb.md. Before the first
-step, the check of a message that names no entity was defined as statement
-27 rules it (`Policy.AllowsMessage`, `Policy.checkMessage`).
+lists what its Lean takes beyond the words of the rulings. The Lean states
+what is allowed, what a list is, and the hypothesis under which a faster
+method gives the same answer. It does not state how a plugin or a store
+meets a hypothesis. Steps 6, 7 and 8 were held for six questions of
+loading.md and dynamodb.md, which are ruled since (statements 71 to 76).
+None of the three need have been held. Neither a required attribute nor a
+sealed cursor (questions 8 and 9 of dynamodb.md) changes what steps 6 and 7
+state. Step 8 takes the order of writing and reading of loading.md section 5
+as a hypothesis. Questions 1, 6 and 7 of loading.md bear on that order: a
+version is fixed, the plugin writes the copy, and the policy number is one
+number. The detail of the order is still proposed. Question 4 of dynamodb.md
+has parity stated against what an index shows, which is how step 4 states
+it: a table and its indexes are one state there. The other open questions
+are for the plugin and the stores, and no step waits on them: questions 9,
+14, 15 and 19 of README.md, questions 3, 5, 6 and 7 of interception.md, and
+questions 5 and 6 of dynamodb.md. Before the first step, the check of a
+message that names no entity was defined as statement 27 rules it
+(`Policy.AllowsMessage`, `Policy.checkMessage`).
 
 Four rulings of 2026-12-15 change what the first two steps state: a
 message's own ids are compared with the context as it was sent (statement
@@ -1177,42 +1263,45 @@ test of the save. The actor of a record that names any other policy owns the
 policy that grants nothing. A bound that is so named is the policy that
 grants nothing, which refuses. The Lean counts no reads: it states that the
 test uses, of the store, what is stored under the id that the field names.
-Three points are the specification's own. A bound that is named, and under
-which nothing is stored, refuses at a read. The records are an argument, and
-nothing states that they are the records from which the directory is read.
-And the bounds stay an argument of the rule with bounds. Statement 66 is
-made (`Directory.systemToStore`, `Directory.AllowsSystemSave`,
+A bound that is named, and under which nothing is stored, refuses at a read
+as well. The statement's words are of a policy which the record's fields do
+not give, and statement 82 rules it of a bound that is not stored. Two
+points are the specification's own. The records are an argument, and nothing
+states that they are the records from which the directory is read. And the
+bounds stay an argument of the rule with bounds. Statement 66 is made
+(`Directory.systemToStore`, `Directory.AllowsSystemSave`,
 `Directory.AllowsSaveFrom`). The system's own save is filled from the
 completed context and from the records. It is refused where what would be
 stored is not complete. The policy that the configuration gives the system
 is the only policy that is asked, and no "within", no guard list and no
 bound is. From wherever an allowed save comes, the entity that it stores
 carries every kind of where it lies (`Directory.AllowsSaveFrom.complete`).
-Five readings are the specification's own, and none has been put to the
-maintainer. The first is which conditions on what is stored the save keeps.
-The statement names one: that it is complete. The Lean keeps the other three
-that the save of a user has. A record names only a stored policy that lies
-above it (statements 42, 48 and 64). No record of no actor is saved
-(statement 56). And an update is of the stored entity, which is the Lean's
-own condition. So the sentence that the system policy alone decides is read
-of who may save, and not of what may be stored. The second is that only a
-new entity is filled from the context. Statement 39 has a new entity filled
-so for a user. That an update is not filled so is the Lean's own, for a user
-as for the system: an update by the system is filled from the records alone.
-The third is that no acting user is among what fills a new entity. The
-fourth is that a save with no context has the empty context. The fifth is
-that the context fills, and is asked nothing else, so a value that the
-system gives need not lie within it: statement 61 has the system's own
-request read no "within", and statement 66 has the save filled from its
-context. One consequence has not been put either. Where the completed
+The part made five readings of its own, and one consequence followed from
+them. The six were ruled on 2026-12-16, each as the Lean has it. The save
+keeps the other three conditions on what is stored that the save of a user
+has (statement 77). A record names only a stored policy that lies above it
+(statements 42, 48 and 64). No record of no actor is saved (statement 56).
+And an update is of the stored entity, which is the Lean's own condition for
+a user. So the sentence that the system policy alone decides is of who may
+save, and not of what may be stored. Only a new entity is filled from the
+context, for a user as for the system (statement 78): an update by the
+system is filled from the records alone. No acting user is among what fills
+a new entity, and a save with no context has the empty context (statement
+81). The context fills, and is asked nothing else, so a value that the
+system gives need not lie within it (statement 79). And where the completed
 context is empty, a new entity whose other ownership fields name no actor is
 stored as it was sent (`Directory.systemToStore_create_of_owners_nil`),
 where its names lie above it, the policy of the system allows the create,
-and it is not the record of no actor. The system's own save of a membership
-follows the first reading: the membership carries the scope of the actor
-that gains the member (statements 41 and 67). Nothing states that every
-stored entity was saved so. The six are then made, and
-[spec/README.md](../../spec/README.md) describes the Lean as it is.
+and it is not the record of no actor (statement 80). The statement's words
+are of an entity whose ownership fields name no actor. The Lean states it of
+the other ownership fields, since the record of an actor names the actor
+itself. The system's own save of a membership keeps the condition that the
+save of a membership has: the membership carries the scope of the actor that
+gains the member (statements 41 and 67). Statement 77 has what may be stored
+the same for every save, which the specification reads of a membership too.
+Nothing states that every stored entity was saved so. The six rulings of
+2026-12-15 are then made, and [spec/README.md](../../spec/README.md)
+describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
    clauses, and the policy built from it. Actor, kind, id, scope, owned
@@ -1576,7 +1665,11 @@ stored entity was saved so. The six are then made, and
   Proposed: a denial in the store's own access control makes a scan a failed
   call.
 - **An index that trails its table** shows an entity as it was a moment ago,
-  and the final check then runs on that.
+  and the final check then runs on that. Ruled (statement 76): a list may be
+  as out of date as its index, and parity is stated against what the index
+  shows. A setting, for a kind of entity that needs it, reads each item
+  again from the table before it is checked, at one read unit more for each
+  item.
 - **A policy that holds outside its scope.** Under contexts.md the stored
   policy of a scoped actor needs no id to say where it holds, and its scope
   comes from the record of its owner. A wrong ownership field on that record

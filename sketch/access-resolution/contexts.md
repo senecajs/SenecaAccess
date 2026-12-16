@@ -8,13 +8,15 @@ This page says what "adds" has to mean, and proposes a rule.
 [use-cases.md](use-cases.md) works 22 cases through the rules. It writes no
 Lean.
 
-**Rulings of 2026-12-11, 2026-12-12, 2026-12-14 and 2026-12-15.** The
-maintainer has ruled on all fourteen of this page's questions, and [section
-9](#9-questions-this-raises) marks them. What was still to settle of
-questions 7 and 14 was ruled later on 2026-12-12, but for one part of
-question 14, which was ruled on 2026-12-14. Fourteen rulings of 2026-12-15
-settle points that the Lean of this page raised, and the list below ends
-with them. One of them takes the place of the ruling on question 5.
+**Rulings of 2026-12-11, 2026-12-12, 2026-12-14, 2026-12-15 and
+2026-12-16.** The maintainer has ruled on all fourteen of this page's
+questions, and [section 9](#9-questions-this-raises) marks them. What was
+still to settle of questions 7 and 14 was ruled later on 2026-12-12, but for
+one part of question 14, which was ruled on 2026-12-14. Fourteen rulings of
+2026-12-15 settle points that the Lean of this page raised. One of them
+takes the place of the ruling on question 5. Six rulings of 2026-12-16
+settle readings that the Lean's part on writes had made on its own. The list
+below ends with the two sets.
 
 - The rule of section 3 is the rule for contexts (question 1).
 - A context is checked for consistency alone. One that fails is answered as
@@ -85,6 +87,14 @@ with them. One of them takes the place of the ruling on question 5.
   record names is tested again at each read.
 - The system's own save is filled and checked.
 - A membership carries the whole scope of the actor that gains the member.
+- The system's own save keeps the conditions on what is stored that a user's
+  save has. Its context only fills: a value that the system gives is kept.
+  No acting user fills its new entity, and with no context it has the empty
+  context. It may store a new entity that names no actor (2026-12-16, as are
+  the two points that follow).
+- Only a new entity is filled from the context, for a user and for the
+  system alike.
+- A bound that a record names, and that is not stored, refuses at a read.
 
 Four rulings on the plan's own questions bear on this page as well. Being
 within the context is a rule of its own, and a field with no value is not a
@@ -488,8 +498,9 @@ names may carry. The other points are proposed.
   else stores a policy under that id. The Lean refuses the save
   (`Kinds.NamedFromAbove`). It states the test at a read of the records and
   of the store of policies as they are read (`Kinds.namedPolicy`,
-  `Kinds.boundBy`). That a bound which is named, and under which nothing is
-  stored, refuses at a read is the specification's own reading.
+  `Kinds.boundBy`). Ruled on 2026-12-16: a bound which is named, and under
+  which nothing is stored, refuses at a read too, as a stored bound that
+  cannot be built does.
 - **The record of an organisation, a project or a user is set from above.**
   Such a record places itself, since it carries its own kind by its own id.
   So a role of `o0` that may save the records of `o0`'s actors may save the
@@ -825,14 +836,16 @@ system's own saves.
   stored is not complete. The system policy alone decides whether it is
   allowed. Every entity that is saved through the plugin is then true to
   where it lies. The Lean has it so (`Directory.AllowsSystemSave`,
-  `Directory.AllowsSaveFrom`), with five readings of its own, which section
-  8 of [plan.md](plan.md) lists. The system's own save keeps the other
-  conditions on what is stored that the save of a user has: its names lie
-  above it, it is not the record of no actor, and an update is of the stored
-  entity. Only a new entity is filled from the context. No acting user is
-  among what fills it. A save with no context has the empty context. And a
-  value that the system gives is not asked to lie within the context. None
-  has been put to the maintainer.
+  `Directory.AllowsSaveFrom`). It made five readings of its own, and each
+  was ruled on 2026-12-16 as the Lean has it. The system's own save keeps
+  the other conditions on what is stored that the save of a user has: its
+  names lie above it, it is not the record of no actor, and an update is of
+  the stored entity. Only a new entity is filled from the context, for a
+  user as for the system. No acting user is among what fills the system's
+  new entity. A save with no context has the empty context. And a value that
+  the system gives is kept, and is not asked to lie within the context.
+  Ruled with them: the system's own save may store a new entity that names
+  no actor, as it was sent.
 
 Three things follow for the check.
 

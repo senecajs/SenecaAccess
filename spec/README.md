@@ -2212,15 +2212,16 @@ field names, and nothing else (`Kinds.namedPolicy_congr`): the pairs that
 a stored policy carries are stored with what it grants. Of the records, it
 is the record itself.
 
-Three points are this specification's own reading. A bound that is named,
-and under which nothing is stored, refuses at a read: the ruling's words
-are of a policy which the record's fields do not give, and the Lean makes
-the test of a read the whole test of the save. The records are an
-argument, and nothing here states that they are the records from which the
-directory is read (`Directory.ofRecords`). And the bounds stay an argument
-of the rule with bounds (`Limits`): the theorems on a refusal are of a
-rule whose bound of the place, or of the user, is the bound as the record
-is read.
+A bound that is named, and under which nothing is stored, refuses at a read
+as well. The ruling's words are of a policy which the record's fields do not
+give, and the Lean makes the test of a read the whole test of the save. A
+later ruling has it so: such a bound is the policy that grants nothing, as a
+stored bound that cannot be built is. Two points are this specification's
+own reading. The records are an argument, and nothing here states that they
+are the records from which the directory is read (`Directory.ofRecords`).
+And the bounds stay an argument of the rule with bounds (`Limits`): the
+theorems on a refusal are of a rule whose bound of the place, or of the
+user, is the bound as the record is read.
 
 ### Allowed
 
@@ -2391,25 +2392,26 @@ entity that names no place may still name an actor: a user is no place
 (`Kinds.places`), so a profile that names a user with no record names no
 place, and is not complete.
 
-Five things in this part are this specification's own reading, and none has
-been put to the maintainer. The first is which conditions the system's own
-save keeps. The ruling names one condition on what is stored: that it is
-complete. The Lean keeps three more, for the system as for a user. Two rest
-on rulings that speak of every record: a record names only a stored policy
-that lies above it, and the plugin refuses to save the record of no actor.
-That an update is of the stored entity is this specification's own
-condition, and it is kept for the reason that it has for a user. So the
-ruling's sentence that the system policy alone decides is read of who may
-save, and not of what may be stored. The second is that only a new entity is
-filled from the context. A ruling has a new entity filled so for the save of
-a user. That an update is not filled so is this specification's own, for a
-user as for the system: an update by the system is filled from the records
-alone. The third is that no acting user is among what fills a new entity.
-The fourth is that a save with no context has the empty context. The fifth
-is that the context fills, and is asked nothing else. An earlier ruling has
-the system's own request read no "within", and this one has the save filled
-from its context. So a value that the system gives is kept, and need not lie
-within the context.
+This part first made five readings of its own. Each is ruled since, as the
+Lean has it (statements 77, 78, 79 and 81 of plan.md section 1). The first
+is which conditions the system's own save keeps. Statement 66 names one
+condition on what is stored: that it is complete. The Lean keeps three more,
+for the system as for a user, and statement 77 has what may be stored the
+same for every save. Two of the three rest on rulings that speak of every
+record: a record names only a stored policy that lies above it, and the
+plugin refuses to save the record of no actor. That an update is of the
+stored entity is this specification's own condition for a user, and
+statement 77 keeps it for the system. So the sentence of statement 66 that
+the system policy alone decides is of who may save, and not of what may be
+stored. The second is that only a new entity is filled from the context, for
+a user as for the system (statement 78): an update by the system is filled
+from the records alone. The third is that no acting user is among what fills
+a new entity, and the fourth that a save with no context has the empty
+context (statement 81). The fifth is that the context fills, and is asked
+nothing else (statement 79). So a value that the system gives is kept, and
+need not lie within the context. One thing that follows from the five is
+ruled with them (statement 80): the system's own save may store a new entity
+that names no actor, as it was sent.
 
 A save is one of three, by where it comes from (`Directory.AllowsSaveFrom`):
 one that carries an identification, the system's own, and one with no
@@ -2429,8 +2431,9 @@ says that every stored entity was saved so.
 
 The system's own save of a membership asks, as a user's does, that the
 membership as it will be stored carries the ownership fields of the actor
-that gains the member (`Directory.AllowsSystemMembershipSave`). The ruling
-does not speak of memberships: this follows the first reading above.
+that gains the member (`Directory.AllowsSystemMembershipSave`). Statement 66
+does not speak of memberships. Statement 77 has what may be stored the same
+for every save, which this specification reads of a membership too.
 
 `SenecaAccess/SavesExamples.lean` has the cases, under "The system's own
 save". In the context of the project `website`, the system's create of an
@@ -3741,25 +3744,23 @@ anything beyond Lean's three standard axioms: `propext`,
   ([Saves](#saves)).
 - The system's own save is stated with the conditions on what is stored that
   a user's save has, and with the policy of the system in the place of the
-  rule, the guard list and the bounds. A ruling names one of those
-  conditions, that what would be stored is complete. Five things are this
-  specification's own reading, and none has been put to the maintainer
-  ([Saves](#saves)): that the save keeps the other three conditions, that
-  only a new entity is filled from the context, that no acting user is among
-  what fills it, that a save with no context has the empty context, and that
-  a value which the system gives is not asked to lie within its context. One
-  thing that follows has not been put either. With no context, or in a
-  context that is not consistent and names no user, a new entity whose other
-  ownership fields name no actor is stored as it was sent, where its names
-  lie above it, the policy of the system allows the create, and it is not
-  the record of no actor. What the check of the system's own save reads of
-  an entity is not stated.
+  rule, the guard list and the bounds. Rulings have each of five things that
+  the Lean first read on its own ([Saves](#saves)): that the save keeps each
+  of those conditions, that only a new entity is filled from the context,
+  that no acting user is among what fills it, that a save with no context
+  has the empty context, and that a value which the system gives is not
+  asked to lie within its context. A ruling has what follows from them as
+  well. With no context, or in a context that is not consistent and names no
+  user, a new entity whose other ownership fields name no actor is stored as
+  it was sent, where its names lie above it, the policy of the system allows
+  the create, and it is not the record of no actor. What the check of the
+  system's own save reads of an entity is not stated.
 - The test of the policy that a record names, at a read, is stated of what
   is read: the records, as a function of the actor, and a store of
   policies. Nothing here states that those records are the ones from which
-  the directory is read, and nothing counts what a read costs. That a
-  bound which is named, and under which nothing is stored, refuses at a
-  read is this specification's own reading ([Saves](#saves)).
+  the directory is read, and nothing counts what a read costs. A bound which
+  is named, and under which nothing is stored, refuses at a read, as a
+  ruling has it ([Saves](#saves)).
 - A stored policy is a value here: a list of clauses, in which the id of
   the acting user is the one value that can be left open. The list is the
   form in which this specification writes one. How a store lays a policy
