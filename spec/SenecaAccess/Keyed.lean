@@ -71,8 +71,7 @@ theorem holds_fixed (hholds : condition.Holds entity) :
   induction condition with
   | equals field value =>
     intro pair hmem
-    have hpair : pair = (field, value) := by simpa [fixed] using hmem
-    subst hpair
+    obtain rfl : pair = (field, value) := by simpa [fixed] using hmem
     exact holds_equals_iff.mp hholds
   | and first second ihFirst ihSecond =>
     intro pair hmem
@@ -80,12 +79,7 @@ theorem holds_fixed (hholds : condition.Holds entity) :
     rcases List.mem_append.mp hmem with hmem | hmem
     · exact ihFirst hfirst pair hmem
     · exact ihSecond hsecond pair hmem
-  | always => intro pair hmem; simp [fixed] at hmem
-  | never => intro pair hmem; simp [fixed] at hmem
-  | oneOf field values => intro pair hmem; simp [fixed] at hmem
-  | present field => intro pair hmem; simp [fixed] at hmem
-  | or first second => intro pair hmem; simp [fixed] at hmem
-  | not inner => intro pair hmem; simp [fixed] at hmem
+  | _ => simp [fixed]
 
 end Condition
 

@@ -153,55 +153,46 @@ instance decidableHolds (condition : Condition) (entity : Query) :
   inferInstanceAs (Decidable (condition.holds entity = true))
 
 /-- Every entity satisfies `always`. -/
-theorem holds_always : always.Holds entity := rfl
+@[simp] theorem holds_always : always.Holds entity := rfl
 
 /-- No entity satisfies `never`. -/
-theorem not_holds_never : ¬ never.Holds entity := by
-  intro h
-  cases h
+@[simp] theorem not_holds_never : ¬ never.Holds entity := by
+  intro h; cases h
 
 /-- An entity satisfies "the field has this value" exactly when it has. -/
-theorem holds_equals_iff :
+@[simp] theorem holds_equals_iff :
     (equals field value).Holds entity ↔ entity (markField field) = some value := by
   unfold Holds holds
   exact decide_eq_true_iff
 
 /-- An entity satisfies "the field has one of these values" exactly when
 the field has a value, and the value is one of them. -/
-theorem holds_oneOf_iff :
+@[simp] theorem holds_oneOf_iff :
     (oneOf field values).Holds entity ↔
       ∃ value ∈ values, entity (markField field) = some value := by
   unfold Holds holds
-  cases hfield : entity (markField field) with
-  | none => simp
-  | some found => simp
+  cases entity (markField field) <;> simp
 
 /-- An entity satisfies "the field has a value" exactly when it has one. -/
-theorem holds_present_iff :
+@[simp] theorem holds_present_iff :
     (present field).Holds entity ↔ ∃ value, entity (markField field) = some value := by
   unfold Holds holds
   exact Option.isSome_iff_exists
 
 /-- An entity satisfies "and" exactly when it satisfies both. -/
-theorem holds_and_iff :
+@[simp] theorem holds_and_iff :
     (first.and second).Holds entity ↔ first.Holds entity ∧ second.Holds entity := by
-  unfold Holds
-  show (first.holds entity && second.holds entity) = true ↔ _
-  rw [Bool.and_eq_true]
+  simp [Holds, holds]
 
 /-- An entity satisfies "or" exactly when it satisfies one of the two. -/
-theorem holds_or_iff :
+@[simp] theorem holds_or_iff :
     (first.or second).Holds entity ↔ first.Holds entity ∨ second.Holds entity := by
-  unfold Holds
-  show (first.holds entity || second.holds entity) = true ↔ _
-  rw [Bool.or_eq_true]
+  simp [Holds, holds]
 
 /-- An entity satisfies "not" exactly when it does not satisfy what is
 negated. -/
-theorem holds_not_iff : (not condition).Holds entity ↔ ¬ condition.Holds entity := by
-  unfold Holds
-  show (!condition.holds entity) = true ↔ _
-  cases condition.holds entity <;> simp
+@[simp] theorem holds_not_iff : (not condition).Holds entity ↔ ¬ condition.Holds entity := by
+  simp [Holds, holds]
 
 /-- The fields that a condition tests. -/
 def fields : Condition → List String
@@ -220,35 +211,13 @@ theorem holds_congr
     (hsame : ∀ field ∈ condition.fields, entity (markField field) = other (markField field)) :
     condition.holds entity = condition.holds other := by
   induction condition with
-  | always => rfl
-  | never => rfl
-  | equals field value =>
-    show decide _ = decide _
-    rw [hsame field (by simp [fields])]
-  | oneOf field values =>
-    show (match entity (markField field) with
-      | some value => decide (value ∈ values)
-      | none => false) = _
-    rw [hsame field (by simp [fields])]
-    rfl
-  | present field =>
-    show (entity (markField field)).isSome = _
-    rw [hsame field (by simp [fields])]
-    rfl
-  | and first second ihFirst ihSecond =>
-    show (first.holds entity && second.holds entity) = _
-    rw [ihFirst fun field hmem => hsame field (List.mem_append.mpr (.inl hmem)),
-      ihSecond fun field hmem => hsame field (List.mem_append.mpr (.inr hmem))]
-    rfl
-  | or first second ihFirst ihSecond =>
-    show (first.holds entity || second.holds entity) = _
-    rw [ihFirst fun field hmem => hsame field (List.mem_append.mpr (.inl hmem)),
-      ihSecond fun field hmem => hsame field (List.mem_append.mpr (.inr hmem))]
-    rfl
-  | not inner ih =>
-    show (!inner.holds entity) = _
-    rw [ih hsame]
-    rfl
+  | always | never => rfl
+  | equals field _ | oneOf field _ | present field =>
+    simp [holds, hsame field (by simp [fields])]
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ =>
+    simp [holds, ih₁ fun f h => hsame f (List.mem_append_left _ h),
+      ih₂ fun f h => hsame f (List.mem_append_right _ h)]
+  | not _ ih => simp [holds, ih hsame]
 
 /-- Every condition of a list holds. The empty list is `always`. -/
 def all : List Condition → Condition
@@ -275,93 +244,58 @@ instance decidableWellNamed (condition : Condition) : Decidable condition.WellNa
 
 /-- A test of one field is of stored fields exactly when the field is a
 field name. -/
-theorem wellNamed_equals : (equals field value).WellNamed ↔ isFieldName field = true := by
+@[simp] theorem wellNamed_equals : (equals field value).WellNamed ↔ isFieldName field = true := by
   simp [WellNamed, fields]
 
 /-- The same of "one of". -/
-theorem wellNamed_oneOf : (oneOf field values).WellNamed ↔ isFieldName field = true := by
+@[simp] theorem wellNamed_oneOf : (oneOf field values).WellNamed ↔ isFieldName field = true := by
   simp [WellNamed, fields]
 
 /-- The same of "has a value". -/
-theorem wellNamed_present : (present field).WellNamed ↔ isFieldName field = true := by
+@[simp] theorem wellNamed_present : (present field).WellNamed ↔ isFieldName field = true := by
   simp [WellNamed, fields]
 
 /-- An "and" is of stored fields exactly when its two sides are. -/
-theorem wellNamed_and :
+@[simp] theorem wellNamed_and :
     (first.and second).WellNamed ↔ first.WellNamed ∧ second.WellNamed := by
-  unfold WellNamed
-  show (∀ field ∈ first.fields ++ second.fields, _) ↔ _
-  constructor
-  · intro hall
-    exact ⟨fun field hmem => hall field (List.mem_append.mpr (.inl hmem)),
-      fun field hmem => hall field (List.mem_append.mpr (.inr hmem))⟩
-  · rintro ⟨hfirst, hsecond⟩ field hmem
-    rcases List.mem_append.mp hmem with hmem | hmem
-    · exact hfirst field hmem
-    · exact hsecond field hmem
+  simp [WellNamed, fields, or_imp, forall_and]
 
 /-- An "or" is of stored fields exactly when its two sides are. -/
-theorem wellNamed_or :
+@[simp] theorem wellNamed_or :
     (first.or second).WellNamed ↔ first.WellNamed ∧ second.WellNamed :=
   wellNamed_and (first := first) (second := second)
 
 /-- An "and" of a list is of stored fields exactly when each condition of
 the list is. -/
-theorem wellNamed_all {conditions : List Condition} :
+@[simp] theorem wellNamed_all {conditions : List Condition} :
     (all conditions).WellNamed ↔ ∀ condition ∈ conditions, condition.WellNamed := by
   induction conditions with
   | nil => simp [all, WellNamed, fields]
-  | cons head rest ih =>
-    show (head.and (all rest)).WellNamed ↔ _
-    rw [wellNamed_and, ih]
-    constructor
-    · rintro ⟨hhead, hrest⟩ condition hmem
-      rcases List.mem_cons.mp hmem with rfl | hmem
-      · exact hhead
-      · exact hrest condition hmem
-    · intro hall
-      exact ⟨hall head (List.mem_cons_self ..),
-        fun condition hmem => hall condition (List.mem_cons_of_mem _ hmem)⟩
+  | cons head rest ih => simp [all, ih]
 
 /-- An "or" of a list is of stored fields exactly when each condition of
 the list is. -/
-theorem wellNamed_any {conditions : List Condition} :
+@[simp] theorem wellNamed_any {conditions : List Condition} :
     (any conditions).WellNamed ↔ ∀ condition ∈ conditions, condition.WellNamed := by
   induction conditions with
   | nil => simp [any, WellNamed, fields]
-  | cons head rest ih =>
-    show (head.or (any rest)).WellNamed ↔ _
-    rw [wellNamed_or, ih]
-    constructor
-    · rintro ⟨hhead, hrest⟩ condition hmem
-      rcases List.mem_cons.mp hmem with rfl | hmem
-      · exact hhead
-      · exact hrest condition hmem
-    · intro hall
-      exact ⟨hall head (List.mem_cons_self ..),
-        fun condition hmem => hall condition (List.mem_cons_of_mem _ hmem)⟩
+  | cons head rest ih => simp [any, ih]
 
 /-- An entity satisfies `all` of a list exactly when it satisfies each
 condition of the list. -/
-theorem holds_all_iff {conditions : List Condition} :
+@[simp] theorem holds_all_iff {conditions : List Condition} :
     (all conditions).Holds entity ↔ ∀ condition ∈ conditions, condition.Holds entity := by
   induction conditions with
-  | nil => simp [all, holds_always]
-  | cons head rest ih =>
-    show (head.and (all rest)).Holds entity ↔ _
-    rw [holds_and_iff, ih]
-    simp
+  | nil => simp [all]
+  | cons head rest ih => simp [all, ih]
 
 /-- An entity satisfies `any` of a list exactly when it satisfies some
 condition of the list. -/
-theorem holds_any_iff {conditions : List Condition} :
+@[simp] theorem holds_any_iff {conditions : List Condition} :
     (any conditions).Holds entity ↔ ∃ condition ∈ conditions, condition.Holds entity := by
   induction conditions with
-  | nil => simp [any, not_holds_never]
-  | cons head rest ih =>
-    show (head.or (any rest)).Holds entity ↔ _
-    rw [holds_or_iff, ih]
-    simp
+  | nil => simp [any]
+  | cons head rest ih => simp [any, ih]
 
 /-- An "or" of equalities on one field is "one of". -/
 theorem holds_any_equals_iff :
@@ -600,56 +534,30 @@ theorem adapt_spec (abilities : Abilities) (condition : Condition) :
     (∀ entity, condition.Holds entity → (adapt abilities true condition).Holds entity) ∧
       ∀ entity, (adapt abilities false condition).Holds entity → condition.Holds entity := by
   induction condition with
-  | always => exact ⟨fun _ h => h, fun _ h => h⟩
-  | never => exact ⟨fun _ h => h, fun _ h => h⟩
-  | equals field value => exact ⟨fun _ h => h, fun _ h => h⟩
+  | always | never | equals _ _ | present _ => exact ⟨fun _ h => h, fun _ h => h⟩
   | oneOf field values =>
     unfold adapt
-    by_cases hone : abilities.oneOf = true
-    · simp only [hone, ↓reduceIte]
-      exact ⟨fun _ h => h, fun _ h => h⟩
-    · by_cases hor : abilities.or = true
-      · simp only [hone, hor, ↓reduceIte]
-        exact ⟨fun _ h => holds_any_equals_iff.mpr h, fun _ h => holds_any_equals_iff.mp h⟩
-      · simp only [hone, hor, ↓reduceIte]
-        refine ⟨fun entity h => ?_, fun _ h => absurd h not_holds_never⟩
-        obtain ⟨value, _, hfield⟩ := holds_oneOf_iff.mp h
-        exact holds_present_iff.mpr ⟨value, hfield⟩
-  | present field => exact ⟨fun _ h => h, fun _ h => h⟩
-  | and first second ihFirst ihSecond =>
-    constructor
-    · intro entity h
-      obtain ⟨hfirst, hsecond⟩ := holds_and_iff.mp h
-      exact holds_and_iff.mpr ⟨ihFirst.1 entity hfirst, ihSecond.1 entity hsecond⟩
-    · intro entity h
-      obtain ⟨hfirst, hsecond⟩ := holds_and_iff.mp h
-      exact holds_and_iff.mpr ⟨ihFirst.2 entity hfirst, ihSecond.2 entity hsecond⟩
-  | or first second ihFirst ihSecond =>
+    split
+    · exact ⟨fun _ h => h, fun _ h => h⟩
+    · split
+      · exact ⟨fun _ h => holds_any_equals_iff.mpr h, fun _ h => holds_any_equals_iff.mp h⟩
+      · exact ⟨fun _ h => by simp at h ⊢; obtain ⟨v, _, hv⟩ := h; exact ⟨v, hv⟩,
+          fun _ h => absurd h not_holds_never⟩
+  | and _ _ ih₁ ih₂ =>
+    exact ⟨fun e h => by simp [adapt] at h ⊢; exact ⟨ih₁.1 e h.1, ih₂.1 e h.2⟩,
+      fun e h => by simp [adapt] at h ⊢; exact ⟨ih₁.2 e h.1, ih₂.2 e h.2⟩⟩
+  | or _ _ ih₁ ih₂ =>
     unfold adapt
-    by_cases hor : abilities.or = true
-    · simp only [hor, ↓reduceIte]
-      constructor
-      · intro entity h
-        rcases holds_or_iff.mp h with h | h
-        · exact holds_or_iff.mpr (.inl (ihFirst.1 entity h))
-        · exact holds_or_iff.mpr (.inr (ihSecond.1 entity h))
-      · intro entity h
-        rcases holds_or_iff.mp h with h | h
-        · exact holds_or_iff.mpr (.inl (ihFirst.2 entity h))
-        · exact holds_or_iff.mpr (.inr (ihSecond.2 entity h))
-    · simp only [hor, ↓reduceIte]
-      exact ⟨fun _ _ => holds_always, fun _ h => absurd h not_holds_never⟩
-  | not inner ih =>
+    split
+    · exact ⟨fun e h => by simp at h ⊢; exact h.elim (.inl ∘ ih₁.1 e) (.inr ∘ ih₂.1 e),
+        fun e h => by simp at h ⊢; exact h.elim (.inl ∘ ih₁.2 e) (.inr ∘ ih₂.2 e)⟩
+    · exact ⟨fun _ _ => holds_always, fun _ h => absurd h not_holds_never⟩
+  | not _ ih =>
     unfold adapt
-    by_cases hnot : abilities.not = true
-    · simp only [hnot, ↓reduceIte]
-      constructor
-      · intro entity h
-        exact holds_not_iff.mpr fun hadapted => holds_not_iff.mp h (ih.2 entity hadapted)
-      · intro entity h
-        exact holds_not_iff.mpr fun hinner => holds_not_iff.mp h (ih.1 entity hinner)
-    · simp only [hnot, ↓reduceIte]
-      exact ⟨fun _ _ => holds_always, fun _ h => absurd h not_holds_never⟩
+    split
+    · exact ⟨fun e h => by simp at h ⊢; exact fun h' => h (ih.2 e h'),
+        fun e h => by simp at h ⊢; exact fun h' => h (ih.1 e h')⟩
+    · exact ⟨fun _ _ => holds_always, fun _ h => absurd h not_holds_never⟩
 
 /-- **The condition that is sent is weaker**: every entity that satisfies
 the condition satisfies it. -/
@@ -667,44 +575,25 @@ theorem Sound.weaken (hsound : condition.Sound allowed) (abilities : Abilities) 
 theorem fits_adapt (abilities : Abilities) (up : Bool) (condition : Condition) :
     (adapt abilities up condition).fits abilities = true := by
   induction condition generalizing up with
-  | always => rfl
-  | never => rfl
-  | equals field value => rfl
+  | always | never | equals _ _ | present _ => rfl
   | oneOf field values =>
     unfold adapt
-    by_cases hone : abilities.oneOf = true
-    · simp only [hone, ↓reduceIte]
-      exact hone
-    · by_cases hor : abilities.or = true
-      · simp only [hone, hor, ↓reduceIte]
-        exact fits_any_equals hor
-      · simp only [hone, hor]
-        cases up <;> rfl
-  | present field => rfl
-  | and first second ihFirst ihSecond =>
-    show ((adapt abilities up first).fits abilities &&
-      (adapt abilities up second).fits abilities) = true
-    rw [ihFirst up, ihSecond up]
-    rfl
-  | or first second ihFirst ihSecond =>
+    split
+    · assumption
+    · split
+      · exact fits_any_equals ‹_›
+      · cases up <;> rfl
+  | and _ _ ih₁ ih₂ => simp [adapt, fits, ih₁ up, ih₂ up]
+  | or _ _ ih₁ ih₂ =>
     unfold adapt
-    by_cases hor : abilities.or = true
-    · simp only [hor, ↓reduceIte]
-      show (abilities.or && (adapt abilities up first).fits abilities &&
-        (adapt abilities up second).fits abilities) = true
-      rw [hor, ihFirst up, ihSecond up]
-      rfl
-    · simp only [hor]
-      cases up <;> rfl
-  | not inner ih =>
+    split
+    · simp [fits, *, ih₁ up, ih₂ up]
+    · cases up <;> rfl
+  | not _ ih =>
     unfold adapt
-    by_cases hnot : abilities.not = true
-    · simp only [hnot, ↓reduceIte]
-      show (abilities.not && (adapt abilities (!up) inner).fits abilities) = true
-      rw [hnot, ih (!up)]
-      rfl
-    · simp only [hnot]
-      cases up <;> rfl
+    split
+    · simp [fits, *, ih (!up)]
+    · cases up <;> rfl
 
 /-- **The condition that is sent is one that the store can test.** -/
 theorem fits_weaken (abilities : Abilities) (condition : Condition) :
@@ -715,32 +604,17 @@ theorem fits_weaken (abilities : Abilities) (condition : Condition) :
 theorem adapt_of_fits (up : Bool) (hfits : condition.fits abilities = true) :
     adapt abilities up condition = condition := by
   induction condition generalizing up with
-  | always => rfl
-  | never => rfl
-  | equals field value => rfl
-  | oneOf field values =>
-    have hone : abilities.oneOf = true := hfits
-    unfold adapt
-    simp only [hone, ↓reduceIte]
-  | present field => rfl
-  | and first second ihFirst ihSecond =>
-    have hboth : (first.fits abilities && second.fits abilities) = true := hfits
-    obtain ⟨hfirst, hsecond⟩ := Bool.and_eq_true_iff.mp hboth
-    show and (adapt abilities up first) (adapt abilities up second) = _
-    rw [ihFirst up hfirst, ihSecond up hsecond]
-  | or first second ihFirst ihSecond =>
-    have hboth : (abilities.or && first.fits abilities && second.fits abilities) = true := hfits
-    obtain ⟨hleft, hsecond⟩ := Bool.and_eq_true_iff.mp hboth
-    obtain ⟨hor, hfirst⟩ := Bool.and_eq_true_iff.mp hleft
-    unfold adapt
-    simp only [hor, ↓reduceIte]
-    rw [ihFirst up hfirst, ihSecond up hsecond]
-  | not inner ih =>
-    have hboth : (abilities.not && inner.fits abilities) = true := hfits
-    obtain ⟨hnot, hinner⟩ := Bool.and_eq_true_iff.mp hboth
-    unfold adapt
-    simp only [hnot, ↓reduceIte]
-    rw [ih (!up) hinner]
+  | always | never | equals _ _ | present _ => rfl
+  | oneOf _ _ => simp [adapt, show abilities.oneOf = true from hfits]
+  | and _ _ ih₁ ih₂ =>
+    simp only [fits, Bool.and_eq_true] at hfits
+    simp [adapt, ih₁ up hfits.1, ih₂ up hfits.2]
+  | or _ _ ih₁ ih₂ =>
+    simp only [fits, Bool.and_eq_true] at hfits
+    simp [adapt, hfits.1.1, ih₁ up hfits.1.2, ih₂ up hfits.2]
+  | not _ ih =>
+    simp only [fits, Bool.and_eq_true] at hfits
+    simp [adapt, hfits.1, ih (!up) hfits.2]
 
 /-- The weaker condition of one that the store can test is the condition. -/
 theorem weaken_of_fits (hfits : condition.fits abilities = true) :
@@ -752,9 +626,8 @@ theorem fields_any_equals {name : String}
     (hmem : name ∈ (any (values.map (equals field))).fields) : name = field := by
   induction values with
   | nil => cases hmem
-  | cons head rest ih =>
-    have hsplit : name ∈ [field] ++ (any (rest.map (equals field))).fields := hmem
-    rcases List.mem_append.mp hsplit with hhead | hrest
+  | cons _ _ ih =>
+    rcases List.mem_append.mp hmem with hhead | hrest
     · exact List.mem_singleton.mp hhead
     · exact ih hrest
 
@@ -764,40 +637,30 @@ theorem fields_adapt_subset (abilities : Abilities) (up : Bool) (condition : Con
     {name : String} (hmem : name ∈ (adapt abilities up condition).fields) :
     name ∈ condition.fields := by
   induction condition generalizing up with
-  | always => exact hmem
-  | never => exact hmem
-  | equals field value => exact hmem
+  | always | never | equals _ _ | present _ => exact hmem
   | oneOf field values =>
-    show name ∈ [field]
     unfold adapt at hmem
     split at hmem
     · exact hmem
     · split at hmem
       · exact List.mem_singleton.mpr (fields_any_equals hmem)
-      · split at hmem
-        · exact hmem
-        · cases hmem
-  | present field => exact hmem
-  | and first second ihFirst ihSecond =>
-    have hsplit : name ∈ (adapt abilities up first).fields ++ (adapt abilities up second).fields :=
-      hmem
-    rcases List.mem_append.mp hsplit with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst up hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond up hsecond))
-  | or first second ihFirst ihSecond =>
+      · cases up <;> simp [fields] at hmem ⊢ <;> exact hmem
+  | and _ _ ih₁ ih₂ =>
+    rcases List.mem_append.mp hmem with h | h
+    · exact List.mem_append_left _ (ih₁ up h)
+    · exact List.mem_append_right _ (ih₂ up h)
+  | or _ _ ih₁ ih₂ =>
     unfold adapt at hmem
     split at hmem
-    · have hsplit : name ∈ (adapt abilities up first).fields ++
-          (adapt abilities up second).fields := hmem
-      rcases List.mem_append.mp hsplit with hfirst | hsecond
-      · exact List.mem_append.mpr (.inl (ihFirst up hfirst))
-      · exact List.mem_append.mpr (.inr (ihSecond up hsecond))
-    · split at hmem <;> cases hmem
-  | not inner ih =>
+    · rcases List.mem_append.mp hmem with h | h
+      · exact List.mem_append_left _ (ih₁ up h)
+      · exact List.mem_append_right _ (ih₂ up h)
+    · cases up <;> simp [fields] at hmem
+  | not _ ih =>
     unfold adapt at hmem
     split at hmem
     · exact ih (!up) hmem
-    · split at hmem <;> cases hmem
+    · cases up <;> simp [fields] at hmem
 
 /-- **The condition that is sent is of stored fields where the condition
 is.** -/
@@ -823,37 +686,17 @@ parts. -/
 theorem holds_iff_parts :
     condition.Holds entity ↔ ∃ part ∈ condition.parts, part.Holds entity := by
   induction condition with
-  | or first second ihFirst ihSecond =>
-    show _ ↔ ∃ part ∈ parts first ++ parts second, part.Holds entity
-    rw [holds_or_iff, ihFirst, ihSecond]
+  | or _ _ ih₁ ih₂ =>
+    simp [parts, ih₁, ih₂, or_and_right, exists_or]
+  | and _ _ ih₁ ih₂ =>
+    simp only [holds_and_iff, ih₁, ih₂, parts, List.mem_flatMap, List.mem_map]
     constructor
-    · rintro (⟨part, hmem, hholds⟩ | ⟨part, hmem, hholds⟩)
-      · exact ⟨part, List.mem_append.mpr (.inl hmem), hholds⟩
-      · exact ⟨part, List.mem_append.mpr (.inr hmem), hholds⟩
-    · rintro ⟨part, hmem, hholds⟩
-      rcases List.mem_append.mp hmem with hmem | hmem
-      · exact .inl ⟨part, hmem, hholds⟩
-      · exact .inr ⟨part, hmem, hholds⟩
-  | and first second ihFirst ihSecond =>
-    show _ ↔ ∃ part ∈ (parts first).flatMap fun left =>
-      (parts second).map fun right => and left right, part.Holds entity
-    rw [holds_and_iff, ihFirst, ihSecond]
-    constructor
-    · rintro ⟨⟨left, hleft, hholdsLeft⟩, right, hright, hholdsRight⟩
-      exact ⟨and left right,
-        List.mem_flatMap.mpr ⟨left, hleft, List.mem_map.mpr ⟨right, hright, rfl⟩⟩,
-        holds_and_iff.mpr ⟨hholdsLeft, hholdsRight⟩⟩
-    · rintro ⟨part, hmem, hholds⟩
-      obtain ⟨left, hleft, hmap⟩ := List.mem_flatMap.mp hmem
-      obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmap
-      obtain ⟨hholdsLeft, hholdsRight⟩ := holds_and_iff.mp hholds
-      exact ⟨⟨left, hleft, hholdsLeft⟩, right, hright, hholdsRight⟩
-  | always => simp [parts]
-  | never => simp [parts, not_holds_never]
-  | equals field value => simp [parts]
-  | oneOf field values => simp [parts]
-  | present field => simp [parts]
-  | not inner => simp [parts]
+    · rintro ⟨⟨l, hl, hhl⟩, r, hr, hhr⟩
+      exact ⟨and l r, ⟨l, hl, r, hr, rfl⟩, by simp [hhl, hhr]⟩
+    · rintro ⟨_, ⟨l, hl, r, hr, rfl⟩, h⟩
+      simp only [holds_and_iff] at h
+      exact ⟨⟨l, hl, h.1⟩, r, hr, h.2⟩
+  | _ => simp [parts]
 
 /-- An entity satisfies some part of a condition exactly when it satisfies
 the condition: the parts, joined with "or", are the condition. -/
@@ -871,26 +714,18 @@ theorem SoundOn.parts {entities : List Query} (hsound : condition.SoundOn allowe
 theorem fields_of_mem_parts {part : Condition} {name : String}
     (hpart : part ∈ condition.parts) (hmem : name ∈ part.fields) : name ∈ condition.fields := by
   induction condition generalizing part with
-  | or first second ihFirst ihSecond =>
-    have hsplit : part ∈ parts first ++ parts second := hpart
-    rcases List.mem_append.mp hsplit with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst hmem))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond hmem))
-  | and first second ihFirst ihSecond =>
-    have hsplit : part ∈ (parts first).flatMap fun left =>
-        (parts second).map fun right => and left right := hpart
-    obtain ⟨left, hleft, hmap⟩ := List.mem_flatMap.mp hsplit
-    obtain ⟨right, hright, rfl⟩ := List.mem_map.mp hmap
-    have hboth : name ∈ left.fields ++ right.fields := hmem
-    rcases List.mem_append.mp hboth with hname | hname
-    · exact List.mem_append.mpr (.inl (ihFirst hleft hname))
-    · exact List.mem_append.mpr (.inr (ihSecond hright hname))
+  | or _ _ ih₁ ih₂ =>
+    rcases List.mem_append.mp hpart with h | h
+    · exact List.mem_append_left _ (ih₁ h hmem)
+    · exact List.mem_append_right _ (ih₂ h hmem)
+  | and _ _ ih₁ ih₂ =>
+    obtain ⟨l, hl, hmap⟩ := List.mem_flatMap.mp hpart
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hmap
+    rcases List.mem_append.mp hmem with h | h
+    · exact List.mem_append_left _ (ih₁ hl h)
+    · exact List.mem_append_right _ (ih₂ hr h)
   | never => cases hpart
-  | always => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
-  | equals field value => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
-  | oneOf field values => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
-  | present field => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
-  | not inner => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
+  | _ => rw [List.mem_singleton.mp hpart] at hmem; exact hmem
 
 /-- **Each part of a condition of stored fields is of stored fields.** -/
 theorem WellNamed.of_mem_parts (hnamed : condition.WellNamed) {part : Condition}
@@ -908,24 +743,8 @@ tests that the condition joins with "and". -/
 theorem holds_iff_conjuncts :
     condition.Holds entity ↔ ∀ test ∈ condition.conjuncts, test.Holds entity := by
   induction condition with
-  | and first second ihFirst ihSecond =>
-    show _ ↔ ∀ test ∈ conjuncts first ++ conjuncts second, test.Holds entity
-    rw [holds_and_iff, ihFirst, ihSecond]
-    constructor
-    · rintro ⟨hfirst, hsecond⟩ test hmem
-      rcases List.mem_append.mp hmem with hmem | hmem
-      · exact hfirst test hmem
-      · exact hsecond test hmem
-    · intro hall
-      exact ⟨fun test hmem => hall test (List.mem_append.mpr (.inl hmem)),
-        fun test hmem => hall test (List.mem_append.mpr (.inr hmem))⟩
-  | always => simp [conjuncts, holds_always]
-  | never => simp [conjuncts]
-  | equals field value => simp [conjuncts]
-  | oneOf field values => simp [conjuncts]
-  | present field => simp [conjuncts]
-  | or first second => simp [conjuncts]
-  | not inner => simp [conjuncts]
+  | and _ _ ih₁ ih₂ => simp [conjuncts, ih₁, ih₂, or_imp, forall_and]
+  | _ => simp [conjuncts]
 
 /-- A test that a condition joins with "and" names no field that the
 condition does not. -/
@@ -933,18 +752,12 @@ theorem fields_of_mem_conjuncts {test : Condition} {name : String}
     (htest : test ∈ condition.conjuncts) (hmem : name ∈ test.fields) :
     name ∈ condition.fields := by
   induction condition generalizing test with
-  | and first second ihFirst ihSecond =>
-    have hsplit : test ∈ conjuncts first ++ conjuncts second := htest
-    rcases List.mem_append.mp hsplit with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst hmem))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond hmem))
+  | and _ _ ih₁ ih₂ =>
+    rcases List.mem_append.mp htest with h | h
+    · exact List.mem_append_left _ (ih₁ h hmem)
+    · exact List.mem_append_right _ (ih₂ h hmem)
   | always => cases htest
-  | never => rw [List.mem_singleton.mp htest] at hmem; exact hmem
-  | equals field value => rw [List.mem_singleton.mp htest] at hmem; exact hmem
-  | oneOf field values => rw [List.mem_singleton.mp htest] at hmem; exact hmem
-  | present field => rw [List.mem_singleton.mp htest] at hmem; exact hmem
-  | or first second => rw [List.mem_singleton.mp htest] at hmem; exact hmem
-  | not inner => rw [List.mem_singleton.mp htest] at hmem; exact hmem
+  | _ => rw [List.mem_singleton.mp htest] at hmem; exact hmem
 
 /-- The tests that every condition of a list joins with "and": those of the
 first that each other condition joins as well. -/
@@ -1245,26 +1058,14 @@ reads every condition of stored fields as the specification does. -/
 theorem test_eq_holds (hexact : tests.Exact) (hnamed : condition.WellNamed) (entity : Query) :
     tests.test condition entity = condition.holds entity := by
   induction condition with
-  | always => rfl
-  | never => rfl
-  | equals field value => exact hexact.1 entity field value (Condition.wellNamed_equals.mp hnamed)
-  | oneOf field values =>
-    exact hexact.2.1 entity field values (Condition.wellNamed_oneOf.mp hnamed)
-  | present field => exact hexact.2.2 entity field (Condition.wellNamed_present.mp hnamed)
-  | and first second ihFirst ihSecond =>
-    obtain ⟨hfirst, hsecond⟩ := Condition.wellNamed_and.mp hnamed
-    show (tests.test first entity && tests.test second entity) = _
-    rw [ihFirst hfirst, ihSecond hsecond]
-    rfl
-  | or first second ihFirst ihSecond =>
-    obtain ⟨hfirst, hsecond⟩ := Condition.wellNamed_or.mp hnamed
-    show (tests.test first entity || tests.test second entity) = _
-    rw [ihFirst hfirst, ihSecond hsecond]
-    rfl
-  | not inner ih =>
-    show (!tests.test inner entity) = _
-    rw [ih hnamed]
-    rfl
+  | always | never => rfl
+  | equals f v => exact hexact.1 entity f v (by simpa using hnamed)
+  | oneOf f vs => exact hexact.2.1 entity f vs (by simpa using hnamed)
+  | present f => exact hexact.2.2 entity f (by simpa using hnamed)
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ =>
+    simp only [Condition.wellNamed_and, Condition.wellNamed_or] at hnamed
+    simp [test, Condition.holds, ih₁ hnamed.1, ih₂ hnamed.2]
+  | not _ ih => simp [test, Condition.holds, ih hnamed]
 
 /-- **A looser test only gives more.** Where no test of the store is
 stricter than the specification's, the store gives every entity that
@@ -1274,35 +1075,21 @@ theorem test_of_holds (hloose : tests.NoStricter) (hnot : abilities.not = false)
     (hholds : condition.Holds entity) : tests.test condition entity = true := by
   induction condition with
   | always => rfl
-  | never => exact absurd hholds Condition.not_holds_never
-  | equals field value =>
-    exact hloose.1 entity field value (Condition.wellNamed_equals.mp hnamed) hholds
-  | oneOf field values =>
-    exact hloose.2.1 entity field values (Condition.wellNamed_oneOf.mp hnamed) hholds
-  | present field => exact hloose.2.2 entity field (Condition.wellNamed_present.mp hnamed) hholds
-  | and first second ihFirst ihSecond =>
-    have hboth : (first.fits abilities && second.fits abilities) = true := hfits
-    obtain ⟨hfirst, hsecond⟩ := Bool.and_eq_true_iff.mp hboth
-    obtain ⟨hnamedFirst, hnamedSecond⟩ := Condition.wellNamed_and.mp hnamed
-    obtain ⟨hholdsFirst, hholdsSecond⟩ := Condition.holds_and_iff.mp hholds
-    show (tests.test first entity && tests.test second entity) = true
-    rw [ihFirst hnamedFirst hfirst hholdsFirst, ihSecond hnamedSecond hsecond hholdsSecond]
-    rfl
-  | or first second ihFirst ihSecond =>
-    have hboth : (abilities.or && first.fits abilities && second.fits abilities) = true := hfits
-    obtain ⟨hleft, hsecond⟩ := Bool.and_eq_true_iff.mp hboth
-    obtain ⟨_, hfirst⟩ := Bool.and_eq_true_iff.mp hleft
-    obtain ⟨hnamedFirst, hnamedSecond⟩ := Condition.wellNamed_or.mp hnamed
-    show (tests.test first entity || tests.test second entity) = true
-    rcases Condition.holds_or_iff.mp hholds with hholds | hholds
-    · rw [ihFirst hnamedFirst hfirst hholds]
-      rfl
-    · rw [ihSecond hnamedSecond hsecond hholds]
-      exact Bool.or_true _
-  | not inner _ =>
-    have hboth : (abilities.not && inner.fits abilities) = true := hfits
-    rw [hnot] at hboth
-    cases hboth
+  | never => simp at hholds
+  | equals f v => exact hloose.1 entity f v (by simpa using hnamed) hholds
+  | oneOf f vs => exact hloose.2.1 entity f vs (by simpa using hnamed) hholds
+  | present f => exact hloose.2.2 entity f (by simpa using hnamed) hholds
+  | and _ _ ih₁ ih₂ =>
+    simp only [Condition.fits, Bool.and_eq_true, Condition.wellNamed_and, Condition.holds_and_iff]
+      at hfits hnamed hholds
+    simp [test, ih₁ hnamed.1 hfits.1 hholds.1, ih₂ hnamed.2 hfits.2 hholds.2]
+  | or _ _ ih₁ ih₂ =>
+    simp only [Condition.fits, Bool.and_eq_true, Condition.wellNamed_or, Condition.holds_or_iff]
+      at hfits hnamed hholds
+    rcases hholds with h | h
+    · simp [test, ih₁ hnamed.1 hfits.1.2 h]
+    · simp [test, ih₂ hnamed.2 hfits.2 h]
+  | not _ _ => simp [Condition.fits, hnot] at hfits
 
 end Tests
 
