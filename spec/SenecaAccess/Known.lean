@@ -1214,74 +1214,45 @@ def simplify : Condition → Condition
   | present field => present field
 
 /-- The folded "and" holds exactly when both sides hold. -/
-theorem holds_conj_iff :
+@[simp] theorem holds_conj_iff :
     (conj first second).Holds entity ↔ first.Holds entity ∧ second.Holds entity := by
   unfold conj
   split
-  · rename_i hnever
-    rcases hnever with rfl | rfl
-    · simp [not_holds_never]
-    · simp [not_holds_never]
+  · rcases ‹_› with rfl | rfl <;> simp
   · split
-    · rename_i halways
-      subst halways
-      simp [holds_always]
+    · subst ‹_›; simp
     · split
-      · rename_i halways
-        subst halways
-        simp [holds_always]
-      · exact holds_and_iff
+      · subst ‹_›; simp
+      · simp
 
 /-- The folded "or" holds exactly when one of the two sides holds. -/
-theorem holds_disj_iff :
+@[simp] theorem holds_disj_iff :
     (disj first second).Holds entity ↔ first.Holds entity ∨ second.Holds entity := by
   unfold disj
   split
-  · rename_i halways
-    rcases halways with rfl | rfl
-    · simp [holds_always]
-    · simp [holds_always]
+  · rcases ‹_› with rfl | rfl <;> simp
   · split
-    · rename_i hnever
-      subst hnever
-      simp [not_holds_never]
+    · subst ‹_›; simp
     · split
-      · rename_i hnever
-        subst hnever
-        simp [not_holds_never]
-      · exact holds_or_iff
+      · subst ‹_›; simp
+      · simp
 
 /-- The folded "not" holds exactly when what is negated does not. -/
-theorem holds_neg_iff : (neg inner).Holds entity ↔ ¬ inner.Holds entity := by
+@[simp] theorem holds_neg_iff : (neg inner).Holds entity ↔ ¬ inner.Holds entity := by
   unfold neg
   split
-  · rename_i halways
-    subst halways
-    simp [holds_always, not_holds_never]
+  · subst ‹_›; simp
   · split
-    · rename_i hnever
-      subst hnever
-      simp [holds_always, not_holds_never]
-    · exact holds_not_iff
+    · subst ‹_›; simp
+    · simp
 
 /-- **Folding changes no answer.** An entity satisfies the folded condition
 exactly when it satisfies the condition. -/
-theorem holds_simplify_iff : condition.simplify.Holds entity ↔ condition.Holds entity := by
+@[simp] theorem holds_simplify_iff : condition.simplify.Holds entity ↔ condition.Holds entity := by
   induction condition with
-  | always => exact Iff.rfl
-  | never => exact Iff.rfl
-  | equals field value => exact Iff.rfl
-  | oneOf field values => exact Iff.rfl
-  | present field => exact Iff.rfl
-  | and first second ihFirst ihSecond =>
-    show (conj first.simplify second.simplify).Holds entity ↔ _
-    rw [holds_conj_iff, ihFirst, ihSecond, holds_and_iff]
-  | or first second ihFirst ihSecond =>
-    show (disj first.simplify second.simplify).Holds entity ↔ _
-    rw [holds_disj_iff, ihFirst, ihSecond, holds_or_iff]
-  | not inner ih =>
-    show (neg inner.simplify).Holds entity ↔ _
-    rw [holds_neg_iff, ih, holds_not_iff]
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ => simp [simplify, ih₁, ih₂]
+  | not _ ih => simp [simplify, ih]
+  | _ => rfl
 
 /-- Whether a condition has neither `always` nor `never` in it, computed. -/
 def plain : Condition → Bool
@@ -1315,20 +1286,12 @@ theorem Settled.conj (hfirst : first.Settled) (hsecond : second.Settled) :
   unfold Condition.conj
   split
   · exact .inr (.inl rfl)
-  · rename_i hnever
-    split
+  · split
     · exact hsecond
-    · rename_i hfirstAlways
-      split
+    · split
       · exact hfirst
-      · rename_i hsecondAlways
-        rcases hfirst with rfl | rfl | hfirst
-        · exact absurd rfl hfirstAlways
-        · exact absurd (.inl rfl) hnever
-        · rcases hsecond with rfl | rfl | hsecond
-          · exact absurd rfl hsecondAlways
-          · exact absurd (.inr rfl) hnever
-          · exact .inr (.inr (Bool.and_eq_true_iff.mpr ⟨hfirst, hsecond⟩))
+      · rcases hfirst with rfl | rfl | h₁ <;> rcases hsecond with rfl | rfl | h₂ <;>
+          simp_all [Settled, Plain, plain]
 
 /-- The folded "or" of two conditions that each have one of the three
 outcomes has one of them. -/
@@ -1337,20 +1300,12 @@ theorem Settled.disj (hfirst : first.Settled) (hsecond : second.Settled) :
   unfold Condition.disj
   split
   · exact .inl rfl
-  · rename_i halways
-    split
+  · split
     · exact hsecond
-    · rename_i hfirstNever
-      split
+    · split
       · exact hfirst
-      · rename_i hsecondNever
-        rcases hfirst with rfl | rfl | hfirst
-        · exact absurd (.inl rfl) halways
-        · exact absurd rfl hfirstNever
-        · rcases hsecond with rfl | rfl | hsecond
-          · exact absurd (.inr rfl) halways
-          · exact absurd rfl hsecondNever
-          · exact .inr (.inr (Bool.and_eq_true_iff.mpr ⟨hfirst, hsecond⟩))
+      · rcases hfirst with rfl | rfl | h₁ <;> rcases hsecond with rfl | rfl | h₂ <;>
+          simp_all [Settled, Plain, plain]
 
 /-- The folded "not" of a condition that has one of the three outcomes has
 one of them. -/
@@ -1358,14 +1313,9 @@ theorem Settled.neg (hinner : inner.Settled) : (neg inner).Settled := by
   unfold Condition.neg
   split
   · exact .inr (.inl rfl)
-  · rename_i halways
-    split
+  · split
     · exact .inl rfl
-    · rename_i hnever
-      rcases hinner with rfl | rfl | hinner
-      · exact absurd rfl halways
-      · exact absurd rfl hnever
-      · exact .inr (.inr hinner)
+    · rcases hinner with rfl | rfl | h <;> simp_all [Settled, Plain, plain]
 
 /--
 **The three outcomes.** A folded condition is `always`, or `never`, or is
@@ -1375,12 +1325,10 @@ theorem settled_simplify (condition : Condition) : condition.simplify.Settled :=
   induction condition with
   | always => exact .inl rfl
   | never => exact .inr (.inl rfl)
-  | equals field value => exact .inr (.inr rfl)
-  | oneOf field values => exact .inr (.inr rfl)
-  | present field => exact .inr (.inr rfl)
-  | and first second ihFirst ihSecond => exact ihFirst.conj ihSecond
-  | or first second ihFirst ihSecond => exact ihFirst.disj ihSecond
-  | not inner ih => exact ih.neg
+  | equals _ _ | oneOf _ _ | present _ => exact .inr (.inr rfl)
+  | and _ _ ih₁ ih₂ => exact ih₁.conj ih₂
+  | or _ _ ih₁ ih₂ => exact ih₁.disj ih₂
+  | not _ ih => exact ih.neg
 
 /-- The folded "and" tests no field that neither side tests. -/
 theorem fields_conj {field : String} (hmem : field ∈ (conj first second).fields) :
@@ -1420,20 +1368,12 @@ theorem fields_neg {field : String} (hmem : field ∈ (neg inner).fields) :
 theorem fields_simplify {field : String} (hmem : field ∈ condition.simplify.fields) :
     field ∈ condition.fields := by
   induction condition with
-  | always => exact hmem
-  | never => exact hmem
-  | equals name value => exact hmem
-  | oneOf name values => exact hmem
-  | present name => exact hmem
-  | and first second ihFirst ihSecond =>
-    rcases fields_conj hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | or first second ihFirst ihSecond =>
-    rcases fields_disj hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | not inner ih => exact ih (fields_neg hmem)
+  | and _ _ ih₁ ih₂ =>
+    exact (fields_conj hmem).elim (List.mem_append_left _ ∘ ih₁) (List.mem_append_right _ ∘ ih₂)
+  | or _ _ ih₁ ih₂ =>
+    exact (fields_disj hmem).elim (List.mem_append_left _ ∘ ih₁) (List.mem_append_right _ ∘ ih₂)
+  | not _ ih => exact ih (fields_neg hmem)
+  | _ => exact hmem
 
 /-- A folded condition of stored fields is of stored fields. -/
 theorem WellNamed.simplify (hnamed : condition.WellNamed) : condition.simplify.WellNamed :=
@@ -1470,87 +1410,46 @@ theorem holds_given_iff {fixed : List (String × Value)}
     (hfixed : ∀ pair ∈ fixed, entity (markField pair.1) = some pair.2) :
     (condition.given fixed).Holds entity ↔ condition.Holds entity := by
   induction condition with
-  | always => exact Iff.rfl
-  | never => exact Iff.rfl
+  | always | never => rfl
   | equals field value =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup]
-      by_cases hsame : value = held
-      · simp [hsame, holds_always, holds_equals_iff, hheld]
-      · simp only [hsame, ↓reduceIte, holds_equals_iff, hheld, Option.some.injEq]
-        exact ⟨fun h => absurd h not_holds_never, fun h => absurd h.symm hsame⟩
+      by_cases hsame : value = held <;> simp [given, hlookup, hsame, hheld, eq_comm]
   | oneOf field values =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup]
-      by_cases hmem : held ∈ values
-      · simp only [hmem, ↓reduceIte, holds_oneOf_iff, hheld, Option.some.injEq]
-        exact ⟨fun _ => ⟨held, hmem, rfl⟩, fun _ => holds_always⟩
-      · simp only [hmem, ↓reduceIte, holds_oneOf_iff, hheld, Option.some.injEq]
-        exact ⟨fun h => absurd h not_holds_never,
-          fun ⟨value, hvalue, hsame⟩ => absurd (hsame ▸ hvalue) hmem⟩
+      by_cases hmem : held ∈ values <;> simp [given, hlookup, hmem, hheld]
   | present field =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup, holds_present_iff, hheld]
-      exact ⟨fun _ => ⟨held, rfl⟩, fun _ => holds_always⟩
-  | and first second ihFirst ihSecond =>
-    show ((first.given fixed).and (second.given fixed)).Holds entity ↔ _
-    rw [holds_and_iff, ihFirst, ihSecond, holds_and_iff]
-  | or first second ihFirst ihSecond =>
-    show ((first.given fixed).or (second.given fixed)).Holds entity ↔ _
-    rw [holds_or_iff, ihFirst, ihSecond, holds_or_iff]
-  | not inner ih =>
-    show ((inner.given fixed).not).Holds entity ↔ _
-    rw [holds_not_iff, ih, holds_not_iff]
+      simp [given, hlookup, hheld]
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ => simp [given, ih₁, ih₂]
+  | not _ ih => simp [given, ih]
 
 /-- A condition, given values, tests no field that the condition does not
 test. -/
 theorem fields_given {fixed : List (String × Value)} {field : String}
     (hmem : field ∈ (condition.given fixed).fields) : field ∈ condition.fields := by
   induction condition with
-  | always => exact hmem
-  | never => exact hmem
-  | equals name value =>
+  | always | never => exact hmem
+  | equals name _ | oneOf name _ | present name =>
     cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
+    | none => simpa [given, hlookup] using hmem
     | some held =>
       simp only [given, hlookup] at hmem
-      split at hmem <;> cases hmem
-  | oneOf name values =>
-    cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
-    | some held =>
-      simp only [given, hlookup] at hmem
-      split at hmem <;> cases hmem
-  | present name =>
-    cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
-    | some held =>
-      simp only [given, hlookup] at hmem
-      cases hmem
-  | and first second ihFirst ihSecond =>
-    rcases List.mem_append.mp hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | or first second ihFirst ihSecond =>
-    rcases List.mem_append.mp hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | not inner ih => exact ih hmem
+      try split at hmem
+      all_goals cases hmem
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ =>
+    rcases List.mem_append.mp hmem with h | h
+    · exact List.mem_append_left _ (ih₁ h)
+    · exact List.mem_append_right _ (ih₂ h)
+  | not _ ih => exact ih hmem
 
 /-- A condition of stored fields, given values, is of stored fields. -/
 theorem WellNamed.given (hnamed : condition.WellNamed) (fixed : List (String × Value)) :
