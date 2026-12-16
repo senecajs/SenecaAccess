@@ -1,3 +1,4 @@
+import SenecaAccess.Applies
 import SenecaAccess.Both
 import SenecaAccess.Expressiveness
 
@@ -14,7 +15,7 @@ without adding anything to the rule:
 * **An update is two separate checks**: `allowsOperation_update_comm` and
   `AllowsOperation.update_mix`.
 * **Entity-check composition and facts-only lemmas**: `allowsEntity_excluding_iff`,
-  `allowsEntity_merge`, `asked_congr`, `allowsEntity_facts_iff`, `matches_of_values`.
+  `asked_congr`, `allowsEntity_facts_iff`, `matches_of_values`.
 * **Values are tested for equality alone**: `no_policy_tests_property`,
   `no_policy_tests_prefix`, `no_policy_tests_suffix`, `no_policy_orders_two_keys`,
   `no_policy_orders_two_numbers`, and their `AllowsEntity` corollaries.
@@ -43,19 +44,6 @@ theorem allowsEntity_excluding_iff {base : Policy} {excluded : Permission}
         ¬ Permission.Permits (excluded.map (answerable (gather message actor entity)))
           (gather message actor entity) :=
   Iff.rfl
-
-/-- A merge allows an entity iff one of its policies does. -/
-theorem allowsEntity_merge {policies : List Policy} {message actor entity : Query} :
-    (Policy.merge policies).AllowsEntity message actor entity ↔
-      ∃ policy ∈ policies, policy.AllowsEntity message actor entity := by
-  unfold Policy.AllowsEntity
-  rw [Policy.asked_merge, Policy.allows_merge]
-  constructor
-  · rintro ⟨_, hmem, h⟩
-    obtain ⟨policy, hp, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨policy, hp, h⟩
-  · rintro ⟨policy, hp, h⟩
-    exact ⟨_, List.mem_map.mpr ⟨policy, hp, rfl⟩, h⟩
 
 /-- The policy as asked of a query depends only on which keys have a value. -/
 theorem asked_congr {query other : Query}

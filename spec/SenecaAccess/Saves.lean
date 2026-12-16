@@ -1822,11 +1822,11 @@ theorem AllowsEntityBounded.heldIn_above {name : String} (hnot : name ∉ entity
   exact Kinds.not_liesIn_above_of_not_mem hnot hchosen hpair hlies
 
 /--
-**A record is created from above** (statement 46, and statement 7 of
-contexts.md). Take a kind that the kind of entity does not carry by an
-ownership field, and that is not chosen. A create that is allowed is
-allowed, on the entity as it will be stored, by the policy of an actor
-which the user's reach holds in a scope that does not give the kind.
+**A record is created from above** (statement 46). Take a kind that the kind
+of entity does not carry by an ownership field, and that is not chosen. A
+create that is allowed is allowed, on the entity as it will be stored, by
+the policy of an actor which the user's reach holds in a scope that does not
+give the kind.
 -/
 theorem AllowsSave.heldIn_above_of_create {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)
@@ -1871,12 +1871,11 @@ theorem AllowsSave.above_of_moves
 
 /--
 **The policy and the bound of a record are named from above** (statement
-46, and statement 7 of contexts.md). Take a kind that the kind of entity
-does not carry by an ownership field, and that is not chosen. An update
-that changes a field which names a policy or a bound, and that is allowed,
-is allowed by policies of actors which the user's reach holds in scopes
-that do not give the kind: one for the stored entity, and one for the
-entity as it will be stored.
+46). Take a kind that the kind of entity does not carry by an ownership
+field, and that is not chosen. An update that changes a field which names a
+policy or a bound, and that is allowed, is allowed by policies of actors
+which the user's reach holds in scopes that do not give the kind: one for
+the stored entity, and one for the entity as it will be stored.
 -/
 theorem AllowsSave.heldIn_above_of_renames {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)
@@ -1932,14 +1931,13 @@ theorem AllowsOperationPlaced.heldIn_above_of_remove {name : String}
 
 /--
 **An update changes what is set from above only from above** (statement
-46, and statement 7 of contexts.md). Take a kind that the kind of entity
-does not carry by an ownership field, and that is not chosen. An update
-that is allowed stores an entity with the `id` of the stored one. And
-either each field that names a policy or a bound, and each ownership field,
-keeps the value that the stored entity has, or the update is allowed by
-policies of actors which the user's reach holds in scopes that do not give
-the kind: one for the stored entity, and one for the entity as it will be
-stored.
+46). Take a kind that the kind of entity does not carry by an ownership
+field, and that is not chosen. An update that is allowed stores an entity
+with the `id` of the stored one. And either each field that names a policy
+or a bound, and each ownership field, keeps the value that the stored entity
+has, or the update is allowed by policies of actors which the user's reach
+holds in scopes that do not give the kind: one for the stored entity, and
+one for the entity as it will be stored.
 -/
 theorem AllowsSave.kept_or_above {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)

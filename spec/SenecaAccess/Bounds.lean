@@ -1665,9 +1665,8 @@ theorem allowsMessageBounded_withMemberships (hcovers : Covers dir who.user copy
 
 /--
 **Naming more in a context never allows, with the guard list and the
-bounds, an entity that was refused** (statement 2 of contexts.md section 6,
-with bounds). The context that names more is consistent, and gives a chosen
-kind no more.
+bounds, an entity that was refused.** The context that names more is
+consistent, and gives a chosen kind no more.
 -/
 theorem AllowsEntityBounded.of_more {more : Scope} (hconsistent : dir.Consistent more)
     (hsub : ∀ pair ∈ context, pair ∈ more)
