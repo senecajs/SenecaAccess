@@ -105,12 +105,27 @@ theorem Within.antisymm (hfirst : Within part whole) (hsecond : Within whole par
       rw [hsecond key value hwhole] at hpart
       cases hpart
 
+/-- The empty pair list gives the empty query. -/
+@[simp] theorem queryOf_nil (key : Key) : queryOf [] key = none := rfl
+
+/-- Looking up a key in `queryOf ((k, v) :: rest)`. -/
+@[simp] theorem queryOf_cons (k : Key) (v : Value) (rest : List (Key × Value)) (key : Key) :
+    queryOf ((k, v) :: rest) key = if key = k then some v else queryOf rest key := by
+  by_cases h : key = k
+  · simp [queryOf, h]
+  · simp [queryOf, List.lookup_cons, h, beq_eq_false_iff_ne.mpr h]
+
+/-- Looking up a key in a single-pair query. -/
+@[simp] theorem queryOf_singleton (k : Key) (v : Value) (key : Key) :
+    queryOf [(k, v)] key = if key = k then some v else none := by
+  simp
+
 /-- The query with no values, `queryOf []`, is within every query. -/
 theorem queryOf_nil_within (whole : Query) : Within (queryOf []) whole :=
   fun _ _ hget => nomatch hget
 
 /-- The empty pattern asks for nothing, so it matches every query. -/
-theorem matches_nil (query : Query) : Matches [] query :=
+@[simp] theorem matches_nil (query : Query) : Matches [] query :=
   fun _ hpair => nomatch hpair
 
 /--
@@ -151,22 +166,18 @@ theorem matches_congr_pairs (hsame : ∀ pair, pair ∈ pattern ↔ pair ∈ reo
 A pattern of one pair matches a query exactly when the query has a value
 for the pair's key, and that value is the pair's or the pair's is the star.
 -/
-theorem matches_pair_iff :
+@[simp] theorem matches_pair_iff :
     Matches [(key, value)] query ↔
-      ∃ found, query key = some found ∧ (value = star ∨ value = found) := by
-  constructor
-  · intro hmatch
-    exact hmatch (key, value) (List.mem_singleton_self _)
-  · intro hfound pair hpair
-    rw [List.mem_singleton.mp hpair]
-    exact hfound
+      ∃ found, query key = some found ∧ (value = star ∨ value = found) :=
+  ⟨fun h => h (key, value) (List.mem_singleton_self _),
+   fun h _ hpair => (List.mem_singleton.mp hpair) ▸ h⟩
 
 /--
 **The star asks for presence.** The pattern of one pair with the star
 matches a query exactly when the query has a value for the key, whatever
 that value is.
 -/
-theorem matches_star_iff :
+@[simp] theorem matches_star_iff :
     Matches [(key, star)] query ↔ ∃ found, query key = some found := by
   rw [matches_pair_iff]
   exact ⟨fun ⟨found, hfound, _⟩ => ⟨found, hfound⟩,

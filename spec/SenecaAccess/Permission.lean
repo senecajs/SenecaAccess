@@ -57,52 +57,29 @@ theorem permits_iff :
   Iff.rfl
 
 /-- **Default deny.** The empty permission permits nothing. -/
-theorem not_permits_nil : ¬ Permits ([] : Permission) query :=
+@[simp] theorem not_permits_nil : ¬ Permits ([] : Permission) query :=
   fun ⟨_, hmem, _⟩ => nomatch hmem
 
 /--
 Adding a pattern to a permission adds exactly the queries that pattern
 matches.
 -/
-theorem permits_cons :
+@[simp] theorem permits_cons :
     Permits (pattern :: permission) query ↔
       Matches pattern query ∨ permission.Permits query := by
-  constructor
-  · intro ⟨candidate, hmem, hmatch⟩
-    cases hmem with
-    | head => exact .inl hmatch
-    | tail _ hmem => exact .inr ⟨candidate, hmem, hmatch⟩
-  · intro h
-    cases h with
-    | inl hmatch => exact ⟨pattern, List.mem_cons_self, hmatch⟩
-    | inr h =>
-      let ⟨candidate, hmem, hmatch⟩ := h
-      exact ⟨candidate, List.mem_cons_of_mem _ hmem, hmatch⟩
+  simp [Permits]
 
 /-- A permission with one pattern permits exactly the queries that pattern
 matches. -/
-theorem permits_singleton : Permits [pattern] query ↔ Matches pattern query :=
-  permits_cons.trans
-    ⟨fun h => h.elim id fun hnone => absurd hnone not_permits_nil, .inl⟩
+@[simp] theorem permits_singleton : Permits [pattern] query ↔ Matches pattern query := by
+  simp
 
 /--
 Putting two permissions together permits exactly what either one permits.
 -/
-theorem permits_append :
+@[simp] theorem permits_append :
     Permits (first ++ second) query ↔ first.Permits query ∨ second.Permits query := by
-  constructor
-  · intro ⟨candidate, hmem, hmatch⟩
-    cases List.mem_append.mp hmem with
-    | inl hmem => exact .inl ⟨candidate, hmem, hmatch⟩
-    | inr hmem => exact .inr ⟨candidate, hmem, hmatch⟩
-  · intro h
-    cases h with
-    | inl h =>
-      let ⟨candidate, hmem, hmatch⟩ := h
-      exact ⟨candidate, List.mem_append.mpr (.inl hmem), hmatch⟩
-    | inr h =>
-      let ⟨candidate, hmem, hmatch⟩ := h
-      exact ⟨candidate, List.mem_append.mpr (.inr hmem), hmatch⟩
+  simp [Permits, or_and_right, exists_or]
 
 /--
 **Grants only add.** A permission with more patterns permits at least as

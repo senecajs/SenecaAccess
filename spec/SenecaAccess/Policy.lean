@@ -109,11 +109,11 @@ variable {query wider other : Query}
 **A grant is the core rule.** A policy that is a single grant allows
 exactly what its permission permits.
 -/
-theorem allows_grant : (grant permission).Allows query ↔ permission.Permits query :=
+@[simp] theorem allows_grant : (grant permission).Allows query ↔ permission.Permits query :=
   Iff.rfl
 
 /-- A union allows exactly what either part allows. -/
-theorem allows_union :
+@[simp] theorem allows_union :
     (first.union second).Allows query ↔ first.Allows query ∨ second.Allows query :=
   Iff.rfl
 
@@ -121,7 +121,7 @@ theorem allows_union :
 An exclusion allows exactly what its base allows and the excluded
 permission does not permit.
 -/
-theorem allows_excluding :
+@[simp] theorem allows_excluding :
     (base.excluding excluded).Allows query ↔
       base.Allows query ∧ ¬ excluded.Permits query :=
   Iff.rfl
@@ -156,25 +156,13 @@ theorem allows_union_self : (policy.union policy).Allows query ↔ policy.Allows
 **A merge allows what any one part allows.** This is the merge of the
 permissions an actor holds, whatever number of sources they come from.
 -/
-theorem allows_merge {policies : List Policy} :
+@[simp] theorem allows_merge {policies : List Policy} :
     (merge policies).Allows query ↔ ∃ policy ∈ policies, policy.Allows query := by
   induction policies with
-  | nil =>
-    exact ⟨fun h => absurd h Permission.not_permits_nil, fun ⟨_, hmem, _⟩ => nomatch hmem⟩
+  | nil => simp [merge]
   | cons head tail ih =>
     show head.Allows query ∨ (merge tail).Allows query ↔ _
-    rw [ih]
-    constructor
-    · intro h
-      cases h with
-      | inl h => exact ⟨head, List.mem_cons_self .., h⟩
-      | inr h =>
-        let ⟨policy, hmem, hallows⟩ := h
-        exact ⟨policy, List.mem_cons_of_mem _ hmem, hallows⟩
-    · intro ⟨policy, hmem, hallows⟩
-      cases hmem with
-      | head => exact .inl hallows
-      | tail _ hmem => exact .inr ⟨policy, hmem, hallows⟩
+    simp [ih]
 
 /-- A union allows what its first part allows. -/
 theorem Allows.union_left (h : first.Allows query) : (first.union second).Allows query :=
@@ -213,14 +201,7 @@ theorem Allows.excluding_mono (h : (base.excluding larger).Allows query)
 theorem allows_excluding_excluding :
     ((base.excluding excluded).excluding again).Allows query ↔
       (base.excluding (excluded ++ again)).Allows query := by
-  show (base.Allows query ∧ ¬ excluded.Permits query) ∧ ¬ again.Permits query ↔
-    base.Allows query ∧ ¬ (excluded ++ again).Permits query
-  rw [Permission.permits_append]
-  constructor
-  · intro ⟨⟨hbase, hfirst⟩, hsecond⟩
-    exact ⟨hbase, fun h => h.elim hfirst hsecond⟩
-  · intro ⟨hbase, hneither⟩
-    exact ⟨⟨hbase, fun h => hneither (.inl h)⟩, fun h => hneither (.inr h)⟩
+  simp [not_or, and_assoc]
 
 /--
 **An exclusion around a merge applies to every part.** Excluding from the
@@ -331,41 +312,13 @@ theorem allows_iff_clauses :
     policy.Allows query ↔
       ∃ clause ∈ policy.clauses, clause.1.Permits query ∧ ¬ clause.2.Permits query := by
   induction policy with
-  | grant permission =>
-    constructor
-    · intro h
-      exact ⟨(permission, []), List.mem_singleton.mpr rfl, h, Permission.not_permits_nil⟩
-    · intro ⟨clause, hmem, hgranted, _⟩
-      rw [List.mem_singleton.mp hmem] at hgranted
-      exact hgranted
-  | union first second ihFirst ihSecond =>
-    show first.Allows query ∨ second.Allows query ↔ _
-    rw [ihFirst, ihSecond]
-    constructor
-    · intro h
-      cases h with
-      | inl h =>
-        let ⟨clause, hmem, hclause⟩ := h
-        exact ⟨clause, List.mem_append.mpr (.inl hmem), hclause⟩
-      | inr h =>
-        let ⟨clause, hmem, hclause⟩ := h
-        exact ⟨clause, List.mem_append.mpr (.inr hmem), hclause⟩
-    · intro ⟨clause, hmem, hclause⟩
-      cases List.mem_append.mp hmem with
-      | inl hmem => exact .inl ⟨clause, hmem, hclause⟩
-      | inr hmem => exact .inr ⟨clause, hmem, hclause⟩
-  | excluding base excluded ih =>
-    show base.Allows query ∧ ¬ excluded.Permits query ↔ _
-    rw [ih]
-    constructor
-    · intro ⟨⟨clause, hmem, hgranted, hclear⟩, hexcluded⟩
-      exact ⟨(clause.1, clause.2 ++ excluded), List.mem_map.mpr ⟨clause, hmem, rfl⟩, hgranted,
-        fun h => (Permission.permits_append.mp h).elim hclear hexcluded⟩
-    · intro ⟨clause, hmem, hgranted, hclear⟩
-      obtain ⟨source, hsource, rfl⟩ := List.mem_map.mp hmem
-      exact ⟨⟨source, hsource, hgranted,
-          fun h => hclear (Permission.permits_append.mpr (.inl h))⟩,
-        fun h => hclear (Permission.permits_append.mpr (.inr h))⟩
+  | grant _ => simp [clauses]
+  | union _ _ ih1 ih2 => simp [clauses, ih1, ih2, or_and_right, exists_or]
+  | excluding _ _ ih =>
+    simp only [allows_excluding, ih, clauses, List.mem_map]
+    exact ⟨fun ⟨⟨c, hc, hg, hcl⟩, hx⟩ => ⟨_, ⟨c, hc, rfl⟩, hg, by simp [hcl, hx]⟩,
+      fun ⟨_, ⟨c, hc, rfl⟩, hg, hcl⟩ => ⟨⟨c, hc, hg, fun h => hcl (by simp [h])⟩,
+        fun h => hcl (by simp [h])⟩⟩
 
 /-! ## A policy sees a query only through its patterns -/
 

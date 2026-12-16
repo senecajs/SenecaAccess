@@ -44,18 +44,15 @@ variable {pattern joined left right : Pattern} {pair : Key × Value} {query : Qu
 
 /-- Two patterns put end to end match a query exactly when each of them
 matches it. -/
-theorem matches_append {first second : Pattern} :
-    Matches (first ++ second) query ↔ Matches first query ∧ Matches second query := by
-  constructor
-  · intro h
-    exact ⟨fun pair hmem => h pair (List.mem_append.mpr (.inl hmem)),
-      fun pair hmem => h pair (List.mem_append.mpr (.inr hmem))⟩
-  · intro ⟨hfirst, hsecond⟩ pair hmem
-    exact (List.mem_append.mp hmem).elim (hfirst pair) (hsecond pair)
+@[simp] theorem matches_append {first second : Pattern} :
+    Matches (first ++ second) query ↔ Matches first query ∧ Matches second query :=
+  ⟨fun h => ⟨fun p hp => h p (List.mem_append_left _ hp),
+             fun p hp => h p (List.mem_append_right _ hp)⟩,
+   fun ⟨h1, h2⟩ p hp => (List.mem_append.mp hp).elim (h1 p) (h2 p)⟩
 
 /-- A pattern with one more pair in front matches a query exactly when the
 pair matches it and the rest does. -/
-theorem matches_cons_iff {rest : Pattern} :
+@[simp] theorem matches_cons_iff {rest : Pattern} :
     Matches (pair :: rest) query ↔ Matches [pair] query ∧ Matches rest query :=
   matches_append (first := [pair])
 
@@ -101,7 +98,7 @@ theorem matches_joinPair_iff :
     split
     · rename_i hstar
       constructor
-      · rintro ⟨joined, hsome, hmatch⟩
+      · rintro ⟨_, hsome, hmatch⟩
         cases hsome
         obtain ⟨found, hfound⟩ := exists_of_matches_of_mem_keys hmatch hkey
         exact ⟨hmatch, matches_pair_iff.mpr ⟨found, hfound, .inl hstar⟩⟩
@@ -111,18 +108,15 @@ theorem matches_joinPair_iff :
       split
       · rename_i hall
         have hall' :
-            ∀ held ∈ pattern, held.1 ≠ pair.1 ∨ held.2 = star ∨ held.2 = pair.2 := by
-          intro held hheld
-          have h := List.all_eq_true.mp hall held hheld
-          simpa [or_assoc] using h
+            ∀ held ∈ pattern, held.1 ≠ pair.1 ∨ held.2 = star ∨ held.2 = pair.2 := fun held hheld => by
+          simpa [or_assoc] using List.all_eq_true.mp hall held hheld
         constructor
-        · rintro ⟨joined, hsome, hmatch⟩
+        · rintro ⟨_, hsome, hmatch⟩
           cases hsome
           obtain ⟨first, hfirst, hfirstKey⟩ := List.mem_map.mp hkey
-          have hpair : Matches [pair] query := by
-            intro found hfound
-            rw [List.mem_singleton.mp hfound]
-            exact hmatch pair (List.mem_map.mpr ⟨first, hfirst, by simp [hfirstKey]⟩)
+          have hpair : Matches [pair] query := fun _ hfound =>
+            (List.mem_singleton.mp hfound) ▸
+              hmatch pair (List.mem_map.mpr ⟨first, hfirst, by simp [hfirstKey]⟩)
           refine ⟨fun held hheld => ?_, hpair⟩
           by_cases hsame : held.1 = pair.1
           · obtain ⟨found, hfound, hor⟩ := matches_pair_iff.mp hpair
@@ -141,8 +135,7 @@ theorem matches_joinPair_iff :
           · simpa [hsame] using hmatch held hheld
       · rename_i hall
         constructor
-        · rintro ⟨joined, hsome, _⟩
-          cases hsome
+        · rintro ⟨_, hsome, _⟩; cases hsome
         · rintro ⟨hmatch, hpair⟩
           exfalso
           apply hall
@@ -153,16 +146,11 @@ theorem matches_joinPair_iff :
             obtain ⟨other, hother, hheldOr⟩ := hmatch held hheld
             rw [hsame, hfound] at hother
             cases hother
-            rcases hheldOr with hheldStar | hheldSame
-            · simp [hheldStar]
-            · simp [hheldSame, hvalue]
+            rcases hheldOr with h | h <;> simp [h, hvalue]
           · simp [hsame]
   · constructor
-    · rintro ⟨joined, hsome, hmatch⟩
-      cases hsome
-      exact matches_append.mp hmatch
-    · rintro hboth
-      exact ⟨_, rfl, matches_append.mpr hboth⟩
+    · rintro ⟨_, hsome, hmatch⟩; cases hsome; exact matches_append.mp hmatch
+    · rintro hboth; exact ⟨_, rfl, matches_append.mpr hboth⟩
 
 /--
 The keys of a pattern and one more pair are the pattern's keys, in their
@@ -177,15 +165,11 @@ theorem keys_joinPair (hsome : joinPair pattern pair = some joined) :
   · rename_i hkey
     simp only [hkey, ↓reduceIte]
     split at hsome
-    · cases hsome
-      rfl
+    · cases hsome; rfl
     · split at hsome
       · cases hsome
         simp only [Pattern.keys, List.map_map]
-        refine List.map_congr_left fun held _ => ?_
-        by_cases hsame : held.1 = pair.1
-        · simp [hsame]
-        · simp [hsame]
+        exact List.map_congr_left fun held _ => by by_cases h : held.1 = pair.1 <;> simp [h]
       · cases hsome
   · rename_i hkey
     simp only [hkey, ↓reduceIte]
