@@ -400,14 +400,9 @@ built as the policy's condition is, with the condition of each granted
 pattern taken with the declarations. An excluded pattern gives what it
 gives with no declaration.
 -/
-def declaredWith (known : Known) (declared : List Declaration) (sure : Bool) :
-    Policy → Condition
-  | .grant permission => Condition.any (permission.map (known.grantedWith declared sure))
-  | .union first second =>
-    (first.declaredWith known declared sure).or (second.declaredWith known declared sure)
-  | .excluding base excluded =>
-    (base.declaredWith known declared sure).and
-      (Condition.all (excluded.map (known.excluded sure)))
+def declaredWith (known : Known) (declared : List Declaration) (sure : Bool)
+    (policy : Policy) : Condition :=
+  policy.conditionOf (known.grantedWith declared sure) (known.excluded sure)
 
 /--
 **The policy's condition with the declarations**, from what is known before
@@ -431,21 +426,8 @@ def declaredSufficient (policy : Policy) (known : Known) (declared : List Declar
 /-- With no declaration, the condition of a policy with the declarations is
 the condition of the policy, in both its forms. -/
 theorem declaredWith_nil :
-    policy.declaredWith known [] sure = policy.conditionWith known sure := by
-  induction policy with
-  | grant permission =>
-    show Condition.any (permission.map (known.grantedWith [] sure)) =
-      Condition.any (permission.map (known.granted sure))
-    congr 1
-    exact List.map_congr_left fun pattern _ => Known.grantedWith_nil
-  | union first second ihFirst ihSecond =>
-    show (first.declaredWith known [] sure).or (second.declaredWith known [] sure) = _
-    rw [ihFirst, ihSecond]
-    rfl
-  | excluding base excluded ih =>
-    show (base.declaredWith known [] sure).and _ = _
-    rw [ih]
-    rfl
+    policy.declaredWith known [] sure = policy.conditionWith known sure :=
+  conditionOf_congr (fun _ _ => Known.grantedWith_nil) (fun _ _ => rfl)
 
 /--
 **The policy's condition with the declarations is sound.** Each entity of
@@ -455,25 +437,11 @@ holds of the entity.
 theorem holds_declaredCondition_of_allowsEntity (hof : known.Of entity)
     (hdeclared : ∀ declaration ∈ declared, declaration.Holds entity)
     (hallows : policy.AllowsEntity known.message known.actor entity) :
-    (policy.declaredCondition known declared).Holds entity := by
-  unfold declaredCondition
-  induction policy with
-  | grant permission =>
-    obtain ⟨pattern, hmem, hmatch⟩ := hallows
-    exact Condition.holds_any_iff.mpr
-      ⟨_, List.mem_map.mpr ⟨pattern, hmem, rfl⟩,
-        Known.holds_grantedWith_of_matches hof hdeclared hmatch⟩
-  | union first second ihFirst ihSecond =>
-    rcases hallows with hfirst | hsecond
-    · exact Condition.holds_or_iff.mpr (.inl (ihFirst hfirst))
-    · exact Condition.holds_or_iff.mpr (.inr (ihSecond hsecond))
-  | excluding base excluded ih =>
-    obtain ⟨hbase, hclear⟩ := hallows
-    refine Condition.holds_and_iff.mpr ⟨ih hbase, Condition.holds_all_iff.mpr ?_⟩
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.holds_excluded_of_not_matches hof fun hmatch =>
-      hclear ⟨_, List.mem_map.mpr ⟨pattern, hpattern, rfl⟩, hmatch⟩
+    (policy.declaredCondition known declared).Holds entity :=
+  holds_conditionOf_of_allowsEntity
+    (fun _ _ hm => Known.holds_grantedWith_of_matches hof hdeclared hm)
+    (fun _ _ hc => Known.holds_excluded_of_not_matches hof hc)
+    hallows
 
 /--
 **The sure condition of a policy with the declarations is enough.** The
@@ -483,47 +451,19 @@ declaration holds of the entity.
 theorem allowsEntity_of_holds_declaredSufficient (hof : known.Of entity)
     (hdeclared : ∀ declaration ∈ declared, declaration.Holds entity)
     (hholds : (policy.declaredSufficient known declared).Holds entity) :
-    policy.AllowsEntity known.message known.actor entity := by
-  unfold declaredSufficient at hholds
-  induction policy with
-  | grant permission =>
-    obtain ⟨condition, hmem, hcondition⟩ := Condition.holds_any_iff.mp hholds
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨pattern, hpattern, Known.matches_of_holds_grantedWith hof hdeclared hcondition⟩
-  | union first second ihFirst ihSecond =>
-    rcases Condition.holds_or_iff.mp hholds with hfirst | hsecond
-    · exact .inl (ihFirst hfirst)
-    · exact .inr (ihSecond hsecond)
-  | excluding base excluded ih =>
-    obtain ⟨hbase, hrest⟩ := Condition.holds_and_iff.mp hholds
-    refine ⟨ih hbase, ?_⟩
-    rintro ⟨asked, hmem, hmatch⟩
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.not_matches_of_holds_excluded hof
-      (Condition.holds_all_iff.mp hrest _ (List.mem_map.mpr ⟨pattern, hpattern, rfl⟩)) hmatch
+    policy.AllowsEntity known.message known.actor entity :=
+  allowsEntity_of_holds_conditionOf
+    (fun _ _ hc => Known.matches_of_holds_grantedWith hof hdeclared hc)
+    (fun _ _ hc => Known.not_matches_of_holds_excluded hof hc)
+    hholds
 
 /--
 **The declarations only narrow.** Each entity that satisfies the policy's
 condition with the declarations satisfies the policy's condition.
 -/
 theorem weaker_condition_declaredCondition :
-    (policy.condition known).Weaker (policy.declaredCondition known declared) := by
-  intro entity hholds
-  unfold declaredCondition at hholds
-  unfold condition
-  induction policy with
-  | grant permission =>
-    obtain ⟨condition, hmem, hcondition⟩ := Condition.holds_any_iff.mp hholds
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Condition.holds_any_iff.mpr ⟨_, List.mem_map.mpr ⟨pattern, hpattern, rfl⟩,
-      Known.holds_granted_of_holds_grantedWith hcondition⟩
-  | union first second ihFirst ihSecond =>
-    rcases Condition.holds_or_iff.mp hholds with hfirst | hsecond
-    · exact Condition.holds_or_iff.mpr (.inl (ihFirst hfirst))
-    · exact Condition.holds_or_iff.mpr (.inr (ihSecond hsecond))
-  | excluding base excluded ih =>
-    obtain ⟨hbase, hrest⟩ := Condition.holds_and_iff.mp hholds
-    exact Condition.holds_and_iff.mpr ⟨ih hbase, hrest⟩
+    (policy.condition known).Weaker (policy.declaredCondition known declared) :=
+  weaker_conditionOf fun _ _ _ h => Known.holds_granted_of_holds_grantedWith h
 
 /-! ### When the condition is exact -/
 
@@ -553,44 +493,14 @@ theorem CoveredWith.of_covered (hcovered : policy.Covered known) :
 /-- For a policy that is covered with the declarations, the sure condition
 with the declarations is the policy's condition with them. -/
 theorem declaredSufficient_eq_declaredCondition (hcovered : policy.CoveredWith known declared) :
-    policy.declaredSufficient known declared = policy.declaredCondition known declared := by
-  unfold declaredSufficient declaredCondition
-  induction policy with
-  | grant permission =>
-    show Condition.any (permission.map (known.grantedWith declared true)) =
-      Condition.any (permission.map (known.grantedWith declared false))
-    congr 1
-    apply List.map_congr_left
-    intro pattern hmem
-    unfold Known.grantedWith
-    cases hleft : known.left pattern with
-    | false => rfl
-    | true =>
-      rw [hcovered.1 pattern hmem hleft]
-      rfl
-  | union first second ihFirst ihSecond =>
-    show (first.declaredWith known declared true).or
-      (second.declaredWith known declared true) = _
-    rw [ihFirst ⟨fun pattern hmem => hcovered.1 pattern (List.mem_append.mpr (.inl hmem)),
-        fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inl hmem))⟩,
-      ihSecond ⟨fun pattern hmem => hcovered.1 pattern (List.mem_append.mpr (.inr hmem)),
-        fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inr hmem))⟩]
-    rfl
-  | excluding base excluded ih =>
-    show (base.declaredWith known declared true).and
-      (Condition.all (excluded.map (known.excluded true))) = _
-    have hsame : excluded.map (known.excluded true) = excluded.map (known.excluded false) := by
-      apply List.map_congr_left
-      intro pattern hmem
+    policy.declaredSufficient known declared = policy.declaredCondition known declared :=
+  conditionOf_congr
+    (fun p hp => by
+      unfold Known.grantedWith
+      cases hleft : known.left p <;> simp [hleft, hcovered.1 p hp])
+    (fun p hp => by
       unfold Known.excluded
-      cases hbites : known.bites pattern with
-      | false => rfl
-      | true =>
-        rw [hcovered.2 pattern (List.mem_append.mpr (.inr hmem)) hbites]
-        rfl
-    rw [ih ⟨hcovered.1,
-      fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inl hmem))⟩, hsame]
-    rfl
+      cases hbites : known.bites p <;> simp [hbites, hcovered.2 p hp])
 
 /--
 **The condition of a policy that is covered with the declarations is
@@ -614,29 +524,10 @@ stored fields, in both its forms, where the condition of each declaration
 is of stored fields. -/
 theorem wellNamed_declaredWith (hwell : policy.WellFormed)
     (hnamed : ∀ declaration ∈ declared, declaration.condition.WellNamed) :
-    (policy.declaredWith known declared sure).WellNamed := by
-  have hkeys : ∀ pattern ∈ policy.patterns, ∀ pair ∈ pattern, isPolicyKey pair.1 = true :=
-    fun pattern hmem pair hpair =>
-      hwell pair.1 (List.mem_flatMap.mpr ⟨pattern, hmem, List.mem_map_of_mem hpair⟩)
-  clear hwell
-  induction policy with
-  | grant permission =>
-    show (Condition.any (permission.map (known.grantedWith declared sure))).WellNamed
-    rw [Condition.wellNamed_any]
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.wellNamed_grantedWith (hkeys pattern hpattern) hnamed
-  | union first second ihFirst ihSecond =>
-    exact Condition.wellNamed_or.mpr
-      ⟨ihFirst fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inl hmem)),
-        ihSecond fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inr hmem))⟩
-  | excluding base excluded ih =>
-    refine Condition.wellNamed_and.mpr
-      ⟨ih fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inl hmem)), ?_⟩
-    rw [Condition.wellNamed_all]
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.wellNamed_excluded (hkeys pattern (List.mem_append.mpr (.inr hpattern)))
+    (policy.declaredWith known declared sure).WellNamed :=
+  wellNamed_conditionOf
+    (fun _ hp => Known.wellNamed_grantedWith (isPolicyKey_of_mem_grants hwell hp) hnamed)
+    (fun _ hp => Known.wellNamed_excluded (isPolicyKey_of_mem_exclusions hwell hp))
 
 /-- The policy's condition with the declarations is of stored fields, where
 the policy is well formed and the condition of each declaration is of
