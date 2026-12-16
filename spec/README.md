@@ -1631,15 +1631,18 @@ nothing. There are three sorts, and a request must be allowed by each
 bound that applies to it.
 
 - **The bound of a place.** An actor of a carried kind other than `user`
-  may own one: an organisation or a project. The places of an entity are
-  the actors that it names by its ownership fields (`Kinds.places`). The
-  places of a message that names no entity are those that the completed
-  context gives (`Kinds.placesOf`). Each place must have a record, or the
-  request is refused: the record that would name the bound cannot be
-  read. Where the request lies in the scope of a place, the bound that
-  the place's record names must allow it (`Directory.placeBound`). It
-  binds whoever acts, support staff among them. A user owns no bound of a
-  place.
+  may own one: an organisation or a project. An entity names places by
+  its ownership fields (`Kinds.places`). The bound of each place that it
+  names applies to it, and so does the bound of each place that the
+  records of those places give (`Directory.entityPlaces`,
+  `Directory.placesAbove`), wherever the entity lies. A ruling has it so.
+  The places of a message that names no entity are those that the
+  completed context gives (`Kinds.placesOf`), and the bound of one applies
+  where the message lies in the scope of the place. Each place whose bound
+  would apply must have a record, or the request is refused: the record
+  that would name the bound cannot be read. The bound that the place's
+  record names must allow the request (`Directory.placeBound`). It binds
+  whoever acts, support staff among them. A user owns no bound of a place.
 - **The bound of a user.** The record of the acting user may name one. It
   must allow every request that the user makes, whatever the context
   names and whatever the request is on. Where a member of staff acts as
@@ -1658,30 +1661,77 @@ policy that grants nothing (`Policy.boundByIn_of_error`,
 `Policy.boundByIn_of_not_namesNoKind`). As the bound of a user, that
 policy refuses every request of the user
 (`Directory.not_allowsEntityBounded_of_user_nothing`). As the bound of a
-place, it refuses every request that lies in the scope of the place
-(`Directory.not_allowsEntityBounded_of_place_nothing`). A stored policy
-that cannot be built leaves its actor with no policy, and the request
-goes on with the others. A bound takes away, so leaving it out would
-allow more.
+place, it refuses every request on an entity to which the bound of the
+place applies (`Directory.not_allowsEntityBounded_of_place_nothing`). A
+stored policy that cannot be built leaves its actor with no policy, and
+the request goes on with the others. A bound takes away, so leaving it out
+would allow more.
 
-**Where the bound of a place applies.** It applies to a request that lies
-in the scope of the place. An entity that names a place lies in that scope
-only where it carries every kind that the scope gives. Three sorts of
-entity name a place and lie outside its scope, and the bound of the place
-does not apply to them. A later ruling has the bound of every place that
-an entity names apply, and [Scope](#scope) says that this page does not
-state it yet.
+**Where the bound of a place applies.** For an entity, it is the bound of
+each place that the entity names, and of each place that the records of
+those places give. A ruling has both. The entity need not lie in the scope
+of the place: it lies there only where it carries every kind that the
+scope gives. Three sorts of entity name a place and lie outside its scope.
+The bound of the place applies to each, and so does the bound of each
+place that the record of the place gives.
 
 - An entity of a kind that carries the project and not the organisation,
-  where the scope of the project gives the organisation.
+  where the scope of the project gives the organisation. The bound of the
+  project applies, and so does the bound of the organisation, which the
+  record of the project gives.
 - An entity of a project whose record names a user, where the entity
-  carries no user.
+  carries no user. The bound of the project applies.
 - An entity that names a project and an organisation other than the
-  project's own.
+  project's own. The bound of the project applies, and so do the bound of
+  its own organisation and the bound of the organisation that the entity
+  names.
 
 Each is untrue to where it lies. The rule with bounds keeps no such
 entity out of the store. A save does: an entity is saved only where it
 carries every kind of where it lies ([Saves](#saves)).
+
+The ruling says that no more records are read than a true entity needs. The
+Lean counts no reads. It states which places' bounds apply, and the record
+of each such place is read. Each is a place that the entity names, or a
+place that the record of such a place gives (`Directory.mem_entityPlaces`):
+an entity that lies in the scope of the named place would name it too. Where
+an entity names every place that the records of its places give, the places
+whose bounds apply are those that it names, and no other record is read
+(`Directory.entityPlaces_eq_places`). An entity that lies in the scope of
+each place that it names is such an entity
+(`Directory.entityPlaces_eq_places_of_liesIn`). So the sentence holds of an
+entity that lies in the scope of each place that it names, and place by
+place of any other. As a count over the whole entity it does not hold of
+every other. An issue of the examples names the project `website` and the
+organisation `initech`, which is not the project's own. The records of three
+places are read for it, where a true issue of the project has two
+(`SenecaAccess/BoundsExamples.lean`).
+
+The ruling says that an entity which is untrue to where it lies is then
+bound at least as much as a true one. The Lean states two parts of that,
+both of the bounds of places. An entity that lies in the scope of a place
+names every place which the scope gives (`Directory.mem_places_of_liesIn`).
+And the bound of each of those applies to an entity that names the place and
+lies outside its scope (`Directory.AllowsEntityBounded.aboveAllows`). No
+theorem sets the two entities side by side. Each bound is put to the entity
+as it is, so a bound that tests a field tests the value that the entity
+states. And the bound of a credential asks where the entity lies, so it
+answers such an entity by the fields that the entity states.
+
+Three points are this specification's own reading. A place that the record
+of a named place gives must have a record, or the request is refused, as a
+place that the entity names must. The records are followed one step: the
+places that the record of a named place gives, and not the places that the
+records of those give in turn. The ruling's first sentence speaks of every
+place above, and its second says which those are. This specification takes
+the second as the definition. One step reaches a place further up only where
+the record of the named place carries it. A record carries every kind of
+where it lies when it is saved (statement 37). It can cease to where a
+record above it is moved afterwards: a move changes one record, and
+statement 68 leaves what lies in a moved project to the application. No
+theorem here says what one step reaches. And the ruling is read of entities
+alone: the bound of a place applies to a message that names no entity where
+the message lies in the scope of the place.
 
 **What a bound shows of a record.** The bound of a place and the bound of
 a credential place a message by the completed context, which is read from
@@ -1748,10 +1798,14 @@ off the list is a way out of every such bound.
 
 Each of these can be computed. What follows from the definitions:
 
-- **Each bound binds.** A request that is allowed is allowed by the bound
-  of each place whose scope it lies in, by the bound of the acting user,
-  by the bound of the member of staff, and by a part of the credential's
-  bound (`Directory.AllowsEntityBounded.placeAllows`,
+- **Each bound binds.** A request on an entity that is allowed is allowed
+  by the bound of each place that the entity names, and of each place that
+  the records of those places give. A message that is allowed is allowed
+  by the bound of each place whose scope it lies in. Both are allowed by
+  the bound of the acting user, by the bound of the member of staff, and
+  by a part of the credential's bound
+  (`Directory.AllowsEntityBounded.placeAllows`,
+  `Directory.AllowsEntityBounded.aboveAllows`,
   `Directory.AllowsEntityBounded.userAllows`,
   `Directory.AllowsEntityBounded.staffAllows`,
   `Directory.AllowsEntityBounded.credentialAllows`,
@@ -1764,7 +1818,9 @@ Each of these can be computed. What follows from the definitions:
   `Directory.not_allowsMessageBounded_of_no_record`). Take a message
   that is not on the guard list, where no record names a bound, no member
   of staff acts and the credential carries no bound. The answer is then
-  the rule's exactly where each place that the entity names has a record
+  the rule's exactly where each place whose bound would apply has a
+  record: each place that the entity names, and each place that the
+  records of those places give
   (`Directory.allowsEntityBounded_iff_of_no_bound`).
 - **An actor whose id is the text `*` is no actor**
   ([Actors and reach](#actors-and-reach)). In a directory with no actor of
@@ -1887,14 +1943,17 @@ the completion of the other wherever that has a value
 (`Directory.Complete.agrees`).
 
 A complete entity lies in the scope of each of its owners
-(`Directory.Complete.liesIn_owner`). So the bound of each place that an
-ownership field of it names applies to it
-(`Directory.AllowsEntityBounded.placeAllows_of_complete`). The three
-sorts of entity that name a place and lie outside its scope
-([Bounds](#bounds)) each name the place by an ownership field. None of
-them is complete, and none is saved. The record of an organisation or a
-project names one place more, its own, by its `id`. The section on
-records below says what holds of that place.
+(`Directory.Complete.liesIn_owner`). So the places whose bounds apply to
+it, placed by its other ownership fields alone, are those that it names
+(`Directory.Complete.entityPlaces_eq_places`). The bounds of places then
+ask of it what they would ask if a bound applied only where the entity
+lies in the scope of its place
+(`Directory.Complete.forall_entityPlaces_iff`). The three sorts of entity
+that name a place and lie outside its scope ([Bounds](#bounds)) each name
+the place by an ownership field. None of them is complete, and none is
+saved. The record of an organisation or a project names one place more,
+its own, by its `id`. The section on records below says what holds of that
+place.
 
 ### A create is filled, and then checked
 
@@ -2025,16 +2084,24 @@ allowed by a policy that is held above, at each end. That is what the
 theorems give towards a sequence of saves. Nothing here states what the
 store holds after a save, so no theorem is of a sequence.
 
-Placed as itself, a complete record still lies in the scope of each of its
-owners, and the bound of each of those places binds it, where the record's
-own kind is carried by no ownership field
-(`Directory.Complete.liesIn_owner_placed`,
-`Directory.AllowsEntityBounded.placeAllows_of_complete_placed`). Its own
-place is another matter. Nothing here ties the record to the scope that the
-directory gives its own actor. Placed from above, the record lies outside
-that scope. So the bound of a project does not bind the move or the remove
-of the project's record, as it does not bind the write that names the bound.
-The bounds of the places above the project do.
+Placed as itself, a record is bound by each place that an ownership field
+of it names, where the record's own kind is carried by no ownership field
+(`Directory.AllowsEntityBounded.placeAllows_placed`), and a complete one
+still lies in the scope of each of its owners
+(`Directory.Complete.liesIn_owner_placed`). Placed so, it names its own
+place as well, by its `id`. The bound of that place applies to it, and so
+do the bounds of the places that the scope of its own actor gives, which
+the directory reads from the stored record. The record need not lie in the
+scope of its own place for that, and it need not name those places. The
+record of the project `scratch` gives a user, and the kind of record
+carries none: the record is complete, it lies outside the scope of its
+project, and a load of it is refused where the project is shut. A kind of
+record that carries no organisation is bound by the organisation that the
+stored record gives. `SenecaAccess/SavesExamples.lean` has both. Placed
+from above, the record does not name its own place. So the bound of a
+project does not bind the move or the remove of the project's record, as
+it does not bind the write that names the bound. The bounds of the places
+above the project do.
 
 The record of an organisation has no other ownership field, and neither has
 the record of a user that lies in no organisation. Placed by its other
@@ -3182,8 +3249,8 @@ condition, folded.
 | The guard list and the bounds only take away: what is allowed with them is allowed by the rule in the context | `Directory.AllowsEntityBounded.allowsEntityIn`, `Directory.AllowsOperationBounded.allowsOperationIn`, `Directory.AllowsMessageBounded.allowsMessageIn`, `Directory.mem_visibleIn_of_mem_visibleBounded`, `Directory.AllowsEntityIn.of_guarded`, `Directory.AllowsMessageIn.of_guarded` |
 | Only a policy that is held everywhere grants a message on the guard list, whatever a policy that is held in a scope says. The list changes nothing for a message that is not on it | `Directory.allowsMessageIn_guarded_of_permits`, `Directory.allowsEntityIn_guarded_of_permits`, `Directory.allowsMessageIn_guarded_congr`, `Directory.AllowsMessageBounded.heldIn_nil_of_permits`, `Directory.AllowsEntityBounded.heldIn_nil_of_permits`, `Directory.guarded_of_not_permits`, `Directory.guarded_nil`, `Directory.allowsEntityIn_guarded_iff`, `Directory.allowsMessageIn_guarded_iff`, `Directory.allowsEntity_guarded_iff`, `Directory.allowsMessage_guarded_iff` |
 | The rule with the guard list and the bounds, in full, for an entity and for a message | `Directory.allowsEntityBounded_iff`, `Directory.allowsMessageBounded_iff`, `Directory.forall_boundsFor_iff`, `Directory.forall_placeBound_iff`, `Directory.forall_staffBounds_iff`, `Directory.allowsEntity_credentialBound`, `Directory.allowsMessage_credentialBound`, `Kinds.mem_places`, `Kinds.mem_placesOf`, `Directory.mem_visibleBounded`, `Directory.allowsOperationBounded_iff_of_not_barred` |
-| Each bound binds: that of each place whose scope the request lies in, that of the acting user, that of the member of staff, and a part of the credential's bound | `Directory.AllowsEntityBounded.placeAllows`, `Directory.AllowsEntityBounded.userAllows`, `Directory.AllowsEntityBounded.staffAllows`, `Directory.AllowsEntityBounded.credentialAllows`, `Directory.AllowsMessageBounded.placeAllows`, `Directory.AllowsMessageBounded.userAllows`, `Directory.AllowsMessageBounded.staffAllows`, `Directory.AllowsMessageBounded.credentialAllows` |
-| A place with no record refuses, and so does a bound that cannot be built: as the bound of a user for every request, and as the bound of a place for every request that lies in the scope of the place. For a message that is not on the guard list, where no record names a bound, no member of staff acts and the credential carries no bound, the answer is the rule's exactly where each place has a record | `Directory.not_allowsEntityBounded_of_no_record`, `Directory.not_allowsMessageBounded_of_no_record`, `Directory.not_allowsEntityBounded_of_place_nothing`, `Directory.not_allowsEntityBounded_of_user_nothing`, `Policy.boundByIn_of_error`, `Policy.boundByIn_of_not_namesNoKind`, `Policy.boundByIn_of_none`, `Policy.definable_boundByIn`, `Directory.allowsEntityBounded_iff_of_no_bound` |
+| Each bound binds: for an entity, that of each place that the entity names and of each place that the records of those places give; for a message, that of each place whose scope the message lies in; and for both, that of the acting user, that of the member of staff, and a part of the credential's bound | `Directory.AllowsEntityBounded.placeAllows`, `Directory.AllowsEntityBounded.aboveAllows`, `Directory.AllowsEntityBounded.userAllows`, `Directory.AllowsEntityBounded.staffAllows`, `Directory.AllowsEntityBounded.credentialAllows`, `Directory.AllowsMessageBounded.placeAllows`, `Directory.AllowsMessageBounded.userAllows`, `Directory.AllowsMessageBounded.staffAllows`, `Directory.AllowsMessageBounded.credentialAllows` |
+| A place with no record refuses, and so does a bound that cannot be built: as the bound of a user for every request, and as the bound of a place for every request on an entity to which the bound of the place applies. For a message that is not on the guard list, where no record names a bound, no member of staff acts and the credential carries no bound, the answer is the rule's exactly where each place whose bound would apply has a record | `Directory.not_allowsEntityBounded_of_no_record`, `Directory.not_allowsMessageBounded_of_no_record`, `Directory.not_allowsEntityBounded_of_place_nothing`, `Directory.not_allowsEntityBounded_of_user_nothing`, `Policy.boundByIn_of_error`, `Policy.boundByIn_of_not_namesNoKind`, `Policy.boundByIn_of_none`, `Policy.definable_boundByIn`, `Directory.allowsEntityBounded_iff_of_no_bound` |
 | In a directory with no actor whose id is the text `*`, a user of that id is allowed nothing with the guard list and the bounds, a member of staff of that id acts as no user, an entity that names a place of that id is refused whoever acts, and no completed context gives a place of that id | `Directory.StarFree.not_allowsEntityBounded_of_user_star`, `Directory.StarFree.not_allowsOperationBounded_of_user_star`, `Directory.StarFree.visibleBounded_eq_nil_of_user_star`, `Directory.StarFree.not_allowsMessageBounded_of_user_star`, `Directory.StarFree.not_allowsEntityBounded_of_staff_star`, `Directory.StarFree.not_allowsMessageBounded_of_staff_star`, `Directory.StarFree.not_allowsEntityBounded_of_place_star`, `Directory.StarFree.ne_star_of_mem_placesOf` |
 | A credential whose every part is scoped to one place reads nothing outside that place, and a bound with no part refuses. No request made with a bounded credential writes a kind of entity on the configuration's list | `Directory.AllowsEntityBounded.carries_of_credential`, `Directory.not_allowsEntityBounded_of_no_part`, `Directory.not_allowsOperationBounded_of_barred` |
 | In a context that is not consistent, no bound of a place applies to a message | `Directory.placesOf_completedFor_of_not_consistent`, `Directory.allowsMessageBounded_iff_of_not_consistent` |
@@ -3191,12 +3258,13 @@ condition, folded.
 | With bounds, a request is still the check of one policy, which can be defined. The pinned policy of the reach still answers, and the bound of a credential can be pinned and merged once | `Policy.allows_bounded_iff`, `Policy.allowsEntity_bounded_iff`, `Policy.allowsMessage_bounded_iff`, `Policy.Definable.bounded`, `Directory.allowsEntityBounded_iff_bounded`, `Directory.allowsMessageBounded_iff_bounded`, `Directory.definable_bounded_policyInForce`, `Directory.definable_bounded_policyInForceMessage`, `Directory.definable_boundsFor`, `Directory.definable_guarded`, `Directory.definable_credentialBound`, `Directory.allowsEntityBounded_iff_pinnedEntity`, `Directory.allowsMessageBounded_iff_pinnedMessage`, `Directory.allowsEntity_credentialPinnedEntity`, `Directory.allowsMessage_credentialPinnedMessage` |
 | With the guard list and the bounds, a new membership never takes access away, and a kept copy that covers the reach gives the same answers | `Directory.AllowsEntityBounded.mono`, `Directory.AllowsOperationBounded.mono`, `Directory.mem_visibleBounded_mono`, `Directory.AllowsMessageBounded.mono`, `Directory.allowsEntityBounded_withMemberships`, `Directory.allowsOperationBounded_withMemberships`, `Directory.visibleBounded_withMemberships`, `Directory.allowsMessageBounded_withMemberships`, `Directory.guarded_withMemberships`, `Directory.entityBounds_withMemberships`, `Directory.messageBounds_withMemberships` |
 | Naming more in a context never allows, with the guard list and the bounds, an entity or an operation that was refused, where the context that names more is consistent and gives a chosen kind no more | `Directory.AllowsEntityBounded.of_more`, `Directory.AllowsOperationBounded.of_more` |
-| Among the scopes that records give, the places that a request names are all that can bind it | `Directory.mem_places_of_liesIn_ofRecords`, `Directory.mem_placesOf_of_messageLiesIn_ofRecords`, `Kinds.own_mem_scope`, `Kinds.mem_names_of_fieldOf_isSome` |
+| The places whose bounds apply to an entity are those that it names and those that the records of such places give. Where the entity names every place that those records give, they are the places that it names, and an entity that lies in the scope of each place that it names is such an entity | `Directory.mem_entityPlaces`, `Directory.mem_entityPlaces_of_mem_places`, `Directory.mem_entityPlaces_of_above`, `Directory.mem_placesAbove`, `Directory.entityPlaces_eq_places`, `Directory.entityPlaces_eq_places_of_liesIn`, `Directory.mem_places_of_liesIn`, `addNew_eq_self` |
+| Among the scopes that records give, a request names every place whose scope it lies in | `Directory.mem_places_of_liesIn_ofRecords`, `Directory.mem_placesOf_of_messageLiesIn_ofRecords`, `Kinds.own_mem_scope`, `Kinds.mem_names_of_fieldOf_isSome` |
 | An entity is saved only where it carries every kind of where it lies: a field that differs from what a record gives, an owner with no record, or a kind with no field refuses. A complete entity is filled with nothing, and the records leave no choice: a complete entity that keeps the values of another agrees with the completion of the other wherever that has a value | `Directory.AllowsSave.complete`, `Directory.complete_iff`, `Directory.not_complete_of_differs`, `Directory.not_complete_of_no_record`, `Directory.not_complete_of_no_field`, `Directory.completion_of_complete`, `Directory.Complete.agrees`, `Kinds.fill_source` |
 | A save keeps each value that the client gives. A new entity that is filled lies within a consistent context exactly where each ownership field that the client gave agrees with the context, where the carried kinds have a field each. A create is refused where one differs | `Directory.toStore_of_isSome`, `Directory.completion_of_isSome`, `Directory.within_fill_iff`, `Directory.within_completion`, `Directory.not_allowsSave_create_of_differs` |
 | A save only takes away: one that is allowed is allowed by the policy that applies, on the entity as it will be stored. No request made with a bounded credential saves a kind of entity on the configuration's list | `Directory.AllowsSave.applies`, `Directory.not_allowsSave_of_barred` |
 | No record of no actor is saved: a save is refused where what would be stored is the record of an actor and holds the text `*` as its `id`, or in the ownership field of a kind other than the actor's own. That is exactly the record of an actor that is no actor, so a record that is saved is the record of an actor. An entity that is not the record of an actor is never refused so. In a directory with no actor of that id, an entity that names such an actor by an ownership field is not complete, a user of that id saves nothing, and no membership is saved in an actor of that id | `Directory.AllowsSave.not_starRecord`, `Directory.not_allowsSave_of_id_star`, `Directory.not_allowsSave_of_field_star`, `Kinds.starRecord_iff_noActor`, `Directory.AllowsSave.not_noActor`, `Kinds.not_starRecord_of_not_record`, `Kinds.mem_otherFields`, `Directory.StarFree.not_complete_of_owner_star`, `Directory.StarFree.not_allowsSave_of_user_star`, `Directory.StarFree.not_allowsMembershipSave_of_joined_star` |
-| A complete entity lies in the scope of each of its owners, and the bound of each place that an ownership field of it names binds it: placed by its other ownership fields alone, and placed as itself where the kind that it is the record of is carried by no ownership field | `Directory.Complete.liesIn_owner`, `Directory.AllowsEntityBounded.placeAllows_of_complete`, `Directory.Complete.liesIn_owner_placed`, `Directory.AllowsEntityBounded.placeAllows_of_complete_placed`, `Kinds.carriedId_above_of_ne`, `Kinds.ne_recordOf_of_carriedId_above` |
+| A complete entity lies in the scope of each of its owners, and the places whose bounds apply to it are those that it names, placed by its other ownership fields alone. The bounds of places then ask of it what they would ask if a bound applied only where the entity lies in the scope of its place. The bound of each place that an ownership field names binds an entity that is placed as itself, where the kind that it is the record of is carried by no ownership field, and a complete one lies in the scope of each of its owners so placed | `Directory.Complete.liesIn_owner`, `Directory.Complete.entityPlaces_eq_places`, `Directory.Complete.forall_entityPlaces_iff`, `Directory.Complete.liesIn_owner_placed`, `Directory.AllowsEntityBounded.placeAllows_placed`, `Kinds.carriedId_above_of_ne`, `Kinds.ne_recordOf_of_carriedId_above` |
 | A create, a remove, an update that changes a field which names a policy or a bound, and an update that changes an ownership field, is allowed only by the policy of an actor that is held in a scope which does not give the record's own kind: a kind that the kind of entity carries by no ownership field, and that is not chosen. Such an actor is not the user, where the user's own scope gives the kind | `Kinds.not_liesIn_above_of_not_mem`, `Directory.AllowsEntityBounded.heldIn_above`, `Directory.AllowsSave.heldIn_above_of_create`, `Directory.AllowsSave.heldIn_above_of_renames`, `Directory.AllowsSave.heldIn_above_of_moves`, `Directory.AllowsOperationPlaced.heldIn_above_of_remove`, `Directory.ne_user_of_heldIn_of_not_gives` |
 | Each pair of that scope is of a kind that the record carries by another ownership field, with the id that the record has in that field, or is of a chosen kind and given by the completed context. For a move that holds of two scopes: one of the stored record, and one of the record as it will be stored. In a configuration with no chosen kind, each pair is of a kind that the record carries | `Kinds.CarriedOrChosen`, `Kinds.LiesIn.carriedOrChosen`, `Kinds.CarriedOrChosen.carries`, `Directory.AllowsEntityBounded.heldIn_carriedOrChosen`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_create`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_renames`, `Directory.AllowsSave.heldIn_carriedOrChosen_of_moves`, `Directory.AllowsOperationPlaced.heldIn_carriedOrChosen_of_remove` |
 | An update that is allowed stores an entity with the `id` of the stored one, and an update that gives the entity another `id` is refused. An update that is allowed either keeps each field which names a policy or a bound, and each ownership field, or is allowed from above as the last row has it. Records that agree on each ownership field give an actor the same scope | `Directory.AllowsSave.sameEntity`, `Directory.not_allowsSave_update_of_id_differs`, `Directory.AllowsSave.kept_or_above`, `Directory.sameEntity_withMemberships`, `Kinds.scope_congr`, `Kinds.mem_ownershipFields`, `EntityKind.placedFor_update_of_renames`, `EntityKind.placedFor_update_of_moves`, `EntityKind.placedFor_update_of_kept` |
@@ -3419,15 +3487,24 @@ anything beyond Lean's three standard axioms: `propext`,
   the bound of a credential
   ([What a context names](#what-a-context-names)). None of the three has
   been put to the maintainer.
-- Three rulings of the maintainer are not stated here yet. This page states
-  an earlier reading in the place of each of the first two, and nothing
-  in the place of the last.
+- The bound of every place that an entity names applies, with the bound
+  of every place that the records of those places give, as a ruling has
+  it. Three points are this specification's own reading: a place that such
+  a record gives must have a record, the records are followed one step,
+  and the ruling is read of entities alone ([Bounds](#bounds)). Three
+  consequences have not been put to the maintainer. The ruling's sentence
+  on the records that are read does not hold as a count over a whole
+  entity that is untrue to where it lies. "Bound at least as much as a
+  true one" is stated of the bounds of places, and not of the bound of a
+  credential. And a record that is placed as itself is bound by its own
+  place, and by the places that its stored record gives, whether or not it
+  lies in the scope of its place and whether or not it names those places
+  ([Saves](#saves)).
+- Two rulings of the maintainer are not stated here yet. This page states
+  an earlier reading in the place of the first, and nothing in the place
+  of the second.
   [The plan](../sketch/access-resolution/plan.md#1-what-was-set-out) has
-  them as its statements 63, 65 and 66.
-  - The bound of every place that an entity names is to apply, with the
-    bound of every place that the records of those places give. This
-    page applies the bound of a place to what lies in its scope
-    (`Directory.entityBounds`).
+  them as its statements 65 and 66.
   - The policy that a record names is to be tested again at each read. A
     record that names a policy which its fields from above do not give is
     to hold no policy, and a bound so named is to refuse. This page tests

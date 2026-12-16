@@ -115,7 +115,7 @@ record. -/
 example : dir.AllowsEntityBounded kinds forAlice noLimits asAlice [] issue saving facts
     websiteIssue := by decide +kernel
 
-/-! ### Where the bound of a place applies, and where it does not -/
+/-! ### The bound of every place that an entity names, and of each above -/
 
 /-- A policy for the administrators' group that grants everything. The
 group has no scope, and bob is a member. -/
@@ -129,16 +129,18 @@ def scratchIssue := queryOf [("@id", "s1"), ("@org_id", "acme"), ("@project_id",
 def scratchShut : Limits :=
   { bound := fun actor => if actor = scratch then some Policy.nothing else none }
 
-/-- **The bound of a place applies where the request lies in the scope of
-the place.** The record of the project `scratch` names a user, so the scope
-of the project gives that user. An issue of `scratch` carries no user, and
-lies outside that scope. The project is a place of the issue, and its bound
-does not apply: bob saves the issue, though the project is shut. The rule
-with bounds keeps no such issue out of the store. A save does: the issue is
-not complete (`SenecaAccess/SavesExamples.lean`). -/
+/-- **The bound of every place that an entity names applies** (statement 63
+of `sketch/access-resolution/plan.md`, section 1). The record of the
+project `scratch` names a user, so the scope of the project gives that
+user. An issue of `scratch` carries no user, and lies outside that scope.
+The project is a place of the issue all the same, and its bound applies:
+the project is shut, and the rule with bounds refuses bob's create of the
+issue. -/
 example : kinds.places issue scratchIssue = [acme, scratch] := by decide
-example : dir.entityBounds kinds scratchShut asBob [] issue scratchIssue = [] := by decide
-example : dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
+example : dir.entityPlaces kinds issue scratchIssue = [acme, scratch] := by decide
+example : (dir.entityBounds kinds scratchShut asBob [] issue scratchIssue).length = 1 := by
+  decide
+example : ¬ dir.AllowsOperationBounded kinds administrators scratchShut asBob [] issue saving
     facts (.create scratchIssue) := by decide +kernel
 
 /-- A kind of entity that carries the project and not the organisation. -/
@@ -147,26 +149,45 @@ def note : EntityKind := { carries := ["project"] }
 /-- A note of the project `website`. -/
 def websiteNote := queryOf [("@id", "n1"), ("@project_id", "website")]
 
+/-- The organisation `acme` is shut, and nothing else is. -/
+def acmeShut : Limits :=
+  { bound := fun actor => if actor = acme then some Policy.nothing else none }
+
+/-- **So does the bound of every place above those.** A note of `website`
+names one place, the project. The record of the project gives the
+organisation `acme`. The organisation is shut, so the rule with bounds
+refuses bob's create of the note, though the note names no organisation.
+With no bound it allows the create. -/
+example : kinds.places note websiteNote = [website] := by decide
+example : dir.placesAbove kinds website = [acme, website] := by decide
+example : dir.entityPlaces kinds note websiteNote = [website, acme] := by decide
+example : ¬ dir.AllowsOperationBounded kinds administrators acmeShut asBob [] note saving facts
+    (.create websiteNote) := by decide +kernel
+example : dir.AllowsOperationBounded kinds administrators noLimits asBob [] note saving facts
+    (.create websiteNote) := by decide +kernel
+
 /-- The project `website` and the organisation `acme` are both shut. -/
 def bothShut : Limits :=
   { bound := fun actor => if actor = website ∨ actor = acme then some Policy.nothing else none }
 
-/-- A note of `website` names one place, the project. It lies outside the
-scope of the project, which gives the organisation as well. So neither
-bound applies, and bob saves the note. The same bounds refuse an issue of
-`website`, which carries both. -/
-example : kinds.places note websiteNote = [website] := by decide
-example : dir.AllowsOperationBounded kinds administrators bothShut asBob [] note saving facts
-    (.create websiteNote) := by decide +kernel
-example : ¬ dir.AllowsOperationBounded kinds administrators bothShut asBob [] issue saving
-    facts (.create websiteIssue) := by decide +kernel
-
-/-- An issue that names the project `website` and another organisation
-lies in the scope of neither place, and no bound applies. -/
+/-- An issue that names the project `website` and another organisation. -/
 def crossedIssue :=
   queryOf [("@id", "x1"), ("@org_id", "initech"), ("@project_id", "website")]
 
-example : dir.entityBounds kinds bothShut asBob [] issue crossedIssue = [] := by decide
+/-- **The bounds of the places of a true entity apply to an entity that
+is untrue to where it lies.** The issue names two places, and the record
+of the project gives a third: the project's own organisation. The bounds
+of the project and of its own organisation apply to it, as they do to an
+issue of `website` that names `acme`. Three places have their bounds
+applied to it, and two to that issue. -/
+example : dir.entityPlaces kinds issue crossedIssue = [initech, website, acme] := by decide
+example : dir.entityPlaces kinds issue websiteIssue = [acme, website] := by decide
+example : (dir.entityBounds kinds bothShut asBob [] issue crossedIssue).length = 2 := by
+  decide
+example : ¬ dir.AllowsOperationBounded kinds administrators bothShut asBob [] issue saving
+    facts (.create crossedIssue) := by decide +kernel
+example : ¬ dir.AllowsOperationBounded kinds administrators bothShut asBob [] issue saving
+    facts (.create websiteIssue) := by decide +kernel
 
 /-! ### The record of a new project -/
 

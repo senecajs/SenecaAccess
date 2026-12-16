@@ -313,21 +313,13 @@ theorem mem_excludedRecords_of_guarded {guard : Permission} {record : String}
   · exact hrecord
 
 /-- The bounds that apply are the same for two readings of which scopes a
-request lies in, where the two agree on every scope. -/
-theorem boundsFor_congr {lies otherLies : Scope → Prop} [DecidablePred lies]
-    [DecidablePred otherLies] (hsame : ∀ scope, lies scope ↔ otherLies scope) :
-    dir.boundsFor limits who lies places = dir.boundsFor limits who otherLies places := by
-  have hplace : dir.placeBound limits.bound lies = dir.placeBound limits.bound otherLies := by
-    funext place
-    unfold placeBound
-    cases dir.scope place with
-    | none => rfl
-    | some scope =>
-      by_cases hlies : lies scope
-      · have hother : otherLies scope := (hsame scope).mp hlies
-        simp [hlies, hother]
-      · have hother : ¬ otherLies scope := fun h => hlies ((hsame scope).mpr h)
-        simp [hlies, hother]
+request lies in, for the bound of the credential, where the two agree on
+every scope. -/
+theorem boundsFor_congr {placed lies otherLies : Scope → Prop} [DecidablePred placed]
+    [DecidablePred lies] [DecidablePred otherLies]
+    (hsame : ∀ scope, lies scope ↔ otherLies scope) :
+    dir.boundsFor limits who placed lies places =
+      dir.boundsFor limits who placed otherLies places := by
   have hcredential : ∀ parts : List (Scope × Policy),
       credentialBound lies parts = credentialBound otherLies parts := by
     intro parts
@@ -337,7 +329,6 @@ theorem boundsFor_congr {lies otherLies : Scope → Prop} [DecidablePred lies]
       List.filter_congr fun part _ => decide_eq_decide.mpr (hsame part.1)
     rw [hfilter]
   unfold boundsFor
-  rw [hplace]
   cases who.credential with
   | none => rfl
   | some parts =>
@@ -350,7 +341,7 @@ alone.** -/
 theorem entityBounds_congr (hsame : ∀ key ∈ kinds.ownership entityKind, entity key = other key) :
     dir.entityBounds kinds limits who context entityKind entity =
       dir.entityBounds kinds limits who context entityKind other := by
-  unfold entityBounds
+  unfold entityBounds entityPlaces
   rw [Kinds.places_congr hsame]
   exact boundsFor_congr fun _ => Kinds.liesIn_congr hsame
 
