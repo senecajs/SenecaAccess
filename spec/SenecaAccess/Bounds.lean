@@ -9,7 +9,9 @@ what limits a request that carries an identification beside them, and
 **none of that grants anything**. It also says what a request with no
 identification is checked against. That is not the rule: the policy that
 the configuration gives the system allows the system's own request,
-whatever the rule would answer.
+whatever the rule would answer. That is the check of an operation as it is
+given. The system's own save is filled first, and more is asked of what it
+would store, which `SenecaAccess/Saves.lean` states.
 
 **The identification.** A request carries an identification
 (`Identification`): the acting user, the member of staff who acts as that
@@ -75,6 +77,8 @@ bound says.
   configuration gives the system (`Limits.system`), and against nothing
   else. A request with no identification that arrived from outside is
   refused (`Directory.AllowsOperationFrom`, `Directory.AllowsMessageFrom`).
+  An operation is checked so as it is given: a save is filled first, and
+  more is asked of what it would store (`Directory.AllowsSaveFrom`).
 
 What is proved of them:
 
@@ -1480,7 +1484,9 @@ theorem allowsMessageBounded_iff_pinnedMessage
 identification is checked by the rule, with the guard list and the bounds.
 The system's own is checked against the policy that the configuration gives
 the system, and against nothing else. One with no identification that
-arrived from outside is refused.
+arrived from outside is refused. The operation is checked as it is given: a
+save is filled first, and more is asked of what it would store
+(`Directory.AllowsSaveFrom`).
 -/
 def AllowsOperationFrom (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
     (limits : Limits) (context : Scope) (entityKind : EntityKind) (message acting : Query)
@@ -1516,9 +1522,9 @@ instance decidableAllowsMessageFrom (dir : Directory) (kinds : Kinds)
   cases origin <;> unfold AllowsMessageFrom <;> infer_instance
 
 /--
-**The system's own request is checked against the system's policy and
-against no bound.** Its answer reads no record, no membership, no context
-and no list of the configuration.
+**The system's own request, on an operation as it is given, is checked
+against the system's policy and against no bound.** Its answer reads no
+record, no membership, no context and no list of the configuration.
 -/
 theorem allowsOperationFrom_system :
     dir.AllowsOperationFrom kinds owned limits context entityKind message acting operation

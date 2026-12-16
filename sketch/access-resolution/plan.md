@@ -295,10 +295,10 @@ with its question. Fourteen settle points that the second step of the Lean
 raised, and two answer questions of this plan. The Lean already has four as
 they are ruled: statements 57, 59, 60 and 61. Four change what it states,
 and it has them: statements 55, 56, 58 and 63. Six are for its part on
-writes. That part has the rule of five of them, statements 62, 64, 65, 67
-and 68, and section 8 says under which conditions it proves what statements
-62 and 68 say follows. It does not state the last yet, statement 66. Two
-are for step 7: statements 69 and 70.
+writes, and that part has the rule of each of them: statements 62, 64, 65,
+66, 67 and 68. Section 8 says under which conditions it proves what
+statements 62 and 68 say follows, and what it reads beyond the words of
+statements 65 and 66. Two are for step 7: statements 69 and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -1181,7 +1181,37 @@ Three points are the specification's own. A bound that is named, and under
 which nothing is stored, refuses at a read. The records are an argument, and
 nothing states that they are the records from which the directory is read.
 And the bounds stay an argument of the rule with bounds. Statement 66 is
-still to be made. Until then the Lean states nothing in its place, and
+made (`Directory.systemToStore`, `Directory.AllowsSystemSave`,
+`Directory.AllowsSaveFrom`). The system's own save is filled from the
+completed context and from the records. It is refused where what would be
+stored is not complete. The policy that the configuration gives the system
+is the only policy that is asked, and no "within", no guard list and no
+bound is. From wherever an allowed save comes, the entity that it stores
+carries every kind of where it lies (`Directory.AllowsSaveFrom.complete`).
+Five readings are the specification's own, and none has been put to the
+maintainer. The first is which conditions on what is stored the save keeps.
+The statement names one: that it is complete. The Lean keeps the other three
+that the save of a user has. A record names only a stored policy that lies
+above it (statements 42, 48 and 64). No record of no actor is saved
+(statement 56). And an update is of the stored entity, which is the Lean's
+own condition. So the sentence that the system policy alone decides is read
+of who may save, and not of what may be stored. The second is that only a
+new entity is filled from the context. Statement 39 has a new entity filled
+so for a user. That an update is not filled so is the Lean's own, for a user
+as for the system: an update by the system is filled from the records alone.
+The third is that no acting user is among what fills a new entity. The
+fourth is that a save with no context has the empty context. The fifth is
+that the context fills, and is asked nothing else, so a value that the
+system gives need not lie within it: statement 61 has the system's own
+request read no "within", and statement 66 has the save filled from its
+context. One consequence has not been put either. Where the completed
+context is empty, a new entity whose other ownership fields name no actor is
+stored as it was sent (`Directory.systemToStore_create_of_owners_nil`),
+where its names lie above it, the policy of the system allows the create,
+and it is not the record of no actor. The system's own save of a membership
+follows the first reading: the membership carries the scope of the actor
+that gains the member (statements 41 and 67). Nothing states that every
+stored entity was saved so. The six are then made, and
 [spec/README.md](../../spec/README.md) describes the Lean as it is.
 
 1. **Stored policies, actors and reach.** A stored policy as a list of
@@ -1319,13 +1349,14 @@ still to be made. Until then the Lean states nothing in its place, and
    the record of a user carries an organisation, a role of that organisation
    removes it. A record may name only a policy that is stored (statement
    64), the policy that it names is tested again at each read (statement
-   65), and a membership carries the whole scope of the actor that gains the
-   member (statement 67). One ruling on writes is not stated yet: the
-   system's own save is filled and checked (statement 66). The part reads
-   sixteen points beyond the words of the rulings, and the description of
-   its pull request lists them. The test at each read was added afterwards,
-   with its own pull request, whose description lists what it reads beyond
-   the words of statement 65.
+   65), a membership carries the whole scope of the actor that gains the
+   member (statement 67), and the system's own save is filled and checked
+   (statement 66). The part reads sixteen points beyond the words of the
+   rulings, and the description of its pull request lists them. The test at
+   each read was added afterwards, with its own pull request, whose
+   description lists what it reads beyond the words of statement 65. The
+   system's own save was added after that, in the same way, for statement
+   66.
 3. **What an answer depends on.** `Policy.Allows` depends on the query only
    at the keys the policy names, and the entity check on the entity only at
    the fields it names and at which records were passed. Built from

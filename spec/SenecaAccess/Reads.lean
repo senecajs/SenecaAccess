@@ -36,9 +36,10 @@ list of keys must hold what each bound reads that applies to an entity
 which is checked as well (`Directory.allowsEntityBounded_onlyKeys`,
 `Directory.allowsOperationBounded_onlyKeys`,
 `Directory.visibleBounded_onlyKeys`). Nothing here gives those bounds
-before the entity is read. The system's own request is checked against the
-policy that the configuration gives the system, and reads what that policy
-reads (`Directory.allowsOperationFrom_onlyKeys`).
+before the entity is read. The system's own request, on an operation as it
+is given, is checked against the policy that the configuration gives the
+system, and reads what that policy reads
+(`Directory.allowsOperationFrom_onlyKeys`).
 
 The check of a save reads more (`Directory.AllowsSave`). Of the stored
 entity of an update it reads the `id` as well. Of the record of an actor it
@@ -47,7 +48,9 @@ the configuration, which say how the update is placed. And the bounds are
 those that apply to the stored entity as the update places it
 (`Directory.allowsSave_update_onlyKeys`). The update of a membership reads
 the same (`Directory.allowsMembershipSave_update_onlyKeys`). Nothing is
-said of an entity that is sent to be saved: it is stored whole.
+said of an entity that is sent to be saved: it is stored whole. And nothing
+is said of what the check of the system's own save reads
+(`Directory.AllowsSystemSave`).
 
 The remove of the record of an actor is placed from above
 (`EntityKind.placedFor`). So its check reads the ownership fields of the

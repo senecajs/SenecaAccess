@@ -824,7 +824,15 @@ system's own saves.
   from its context where it has one, and is refused where what would be
   stored is not complete. The system policy alone decides whether it is
   allowed. Every entity that is saved through the plugin is then true to
-  where it lies. The Lean does not state it yet.
+  where it lies. The Lean has it so (`Directory.AllowsSystemSave`,
+  `Directory.AllowsSaveFrom`), with five readings of its own, which section
+  8 of [plan.md](plan.md) lists. The system's own save keeps the other
+  conditions on what is stored that the save of a user has: its names lie
+  above it, it is not the record of no actor, and an update is of the stored
+  entity. Only a new entity is filled from the context. No acting user is
+  among what fills it. A save with no context has the empty context. And a
+  value that the system gives is not asked to lie within the context. None
+  has been put to the maintainer.
 
 Three things follow for the check.
 

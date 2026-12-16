@@ -892,4 +892,141 @@ example : kinds.namedPolicy namedProject policyStore
     (dir.toStore kinds alice [] namedProject (.update websiteRecord websiteWithAcme))
     "policy_id" = some grantsSave := rfl
 
+/-! ## The system's own save -/
+
+/-- The limits of the examples for bounds, with a policy for the system
+that grants a save. The project `website` is frozen there. -/
+def systemSaves : Limits := { bound := bound, system := .grant [[("cmd", "save")]] }
+
+/-- No bound, and a policy for the system that grants everything. -/
+def systemAll : Limits := { system := .grant [[]] }
+
+/-- **The system's own save is filled** (statement 66). In the context of
+the project `website`, a new issue is stored with the organisation and the
+project. The policy of the system grants a save, and the save is allowed.
+The project is frozen, so alice's create is refused there: no bound is
+asked for the system. -/
+example : dir.systemToStore kinds inWebsite issue (.create newIssue) "@org_id" = some "acme" := by
+  decide
+example : dir.systemToStore kinds inWebsite issue (.create newIssue) "@project_id" =
+    some "website" := by decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields inWebsite issue saving facts
+    (.create newIssue) := by decide
+example : ¬ dir.AllowsSave kinds forAlice systemSaves policyFields asAlice inWebsite issue saving
+    facts (.create newIssue) := by decide +kernel
+
+/-- **With no context, the save is filled from the records.** An issue that
+names the project `website` alone is stored with the organisation `acme`,
+which the record of the project gives, and the save is allowed. An issue
+that names no actor is stored with no organisation and no project. No
+record is asked of it, so it is complete, and the save is allowed. -/
+example : dir.systemToStore kinds [] issue (.create bareIssue) "@org_id" = some "acme" := by
+  decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields [] issue saving facts
+    (.create bareIssue) := by decide
+example : kinds.owners issue newIssue = [] := by decide
+example : dir.systemToStore kinds [] issue (.create newIssue) "@org_id" = none := by decide
+example : dir.systemToStore kinds [] issue (.create newIssue) "@project_id" = none := by decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields [] issue saving facts
+    (.create newIssue) := by decide
+
+/-- A profile that names a user with no record. -/
+def ghostProfile := queryOf [("@id", "pr2"), ("@user_id", "ghost")]
+
+/-- **An entity that names no place may still name an actor.** The profile
+names no place, and it names the user `ghost`, who has no record. So it is
+not complete, and the system's create of it is refused under a policy of
+the system that grants everything. -/
+example : kinds.places ownProfile ghostProfile = [] := by decide
+example : kinds.owners ownProfile ghostProfile = [⟨"user", "ghost"⟩] := by decide
+example : ¬ dir.Complete kinds ownProfile (dir.systemToStore kinds [] ownProfile
+    (.create ghostProfile)) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] ownProfile saving facts
+    (.create ghostProfile) := by decide
+
+/-- **It is refused where what would be stored is not complete.** The
+policy of the system grants everything here. The first issue names the
+project `website` and the organisation `initech`. The second names a
+project with no record. The note is of a kind with no field for the
+organisation that the record of its project gives. -/
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] issue saving facts
+    (.create crossedIssue) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] issue saving facts
+    (.create initechIssue) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] note saving facts
+    (.create websiteNote) := by decide
+
+/-- **The system policy alone decides.** The limits of the examples for
+bounds give the system a policy that grants a load alone, and the save is
+refused. Nothing asks that a value which the system gives lies within the
+context: in the context of `website`, the system creates an issue of the
+project `api`. The same create by alice is refused, above. -/
+example : ¬ dir.AllowsSystemSave kinds limits policyFields inWebsite issue saving facts
+    (.create newIssue) := by decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields inWebsite issue saving facts
+    (.create newApiIssue) := by decide
+
+/-- **A context that is not consistent fills nothing here.** The project
+`website` is not of the organisation `initech`, so the context that names
+both is not consistent, and it names no user. A new issue is stored with
+neither, and the save is allowed. -/
+example : ¬ dir.Consistent [("org", "initech"), ("project", "website")] := by decide
+example : dir.systemToStore kinds [("org", "initech"), ("project", "website")] issue
+    (.create newIssue) "@org_id" = none := by decide
+example : dir.systemToStore kinds [("org", "initech"), ("project", "website")] issue
+    (.create newIssue) "@project_id" = none := by decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields
+    [("org", "initech"), ("project", "website")] issue saving facts (.create newIssue) := by
+  decide
+
+/-- **What may be stored is the same for the system.** The system creates
+the record of a project in the organisation `acme`, and names a policy of
+`acme` for the project `website`: no policy that is held above is asked.
+Under a policy of the system that grants everything, it is refused a name
+that does not lie above the record, a name under which nothing is stored,
+the record of no actor, and an update that would store an entity under the
+`id` of another. -/
+example : dir.AllowsSystemSave kinds systemSaves policyFields inAcme namedProject saving facts
+    (.create freshProject) := by decide
+example : dir.AllowsSystemSave kinds systemSaves policyFields [] namedProject saving facts
+    (.update websiteRecord websiteWithAcme) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] namedProject saving facts
+    (.update websiteRecord websiteWithOwn) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] namedProject saving facts
+    (.update websiteRecord websiteWithNone) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] namedOrg saving facts
+    (.create starOrg) := by decide
+example : ¬ dir.AllowsSystemSave kinds systemAll policyFields [] issue saving facts
+    (.update websiteIssue secondIssue) := by decide
+
+/-- **No acting user is filled.** A profile is filled with the acting user
+where a user creates it. The system's own request carries no user, and
+with no context the profile is stored with none. -/
+example : dir.toStore kinds alice [] ownProfile (.create newProfile) "@user_id" =
+    some "alice" := by decide
+example : dir.systemToStore kinds [] ownProfile (.create newProfile) "@user_id" = none := by
+  decide
+
+/-- **A save, from wherever it comes.** The system's own is filled and
+checked against the policy of the system, here under the limits in which
+the project is frozen. One that carries an identification is checked by the
+rule: alice's create is allowed here with no limits, and is refused above
+where the project is frozen. One that arrived from outside with no
+identification is refused. -/
+example : dir.AllowsSaveFrom kinds forAlice systemSaves policyFields inWebsite issue saving
+    facts (.create newIssue) .system := by decide
+example : dir.AllowsSaveFrom kinds forAlice noLimits policyFields inWebsite issue saving
+    facts (.create newIssue) (.identified asAlice) := by decide +kernel
+example : ¬ dir.AllowsSaveFrom kinds forAlice systemSaves policyFields inWebsite issue saving
+    facts (.create newIssue) .outside := by decide
+
+/-- **The system's own save of a membership.** A membership of the
+developers of `website` carries the organisation and the project, and the
+system saves it. It does not save, for that role, a membership that
+carries the organisation alone. -/
+example : dir.AllowsSystemMembershipSave kinds systemSaves policyFields [] membership saving
+    facts (.create joinsDevelopers) websiteDevelopers := by decide
+example : ¬ dir.AllowsSystemMembershipSave kinds systemAll policyFields [] membership saving
+    facts (.create joinsMembers) websiteDevelopers := by decide
+
 end SenecaAccess.SavesExamples
