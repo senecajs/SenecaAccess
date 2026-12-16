@@ -157,144 +157,6 @@ namespace SenecaAccess
 
 open Patrun
 
-/-! ## The fields of the entity itself -/
-
-/--
-**The field of the entity that a key reads.** For an `@` key with no `.`,
-it is what stands after the `@`. Any other key reads none.
--/
-def ownField (key : Key) : Option String :=
-  match key.toList with
-  | '@' :: rest =>
-    match rest.span (· != '.') with
-    | (_, []) => some (String.ofList rest)
-    | (_, _ :: _) => none
-  | _ => none
-
-/-- The key of a field of the entity reads that field. -/
-theorem ownField_markField {field : String} (h : isFieldName field = true) :
-    ownField (markField field) = some field := by
-  unfold ownField
-  rw [toList_markField]
-  simp only [span_of_not_dot_mem (not_dot_mem_of_isFieldChars h), String.ofList_toList]
-
-/-- A key that reads a field of the entity is the key of that field. -/
-theorem markField_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    markField name = key := by
-  unfold ownField at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-      apply String.toList_inj.mp
-      rw [toList_markField, hlist, String.toList_ofList]
-    · cases h
-  · cases h
-
-/-- A key that reads a field of the entity is read as a stored fact. -/
-theorem sourceOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    sourceOf key = .stored := by
-  rw [← markField_of_ownField h]
-  exact sourceOf_markField name
-
-/-- A key that reads a field of the entity reads no named record. -/
-theorem recordOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    recordOf key = none := by
-  unfold ownField at h
-  unfold recordOf
-  split at h
-  · rename_i rest hlist
-    split at h
-    · rename_i hspan
-      simp only [hlist, hspan]
-    · cases h
-  · cases h
-
-/-- A key that reads a field of a named record reads no field of the entity
-itself. -/
-theorem ownField_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
-    ownField key = none := by
-  cases hown : ownField key with
-  | none => rfl
-  | some name =>
-    rw [recordOf_of_ownField hown] at h
-    cases h
-
-private theorem span_loop_eq {α : Type} (p : α → Bool) :
-    ∀ (l acc : List α), List.span.loop p l acc = (acc.reverse ++ l.takeWhile p, l.dropWhile p)
-  | [], _ => by simp [List.span.loop]
-  | a :: l, acc => by
-    unfold List.span.loop
-    cases hp : p a <;> simp [hp, span_loop_eq]
-
-/-- A list that is cut at its first `.` is what stands before that `.`,
-which has no `.`, and then what the cut leaves. What the cut leaves is
-empty or begins with the `.`. -/
-theorem span_dot_spec {chars first rest : List Char}
-    (h : chars.span (· != '.') = (first, rest)) :
-    chars = first ++ rest ∧ '.' ∉ first ∧ ∀ stop tail, rest = stop :: tail → stop = '.' := by
-  have hspan : chars.span (· != '.') = (chars.takeWhile (· != '.'), chars.dropWhile (· != '.')) := by
-    simpa [List.span] using span_loop_eq (· != '.') chars []
-  rw [hspan] at h
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-  refine ⟨(List.takeWhile_append_dropWhile ..).symm, ?_, ?_⟩
-  · intro hmem
-    have hpass := List.all_eq_true.mp (List.all_takeWhile (p := (· != '.')) (l := chars)) '.' hmem
-    exact absurd hpass (by decide)
-  · intro stop tail hrest
-    have hnot := List.head_dropWhile_not (· != '.') (l := chars) (by simp [hrest])
-    simpa [hrest] using hnot
-
-/-- What stands before the first `.` of a list of characters has no `.`. -/
-theorem not_dot_mem_of_span {chars first rest : List Char}
-    (h : chars.span (· != '.') = (first, rest)) : '.' ∉ first :=
-  (span_dot_spec h).2.1
-
-/-- The key that says a record was passed reads the record of any key that
-reads a field of that record. -/
-theorem recordOf_markRecord_of_recordOf {key : Key} {record : String}
-    (h : recordOf key = some record) : recordOf (markRecord record) = some record := by
-  unfold recordOf at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-    · rename_i chars c tail hspan
-      cases h
-      unfold recordOf
-      rw [toList_markRecord, String.toList_ofList]
-      simp only [span_append_dot (not_dot_mem_of_span hspan)]
-  · cases h
-
-/-- A key that reads a field of a named record is the key of a field of
-that record. The field's name is empty for the key that says the record was
-passed. -/
-theorem exists_markRecordField_of_recordOf {key : Key} {record : String}
-    (h : recordOf key = some record) : ∃ field, key = markRecordField record field := by
-  unfold recordOf at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-    · rename_i chars stop tail hspan
-      cases h
-      obtain ⟨hsplit, _, hstop⟩ := span_dot_spec hspan
-      have hdot : stop = '.' := hstop stop tail rfl
-      subst hdot
-      refine ⟨String.ofList tail, ?_⟩
-      apply String.toList_inj.mp
-      rw [toList_markRecordField, hlist, hsplit, String.toList_ofList, String.toList_ofList]
-  · cases h
-
-/-- A key that reads a field of a named record is read as a stored fact. -/
-theorem sourceOf_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
-    sourceOf key = .stored := by
-  cases hsource : sourceOf key with
-  | stored => rfl
-  | message => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-  | derived => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-  | system => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-
 /-! ## What is known before the store is read -/
 
 /--
@@ -1136,25 +998,12 @@ end Policy
 itself, reads a field whose name is a field name. -/
 theorem isFieldName_of_ownField {key : Key} {name : String} (hown : ownField key = some name)
     (hkey : isPolicyKey key = true) : isFieldName name = true := by
-  have hsource := sourceOf_of_ownField hown
-  unfold isPolicyKey at hkey
-  rw [hsource] at hkey
-  have hstored : isStoredKey key = true := (Bool.and_eq_true_iff.mp hkey).2
-  unfold isStoredKey at hstored
-  unfold ownField at hown
-  split at hown
-  · rename_i rest hlist
-    split at hown
-    · rename_i first hspan
-      cases hown
-      rw [hlist] at hstored
-      simp only [hspan] at hstored
-      have hrest : rest = first := by simpa using (span_dot_spec hspan).1
-      unfold isFieldName
-      rw [String.toList_ofList, hrest]
-      exact hstored
-    · cases hown
-  · cases hown
+  have hstored : isStoredKey key = true := by
+    have := (Bool.and_eq_true_iff.mp hkey).2
+    simpa [sourceOf_of_ownField hown] using this
+  unfold ownField at hown; unfold isStoredKey at hstored
+  cases hp : parseKey key <;> simp [hp] at hown hstored
+  exact hown ▸ hstored
 
 namespace Known
 
