@@ -71,10 +71,11 @@ entity of the request of which each declaration holds
 it is then already the list, where the store can test the condition and
 makes the test as this specification does, and each entity that the
 application's query matches is an entity of the request of which each
-declaration holds (`Policy.read_declaredCondition_eq_visible`). No count is
-stated here. A count of what the store then gives is the count of the list,
-and it rests on the declarations: it is right where each of them holds, and
-nothing else checks it.
+declaration holds (`Policy.read_declaredCondition_eq_visible`). The number
+of entities that the store then gives is the count of the list
+(`Store.length_read_eq_count`, in `SenecaAccess/Limited.lean`). It rests on
+the declarations: it is right where each of them holds, and nothing else
+checks it.
 
 **A wrong declaration.** Statement 54 has the final check still run on every
 entity that is read. So whatever condition a store is read with, the list

@@ -2559,6 +2559,10 @@ an index of its own serve a clause that fixes the fields which the helper is
 worked out from. Both are under [Declared conditions and helper
 fields](#declared-conditions-and-helper-fields).
 
+A list may be asked for with a limit, as a count, or page by page. What each
+of those means, and what a store may take of it, is under [Limits, order and
+counts](#limits-order-and-counts).
+
 ### The prepared policy
 
 The rule reads every pattern of a policy. An implementation keeps the
@@ -3384,10 +3388,10 @@ test it, and makes the test as this specification does, and each entity that
 the application's query matches is an entity of the request of which each
 declaration holds, what the store gives is already the list
 (`Policy.read_declaredCondition_eq_visible`). The statement has a count that
-is taken in the store rest on the declaration alone. No count is stated
-here. What is stated is that the store then gives the list, so a count of
-what it gives is the count of the list where each declaration holds, and
-nothing else checks that.
+is taken in the store rest on the declaration alone. The store then gives
+the list, so the number of entities that it gives is the count of the list
+([Limits, order and counts](#limits-order-and-counts)). That is so where
+each declaration holds, and nothing else checks that.
 
 **A wrong declaration.** The statement has the final check still run on
 every entity that is read. So whatever condition a store is read with, the
@@ -3505,6 +3509,217 @@ both parts, and the list is alice's issue and the public one. A helper with
 one value for the statuses `closed` and `done`, tested under "not", would
 take out an issue that is done, which a policy that loads every issue unless
 it is closed allows.
+
+### Limits, order and counts
+
+A list, as the sections above have it, is whole: the entities that the
+application's query matches, each checked. `SenecaAccess/Limited.lean`
+states what a limit, a count and the first match mean, what a store may take
+of them itself, what reading on gives, what a page is, and what a remove of
+every match removes. The check there is any check of one entity. Each list
+above is the entities, each checked: that of one policy, that of a request
+in a context, and that with the guard list and the bounds (`Policy.visible`,
+`Directory.visibleIn`, `Directory.visibleBounded`). So what is stated of a
+check is stated of each of them.
+
+**The order asked for** is the order in which the entities that the
+application's query matches are given. That is this specification's own
+reading: how an order is asked for, and how a store brings entities into it,
+are not stated. A check keeps the order. So the list that a limit means is
+in the order asked for, whatever relation states that order
+(`Listing.pairwise_limited`). What a store gives keeps the order as well
+(`Store.read`), so a store that gives the entities in another order is not
+stated.
+
+**A limit, a count and the first match.** By statement 69 of plan.md section
+1, a limit means the first entities, in the order asked for, that the user
+may load, and a count counts only those. A load by a query, and a remove of
+one match, take the first entity that the user may load or remove. This
+specification's own reading is that these are two rules: a load by a query
+takes the first entity that the user may load, and a remove of one match
+takes the first that the user may remove, whether or not the user may load
+it. Here the list that a limit means is the first entities that pass the
+check, as many as the limit (`Listing.limited`). The count is how many pass
+(`Listing.count`), and the first match is the first that passes
+(`Listing.first`). The list that a limit means is a start of the whole list
+(`Listing.limited_prefix`). It has as many entities as the limit, or as the
+count where that is less (`Listing.length_limited`), and it is the whole
+list where the count is no more than the limit
+(`Listing.limited_of_count_le`). The first match is the one entity of the
+list that a limit of one means, where there is one
+(`Listing.first_eq_head?_limited`), and there is none exactly when the count
+is zero (`Listing.first_eq_none_iff`).
+
+**What the store may take.** The statement has the store count only where
+its condition is exact. This specification's own reading of that is as
+follows. Where the store makes the test of the condition that it is sent as
+this specification does, what the store gives is already the list exactly
+when that condition is exact for the check, among the entities that the
+application's query matches (`Store.read_eq_filter_iff_exactOn`). Both are
+needed. A store that keeps the contract may give more than its condition
+asks, and a condition that is exact does not then make its count right: the
+examples have such a store. The condition need be exact only among the
+entities that the query matches, and one that is exact of every entity is so
+among any (`Condition.Exact.exactOn`). Where what the store gives is already
+the list, the number of entities that it gives is the count
+(`Store.length_read_eq_count`). The statement speaks of a count alone. That
+the same holds of a limit and of the first match is this specification's own
+reading too, which plan.md section 6 proposes for a limit: the first
+entities that the store gives, as many as the limit, are the list that the
+limit means, and the first that it gives is the first match
+(`Store.take_read_eq_limited`, `Store.head?_read_eq_first`). A limit that a
+store takes is here the first of the entities that it gives for its
+condition. A limit that counts the entities that a store reads, before its
+own test, is another thing: what such a store gives is stated below, of a
+page (`Store.filter_read_page`). [The policy's
+condition](#the-policys-condition) and [Declared conditions and helper
+fields](#declared-conditions-and-helper-fields) say when the condition of a
+policy is exact, and what the store gives is then the list
+(`Policy.read_condition_eq_visible`,
+`Policy.read_declaredCondition_eq_visible`).
+
+A condition that is sound and not exact is another matter. What follows in
+this paragraph holds where the store keeps the contract, and the condition
+is of stored fields and is sound for the check among the entities that the
+application's query matches. The store gives at least as many entities as
+the count (`Store.count_le_length_read`). It gives more exactly when it
+gives an entity that the check refuses (`Store.count_lt_length_read_iff`),
+and as many exactly when what it gives is the list
+(`Store.length_read_eq_count_iff`). So a count that the store takes with
+such a condition is never too low. The first entities that the store gives,
+as many as the limit, each checked, are a start of the list that the limit
+means, and may be fewer than it has (`Store.filter_take_read_prefix`). Taken
+after the final check, the limit, the count and the first match are those of
+the list (`Store.limited_read`, `Store.count_read`, `Store.first_read`).
+
+**Reading on.** A **place** is a number of the entities that the
+application's query matches, in the order asked for: the entities before it
+have been dealt with. The end is the number of those entities, or any place
+past it. Where at least as many entities as the limit pass the check, among
+those before a place, the first of them, as many as the limit, are the list
+that the limit means (`Listing.limited_of_enough`). They are that list too
+where the place is the end, however few they are (`Listing.limited_of_end`).
+Where at least one entity passes among those before a place, the first that
+does is the first match (`Listing.first_eq_head?_page`). A count needs the
+end: the entities that pass before a place are no more in number than the
+count, and where the place is the end they are as many
+(`Listing.length_page_le_count`, `Listing.length_page_eq_count_of_end`).
+
+**A page** is the entities that pass the check, among those from one place
+to another (`Listing.page`). It is the next part of the list. A page, and
+the rest of the list from the place where it stops, are the rest of the list
+from the place where it starts, where it does not stop before it starts
+(`Listing.rest`, `Listing.page_append_rest`). Two pages that follow one
+another, neither of which stops before it starts, are one page
+(`Listing.page_append`), and a page that stops at the end is the rest of the
+list (`Listing.page_of_end`). Pages that are read in turn, from the first
+place to the end, none of which stops before it starts, are the list when
+they are joined, wherever each of them stops (`Listing.pages`,
+`Listing.flatten_pages`, `Listing.flatten_pages_of_end`). Each of these is
+of one list of entities. So nothing is said of entities that are written
+between one page and the next, and what a place then means is not stated.
+
+**A limit and a page.** Statement 69 gives a limit its meaning for a list
+from its start. That a limit is also the most entities that one page has is
+this specification's own reading. A page that has as many entities as a
+limit is the next entities of the list, as many as the limit
+(`Listing.page_of_filled`), and so are the first entities, as many as the
+limit, of a page that has more (`Listing.take_page_of_enough`). Where a page
+does not stop before it starts, those first entities are themselves a page,
+from the same place to some place that is no earlier than that one, and no
+later than the place where the longer page stops
+(`Listing.take_page_eq_page`). With the rest of the list from such a place
+they are the rest of the list from the place where the page starts
+(`Listing.page_append_rest`). With the rest of the list from the place where
+the longer page stops they need not be, and the examples lose an entity so.
+The theorem says that there is such a place, and not which it is. plan.md
+section 6 proposes that a cursor marks the last entity dealt with where a
+page fills first. That this is such a place is not stated.
+
+What the store gives of the entities between two places, each checked, is
+the page, where the store keeps the contract and the condition is of stored
+fields and is sound for the check among the entities that the application's
+query matches (`Store.filter_read_page`). A page of a list by key is not
+stated. The reads of a plan are stated of a whole list
+(`Keys.list_eq_some`), and whether such a list is refused does not turn on
+the entities (`Keys.list_eq_none_iff`). A place in each read of a plan, and
+how the pages of several reads are joined in one order, are not stated.
+
+By statements 17 and 51, on a store that reads by key each request reads
+within a budget, and a page may be short or empty without being the end.
+Here the place where a page stops is an argument. So nothing is said of a
+budget, and a page that does not stop before it starts is the next part of
+the list wherever it stops. Where the pages stop changes which entities each
+of them has. It does not change what they are together, where they are read
+in turn from the first place to the end and none stops before it starts
+(`Listing.flatten_pages_of_end`). Statement 51 has a list refused whose page
+spends a whole budget and cannot move its place on. No refusal is stated
+here. A page that stops where it starts, or before it, has no entity
+(`Listing.page_eq_nil_of_le`). Where each page moves the place on, and none
+stops past the number of the entities, there are no more pages than entities
+(`Listing.length_pages_le`). That a place is a number of entities, each
+dealt with, is this specification's own reading, which plan.md section 6
+proposes: statement 69 has a page go on from a cursor, and does not say what
+a cursor marks. A cursor is not stated, and neither is how one is sealed,
+which statement 72 rules.
+
+**A number of rows to skip** is refused by statement 69, and no skip is
+given a meaning here. In the examples, the row that is skipped in the store
+is one that the user may not load, so the list that is left still has its
+first entity. A place is itself a number of entities to pass over, and here
+any number may be given as one: nothing in the Lean tells a place from a
+number of rows to skip. By statement 69 a page goes on from a cursor, which
+statement 72 has sealed and tied to its request, and plan.md section 6
+proposes that a cursor marks a place. None of that is stated here.
+
+**A remove of every match.** By statement 70, a remove of every match is a
+read of the matches, a check of each as a remove, and a remove of each that
+passes. Here what it removes is the stored entities that the query matches
+and that pass the check of a remove (`Listing.removed`,
+`Listing.mem_removed_iff`). The others are left as they are: an entity is
+left exactly when it is stored, and the query does not match it or the check
+refuses it (`Listing.kept`, `Listing.mem_kept_iff`). What is removed and
+what is left are, together, the stored entities
+(`Listing.removed_append_kept_perm`). The statement has the caller not told
+of the matches that are left. What a reply holds is not stated here, so this
+specification's own reading states that of what is removed. It is the same
+from two lists of stored entities that are the same once the matches that
+the check refuses are taken out of each (`Listing.removed_congr_refused`),
+and so it is the same from a list without those matches
+(`Listing.removed_without_refused`). The remove is stated of the matches
+whole, with no page. The check of a match is a check of that entity alone,
+so it does not turn on which other matches are removed. Where the store
+keeps the contract, and the condition is of stored fields and is sound for
+the check of a remove among the stored entities that the query matches, the
+entities that the store gives of those, each checked as a remove, are what
+is removed (`Store.filter_read_eq_removed`).
+
+`SenecaAccess/LimitedExamples.lean` has five issues of `initech` in an
+order, with the guest's policy of `SenecaAccess/DeclaredExamples.lean`,
+which shows the second and the fourth. A limit of one means the second, a
+limit of two means both, and the count is two. With the declaration that
+says "exactly when", among the four issues of which it holds, the store
+takes the limit and the count. A store that gives every entity keeps the
+contract, and with the same condition, which is exact among the four, it
+gives four issues where the count is two. With the declaration that holds
+one way, the condition is sound for the five and is not exact: the store
+gives three, one of which the check refuses, so its count is three. A limit
+of two that the store takes gives two issues, the final check leaves one of
+them, and the list is one issue short. Read on from the first place, the
+reading has found one issue at the second place and two at the fourth. Three
+pages follow one another: the first has the second issue, the second deals
+with one issue that is refused and is empty without being the end, and the
+third stops at the end. Joined, they are the list. A page of two issues that
+is cut to a limit of one is the page that stops at the second place. With
+the rest of the list from there it is the list, and with the rest from the
+fourth place, where the reading stopped, the issue that was cut is lost.
+With the first row skipped in the store the list still has both issues,
+where the list after its first entity has one. A remove of every issue that
+has an assignee, by an actor who may remove an issue that is assigned to
+alice, removes two issues and leaves bob's, with the two that the query does
+not match. It removes the same two from a store that does not hold bob's
+issue. A remove of one match takes the first of the two, and that actor may
+load none of the five.
 
 ## What is proved
 
@@ -3687,6 +3902,16 @@ it is closed allows.
 | A clause with the pair of a helper fixes the helper field, where the clause asks for a value of the helper. Where a key can hold that value, an index whose partition key is the helper field, with no sort key, can serve the clause with the pair | `Helper.mem_fixed_add`, `Helper.canServe_add` |
 | **A list by key, with the pairs of the helpers.** Where the store keeps the contract, the name of each helper is a field name, each clause is of stored fields, every entity of the kind carries each required attribute and each helper, and the clauses are sound together for the check, a list that the store answers for the clauses, each with the pair of each helper, is the entities of the kind, each checked. So is such a list for the parts of the condition of a request in a context with the declarations, where the store keeps the contract, the policy of each actor can be defined, the configuration is well named, the condition of each declaration is of stored fields, the name of each helper is a field name, every entity of the kind carries each required attribute and each helper, each entity of the kind is an entity of the request of which each declaration holds, the system values say which chosen kinds the context gives, the facts about the request state no ownership field, and no scope that an actor is held in gives a kind the id `*` | `Helper.list_addAll_eq_some`, `Directory.list_declaredConditionIn_eq_some` |
 | Whether a declaration holds of an entity can be computed, whether a policy is covered with the declarations, and whether an entity carries a helper | the `Decidable` instances for `Declaration.Holds`, `Policy.CoveredWith` and `Helper.Carries` |
+| **The list that a limit means** is a start of the whole list, is among the entities in their order, and each of its entities passes the check. It has as many entities as the limit, or as the count where that is less, and is the whole list where the count is no more than the limit. Whatever relation states the order asked for, where the entities are in it, so is the list that a limit means | `Listing.limited_prefix`, `Listing.limited_sublist`, `Listing.mem_limited`, `Listing.length_limited`, `Listing.limited_of_count_le`, `Listing.pairwise_limited` |
+| The first match is the one entity of the list that a limit of one means, where there is one, and there is none exactly when the count is zero | `Listing.first_eq_head?_limited`, `Listing.first_eq_none_iff` |
+| **Where what the store gives is already the list, the store takes the limit, the count and the first match.** Its first entities, as many as the limit, are the list that the limit means, the number of entities that it gives is the count, and the first that it gives is the first match. A store that makes the test of the condition that it is sent as this specification does, each among the entities that the application's query matches, gives the list exactly when that condition is exact for the check among those entities | `Store.take_read_eq_limited`, `Store.length_read_eq_count`, `Store.head?_read_eq_first`, `Store.read_eq_filter_iff_exactOn` |
+| **A sound condition changes no limit, count or first match that is taken after the final check.** Where the store keeps the contract, and the condition is of stored fields and is sound for the check among the entities that the application's query matches, the list that a limit means, the count and the first match among what the store gives are those among the entities that the query matches | `Store.limited_read`, `Store.count_read`, `Store.first_read` |
+| Under the same conditions, the store gives at least as many entities as the count. It gives more exactly when it gives an entity that the check refuses, and as many exactly when what it gives is the list. Its first entities, as many as the limit, each checked, are a start of the list that the limit means | `Store.count_le_length_read`, `Store.count_lt_length_read_iff`, `Store.length_read_eq_count_iff`, `Store.filter_take_read_prefix` |
+| **Reading on until enough are found.** Where at least as many entities as the limit pass the check, among those before a place, the first of them, as many as the limit, are the list that the limit means. They are that list where the place is the end as well. Where at least one passes among those before a place, the first that does is the first match. The entities that pass before a place are no more in number than the count, and are as many where the place is the end | `Listing.limited_of_enough`, `Listing.limited_of_end`, `Listing.first_eq_head?_page`, `Listing.length_page_le_count`, `Listing.length_page_eq_count_of_end` |
+| **A page is the next part of the list.** A page, and the rest of the list from the place where it stops, are the rest of the list from the place where it starts, where it does not stop before it starts. A page is a start of the rest of the list from the place where it starts. Two pages that follow one another, neither of which stops before it starts, are one page. A page that stops at the end is the rest of the list, and a page that stops where it starts, or before it, has no entity. Where a page has at least as many entities as a limit, its first entities, as many as the limit, are the first entities of the rest of the list from the place where the page starts, and a page that has exactly as many is those entities. Where a page does not stop before it starts, its first entities, as many as a limit, are the page from the same place to some place that is no earlier than that one, and no later than the place where the page stops. The rest of the list from the first place is the list, and a page from the first place is the entities that pass the check among those before the place where it stops | `Listing.page_append_rest`, `Listing.page_prefix_rest`, `Listing.page_append`, `Listing.page_of_end`, `Listing.page_eq_nil_of_le`, `Listing.take_page_of_enough`, `Listing.page_of_filled`, `Listing.take_page_eq_page`, `Listing.rest_zero`, `Listing.page_zero` |
+| **Pages that are read in turn to the end are the list.** Where each place is no earlier than those before it, the pages, joined, are the page from the first place to the last. They are the list where they start at the first place and the last place is the end as well, wherever each of them stops. There are as many pages as places where a page stops. Where each place is past those before it, and no page stops past the number of the entities, there are no more pages than entities | `Listing.flatten_pages`, `Listing.flatten_pages_of_end`, `Listing.length_pages`, `Listing.length_pages_le` |
+| What the store gives of the entities between two places, each checked, is the page, where the store keeps the contract, and the condition is of stored fields and is sound for the check among the entities that the application's query matches | `Store.filter_read_page` |
+| **A remove of every match removes what passes, and leaves the others.** An entity is removed exactly when it is stored, the query matches it and it passes the check of a remove. It is left exactly when it is stored, and the query does not match it or the check refuses it. What is removed and what is left are, together, the stored entities. The same entities are removed from two lists of stored entities that are the same once the matches that the check refuses are taken out of each, and so from a list without those matches. Where the store keeps the contract, and the condition is of stored fields and is sound for the check of a remove among the stored entities that the query matches, the entities that the store gives of those, each checked as a remove, are what is removed | `Listing.mem_removed_iff`, `Listing.mem_kept_iff`, `Listing.removed_append_kept_perm`, `Listing.removed_congr_refused`, `Listing.removed_without_refused`, `Store.filter_read_eq_removed` |
 | Where the configuration names kinds, a policy is defined exactly when it can be defined and names no system value of a kind. Otherwise an error is given that is true, and some error is true exactly when the policy is not defined | `Policy.defineIn_eq_ok_iff`, `Policy.holds_of_defineIn`, `Policy.exists_holds_iff_not_defined` |
 | What an actor owns names no system value of a kind and can be defined, whatever is stored. An actor with no stored policy owns the policy that grants nothing. Whether a stored policy names such a value does not depend on the user | `Policy.namesNoKind_ownedByIn`, `Policy.definable_ownedByIn`, `Policy.ownedByIn_of_namesNoKind`, `Policy.ownedByIn_of_none`, `Policy.namesNoKind_nothing`, `StoredPolicy.namesNoKind_policy_congr` |
 | A policy that names no system value of a kind answers alike wherever the request is: for an entity, for a message, and for a request in a context. The policies that are built from stored policies do, whatever is stored | `Policy.allowsEntity_congr_placed`, `Policy.allowsMessage_congr_placed`, `Directory.allowsEntityIn_congr_placed`, `Directory.allowsMessageIn_congr_placed`, `Directory.allowsEntityIn_ownedByIn_congr_placed`, `Directory.allowsMessageIn_ownedByIn_congr_placed`, `gather_congr_acting` |
@@ -3866,12 +4091,12 @@ anything beyond Lean's three standard axioms: `propext`,
   conditions of stored fields, and of the store's reading of a filter. What
   an index holds, and which entities have the values of a key condition, are
   as this specification reads them. A table and its indexes are one state
-  here, so an index that trails its table is not stated. The order of a
-  list, a limit and a count are not stated. Neither is what a read costs: a
-  read by key gives every attribute of a partition key, and nothing bounds
-  how many entities it passes over. What is sent to a store is not always
-  the strongest condition that the store can test. A query in the store's
-  own language is not stated. Which attributes every entity of a kind is
+  here, so an index that trails its table is not stated. How an order is
+  asked for and applied is not stated. Neither is what a read costs: a read
+  by key gives every attribute of a partition key, and nothing bounds how
+  many entities it passes over. What is sent to a store is not always the
+  strongest condition that the store can test. A query in the store's own
+  language is not stated. Which attributes every entity of a kind is
   required to carry, and which values a key can hold, are arguments, and it
   is not stated that a save keeps them so. The lists are of entities as the
   rule reads them, and the rule tests no name. Parity with a check that
@@ -3898,7 +4123,18 @@ anything beyond Lean's three standard axioms: `propext`,
   every entity of the kind carries it is a hypothesis. How a save writes a
   helper, which names are kept for helpers, a helper that holds a list of
   values, and a helper for a pair that asks only that a field has a value
-  are not stated.
+  are not stated. A limit, a count, the first match and a page are stated of
+  entities that are given in the order asked for ([Limits, order and
+  counts](#limits-order-and-counts)), and a store that gives them in another
+  order is not stated. Where a page stops is an argument: a budget, a
+  cursor, what a reply holds, and the refusal of a number of rows to skip
+  are not stated, and nothing tells a place from a number of rows to skip.
+  The pages are of one list of entities, so entities that are written
+  between one page and the next are not stated. A page of a list by key is
+  not stated: the reads of a plan are stated of a whole list, and a place in
+  each read is not. A remove of every match is stated as what it removes and
+  what it leaves, of the matches whole: that the store then holds what is
+  left is not stated.
 - An actor whose id is the text `*` is no actor in a directory that is
   read from records (`Directory.ofRecords`). Each theorem on how such an
   actor fares in a directory is of a directory with no actor of that id
@@ -4148,6 +4384,9 @@ are written. So it can be defined where the two policies can
   In `SenecaAccess/DeclaredExamples.lean`, fifty-four of the sixty-eight
   examples are proved `by decide`, and five, which walk the memberships, `by
   decide +kernel`. The other nine apply a theorem.
+  In `SenecaAccess/LimitedExamples.lean`, thirty-two of the fifty-nine
+  examples are proved `by decide`. The other twenty-seven apply a theorem,
+  or hold by the definitions.
 - In an analysis under `SenecaAccess/Coverage/`, the proof that a policy
   can be defined is `by decide +kernel`, which has Lean's kernel run the
   same procedure. A large policy lists more keys than `decide` walks
@@ -4187,4 +4426,4 @@ the files that changed and the files that import them.
 
 - [Policies: merging permissions and excluding from them](https://claude.ai/code/session_01U3n7wWmvBRC9G4e2w16UvW)
 - [Patterns, queries and the found value taken from patrun's definition, and brought up to patrun 11.0.0. The coverage analyses. Escaping the star. Values that keep their type. Keys that say which source they read, and derived values. The build on GitHub Actions. Records left out, name errors, system values and lists. Every name checked, and policies refused when defined. The plain check and faster methods](https://claude.ai/code/session_01U3n7wVLqJHc2m1dh3Fqswp)
-- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)
+- [The check of a message that names no entity. Each key given once in a pattern, and two patterns as one. Stored policies, with the acting user's id left open. The prepared policy. Actors, the reach of a user and a kept copy of it. The operation context and the policies in force. The system values of a context, and the pinned policy. Bounds, the guard list and the system's own messages. Saves. What a check reads of an entity. A condition that the store is sent, and a store that reads by key. The policy's condition. An actor whose id is the text `*`. Declared conditions and helper fields. Limits, order and counts](https://claude.ai/code/session_01MCLq6RWnxzCE3gPhgjfDwp)

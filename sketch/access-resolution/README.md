@@ -70,7 +70,8 @@ policies in force, the pinned policy, bounds, and saves. Six rulings of
 2026-12-15 changed what those parts state, and the Lean has each of them:
 plan.md section 8 names them. The third, fourth, fifth and sixth steps are
 done too: what an answer depends on, the store with its conditions, the
-policy's condition, and declared conditions with helper fields.
+policy's condition, and declared conditions with helper fields. So is the
+seventh: limits, order and counts.
 
 ## The plan in short
 
