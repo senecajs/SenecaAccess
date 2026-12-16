@@ -156,22 +156,11 @@ theorem OneEach.of_subset {scope wider : Scope} (h : OneEach wider)
     h first (hsub first hfirst) second (hsub second hsecond) hkind
 
 /-- A pair that a lookup finds is a pair of the list. -/
-theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α] :
-    ∀ {list : List (α × β)} {key : α} {value : β}, list.lookup key = some value →
-      (key, value) ∈ list
-  | head :: tail, key, value, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i heq
-      have hhead : head = (key, value) := by
-        cases head with
-        | mk first second =>
-          simp only [beq_iff_eq] at heq
-          simp only [Option.some.injEq] at h
-          rw [heq, h]
-      rw [hhead]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some h)
+theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
+    {list : List (α × β)} {key : α} {value : β} (h : list.lookup key = some value) :
+    (key, value) ∈ list := by
+  obtain ⟨_, _, rfl, _⟩ := List.lookup_eq_some_iff.mp h
+  exact List.mem_append_right _ List.mem_cons_self
 
 /-- The pair that a context names for the kind `user`, where it names one:
 the first, should it name two. -/

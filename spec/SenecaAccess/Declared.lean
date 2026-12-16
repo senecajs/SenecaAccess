@@ -922,12 +922,8 @@ variable {token : Value}
 
 /-- The values that an entity has for some fields, in their order, where it
 has a value for each. -/
-def valuesOf (entity : Query) : List String → Option (List Value)
-  | [] => some []
-  | field :: rest =>
-    match entity (markField field), valuesOf entity rest with
-    | some value, some values => some (value :: values)
-    | _, _ => none
+def valuesOf (entity : Query) (fields : List String) : Option (List Value) :=
+  fields.mapM fun field => entity (markField field)
 
 /-- **The value of a helper for an entity**, as it is worked out from the
 entity's own fields. -/
@@ -955,12 +951,8 @@ def fixedFor (clause : Condition) (field : String) : Option Value :=
 
 /-- The values that a clause fixes for some fields, in their order, where
 it fixes a value for each. -/
-def asked (clause : Condition) : List String → Option (List Value)
-  | [] => some []
-  | field :: rest =>
-    match fixedFor clause field, asked clause rest with
-    | some value, some values => some (value :: values)
-    | _, _ => none
+def asked (clause : Condition) (fields : List String) : Option (List Value) :=
+  fields.mapM (fixedFor clause)
 
 /--
 **The value of a helper that a clause asks for**: the value that is worked
@@ -989,18 +981,11 @@ theorem valuesOf_of_asked (hholds : clause.Holds entity) {fields : List String}
   induction fields generalizing values with
   | nil => exact hasked
   | cons field rest ih =>
-    unfold asked at hasked
-    unfold valuesOf
-    cases hfixed : fixedFor clause field with
-    | none => simp only [hfixed] at hasked; cases hasked
-    | some value =>
-      cases hrest : asked clause rest with
-      | none => simp only [hfixed, hrest] at hasked; cases hasked
-      | some others =>
-        simp only [hfixed, hrest] at hasked
-        rw [Condition.holds_fixed hholds (field, value) (mem_fixed_of_fixedFor hfixed),
-          ih hrest]
-        exact hasked
+    simp only [asked, valuesOf, List.mapM_cons, Option.pure_def, Option.bind_eq_bind,
+      Option.bind_eq_some_iff, Option.some.injEq] at hasked ⊢
+    obtain ⟨value, hfixed, others, hrest, rfl⟩ := hasked
+    exact ⟨value, Condition.holds_fixed hholds (field, value) (mem_fixed_of_fixedFor hfixed),
+      others, ih hrest, rfl⟩
 
 /-- For an entity that satisfies a clause, the value that is worked out for
 a helper is the value of the helper that the clause asks for, where the

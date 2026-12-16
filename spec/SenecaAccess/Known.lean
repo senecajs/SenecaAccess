@@ -220,37 +220,12 @@ theorem ownField_of_recordOf {key : Key} {record : String} (h : recordOf key = s
     rw [recordOf_of_ownField hown] at h
     cases h
 
-/-- What a cut of a list gives: the elements that pass the test, as far as
-the first that fails it, and what follows from that one on. -/
-theorem span_loop_spec {α : Type} {test : α → Bool} :
-    ∀ (items done first rest : List α), List.span.loop test items done = (first, rest) →
-      ∃ passed, first = done.reverse ++ passed ∧ items = passed ++ rest ∧
-        (∀ item ∈ passed, test item = true) ∧
-        ∀ stop tail, rest = stop :: tail → test stop = false
-  | [], done, first, rest, h => by
-    simp only [List.span.loop] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    exact ⟨[], by simp, rfl, by simp, by simp⟩
-  | item :: more, done, first, rest, h => by
-    by_cases hitem : test item = true
-    · simp only [List.span.loop, hitem] at h
-      obtain ⟨passed, hfirst, hitems, hall, hstop⟩ :=
-        span_loop_spec more (item :: done) first rest h
-      refine ⟨item :: passed, ?_, ?_, ?_, hstop⟩
-      · rw [hfirst]
-        simp
-      · rw [hitems]
-        rfl
-      · intro other hmem
-        rcases List.mem_cons.mp hmem with rfl | hmem
-        · exact hitem
-        · exact hall other hmem
-    · simp only [List.span.loop, hitem] at h
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-      refine ⟨[], by simp, rfl, by simp, ?_⟩
-      intro stop tail hrest
-      cases hrest
-      simpa using hitem
+private theorem span_loop_eq {α : Type} (p : α → Bool) :
+    ∀ (l acc : List α), List.span.loop p l acc = (acc.reverse ++ l.takeWhile p, l.dropWhile p)
+  | [], _ => by simp [List.span.loop]
+  | a :: l, acc => by
+    unfold List.span.loop
+    cases hp : p a <;> simp [hp, span_loop_eq]
 
 /-- A list that is cut at its first `.` is what stands before that `.`,
 which has no `.`, and then what the cut leaves. What the cut leaves is
@@ -258,13 +233,17 @@ empty or begins with the `.`. -/
 theorem span_dot_spec {chars first rest : List Char}
     (h : chars.span (· != '.') = (first, rest)) :
     chars = first ++ rest ∧ '.' ∉ first ∧ ∀ stop tail, rest = stop :: tail → stop = '.' := by
-  unfold List.span at h
-  obtain ⟨passed, hfirst, hitems, hall, hstop⟩ := span_loop_spec chars [] first rest h
-  have hpassed : first = passed := by simpa using hfirst
-  subst hpassed
-  refine ⟨hitems, fun hmem => absurd (hall '.' hmem) (by decide), ?_⟩
-  intro stop tail hrest
-  simpa using hstop stop tail hrest
+  have hspan : chars.span (· != '.') = (chars.takeWhile (· != '.'), chars.dropWhile (· != '.')) := by
+    simpa [List.span] using span_loop_eq (· != '.') chars []
+  rw [hspan] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+  refine ⟨(List.takeWhile_append_dropWhile ..).symm, ?_, ?_⟩
+  · intro hmem
+    have hpass := List.all_eq_true.mp (List.all_takeWhile (p := (· != '.')) (l := chars)) '.' hmem
+    exact absurd hpass (by decide)
+  · intro stop tail hrest
+    have hnot := List.head_dropWhile_not (· != '.') (l := chars) (by simp [hrest])
+    simpa [hrest] using hnot
 
 /-- What stands before the first `.` of a list of characters has no `.`. -/
 theorem not_dot_mem_of_span {chars first rest : List Char}

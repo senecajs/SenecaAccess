@@ -323,17 +323,10 @@ theorem inForce_iff_of_names
       (hkinds scope hheld)).mpr hlies⟩
 
 /-- A lookup finds a value for a key that the list gives one. -/
-theorem lookup_isSome_of_mem : ∀ {list : List (String × Value)} {key : String} {value : Value},
-    (key, value) ∈ list → (list.lookup key).isSome
-  | head :: tail, key, value, hmem => by
-    rw [List.lookup_cons]
-    split
-    · rfl
-    · rename_i hne
-      rcases List.mem_cons.mp hmem with heq | htail
-      · rw [← heq] at hne
-        simp at hne
-      · exact lookup_isSome_of_mem htail
+theorem lookup_isSome_of_mem {list : List (String × Value)} {key : String} {value : Value}
+    (hmem : (key, value) ∈ list) : (list.lookup key).isSome := by
+  rw [Option.isSome_iff_ne_none, ne_eq, List.lookup_eq_none_iff]
+  exact fun h => by simpa using h (key, value) hmem
 
 /-- What the completed context gives, the context and the records give
 together. -/

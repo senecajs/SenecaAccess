@@ -416,20 +416,9 @@ def rest (check : Query → Bool) (start : Nat) (entities : List Query) : List Q
 those from the later place on. -/
 private theorem drop_eq_append (hle : start ≤ stop) :
     entities.drop start = (entities.take stop).drop start ++ entities.drop stop := by
-  induction entities generalizing start stop with
-  | nil => simp
-  | cons head tail ih =>
-    cases stop with
-    | zero =>
-      have hzero : start = 0 := Nat.le_zero.mp hle
-      subst hzero
-      rfl
-    | succ stop =>
-      cases start with
-      | zero =>
-        show head :: tail = head :: (tail.take stop ++ tail.drop stop)
-        rw [List.take_append_drop]
-      | succ start => exact ih (Nat.le_of_succ_le_succ hle)
+  have h : entities.drop stop = (entities.drop start).drop (stop - start) := by
+    rw [List.drop_drop, Nat.add_sub_of_le hle]
+  rw [List.drop_take, h, List.take_append_drop]
 
 /-- The rest of the list from the first place is the list. -/
 theorem rest_zero : rest check 0 entities = entities.filter check := rfl
