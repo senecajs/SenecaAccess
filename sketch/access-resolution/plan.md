@@ -299,7 +299,8 @@ and it has them: statements 55, 56, 58 and 63. Six are for its part on
 writes, and that part has the rule of each of them: statements 62, 64, 65,
 66, 67 and 68. Section 8 says under which conditions it proves what
 statements 62 and 68 say follows, and what it reads beyond the words of
-statements 65 and 66. Two are for step 7: statements 69 and 70.
+statements 65 and 66. Two are for step 7, which has them: statements 69
+and 70.
 
 55. **A message's own ids are compared with the context as it was sent.** A
     key of a message that names no entity, where the configuration names it
@@ -1087,8 +1088,9 @@ that is sound but not exact costs time and changes no answer.
   stated.
 - **Limits, order and counts.** Ruled (statement 69): the list that a limit
   means is the first entities, in the order asked for, that the actor may
-  load, and a count counts only those. Where the condition is exact, the
-  store applies the order, the limit and a count. Where it is not, the
+  load, and a count counts only those. By the same statement the store
+  counts only where its condition is exact. Proposed: where it is exact the
+  store applies the order and the limit as well. Where it is not, the
   implementation reads on until it has enough, and a count needs every
   entity checked. On a store that charges for every item read, the reading
   has a budget. A page is then the next part of that list and may be shorter
@@ -1105,7 +1107,18 @@ that is sound but not exact costs time and changes no answer.
   with no cursor, for a store that reads by key. Statement 51 rules that a
   read there may be filtered within the budget, and that the budget is set
   in the configuration. Statement 72 rules that the cursor is sealed, and
-  what it is tied to. What the cursor marks is proposed.
+  what it is tied to. What the cursor marks is proposed. The Lean states the
+  meanings, what the store may take, reading on, the page and the remove of
+  every match (`SenecaAccess/Limited.lean`, section 8 step 7). There a place
+  is a number of the entities that the query matches, each dealt with, and
+  the place where a page stops is an argument. Of what is proposed here for
+  a cursor the Lean has one part. Where a page is cut to a limit, its
+  entities are the page that stops at some place no later, and the reading
+  goes on from there with nothing lost (`Listing.take_page_eq_page`,
+  `Listing.page_append_rest`). The Lean says that there is such a place, and
+  not that the last entity dealt with is one. Where a budget is spent first
+  is not stated, as no budget is. So no budget, no cursor and no reply is
+  stated, and neither is a refusal.
 
 ### Errors
 
@@ -1610,7 +1623,53 @@ describes the Lean as it is.
    pattern, and how a save writes a helper are not stated.
 7. **Limits, order and counts.** The meaning of a limited list, the exact
    case, reading on until enough are found, and a page as the next part of
-   that list where the reading has a budget.
+   that list where the reading has a budget. The step is done
+   (`SenecaAccess/Limited.lean`). The list that a limit means, the count and
+   the first match are stated of any check of one entity, for entities that
+   are given in the order asked for (`Listing.limited`, `Listing.count`,
+   `Listing.first`). Where what the store gives is already the list, the
+   store takes the limit, the count and the first match
+   (`Store.take_read_eq_limited`, `Store.length_read_eq_count`,
+   `Store.head?_read_eq_first`). A store that makes the test as the
+   specification does gives the list exactly where the condition that it is
+   sent is exact for the check, among the entities that the query matches
+   (`Store.read_eq_filter_iff_exactOn`). Where the store keeps the contract,
+   and the condition is of stored fields and is sound for the check among
+   those entities, a count that the store takes is never too low, is too
+   high exactly where the store gives an entity that the check refuses, and
+   is right only where the store gives the list, and a limit that the store
+   takes gives a start of the limited list (`Store.count_le_length_read`,
+   `Store.count_lt_length_read_iff`, `Store.length_read_eq_count_iff`,
+   `Store.filter_take_read_prefix`). Under the same conditions each, taken
+   after the final check, is that of the list (`Store.limited_read`,
+   `Store.count_read`, `Store.first_read`). Reading on until enough pass
+   gives the limited list, and a count needs the end
+   (`Listing.limited_of_enough`, `Listing.length_page_eq_count_of_end`). A
+   page is the entities that pass among those from one place to another, and
+   a page that does not stop before it starts is the next part of the list
+   wherever it stops (`Listing.page`, `Listing.page_append_rest`). The
+   entities of such a page that is cut to a limit are the page that stops at
+   some place no later (`Listing.take_page_eq_page`). Pages that are read in
+   turn from the first place to the end, none of which stops before it
+   starts, are the list (`Listing.flatten_pages_of_end`). Where each page
+   moves the place on and none stops past the number of the entities, there
+   are no more pages than entities (`Listing.length_pages_le`). A remove of
+   every match is stated as what it removes and what it leaves, and what it
+   removes does not turn on the matches that the check refuses
+   (`Listing.removed`, `Listing.kept`, `Listing.removed_congr_refused`).
+   Examples show a store that keeps the contract and whose count is wrong
+   with an exact condition, a count that the store takes and that is too
+   high, a limit that the store takes and that comes up short, a page that
+   is empty and is not the end, a page that is cut to a limit, and a skip of
+   rows (`SenecaAccess/LimitedExamples.lean`). The step reads twelve points
+   beyond the words of the rulings. The specification's README says each
+   where it states it, and the description of the step's pull request lists
+   them. Among them: the order asked for is the order in which the entities
+   are given, a place is a number of the entities that the query matches, a
+   limit is also the most entities that one page has, and the place where a
+   page stops is an argument. A budget, a cursor, what a reply holds, what
+   tells a place from a number of rows to skip, the refusal of such a
+   number, and a page of a list by key are not stated.
 8. **Kept policies, memberships, entities and answers.** Each as "equal to a
    fresh read", with the theorem that follows. The order of writing and
    reading of loading.md section 5, with writes that do not overwrite

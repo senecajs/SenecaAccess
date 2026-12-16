@@ -24,6 +24,7 @@ import SenecaAccess.Condition
 import SenecaAccess.Keyed
 import SenecaAccess.Known
 import SenecaAccess.Declared
+import SenecaAccess.Limited
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -38,6 +39,7 @@ import SenecaAccess.ConditionExamples
 import SenecaAccess.KeyedExamples
 import SenecaAccess.KnownExamples
 import SenecaAccess.DeclaredExamples
+import SenecaAccess.LimitedExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -126,6 +128,9 @@ The modules, in reading order:
 * `SenecaAccess.Declared`: a condition that the application declares for a derived value,
   the policy's condition with such declarations, and a helper field with the pair that a
   clause gains from it.
+* `SenecaAccess.Limited`: the list that a limit means, a count and the first match, what a
+  store may take of them, reading on, a page as the next part of the list, and a remove of
+  every match.
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -154,6 +159,10 @@ The modules, in reading order:
 * `SenecaAccess.DeclaredExamples`: a declaration that holds one way, the same said "exactly
   when", a declaration that is wrong, an exclusion on a derived value, a request in a context,
   a helper field with an index of its own, and a helper under "not".
+* `SenecaAccess.LimitedExamples`: five issues in an order, with a limit, a count and the
+  first match, a store that takes them, a store that gives every entity, a condition that is
+  sound and not exact, pages, a page that is cut to a limit, a skip of rows, and a remove of
+  every match.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:

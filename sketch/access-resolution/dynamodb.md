@@ -682,8 +682,12 @@ not apply IAM, so this was not run.
   a policy can be tested against a store's indexes before it is used.
   Both are stated, for a whole list (`Keys.list_eq_some`,
   `Keys.plan_isSome_iff`, `SenecaAccess/Keyed.lean`). The next part of a
-  list waits for the step on limits, and an index that trails its table for
-  question 4.
+  list is stated of entities that are given in the order asked for
+  (`Listing.page_append_rest`, `SenecaAccess/Limited.lean`). A page of a
+  list by key is not stated: a place in each read of a plan, and how the
+  pages of several reads are joined in one order, are left out. An index
+  that trails its table is not stated: a table and its indexes are one state
+  in the Lean.
 
 ## 14. Questions this raises
 
