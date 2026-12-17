@@ -26,6 +26,11 @@ import SenecaAccess.Known
 import SenecaAccess.Declared
 import SenecaAccess.Limited
 import SenecaAccess.Kept
+import SenecaAccess.Normalize
+import SenecaAccess.Pushdown
+import SenecaAccess.SpecialFields
+import SenecaAccess.PagedPlan
+import SenecaAccess.FastPath
 import SenecaAccess.Expressiveness
 import SenecaAccess.EntityExamples
 import SenecaAccess.StoredExamples
@@ -43,6 +48,7 @@ import SenecaAccess.DeclaredExamples
 import SenecaAccess.LimitedExamples
 import SenecaAccess.KeptExamples
 import SenecaAccess.TrackerExamples
+import SenecaAccess.OptimisationExamples
 import SenecaAccess.Coverage.Basic
 import SenecaAccess.Coverage.Ecommerce
 import SenecaAccess.Coverage.Saas
@@ -138,6 +144,26 @@ The modules, in reading order:
   request reads, what is kept beside a fresh read, a version that is fixed once it is written, what
   a copy that is as new as a stamp holds, when copies that hold what their stamps count are a
   fresh read, and what an answer is kept under.
+* `SenecaAccess.Normalize`: condition normalisation (deduplication, contradiction folding,
+  subsumption, and `OR`-to-`oneOf` factoring) and polarity-aware SQL three-valued `NULL`
+  compilation (`SqlCondition.ofCondition`, `SqlStore.toStore`).
+* `SenecaAccess.Pushdown`: application query conjunction for index planning (`Condition.withQuery`,
+  `Keys.listWithQuery`), request-known and context-known bounds pushdown (`Directory.conditionBounded`,
+  zero-read short-circuiting, exact `COUNT`/`LIMIT`/`FIRST` under `Kinds.ContextFixesPlaces`),
+  and static column projection under bounds (`Directory.staticBoundedKeys`).
+* `SenecaAccess.SpecialFields`: save-side helper overwrite and `Keys.required` enforcement
+  (`Directory.toStoreWithHelpers`, `Directory.AllowsSaveWithHelpers`), exact/injective helpers
+  and `FlagHelper` for exclusions (`not`), `oneOf`, and `present`, denormalized multi-valued
+  ACL token fields (`TokenStore`, `entityScopeTokens`, `requestScopeTokens`), and cross-record
+  mirrored helper fields (`Mirror`, `Directory.mirroredConditionBounded`).
+* `SenecaAccess.PagedPlan`: k-way ordered merge with deduplication (`mergeMany`,
+  `mergeMany_readPlan`), entity ID deduplication (`dedupById`), multi-branch keyed-plan
+  pagination and early-stopping `LIMIT` (`readPlanPage`, `limitedPlan`, `pageLoop`), and
+  raw-item store lifting (`RawStore`).
+* `SenecaAccess.FastPath`: composite bounded cache key (`Directory.boundedEntityKey`),
+  prepared patrun-router bounded checks (`Directory.checkEntityBoundedPrepared`), and
+  switchable end-to-end fast-path pipelines (`Directory.fastVisibleBounded`,
+  `Directory.fastLimitedBounded`, `Directory.fastKeyedLimitedBounded`).
 * `SenecaAccess.Expressiveness`: what can be expressed, and where it stops.
 * `SenecaAccess.EntityExamples`: the engine applied to concrete entities, and to a message
   that names no entity.
@@ -178,6 +204,10 @@ The modules, in reading order:
 * `SenecaAccess.TrackerExamples`: an issue tracker and eleven requests of one user, each with
   what the plain check answers, and each list with its condition and what a store gives for
   it.
+* `SenecaAccess.OptimisationExamples`: concrete permission-model validations of condition
+  normalisation, SQL three-valued `NULL` compilation, app-query index planning, bounds pushdown,
+  save-side helper overwrite and `Keys.required`, exact/flag exclusion helpers, ACL token
+  indexes, cross-record mirrors, k-way merge and keyed paging, and the switchable fast path.
 
 The modules under `SenecaAccess.Coverage` try the rule on permission models
 from outside, and say how much of each it decides:
