@@ -4069,6 +4069,164 @@ is kept under alike get the same answer. Two that have the same value at
 each key which the policy names, and differ in whether a record was passed,
 get different answers.
 
+### Condition normalisation and SQL three-valued `NULL` compilation
+
+`SenecaAccess/Normalize.lean` states two layers that turn a derived
+`Condition` into a compact, database-executable query:
+
+- **Condition normalisation (`Condition.normalize`).** Flattens conjunctions
+  and disjunctions, deduplicates repeated literals, folds singleton `oneOf` to
+  `equals` and empty `oneOf` to `never`, drops redundant `present` tests when
+  an `equals` or `oneOf` on the same field is present, detects contradictions
+  (`f = v₁ ∧ f = v₂` for `v₁ ≠ v₂`, `c ∧ ¬c`, `f = v ∧ ¬present f`, and
+  `f = v ∧ f ∈ vs` with `v ∉ vs`) to fold directly to `Condition.never`,
+  drops strictly subsumed disjuncts, and factors `(common ∧ f = v₁) ∨ (common ∧ f = v₂)`
+  into `common ∧ f ∈ [v₁, v₂]`. Proved semantics-preserving and
+  `WellNamed`-preserving (`Condition.holds_normalize_iff`,
+  `Condition.WellNamed.normalize`, `Condition.SoundOn.normalize`,
+  `Condition.ExactOn.normalize`, `Store.filter_read_normalize`).
+- **SQL three-valued `NULL` compilation (`SqlCondition.ofCondition`,
+  `SqlStore.toStore`).** Models Kleene three-valued logic (`SqlVal`, `eval3`).
+  Proves that naive SQL `NOT (col = v)` drops entities where `col` is `NULL`
+  (`SqlCondition.not_holds_naive_not_of_none`). Polarity-aware compilation
+  emits explicit `IS NULL` guards (`col IS NULL OR col != v` and
+  `col IS NULL OR col NOT IN vs`), is always two-valued
+  (`SqlCondition.eval3_ofCondition`), agrees identically with
+  `Condition.Holds` (`SqlCondition.holds_ofCondition_iff`), and bridges any
+  `SqlStore` into `Store` with full abilities including `not := true`
+  (`SqlStore.keeps_toStore`, `SqlStore.test_toStore_eq_holds`,
+  `SqlStore.filter_read_toStore`), enabling exact SQL exclusion pushdown,
+  `COUNT`, and `LIMIT`.
+
+### Application query conjunction, bounds pushdown, and static projection
+
+`SenecaAccess/Pushdown.lean` closes three pushdown gaps for real queries:
+
+- **Application query conjunction (`Condition.withQuery`,
+  `Keys.listWithQuery`).** Conjoins the application's own query with the
+  access condition simplified under the query's fixed equalities and
+  normalized (`Condition.holds_withQuery_iff`, `Store.filter_read_withQuery`).
+  For keyed stores, `Keys.listWithQuery_eq_some`,
+  `Directory.listIn_withQuery_eq_some`, and
+  `Directory.listBounded_withQuery_eq_some` prove that a partition key fixed
+  by the application query (such as `assignee_id = u0` in a cross-org query)
+  can serve an index plan even when the access condition alone fixes none.
+- **Request-known and context-known bounds pushdown
+  (`Directory.requestBounds`, `Directory.conditionBounded`,
+  `Directory.sufficientBounded`).** Collects the bounds already known from
+  the request and context (`Directory.contextPlaces`, acting user bound,
+  staff bound, and pinned-and-merged credential bound) and conjoins their
+  conditions with the guarded pinned reach policy. Proved sound
+  (`Directory.holds_conditionBounded_of_allowsEntityBounded`,
+  `Directory.visibleBounded_read_conditionBounded`), zero-read
+  short-circuiting when `conditionBounded = .never` (e.g., a frozen project or
+  refusing user bound: `Directory.visibleBounded_eq_nil_of_conditionBounded_never`),
+  and exact for store-side `COUNT`, `LIMIT`, and `FIRST` when
+  `Kinds.ContextFixesPlaces` holds and the reach and request bounds are
+  covered (`Directory.allowsEntityBounded_iff_holds_conditionBounded`,
+  `Directory.read_conditionBounded_eq_visibleBounded`,
+  `Directory.length_read_conditionBounded_eq_count`,
+  `Directory.take_read_conditionBounded_eq_limited`,
+  `Directory.head?_read_conditionBounded_eq_first`).
+- **Static column projection under bounds (`Directory.staticBoundedKeys`).**
+  Computes the full projected column set up front before querying the store
+  (`Directory.visibleBounded_onlyKeys_context`,
+  `Directory.visibleBounded_onlyKeys_of_superset`).
+
+### Special-purpose entity fields for store selection
+
+`SenecaAccess/SpecialFields.lean` states and proves four entity-field
+mechanisms:
+
+- **Save-side enforcement of `Helper` fields and `Keys.required`
+  (`Helper.write`, `Helper.writeAll`, `Directory.toStoreWithHelpers`,
+  `Directory.AllowsSaveWithHelpers`).** On every save, the plugin
+  deterministically computes and overwrites each helper field from the
+  entity's own fields, ignoring any client-sent value in that field
+  (`Helper.write_ignores_client`). Under `Helper.Independent` and
+  `Helper.DisjointFromSave`, every allowed save establishes `Helper.Exact`
+  (hence `Helper.Carries`) and `Keys.Carries` while preserving `Complete`,
+  `NamedFromAbove`, `SameEntityOf`, and `¬ StarRecord`
+  (`Directory.AllowsSaveWithHelpers.exact_helpers`,
+  `Directory.AllowsSaveWithHelpers.carries_keys`).
+- **Exact and injective helpers for exclusions (`not`), `oneOf`, and
+  `present` (`Helper.Exact`, `Helper.Injective`, `FlagHelper`).** Proves
+  exact equivalence under `Condition.not`, `Condition.oneOf`, and (when
+  total) `Condition.present` (`Helper.holds_not_equals_iff_exact`,
+  `Helper.holds_oneOf_iff_exact`, `Helper.holds_present_iff_total`).
+  `FlagHelper` materializes an arbitrary predicate (such as an exclusion
+  `¬(confidential = true)`) into a stored equality column, proved exact and
+  directly partition-key indexable (`FlagHelper.carries_write`,
+  `FlagHelper.holds_rewrite_iff`, `FlagHelper.canServe_rewrite`).
+- **Denormalized multi-valued access / ACL token fields (`TokenStore`,
+  `entityScopeTokens`, `requestScopeTokens`).** Models Postgres GIN array
+  overlap, MongoDB multikey `$in`, or an inverted ACL token index. Each
+  entity stores `O(#ownership fields) + 1` scope tokens, and a request
+  queries only the scope tokens of reach actors whose policy condition does
+  not normalize to `never`. Proved sound for `visibleIn` and `visibleBounded`
+  (`TokenStore.filter_readTokens`,
+  `Directory.visibleIn_readTokens_scopeTokens`,
+  `Directory.visibleBounded_readTokens_scopeTokens`) and exact when the token
+  scheme is exact (`TokenStore.readTokens_eq_filter_of_exact`).
+- **Cross-record mirrored helper fields (`Mirror`, `Mirror.Synced`,
+  `Policy.mirroredCondition`, `Directory.mirroredConditionBounded`).** Copies
+  a parent record attribute such as `@project.archived` onto a stored child
+  field. When `Mirror.Synced` holds (matching value and parent record
+  passed), both grants and exclusions on `@record.sourceField` push directly
+  into the child store query (`Policy.holds_mirroredCondition_of_allowsEntity`,
+  `Policy.allowsEntity_iff_holds_mirroredCondition`,
+  `Directory.visibleBounded_read_mirroredConditionBounded`), with freshness
+  linked to `Kept.History` (`Mirror.synced_of_history_unchanged`).
+
+### K-way ordered merge, keyed-plan pagination, and raw-item stores
+
+`SenecaAccess/PagedPlan.lean` closes multi-branch execution and paging:
+
+- **K-way ordered merge and deduplication (`StrictRank`, `mergeTwo`,
+  `mergeMany`, `dedupById`).** Merges `k` sorted branch streams in global
+  order while dropping cross-branch duplicates, proved identically equal to
+  `Store.readPlan` (`mergeMany_readPlan`, `dedupById_mergeMany_readPlan`).
+- **Multi-branch keyed-plan pagination and early-stopping `LIMIT`
+  (`readPlanPage`, `planPages`, `takePassing`, `limitedPlan`, `pageLoop`).**
+  Proves keyed-plan page equality with `Listing.page` (`filter_readPlanPage`),
+  full-list reconstruction (`flatten_planPages_of_end`), early-stopping
+  streaming `LIMIT` (`limitedPlan_eq_limited`), and adaptive page-loop
+  `LIMIT` (`pageLoop_eq_limited`).
+- **Raw-item store lifting (`RawStore`).** Lifts sound and exact pushdown,
+  `COUNT`, `LIMIT`, and `Directory.visibleBounded` directly to raw store items
+  (`RawStore.filter_read`, `RawStore.map_read_eq_filter_of_exact`,
+  `RawStore.visibleBounded_read_conditionBounded`).
+
+### End-to-end switchable fast path and composite cache key
+
+`SenecaAccess/FastPath.lean` composes all of the above with `Kept.lean` and
+`Prepared.lean`:
+
+- **Composite bounded cache key (`Directory.boundedEntityKey`,
+  `Directory.allowsEntityBounded_congr_boundedEntityKey`).** Captures guard
+  hit, ownership values, policy-in-force `entityKey`, and every bound's
+  `entityKey`.
+- **Prepared Patrun-router bounded checks (`Policy.checkPrepared`,
+  `Directory.checkEntityBoundedPrepared`,
+  `Directory.checkEntityBoundedPreparedStatic`).** Replaces linear pattern
+  scans with `Policy.grantRouter` lookups (`Policy.checkPrepared_eq_decide`,
+  `Directory.checkEntityBoundedPrepared_eq_decide`,
+  `Directory.checkEntityBoundedPreparedStatic_eq_decide`).
+- **Switchable master pipelines (`Directory.fastVisibleBounded`,
+  `Directory.fastLimitedBounded`, `Directory.fastKeyedLimitedBounded`).**
+  Controlled by `useFastPath : Bool` (`false` runs the plain reference check;
+  `true` runs kept copies + mirrors + declarations + bounds pushdown + app
+  query + normalization + zero-read short-circuit + store/keyed k-way merge +
+  prepared router post-check), proved identical to the plain check for both
+  switch values (`Directory.fastVisibleBounded_eq_visibleBounded`,
+  `Directory.fastLimitedBounded_eq_limited`,
+  `Directory.fastKeyedLimitedBounded_eq_limited`).
+
+`SenecaAccess/OptimisationExamples.lean` validates all ten optimisation
+scenarios side-by-side against the plain permission check, including
+counterexamples for naive SQL `NOT`, missing `Keys.required`, and stale
+cross-record mirrors.
+
 ## A worked example: an issue tracker
 
 `SenecaAccess/TrackerExamples.lean` takes one application through the
@@ -4527,6 +4685,16 @@ answers without the store is not worked:
 | A policy cannot tell apart values it does not write | `Policy.allows_congr_unwritten`                  |
 | Two facts cannot be related                   | `Policy.no_policy_relates_two_keys`                    |
 | The text `*` cannot be asked for              | `Policy.no_policy_asks_for_star_text`                  |
+| Condition normalisation preserves `Holds`, `WellNamed`, soundness, exactness, and store reads | `Condition.holds_normalize_iff`, `Condition.WellNamed.normalize`, `Condition.SoundOn.normalize`, `Condition.ExactOn.normalize`, `Store.filter_read_normalize` |
+| Naive SQL `NOT (col = v)` drops missing fields; polarity-aware compilation with `IS NULL` guards is two-valued, exact, and keeps `Store.Keeps` with `not := true` | `SqlCondition.not_holds_naive_not_of_none`, `SqlCondition.eval3_ofCondition`, `SqlCondition.holds_ofCondition_iff`, `SqlStore.keeps_toStore`, `SqlStore.test_toStore_eq_holds` |
+| Conjoining the application query with the access condition preserves lists and enables keyed index plans driven by query keys | `Condition.holds_withQuery_iff`, `Store.filter_read_withQuery`, `Keys.listWithQuery_eq_some`, `Directory.listIn_withQuery_eq_some`, `Directory.listBounded_withQuery_eq_some` |
+| Request-known and context-known bounds push down soundly, short-circuit to `[]` with zero reads on `Condition.never`, give exact `COUNT`/`LIMIT`/`FIRST` under `Kinds.ContextFixesPlaces`, and determine static column projections up front | `Directory.holds_conditionBounded_of_allowsEntityBounded`, `Directory.visibleBounded_eq_nil_of_conditionBounded_never`, `Directory.visibleBounded_read_conditionBounded`, `Directory.allowsEntityBounded_iff_holds_conditionBounded`, `Directory.read_conditionBounded_eq_visibleBounded`, `Directory.visibleBounded_onlyKeys_context` |
+| Deterministic save-side helper writes ignore client-spoofed values, establish `Helper.Exact`/`Carries`, enforce `Keys.required`, and preserve save invariants | `Helper.write_ignores_client`, `Helper.exact_writeAll`, `Directory.complete_writeAll_iff`, `Directory.AllowsSaveWithHelpers.exact_helpers`, `Directory.AllowsSaveWithHelpers.carries_keys` |
+| Exact injective helpers rewrite `not`, `oneOf`, and total `present` identically; `FlagHelper` makes exclusions partition-key-servable | `Helper.holds_not_equals_iff_exact`, `Helper.holds_oneOf_iff_exact`, `Helper.holds_present_iff_total`, `FlagHelper.carries_write`, `FlagHelper.holds_rewrite_iff`, `FlagHelper.canServe_rewrite` |
+| Denormalized multi-valued scope token fields (`TokenStore`) soundly narrow `visibleIn` and `visibleBounded` while pruning irrelevant reach actors | `TokenStore.filter_readTokens`, `TokenStore.readTokens_eq_filter_of_exact`, `Directory.visibleIn_readTokens_scopeTokens`, `Directory.visibleBounded_readTokens_scopeTokens` |
+| Synced cross-record `Mirror` fields push both grants and exclusions on `@record.sourceField` into child store queries and compose with `Kept.History` | `Mirror.synced_of_history_unchanged`, `Policy.holds_mirroredCondition_of_allowsEntity`, `Policy.allowsEntity_iff_holds_mirroredCondition`, `Directory.visibleBounded_read_mirroredConditionBounded` |
+| K-way ordered merge with deduplication equals `Store.readPlan`; keyed-plan pages, early-stopping `limitedPlan`, `pageLoop`, and `RawStore` match the plain reference list | `mergeMany_readPlan`, `dedupById_mergeMany_readPlan`, `filter_readPlanPage`, `flatten_planPages_of_end`, `limitedPlan_eq_limited`, `pageLoop_eq_limited`, `RawStore.filter_read`, `RawStore.visibleBounded_read_conditionBounded` |
+| Composite bounded cache keys, prepared patrun-router bounded checks, and switchable end-to-end fast paths agree identically with the plain reference check | `Directory.allowsEntityBounded_congr_boundedEntityKey`, `Directory.checkEntityBoundedPrepared_eq_decide`, `Directory.fastVisibleBounded_eq_visibleBounded`, `Directory.fastLimitedBounded_eq_limited`, `Directory.fastKeyedLimitedBounded_eq_limited` |
 
 Every theorem is proved in full. There is no `sorry`. The worked examples
 are proofs as well.
