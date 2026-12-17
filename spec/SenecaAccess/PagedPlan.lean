@@ -61,27 +61,37 @@ theorem StrictRank.sublist {rank : Query → Nat} {sub sup : List Query}
     (h : StrictRank rank sup) (hsub : sub.Sublist sup) : StrictRank rank sub :=
   List.Pairwise.sublist hsub h
 
+private def mergeCons (rank : Query → Nat) (a : Query) (as : List Query)
+    (mergeTail : List Query → List Query) : List Query → List Query
+  | [] => a :: as
+  | b :: bs =>
+    if rank a < rank b then a :: mergeTail (b :: bs)
+    else if rank b < rank a then b :: mergeCons rank a as mergeTail bs
+    else a :: mergeTail bs
+
 /--
 **Two-way ordered merge with deduplication**: merges two streams sorted by
 `rank`, keeping a single copy whenever both heads have the same `rank`.
 -/
 def mergeTwo (rank : Query → Nat) : List Query → List Query → List Query
   | [], bs => bs
-  | as, [] => as
-  | a :: as, b :: bs =>
-    if rank a < rank b then a :: mergeTwo rank as (b :: bs)
-    else if rank b < rank a then b :: mergeTwo rank (a :: as) bs
-    else a :: mergeTwo rank as bs
+  | a :: as, bs => mergeCons rank a as (mergeTwo rank as) bs
 
 /-- Merging with an empty stream on the left is the right stream. -/
 theorem mergeTwo_nil_left {rank : Query → Nat} (bs : List Query) :
-    mergeTwo rank [] bs = bs := by
-  cases bs <;> simp [mergeTwo]
+    mergeTwo rank [] bs = bs := rfl
 
 /-- Merging with an empty stream on the right is the left stream. -/
 theorem mergeTwo_nil_right {rank : Query → Nat} (as : List Query) :
     mergeTwo rank as [] = as := by
-  cases as <;> simp [mergeTwo]
+  cases as <;> rfl
+
+/-- Unfolding equation for two non-empty streams. -/
+theorem mergeTwo_cons_cons {rank : Query → Nat} (a b : Query) (as bs : List Query) :
+    mergeTwo rank (a :: as) (b :: bs) =
+      if rank a < rank b then a :: mergeTwo rank as (b :: bs)
+      else if rank b < rank a then b :: mergeTwo rank (a :: as) bs
+      else a :: mergeTwo rank as bs := rfl
 
 /--
 **Core two-way merge theorem**: on any list with `StrictRank rank entities`,
@@ -93,7 +103,7 @@ theorem mergeTwo_filter {rank : Query → Nat} {entities : List Query}
     mergeTwo rank (entities.filter p) (entities.filter q) =
       entities.filter (fun e => p e || q e) := by
   induction entities with
-  | nil => simp [mergeTwo]
+  | nil => rfl
   | cons e rest ih =>
     obtain ⟨hlt, hrest⟩ := List.pairwise_cons.mp hrank
     have hih := ih hrest
@@ -110,7 +120,8 @@ theorem mergeTwo_filter {rank : Query → Nat} {entities : List Query}
         have haMem : a ∈ rest := (List.mem_filter.mp (hfp ▸ List.mem_cons_self)).1
         have hlt_ea : rank e < rank a := hlt a haMem
         have hnot_ae : ¬ rank a < rank e := Nat.not_lt.mpr (Nat.le_of_lt hlt_ea)
-        simp only [mergeTwo, hnot_ae, hlt_ea, ↓reduceIte]
+        rw [mergeTwo_cons_cons]
+        simp only [hnot_ae, hlt_ea, ↓reduceIte]
         rw [← hfp, hih]
     · simp only [Bool.true_or, Bool.false_eq_true, ↓reduceIte]
       cases hfq : rest.filter q with
@@ -121,10 +132,12 @@ theorem mergeTwo_filter {rank : Query → Nat} {entities : List Query}
       | cons b bs =>
         have hbMem : b ∈ rest := (List.mem_filter.mp (hfq ▸ List.mem_cons_self)).1
         have hlt_eb : rank e < rank b := hlt b hbMem
-        simp only [mergeTwo, hlt_eb, ↓reduceIte]
+        rw [mergeTwo_cons_cons]
+        simp only [hlt_eb, ↓reduceIte]
         rw [← hfq, hih]
     · simp only [Bool.true_or, ↓reduceIte]
-      simp only [mergeTwo, Nat.lt_irrefl, ↓reduceIte]
+      rw [mergeTwo_cons_cons]
+      simp only [Nat.lt_irrefl, ↓reduceIte]
       rw [hih]
 
 /--
