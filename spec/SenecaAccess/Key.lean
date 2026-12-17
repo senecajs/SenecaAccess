@@ -65,15 +65,16 @@ def markByte (key : Key) : UInt8 :=
   key.toUTF8[0]?.getD 0
 
 /--
-**The source of a key** is given by its mark, which is its first byte: `@`
-is 64, `%` is 37 and `$` is 36. A key that begins with anything else is a
-message key, and so is the empty key.
+**The source of a key** is given by its mark, its leading character: `@` for
+stored facts, `%` for derived values, and `$` for system values. A key that
+begins with anything else is a message key, and so is the empty key.
 -/
 def sourceOf (key : Key) : Source :=
-  if markByte key == 64 then .stored
-  else if markByte key == 37 then .derived
-  else if markByte key == 36 then .system
-  else .message
+  match key.toList with
+  | '@' :: _ => .stored
+  | '%' :: _ => .derived
+  | '$' :: _ => .system
+  | _ => .message
 
 /-! ## The grammar -/
 
@@ -115,10 +116,51 @@ none, then a name.
 -/
 def isAccessKey (key : Key) : Bool :=
   match key.toList with
-  | '@' :: name => isNameChars name
-  | '%' :: name => isNameChars name
-  | '$' :: name => isNameChars name
-  | name => isNameChars name
+  | '@' :: name | '%' :: name | '$' :: name | name => isNameChars name
+
+/--
+**The structured form of a key of an access pattern.** Every key parses into
+one of five forms (`parseKey`) and renders back to itself (`renderKey_parseKey`).
+-/
+inductive ParsedKey where
+  /-- A key of the Seneca message (no leading mark). -/
+  | message (name : String)
+  /-- `@field`: a field of the entity that is checked. -/
+  | field (field : String)
+  /-- `@record.field`: a field of a named record (or `@record.` when `field = ""`). -/
+  | recordField (record field : String)
+  /-- `%name`: a value derived by the calling code. -/
+  | derived (name : String)
+  /-- `$name`: a system value filled by the core. -/
+  | system (name : String)
+  deriving DecidableEq, Repr
+
+/-- The source that a parsed key reads from. -/
+def ParsedKey.source : ParsedKey → Source
+  | .message _ => .message
+  | .field _ | .recordField _ _ => .stored
+  | .derived _ => .derived
+  | .system _ => .system
+
+/-- Parse any key into its structured `ParsedKey` form. -/
+def parseKey (key : Key) : ParsedKey :=
+  match key.toList with
+  | '@' :: rest =>
+    match rest.span (· != '.') with
+    | (field, []) => .field (String.ofList field)
+    | (record, _ :: field) => .recordField (String.ofList record) (String.ofList field)
+  | '%' :: rest => .derived (String.ofList rest)
+  | '$' :: rest => .system (String.ofList rest)
+  | _ => .message key
+
+/-- Parsing a key preserves its source. -/
+theorem source_parseKey (key : Key) : (parseKey key).source = sourceOf key := by
+  unfold parseKey sourceOf
+  split
+  · split <;> rfl
+  · rfl
+  · rfl
+  · rfl
 
 /--
 A stored key in one of its two forms: `@field`, for a field of the entity
@@ -126,11 +168,9 @@ that is checked, or `@record.field`, for a field of a named record. The
 record's name and the field's are each a field name.
 -/
 def isStoredKey (key : Key) : Bool :=
-  match key.toList with
-  | '@' :: rest =>
-    match rest.span (· != '.') with
-    | (field, []) => isFieldChars field
-    | (record, _ :: field) => isFieldChars record && isFieldChars field
+  match parseKey key with
+  | .field field => isFieldName field
+  | .recordField record field => isFieldName record && isFieldName field
   | _ => false
 
 /--
@@ -167,6 +207,14 @@ def markDerived (name : String) : Key := "%" ++ name
 /-- The key of a system value: `$` and its name. -/
 def markSystem (name : String) : Key := "$" ++ name
 
+/-- Render a `ParsedKey` back into a `Key`. -/
+def renderKey : ParsedKey → Key
+  | .message name => name
+  | .field field => markField field
+  | .recordField record field => markRecordField record field
+  | .derived name => markDerived name
+  | .system name => markSystem name
+
 /--
 **The key that says a record was passed**: `@`, the record's name and `.`,
 with no field after it. The core writes it for each record that is passed
@@ -185,41 +233,8 @@ theorem markByte_append_of_pos {mark rest : String} (hpos : 0 < mark.toUTF8.size
     simp only [String.toUTF8] at hpos
     omega
   rw [getElem?_pos _ 0 hsize, getElem?_pos _ 0 hpos]
-  simp only [String.toUTF8, String.toByteArray_append]
-  simp only [Option.getD_some]
+  simp only [String.toUTF8, String.toByteArray_append, Option.getD_some]
   exact ByteArray.getElem_append_left hpos
-
-/--
-**A field is read as a stored fact**, whatever its name is. No name the
-calling code passes for a field gives a key of another source.
--/
-theorem sourceOf_markField (field : String) : sourceOf (markField field) = .stored := by
-  unfold sourceOf markField
-  rw [markByte_append_of_pos (by decide)]
-  decide
-
-/-- **A field of a named record is read as a stored fact**, whatever the names are. -/
-theorem sourceOf_markRecordField (record field : String) :
-    sourceOf (markRecordField record field) = .stored := by
-  unfold sourceOf markRecordField
-  rw [String.append_assoc, String.append_assoc, markByte_append_of_pos (by decide)]
-  decide
-
-/-- **A derived value is read as a derived value**, whatever its name is. -/
-theorem sourceOf_markDerived (name : String) : sourceOf (markDerived name) = .derived := by
-  unfold sourceOf markDerived
-  rw [markByte_append_of_pos (by decide)]
-  decide
-
-/-- **A system value is read as a system value**, whatever its name is. -/
-theorem sourceOf_markSystem (name : String) : sourceOf (markSystem name) = .system := by
-  unfold sourceOf markSystem
-  rw [markByte_append_of_pos (by decide)]
-  decide
-
-/-- The key that says a record was passed is read as a stored fact. -/
-theorem sourceOf_markRecord (record : String) : sourceOf (markRecord record) = .stored :=
-  sourceOf_markRecordField record ""
 
 /-- The characters of a field's key. -/
 theorem toList_markField (field : String) : (markField field).toList = '@' :: field.toList := by
@@ -242,6 +257,30 @@ theorem toList_markSystem (name : String) : (markSystem name).toList = '$' :: na
 theorem toList_markRecord (record : String) :
     (markRecord record).toList = '@' :: (record.toList ++ ['.']) := by
   rw [markRecord, toList_markRecordField, String.toList_empty]
+
+/--
+**A field is read as a stored fact**, whatever its name is. No name the
+calling code passes for a field gives a key of another source.
+-/
+theorem sourceOf_markField (field : String) : sourceOf (markField field) = .stored := by
+  simp [sourceOf, toList_markField]
+
+/-- **A field of a named record is read as a stored fact**, whatever the names are. -/
+theorem sourceOf_markRecordField (record field : String) :
+    sourceOf (markRecordField record field) = .stored := by
+  simp [sourceOf, toList_markRecordField]
+
+/-- **A derived value is read as a derived value**, whatever its name is. -/
+theorem sourceOf_markDerived (name : String) : sourceOf (markDerived name) = .derived := by
+  simp [sourceOf, toList_markDerived]
+
+/-- **A system value is read as a system value**, whatever its name is. -/
+theorem sourceOf_markSystem (name : String) : sourceOf (markSystem name) = .system := by
+  simp [sourceOf, toList_markSystem]
+
+/-- The key that says a record was passed is read as a stored fact. -/
+theorem sourceOf_markRecord (record : String) : sourceOf (markRecord record) = .stored :=
+  sourceOf_markRecordField record ""
 
 /-- Two system values never share a key. -/
 theorem markSystem_inj {name other : String} (h : markSystem name = markSystem other) :
@@ -383,52 +422,98 @@ was passed is not a key that a policy may name, so no well formed policy
 tests it.
 -/
 
-/-- Cutting a list where every element passes the test leaves it whole. -/
-theorem span_loop_of_all {α : Type} {test : α → Bool} :
-    ∀ (items done : List α), (∀ item ∈ items, test item = true) →
-      List.span.loop test items done = (done.reverse ++ items, [])
-  | [], done, _ => by simp [List.span.loop]
-  | item :: rest, done, hall => by
-    have hitem : test item = true := hall item List.mem_cons_self
-    have hrest := span_loop_of_all rest (item :: done)
-      (fun other hmem => hall other (List.mem_cons_of_mem _ hmem))
-    simp only [List.span.loop, hitem, hrest, List.reverse_cons, List.append_assoc,
-      List.singleton_append]
+private theorem span_loop_eq {α : Type} (p : α → Bool) :
+    ∀ (l acc : List α), List.span.loop p l acc = (acc.reverse ++ l.takeWhile p, l.dropWhile p)
+  | [], _ => by simp [List.span.loop]
+  | a :: l, acc => by
+    unfold List.span.loop
+    cases hp : p a <;> simp [hp, span_loop_eq]
 
-/-- Cutting at the first element that fails the test. -/
-theorem span_loop_append {α : Type} {test : α → Bool} {stop : α} {after : List α}
-    (hstop : test stop = false) :
-    ∀ (items done : List α), (∀ item ∈ items, test item = true) →
-      List.span.loop test (items ++ stop :: after) done = (done.reverse ++ items, stop :: after)
-  | [], done, _ => by simp [List.span.loop, hstop]
-  | item :: rest, done, hall => by
-    have hitem : test item = true := hall item List.mem_cons_self
-    have hrest := span_loop_append (after := after) hstop rest (item :: done)
-      (fun other hmem => hall other (List.mem_cons_of_mem _ hmem))
-    simp only [List.cons_append, List.span.loop, hitem, hrest, List.reverse_cons,
-      List.append_assoc, List.nil_append]
+/-- A list that is cut at its first `.` is what stands before that `.`,
+which has no `.`, and then what the cut leaves. What the cut leaves is
+empty or begins with the `.`. -/
+theorem span_dot_spec {chars first rest : List Char}
+    (h : chars.span (· != '.') = (first, rest)) :
+    chars = first ++ rest ∧ '.' ∉ first ∧ ∀ stop tail, rest = stop :: tail → stop = '.' := by
+  have hspan : chars.span (· != '.') = (chars.takeWhile (· != '.'), chars.dropWhile (· != '.')) := by
+    simpa [List.span] using span_loop_eq (· != '.') chars []
+  rw [hspan] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+  refine ⟨(List.takeWhile_append_dropWhile ..).symm, ?_, ?_⟩
+  · intro hmem
+    have hpass := List.all_eq_true.mp (List.all_takeWhile (p := (· != '.')) (l := chars)) '.' hmem
+    exact absurd hpass (by decide)
+  · intro stop tail hrest
+    have hnot := List.head_dropWhile_not (· != '.') (l := chars) (by simp [hrest])
+    simpa [hrest] using hnot
+
+/-- What stands before the first `.` of a list of characters has no `.`. -/
+theorem not_dot_mem_of_span {chars first rest : List Char}
+    (h : chars.span (· != '.') = (first, rest)) : '.' ∉ first :=
+  (span_dot_spec h).2.1
 
 /-- Every character of a list with no `.` passes the test for not being one. -/
 theorem all_ne_dot {chars : List Char} (h : '.' ∉ chars) :
-    ∀ c ∈ chars, (c != '.') = true := by
-  intro c hmem
-  simp only [bne_iff_ne, ne_eq]
-  intro hdot
-  exact h (hdot ▸ hmem)
+    ∀ c ∈ chars, (c != '.') = true := fun _ hmem =>
+  bne_iff_ne.mpr fun hdot => h (hdot ▸ hmem)
 
 /-- Cutting a list with no `.` at its first `.` leaves it whole. -/
 theorem span_of_not_dot_mem {chars : List Char} (h : '.' ∉ chars) :
     chars.span (· != '.') = (chars, []) := by
-  unfold List.span
-  rw [span_loop_of_all chars [] (all_ne_dot h)]
-  rfl
+  have hall := all_ne_dot h
+  have h1 : chars.takeWhile (· != '.') = chars := by
+    simpa using List.takeWhile_append_of_pos (l₁ := chars) (l₂ := []) hall
+  have h2 : chars.dropWhile (· != '.') = [] := by
+    simpa using List.dropWhile_append_of_pos (l₁ := chars) (l₂ := []) hall
+  simpa [List.span, h1, h2] using span_loop_eq (· != '.') chars []
 
 /-- Cutting at the first `.` gives what comes before it and what follows. -/
 theorem span_append_dot {first rest : List Char} (h : '.' ∉ first) :
     (first ++ '.' :: rest).span (· != '.') = (first, '.' :: rest) := by
-  unfold List.span
-  rw [span_loop_append (by decide) first [] (all_ne_dot h)]
-  rfl
+  have hall := all_ne_dot h
+  simpa [List.span, List.takeWhile_append_of_pos hall, List.dropWhile_append_of_pos hall] using
+    span_loop_eq (· != '.') (first ++ '.' :: rest) []
+
+/-- Rendering a parsed key always recovers the original key. -/
+theorem renderKey_parseKey (key : Key) : renderKey (parseKey key) = key := by
+  unfold parseKey
+  split
+  · rename_i rest hlist
+    split
+    · rename_i field hspan
+      obtain ⟨hsplit, _, _⟩ := span_dot_spec hspan
+      apply String.toList_inj.mp
+      simp [renderKey, toList_markField, hlist, hsplit]
+    · rename_i record stop field hspan
+      obtain ⟨hsplit, _, hstop⟩ := span_dot_spec hspan
+      have hdot : stop = '.' := hstop stop field rfl
+      subst hdot
+      apply String.toList_inj.mp
+      simp [renderKey, toList_markRecordField, hlist, hsplit]
+  · rename_i rest hlist
+    apply String.toList_inj.mp; simp [renderKey, toList_markDerived, hlist]
+  · rename_i rest hlist
+    apply String.toList_inj.mp; simp [renderKey, toList_markSystem, hlist]
+  · rfl
+
+/-- Parsing the key of an entity field recovers `.field`. -/
+theorem parseKey_markField {field : String} (h : isFieldName field = true) :
+    parseKey (markField field) = .field field := by
+  simp [parseKey, toList_markField, span_of_not_dot_mem (not_dot_mem_of_isFieldChars h)]
+
+/-- Parsing the key of a named record's field recovers `.recordField`. -/
+theorem parseKey_markRecordField {record : String} (field : String)
+    (h : isFieldName record = true) :
+    parseKey (markRecordField record field) = .recordField record field := by
+  simp [parseKey, toList_markRecordField, span_append_dot (not_dot_mem_of_isFieldChars h)]
+
+/-- Parsing a derived key recovers `.derived`. -/
+theorem parseKey_markDerived (name : String) : parseKey (markDerived name) = .derived name := by
+  simp [parseKey, toList_markDerived]
+
+/-- Parsing a system key recovers `.system`. -/
+theorem parseKey_markSystem (name : String) : parseKey (markSystem name) = .system name := by
+  simp [parseKey, toList_markSystem]
 
 /-- A field name is a name. -/
 theorem isNameChars_of_isFieldChars {chars : List Char} (h : isFieldChars chars = true) :
@@ -442,20 +527,12 @@ theorem isNameChars_of_isFieldChars {chars : List Char} (h : isFieldChars chars 
 
 theorem isStoredKey_markField {field : String} (h : isFieldName field = true) :
     isStoredKey (markField field) = true := by
-  unfold isStoredKey
-  rw [toList_markField]
-  simp only [span_of_not_dot_mem (not_dot_mem_of_isFieldChars h)]
-  exact h
+  simp [isStoredKey, parseKey_markField h, h]
 
 theorem isStoredKey_markRecordField {record field : String}
     (hrecord : isFieldName record = true) (hfield : isFieldName field = true) :
     isStoredKey (markRecordField record field) = true := by
-  unfold isStoredKey
-  rw [toList_markRecordField]
-  simp only [span_append_dot (not_dot_mem_of_isFieldChars hrecord)]
-  simp only [Bool.and_eq_true]
-  exact ⟨hrecord, hfield⟩
-
+  simp [isStoredKey, parseKey_markRecordField field hrecord, hrecord, hfield]
 
 /-- A record's name, `.` and a field's name make a name. -/
 theorem isNameChars_append_dot {record field : List Char}
@@ -542,13 +619,10 @@ for that key.
 theorem isPolicyKey_markRecord {record : String} (h : isFieldName record = true) :
     isPolicyKey (markRecord record) = false := by
   have hstored : isStoredKey (markRecord record) = false := by
-    unfold isStoredKey
-    rw [toList_markRecord]
-    simp only [span_append_dot (not_dot_mem_of_isFieldChars h)]
-    simp [isFieldChars]
+    simp [isStoredKey, markRecord, parseKey_markRecordField "" h, isFieldName, isFieldChars]
   simp only [isPolicyKey, sourceOf_markRecord, hstored, Bool.and_false]
 
-/-! ## The record of a stored key
+/-! ## The record and field of a stored key
 
 A stored key with a `.` reads a field of a named record, and the name of
 that record is what stands before the `.`. A stored key with no `.` reads
@@ -560,28 +634,30 @@ a field of the entity that is checked.
 is what stands between the `@` and the first `.`. Any other key has none.
 -/
 def recordOf (key : Key) : Option String :=
-  match key.toList with
-  | '@' :: rest =>
-    match rest.span (· != '.') with
-    | (_, []) => none
-    | (record, _ :: _) => some (String.ofList record)
+  match parseKey key with
+  | .recordField record _ => some record
+  | _ => none
+
+/--
+**The field of the entity that a key reads.** For an `@` key with no `.`,
+it is what stands after the `@`. Any other key reads none.
+-/
+def ownField (key : Key) : Option String :=
+  match parseKey key with
+  | .field field => some field
   | _ => none
 
 /-- The key of a field of the entity reads no named record. -/
 theorem recordOf_markField {field : String} (h : isFieldName field = true) :
     recordOf (markField field) = none := by
-  unfold recordOf
-  rw [toList_markField]
-  simp only [span_of_not_dot_mem (not_dot_mem_of_isFieldChars h)]
+  simp [recordOf, parseKey_markField h]
 
 /-- The key of a field of a named record reads that record, whatever the
 field is named. -/
 theorem recordOf_markRecordField {record : String} (field : String)
     (h : isFieldName record = true) :
     recordOf (markRecordField record field) = some record := by
-  unfold recordOf
-  rw [toList_markRecordField]
-  simp only [span_append_dot (not_dot_mem_of_isFieldChars h), String.ofList_toList]
+  simp [recordOf, parseKey_markRecordField field h]
 
 /-- The key that says a record was passed reads that record. -/
 theorem recordOf_markRecord {record : String} (h : isFieldName record = true) :
@@ -591,17 +667,73 @@ theorem recordOf_markRecord {record : String} (h : isFieldName record = true) :
 /-- A key that is not marked `@` reads no named record. -/
 theorem recordOf_of_sourceOf_ne {key : Key} (h : sourceOf key ≠ .stored) :
     recordOf key = none := by
+  rw [← source_parseKey] at h
   unfold recordOf
-  split
-  · rename_i rest hlist
-    exfalso
-    apply h
-    have hkey : key = markField (String.ofList rest) := by
-      apply String.toList_inj.mp
-      rw [toList_markField, hlist, String.toList_ofList]
-    rw [hkey]
-    exact sourceOf_markField _
-  · rfl
+  cases hp : parseKey key with
+  | recordField _ _ => simp [hp, ParsedKey.source] at h
+  | _ => rfl
+
+/-- The key of a field of the entity reads that field. -/
+theorem ownField_markField {field : String} (h : isFieldName field = true) :
+    ownField (markField field) = some field := by
+  simp [ownField, parseKey_markField h]
+
+/-- A key that reads a field of the entity is the key of that field. -/
+theorem markField_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
+    markField name = key := by
+  unfold ownField at h
+  cases hp : parseKey key <;> simp [hp] at h
+  subst h
+  simpa [hp, renderKey] using renderKey_parseKey key
+
+/-- A key that reads a field of the entity is read as a stored fact. -/
+theorem sourceOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
+    sourceOf key = .stored := by
+  rw [← markField_of_ownField h]
+  exact sourceOf_markField name
+
+/-- A key that reads a field of the entity reads no named record. -/
+theorem recordOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
+    recordOf key = none := by
+  unfold ownField at h; unfold recordOf
+  cases hp : parseKey key <;> simp [hp] at h ⊢
+
+/-- A key that reads a field of a named record reads no field of the entity
+itself. -/
+theorem ownField_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
+    ownField key = none := by
+  unfold recordOf at h; unfold ownField
+  cases hp : parseKey key <;> simp [hp] at h ⊢
+
+/-- The key that says a record was passed reads the record of any key that
+reads a field of that record. -/
+theorem recordOf_markRecord_of_recordOf {key : Key} {record : String}
+    (h : recordOf key = some record) : recordOf (markRecord record) = some record := by
+  unfold recordOf at h
+  cases hp : parseKey key <;> simp [hp] at h
+  subst h
+  unfold parseKey at hp
+  split at hp <;> try cases hp
+  split at hp <;> cases hp
+  simp [recordOf, parseKey, toList_markRecord, span_append_dot (not_dot_mem_of_span ‹_›)]
+
+/-- A key that reads a field of a named record is the key of a field of
+that record. The field's name is empty for the key that says the record was
+passed. -/
+theorem exists_markRecordField_of_recordOf {key : Key} {record : String}
+    (h : recordOf key = some record) : ∃ field, key = markRecordField record field := by
+  unfold recordOf at h
+  cases hp : parseKey key <;> simp [hp] at h
+  subst h
+  have hrender := renderKey_parseKey key
+  rw [hp] at hrender
+  exact ⟨_, hrender.symm⟩
+
+/-- A key that reads a field of a named record is read as a stored fact. -/
+theorem sourceOf_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
+    sourceOf key = .stored := by
+  obtain ⟨field, rfl⟩ := exists_markRecordField_of_recordOf h
+  exact sourceOf_markRecordField record field
 
 /-! ## The facts the core writes
 
@@ -1250,31 +1382,16 @@ theorem of_firstFailing_eq_some {α : Type} {test : String → Bool}
 
 /-- The first field of a record of a list whose name is not a field name,
 with the name of its record. -/
-def firstFailingRecordField : List (String × List (String × Value)) → Option (String × String)
-  | [] => none
-  | entry :: rest =>
-    match firstFailing isFieldName entry.2 with
-    | some name => some (entry.1, name)
-    | none => firstFailingRecordField rest
+def firstFailingRecordField (records : List (String × List (String × Value))) :
+    Option (String × String) :=
+  records.findSome? fun entry => (firstFailing isFieldName entry.2).map (entry.1, ·)
 
 /-- No field of a record fails exactly when each field of each record has a
 field name. -/
 theorem firstFailingRecordField_eq_none_iff {records : List (String × List (String × Value))} :
     firstFailingRecordField records = none ↔
       ∀ entry ∈ records, ∀ pair ∈ entry.2, isFieldName pair.1 = true := by
-  induction records with
-  | nil => simp [firstFailingRecordField]
-  | cons entry rest ih =>
-    simp only [firstFailingRecordField, List.mem_cons, forall_eq_or_imp]
-    cases hfirst : firstFailing isFieldName entry.2 with
-    | some name =>
-      simp only [reduceCtorEq, false_iff]
-      intro hall
-      rw [firstFailing_eq_none_iff.mpr hall.1] at hfirst
-      cases hfirst
-    | none =>
-      exact ih.trans
-        ⟨fun hrest => ⟨firstFailing_eq_none_iff.mp hfirst, hrest⟩, fun hall => hall.2⟩
+  simp [firstFailingRecordField, List.findSome?_eq_none_iff, firstFailing_eq_none_iff]
 
 /-- A field that fails is a field of a record of the list, under a name
 that is not a field name. -/
@@ -1282,19 +1399,10 @@ theorem of_firstFailingRecordField_eq_some {records : List (String × List (Stri
     {record name : String} (h : firstFailingRecordField records = some (record, name)) :
     ∃ recordFields, (record, recordFields) ∈ records ∧ name ∈ recordFields.map (·.1) ∧
       isFieldName name = false := by
-  induction records with
-  | nil => cases h
-  | cons entry rest ih =>
-    simp only [firstFailingRecordField] at h
-    cases hfirst : firstFailing isFieldName entry.2 with
-    | some found =>
-      rw [hfirst] at h
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-      exact ⟨entry.2, List.mem_cons_self, of_firstFailing_eq_some hfirst⟩
-    | none =>
-      rw [hfirst] at h
-      obtain ⟨recordFields, hmem, hrest⟩ := ih h
-      exact ⟨recordFields, List.mem_cons_of_mem _ hmem, hrest⟩
+  obtain ⟨entry, hmem, hsome⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨found, hfirst, heq⟩ := Option.map_eq_some_iff.mp hsome
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+  exact ⟨entry.2, hmem, of_firstFailing_eq_some hfirst⟩
 
 /-- The first error of the names one check is passed, in the order of the
 seven conditions of `WellNamed`, or none. -/

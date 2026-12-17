@@ -7,8 +7,7 @@ The rule with bounds says whether an operation on an entity is allowed
 (`Directory.AllowsOperationBounded`). It takes the entity as it is given.
 This module says what a save stores, and how the save is checked. It is for
 a request that carries an identification, until its last section, which is
-for the system's own save. A statement that is cited by its number alone is
-one of `sketch/access-resolution/plan.md`, section 1.
+for the system's own save.
 
 **An entity carries every kind of where it lies.** The ownership fields of
 an entity name actors: its owners (`Kinds.owners`). On each save the empty
@@ -1306,6 +1305,52 @@ def fillFrom (dir : Directory) (user : Actor) (context : Scope) (entityKind : En
     Scope :=
   if entityKind.fillsUser then dir.completedFor user context else dir.completed context
 
+/-- The entity as a save will store it, given the scope that fills a new
+entity. A new entity is filled from that scope, and each saved entity is then
+filled from the records of the actors that its ownership fields name. -/
+def toStoreFrom (dir : Directory) (kinds : Kinds) (entityKind : EntityKind) (fillScope : Scope) :
+    Save → Query
+  | .create sent => dir.completion kinds entityKind (kinds.fill entityKind fillScope sent)
+  | .update _ sent => dir.completion kinds entityKind sent
+
+/-- The operation that a save is, given the entity as it will be stored. -/
+def operationOf (stored : Query) : Save → EntityOperation
+  | .create _ => .create stored
+  | .update old _ => .update old stored
+
+/-- A value that the sender gives is kept, on a create and on an update. -/
+theorem toStoreFrom_of_isSome {fillScope : Scope} :
+    ∀ {save : Save}, (save.sent key).isSome →
+      dir.toStoreFrom kinds entityKind fillScope save key = save.sent key
+  | .create sent, hsome => by
+    show dir.completion kinds entityKind _ key = sent key
+    have hfilled : kinds.fill entityKind fillScope sent key = sent key := Kinds.fill_of_isSome hsome
+    rw [completion_of_isSome (by rw [hfilled]; exact hsome), hfilled]
+  | .update _ sent, hsome => completion_of_isSome hsome
+
+/-- An update is of the stored entity, given the entity as it will be stored. -/
+def SameEntityOf (stored : Query) : Save → Prop
+  | .create _ => True
+  | .update old _ => stored (markField "id") = old (markField "id")
+
+/-- Whether an update is of the stored entity can be computed. -/
+instance decidableSameEntityOf (stored : Query) (save : Save) :
+    Decidable (SameEntityOf stored save) := by
+  cases save with
+  | create _ => exact isTrue trivial
+  | update _ _ => unfold SameEntityOf; infer_instance
+
+/-- The five conditions shared by user saves (`AllowsSave`) and system saves
+(`AllowsSystemSave`). -/
+abbrev AllowsSaveWith (dir : Directory) (kinds : Kinds) (policies : Value → Option Scope)
+    (entityKind : EntityKind) (stored : Query) (op : EntityOperation) (same : Prop)
+    (check : EntityOperation → Prop) : Prop :=
+  dir.Complete kinds entityKind stored ∧
+    kinds.NamedFromAbove entityKind policies stored ∧
+    check op ∧
+    same ∧
+    ¬ kinds.StarRecord entityKind stored
+
 /--
 **The entity as it will be stored.** A new entity is filled from the
 context (statement 39), and each saved entity is then filled from the
@@ -1313,30 +1358,19 @@ records of the actors that its ownership fields name (statement 37). An
 update is not filled from the context (statement 78).
 -/
 def toStore (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
-    (entityKind : EntityKind) : Save → Query
-  | .create sent =>
-    dir.completion kinds entityKind
-      (kinds.fill entityKind (dir.fillFrom user context entityKind) sent)
-  | .update _ sent => dir.completion kinds entityKind sent
+    (entityKind : EntityKind) (save : Save) : Query :=
+  dir.toStoreFrom kinds entityKind (dir.fillFrom user context entityKind) save
 
 /-- The operation that a save is, on the entity as it will be stored. -/
 def operation (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
-    (entityKind : EntityKind) : Save → EntityOperation
-  | .create sent => .create (dir.toStore kinds user context entityKind (.create sent))
-  | .update stored sent =>
-    .update stored (dir.toStore kinds user context entityKind (.update stored sent))
+    (entityKind : EntityKind) (save : Save) : EntityOperation :=
+  operationOf (dir.toStore kinds user context entityKind save) save
 
 /-- **A value that the client gives is kept**, on a create and on an
 update. -/
-theorem toStore_of_isSome :
-    ∀ {save : Save}, (save.sent key).isSome →
-      dir.toStore kinds user context entityKind save key = save.sent key
-  | .create sent, hsome => by
-    show dir.completion kinds entityKind _ key = sent key
-    have hfilled : kinds.fill entityKind (dir.fillFrom user context entityKind) sent key =
-        sent key := Kinds.fill_of_isSome hsome
-    rw [completion_of_isSome (by rw [hfilled]; exact hsome), hfilled]
-  | .update _ sent, hsome => completion_of_isSome hsome
+theorem toStore_of_isSome (hsome : (save.sent key).isSome) :
+    dir.toStore kinds user context entityKind save key = save.sent key :=
+  dir.toStoreFrom_of_isSome hsome
 
 /--
 **The check of an operation, with a record's writes set from above**
@@ -1364,21 +1398,14 @@ instance decidableAllowsOperationPlaced (dir : Directory) (kinds : Kinds)
 the `id` of the stored one. A create asks nothing here.
 -/
 def SameEntity (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
-    (entityKind : EntityKind) : Save → Prop
-  | .create _ => True
-  | .update stored sent =>
-    dir.toStore kinds user context entityKind (.update stored sent) (markField "id") =
-      stored (markField "id")
+    (entityKind : EntityKind) (save : Save) : Prop :=
+  SameEntityOf (dir.toStore kinds user context entityKind save) save
 
 /-- Whether an update is of the stored entity can be computed. -/
 instance decidableSameEntity (dir : Directory) (kinds : Kinds) (user : Actor)
     (context : Scope) (entityKind : EntityKind) (save : Save) :
     Decidable (dir.SameEntity kinds user context entityKind save) := by
-  cases save with
-  | create sent => exact isTrue trivial
-  | update stored sent =>
-    unfold SameEntity
-    infer_instance
+  unfold SameEntity; infer_instance
 
 /--
 **A save is allowed** where five things hold. The entity as it will be
@@ -1391,13 +1418,11 @@ no actor (statement 56).
 def AllowsSave (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (limits : Limits)
     (policies : Value → Option Scope) (who : Identification) (context : Scope)
     (entityKind : EntityKind) (message acting : Query) (save : Save) : Prop :=
-  dir.Complete kinds entityKind (dir.toStore kinds who.user context entityKind save) ∧
-    kinds.NamedFromAbove entityKind policies
-      (dir.toStore kinds who.user context entityKind save) ∧
-    dir.AllowsOperationPlaced kinds owned limits who context entityKind message acting
-      (dir.operation kinds who.user context entityKind save) ∧
-    dir.SameEntity kinds who.user context entityKind save ∧
-    ¬ kinds.StarRecord entityKind (dir.toStore kinds who.user context entityKind save)
+  dir.AllowsSaveWith kinds policies entityKind
+    (dir.toStore kinds who.user context entityKind save)
+    (dir.operation kinds who.user context entityKind save)
+    (dir.SameEntity kinds who.user context entityKind save)
+    (dir.AllowsOperationPlaced kinds owned limits who context entityKind message acting)
 
 /-- Whether a save is allowed can be computed. -/
 instance decidableAllowsSave (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
@@ -1556,7 +1581,7 @@ theorem allowsSave_withMemberships (hcovers : Covers dir who.user copy) :
         message acting save ↔
       dir.AllowsSave kinds owned limits policies who context entityKind message acting
         save := by
-  unfold AllowsSave AllowsOperationPlaced
+  unfold AllowsSave AllowsSaveWith AllowsOperationPlaced
   rw [toStore_withMemberships, operation_withMemberships, sameEntity_withMemberships,
     allowsOperationBounded_withMemberships hcovers]
   exact Iff.rfl
@@ -1797,11 +1822,11 @@ theorem AllowsEntityBounded.heldIn_above {name : String} (hnot : name ∉ entity
   exact Kinds.not_liesIn_above_of_not_mem hnot hchosen hpair hlies
 
 /--
-**A record is created from above** (statement 46, and statement 7 of
-contexts.md). Take a kind that the kind of entity does not carry by an
-ownership field, and that is not chosen. A create that is allowed is
-allowed, on the entity as it will be stored, by the policy of an actor
-which the user's reach holds in a scope that does not give the kind.
+**A record is created from above** (statement 46). Take a kind that the kind
+of entity does not carry by an ownership field, and that is not chosen. A
+create that is allowed is allowed, on the entity as it will be stored, by
+the policy of an actor which the user's reach holds in a scope that does not
+give the kind.
 -/
 theorem AllowsSave.heldIn_above_of_create {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)
@@ -1812,14 +1837,45 @@ theorem AllowsSave.heldIn_above_of_create {name : String} (hnot : name ∉ entit
         (dir.toStore kinds who.user context entityKind (.create sent)) :=
   AllowsEntityBounded.heldIn_above hnot hchosen h.2.2.1.2
 
+/-- An allowed update that changes a naming field is allowed from above on
+both the stored and the updated entity. -/
+theorem AllowsSave.above_of_renames
+    (hrenames : entityKind.Renames stored
+      (dir.toStore kinds who.user context entityKind (.update stored sent)))
+    (h : dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      (.update stored sent)) :
+    dir.AllowsEntityBounded kinds owned limits who context entityKind.above message acting
+        stored ∧
+      dir.AllowsEntityBounded kinds owned limits who context entityKind.above message acting
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
+  have hplaced := h.2.2.1
+  simp only [AllowsOperationPlaced, operation, operationOf,
+    EntityKind.placedFor_update_of_renames hrenames] at hplaced
+  exact hplaced.2
+
+/-- An allowed update that changes an ownership field is allowed from above
+on both the stored and the updated entity. -/
+theorem AllowsSave.above_of_moves
+    (hmoves : kinds.Moves stored
+      (dir.toStore kinds who.user context entityKind (.update stored sent)))
+    (h : dir.AllowsSave kinds owned limits policies who context entityKind message acting
+      (.update stored sent)) :
+    dir.AllowsEntityBounded kinds owned limits who context entityKind.above message acting
+        stored ∧
+      dir.AllowsEntityBounded kinds owned limits who context entityKind.above message acting
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
+  have hplaced := h.2.2.1
+  simp only [AllowsOperationPlaced, operation, operationOf,
+    EntityKind.placedFor_update_of_moves hmoves] at hplaced
+  exact hplaced.2
+
 /--
 **The policy and the bound of a record are named from above** (statement
-46, and statement 7 of contexts.md). Take a kind that the kind of entity
-does not carry by an ownership field, and that is not chosen. An update
-that changes a field which names a policy or a bound, and that is allowed,
-is allowed by policies of actors which the user's reach holds in scopes
-that do not give the kind: one for the stored entity, and one for the
-entity as it will be stored.
+46). Take a kind that the kind of entity does not carry by an ownership
+field, and that is not chosen. An update that changes a field which names a
+policy or a bound, and that is allowed, is allowed by policies of actors
+which the user's reach holds in scopes that do not give the kind: one for
+the stored entity, and one for the entity as it will be stored.
 -/
 theorem AllowsSave.heldIn_above_of_renames {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)
@@ -1831,12 +1887,9 @@ theorem AllowsSave.heldIn_above_of_renames {name : String} (hnot : name ∉ enti
       (owned actor).AllowsEntity message acting stored) ∧
     ∃ actor scope, HeldIn dir who.user actor scope ∧ (∀ pair ∈ scope, pair.1 ≠ name) ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_renames hrenames] at hplaced
-  exact ⟨AllowsEntityBounded.heldIn_above hnot hchosen hplaced.2.1,
-    AllowsEntityBounded.heldIn_above hnot hchosen hplaced.2.2⟩
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  let ⟨h1, h2⟩ := h.above_of_renames hrenames
+  ⟨h1.heldIn_above hnot hchosen, h2.heldIn_above hnot hchosen⟩
 
 /--
 **A record is moved from above** (statement 68). Take a kind that the kind
@@ -1856,12 +1909,9 @@ theorem AllowsSave.heldIn_above_of_moves {name : String} (hnot : name ∉ entity
       (owned actor).AllowsEntity message acting stored) ∧
     ∃ actor scope, HeldIn dir who.user actor scope ∧ (∀ pair ∈ scope, pair.1 ≠ name) ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_moves hmoves] at hplaced
-  exact ⟨AllowsEntityBounded.heldIn_above hnot hchosen hplaced.2.1,
-    AllowsEntityBounded.heldIn_above hnot hchosen hplaced.2.2⟩
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  let ⟨h1, h2⟩ := h.above_of_moves hmoves
+  ⟨h1.heldIn_above hnot hchosen, h2.heldIn_above hnot hchosen⟩
 
 /--
 **A record is removed from above** (statement 62). Take a kind that the kind
@@ -1881,14 +1931,13 @@ theorem AllowsOperationPlaced.heldIn_above_of_remove {name : String}
 
 /--
 **An update changes what is set from above only from above** (statement
-46, and statement 7 of contexts.md). Take a kind that the kind of entity
-does not carry by an ownership field, and that is not chosen. An update
-that is allowed stores an entity with the `id` of the stored one. And
-either each field that names a policy or a bound, and each ownership field,
-keeps the value that the stored entity has, or the update is allowed by
-policies of actors which the user's reach holds in scopes that do not give
-the kind: one for the stored entity, and one for the entity as it will be
-stored.
+46). Take a kind that the kind of entity does not carry by an ownership
+field, and that is not chosen. An update that is allowed stores an entity
+with the `id` of the stored one. And either each field that names a policy
+or a bound, and each ownership field, keeps the value that the stored entity
+has, or the update is allowed by policies of actors which the user's reach
+holds in scopes that do not give the kind: one for the stored entity, and
+one for the entity as it will be stored.
 -/
 theorem AllowsSave.kept_or_above {name : String} (hnot : name ∉ entityKind.carries)
     (hchosen : (kinds.kind name).map Kind.sort ≠ some .chosen)
@@ -1915,12 +1964,8 @@ theorem AllowsSave.kept_or_above {name : String} (hnot : name ∉ entityKind.car
       (dir.toStore kinds who.user context entityKind (.update stored sent))
   · exact .inr (h.heldIn_above_of_moves hnot hchosen hmoves)
   refine .inl ⟨fun field hfield => ?_, fun field hfield => ?_⟩
-  · apply Classical.byContradiction
-    intro hne
-    exact hrenames ⟨field, hfield, fun hsame => hne hsame.symm⟩
-  · apply Classical.byContradiction
-    intro hne
-    exact hmoves ⟨field, hfield, fun hsame => hne hsame.symm⟩
+  · exact Decidable.byContradiction fun hne => hrenames ⟨field, hfield, fun heq => hne heq.symm⟩
+  · exact Decidable.byContradiction fun hne => hmoves ⟨field, hfield, fun heq => hne heq.symm⟩
 
 /-- **No user's own policy lets the user choose its policy.** An actor that
 the user's reach holds in a scope which does not give a kind is not the
@@ -1988,12 +2033,9 @@ theorem AllowsSave.heldIn_carriedOrChosen_of_renames
       kinds.CarriedOrChosen (dir.completed context) entityKind
         (dir.toStore kinds who.user context entityKind (.update stored sent)) scope ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_renames hrenames] at hplaced
-  exact ⟨AllowsEntityBounded.heldIn_carriedOrChosen hplaced.2.1,
-    AllowsEntityBounded.heldIn_carriedOrChosen hplaced.2.2⟩
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  let ⟨h1, h2⟩ := h.above_of_renames hrenames
+  ⟨h1.heldIn_carriedOrChosen, h2.heldIn_carriedOrChosen⟩
 
 /--
 **A record is moved by policies that are held in scopes of the kinds which
@@ -2015,12 +2057,9 @@ theorem AllowsSave.heldIn_carriedOrChosen_of_moves
       kinds.CarriedOrChosen (dir.completed context) entityKind
         (dir.toStore kinds who.user context entityKind (.update stored sent)) scope ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_moves hmoves] at hplaced
-  exact ⟨AllowsEntityBounded.heldIn_carriedOrChosen hplaced.2.1,
-    AllowsEntityBounded.heldIn_carriedOrChosen hplaced.2.2⟩
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  let ⟨h1, h2⟩ := h.above_of_moves hmoves
+  ⟨h1.heldIn_carriedOrChosen, h2.heldIn_carriedOrChosen⟩
 
 /--
 **A record is removed by a policy that is held in a scope of the kinds
@@ -2070,16 +2109,11 @@ theorem AllowsEntityIn.heldIn_nil_of_carries_nothing
   obtain ⟨actor, scope, hheld, hall, hallows⟩ := h.heldIn_chosen_of_carries_nothing hnothing
   cases scope with
   | nil => exact ⟨actor, hheld, hallows⟩
-  | cons pair rest =>
+  | cons pair _ =>
     exfalso
     obtain ⟨hsort, -⟩ := hall pair List.mem_cons_self
-    cases hkind : kinds.kind pair.1 with
-    | none => rw [hkind] at hsort; cases hsort
-    | some found =>
-      rw [hkind] at hsort
-      have hfound : found.sort = .chosen := by simpa using hsort
-      unfold Kinds.kind at hkind
-      exact hnone found (List.mem_of_find?_eq_some hkind) hfound
+    obtain ⟨found, hkind, hfound⟩ := Option.map_eq_some_iff.mp hsort
+    exact hnone found (List.mem_of_find?_eq_some hkind) hfound
 
 /--
 **Only a policy that is held everywhere creates a record with no other
@@ -2095,10 +2129,8 @@ theorem AllowsSave.heldIn_nil_of_create (hnone : ∀ kind ∈ kinds, kind.sort �
     ∃ actor, HeldIn dir who.user actor [] ∧
       (owned actor).AllowsEntity message acting
         (dir.toStore kinds who.user context entityKind (.create sent)) :=
-  have hin : dir.AllowsEntityIn kinds owned who.user context entityKind.above message acting
-      (dir.toStore kinds who.user context entityKind (.create sent)) :=
-    AllowsEntityBounded.allowsEntityIn h.2.2.1.2
-  hin.heldIn_nil_of_carries_nothing hnone fun _ => Kinds.carriedId_above_of_carries_nil hnil
+  (AllowsEntityBounded.allowsEntityIn h.2.2.1.2).heldIn_nil_of_carries_nothing hnone fun _ =>
+    Kinds.carriedId_above_of_carries_nil hnil
 
 /--
 **Only a policy that is held everywhere names the policy or the bound of a
@@ -2115,12 +2147,9 @@ theorem AllowsSave.heldIn_nil_of_renames (hnone : ∀ kind ∈ kinds, kind.sort 
       (.update stored sent)) :
     ∃ actor, HeldIn dir who.user actor [] ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_renames hrenames] at hplaced
-  exact (AllowsEntityBounded.allowsEntityIn hplaced.2.2).heldIn_nil_of_carries_nothing hnone
-    fun _ => Kinds.carriedId_above_of_carries_nil hnil
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  (h.above_of_renames hrenames).2.allowsEntityIn.heldIn_nil_of_carries_nothing hnone fun _ =>
+    Kinds.carriedId_above_of_carries_nil hnil
 
 /--
 **Only a policy that is held everywhere gives an ownership field to a
@@ -2138,12 +2167,9 @@ theorem AllowsSave.heldIn_nil_of_moves (hnone : ∀ kind ∈ kinds, kind.sort �
       (.update stored sent)) :
     ∃ actor, HeldIn dir who.user actor [] ∧
       (owned actor).AllowsEntity message acting
-        (dir.toStore kinds who.user context entityKind (.update stored sent)) := by
-  have hplaced := h.2.2.1
-  simp only [AllowsOperationPlaced, operation,
-    EntityKind.placedFor_update_of_moves hmoves] at hplaced
-  exact (AllowsEntityBounded.allowsEntityIn hplaced.2.2).heldIn_nil_of_carries_nothing hnone
-    fun _ => Kinds.carriedId_above_of_carries_nil hnil
+        (dir.toStore kinds who.user context entityKind (.update stored sent)) :=
+  (h.above_of_moves hmoves).2.allowsEntityIn.heldIn_nil_of_carries_nothing hnone fun _ =>
+    Kinds.carriedId_above_of_carries_nil hnil
 
 /--
 **Only a policy that is held everywhere removes a record with no other
@@ -2359,9 +2385,8 @@ def carriedIn (store : Value → Option (Scope × StoredPolicy)) (id : Value) : 
   (store id).map (·.1)
 
 /--
-**The stored policy that a record holds by a naming field, as it is read**
-(statement 65 of `sketch/access-resolution/plan.md`, section 1). It is the
-stored policy that the field names, where one is stored under that id and
+**The stored policy that a record holds by a naming field, as it is read.**
+It is the stored policy that the field names, where one is stored under that id and
 the record carries, by its other ownership fields, every pair that the
 stored policy carries. A field with no value holds none, and neither does a
 field that names any other policy.
@@ -2802,9 +2827,7 @@ variable {entityKind : EntityKind} {message acting sent stored : Query}
 variable {key : Key} {copy : List (Actor × Actor)} {save : Save} {origin : Origin}
 
 /--
-**The entity as the system's own save will store it.** Statement 66 of
-`sketch/access-resolution/plan.md`, section 1, has the save filled from the
-records as any save is, and from its context where it has one. Here a new
+**The entity as the system's own save will store it.** A new
 entity is filled from the completed context, and each saved entity is then
 filled from the records of the actors that its ownership fields name. Only a
 new entity is filled from the context (statement 78). The system's own
@@ -2813,40 +2836,29 @@ filled from, and a save with no context has the empty context (statement
 81).
 -/
 def systemToStore (dir : Directory) (kinds : Kinds) (context : Scope)
-    (entityKind : EntityKind) : Save → Query
-  | .create sent =>
-    dir.completion kinds entityKind (kinds.fill entityKind (dir.completed context) sent)
-  | .update _ sent => dir.completion kinds entityKind sent
+    (entityKind : EntityKind) (save : Save) : Query :=
+  dir.toStoreFrom kinds entityKind (dir.completed context) save
 
 /-- The operation that the system's own save is, on the entity as it will
 be stored. -/
 def systemOperation (dir : Directory) (kinds : Kinds) (context : Scope)
-    (entityKind : EntityKind) : Save → EntityOperation
-  | .create sent => .create (dir.systemToStore kinds context entityKind (.create sent))
-  | .update stored sent =>
-    .update stored (dir.systemToStore kinds context entityKind (.update stored sent))
+    (entityKind : EntityKind) (save : Save) : EntityOperation :=
+  operationOf (dir.systemToStore kinds context entityKind save) save
 
 /--
 **An update by the system is of the stored entity.** The entity as it will
 be stored has the `id` of the stored one. A create asks nothing here.
 -/
 def SystemSameEntity (dir : Directory) (kinds : Kinds) (context : Scope)
-    (entityKind : EntityKind) : Save → Prop
-  | .create _ => True
-  | .update stored sent =>
-    dir.systemToStore kinds context entityKind (.update stored sent) (markField "id") =
-      stored (markField "id")
+    (entityKind : EntityKind) (save : Save) : Prop :=
+  SameEntityOf (dir.systemToStore kinds context entityKind save) save
 
 /-- Whether an update by the system is of the stored entity can be
 computed. -/
 instance decidableSystemSameEntity (dir : Directory) (kinds : Kinds) (context : Scope)
     (entityKind : EntityKind) (save : Save) :
     Decidable (dir.SystemSameEntity kinds context entityKind save) := by
-  cases save with
-  | create sent => exact isTrue trivial
-  | update stored sent =>
-    unfold SystemSameEntity
-    infer_instance
+  unfold SystemSameEntity; infer_instance
 
 /--
 **The system's own save is allowed** where five things hold. The entity as
@@ -2865,13 +2877,11 @@ save of a user has.
 def AllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : Limits)
     (policies : Value → Option Scope) (context : Scope) (entityKind : EntityKind)
     (message acting : Query) (save : Save) : Prop :=
-  dir.Complete kinds entityKind (dir.systemToStore kinds context entityKind save) ∧
-    kinds.NamedFromAbove entityKind policies
-      (dir.systemToStore kinds context entityKind save) ∧
-    limits.system.AllowsOperation message acting
-      (dir.systemOperation kinds context entityKind save) ∧
-    dir.SystemSameEntity kinds context entityKind save ∧
-    ¬ kinds.StarRecord entityKind (dir.systemToStore kinds context entityKind save)
+  dir.AllowsSaveWith kinds policies entityKind
+    (dir.systemToStore kinds context entityKind save)
+    (dir.systemOperation kinds context entityKind save)
+    (dir.SystemSameEntity kinds context entityKind save)
+    (limits.system.AllowsOperation message acting)
 
 /-- Whether the system's own save is allowed can be computed. -/
 instance decidableAllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : Limits)
@@ -2886,15 +2896,9 @@ instance decidableAllowsSystemSave (dir : Directory) (kinds : Kinds) (limits : L
 
 /-- **A value that the system gives is kept**, on a create and on an
 update. -/
-theorem systemToStore_of_isSome :
-    ∀ {save : Save}, (save.sent key).isSome →
-      dir.systemToStore kinds context entityKind save key = save.sent key
-  | .create sent, hsome => by
-    show dir.completion kinds entityKind _ key = sent key
-    have hfilled : kinds.fill entityKind (dir.completed context) sent key = sent key :=
-      Kinds.fill_of_isSome hsome
-    rw [completion_of_isSome (by rw [hfilled]; exact hsome), hfilled]
-  | .update _ sent, hsome => completion_of_isSome hsome
+theorem systemToStore_of_isSome (hsome : (save.sent key).isSome) :
+    dir.systemToStore kinds context entityKind save key = save.sent key :=
+  dir.toStoreFrom_of_isSome hsome
 
 /-- **Where the completed context is empty, the system's own save is filled
 from the records alone**: what it stores is the completion of the entity as
@@ -3068,8 +3072,8 @@ theorem allowsSystemSave_create_of_owners_nil (hcontext : dir.completed context 
       kinds.NamedFromAbove entityKind policies sent ∧
         limits.system.AllowsOperation message acting (.create sent) ∧
         ¬ kinds.StarRecord entityKind sent := by
-  unfold AllowsSystemSave
-  simp only [systemOperation, SystemSameEntity]
+  unfold AllowsSystemSave AllowsSaveWith
+  simp only [systemOperation, operationOf, SystemSameEntity, SameEntityOf]
   rw [systemToStore_create_of_owners_nil hcontext hnone]
   exact ⟨fun ⟨_, hnamed, hallows, _, hstar⟩ => ⟨hnamed, hallows, hstar⟩,
     fun ⟨hnamed, hallows, hstar⟩ =>
@@ -3153,8 +3157,8 @@ theorem allowsSystemSave_congr_stored {elsewhere : Scope}
       dir.AllowsSystemSave kinds limits policies elsewhere entityKind message acting save := by
   cases save with
   | create sent =>
-    unfold AllowsSystemSave
-    simp only [systemOperation, SystemSameEntity]
+    unfold AllowsSystemSave AllowsSaveWith
+    simp only [systemOperation, operationOf, SystemSameEntity, SameEntityOf]
     rw [hstored]
   | update stored sent => exact Iff.rfl
 

@@ -87,30 +87,9 @@ theorem gives_iff :
           kinds.carriedId entityKind entity pair.1 = some pair.2) ∨
         ((kinds.kind pair.1).map Kind.sort = some .chosen ∧ pair ∈ completed) := by
   unfold Gives
-  split
-  · rename_i field hsort
-    constructor
-    · intro h
-      exact .inl ⟨field, hsort, h⟩
-    · rintro (⟨_, _, h⟩ | ⟨hchosen, _⟩)
-      · exact h
-      · rw [hsort] at hchosen
-        cases hchosen
-  · rename_i hsort
-    constructor
-    · intro h
-      exact .inr ⟨hsort, h⟩
-    · rintro (⟨field, hcarried, _⟩ | ⟨_, h⟩)
-      · rw [hsort] at hcarried
-        cases hcarried
-      · exact h
-  · rename_i hcarried hchosen
-    constructor
-    · intro h
-      exact h.elim
-    · rintro (⟨field, hsort, _⟩ | ⟨hsort, _⟩)
-      · exact hcarried field hsort
-      · exact hchosen hsort
+  cases hsort : (kinds.kind pair.1).map Kind.sort with
+  | none => simp
+  | some sort => cases sort <;> simp
 
 /-- An entity that lies in a scope lies in it under any completed context
 that gives the chosen kinds of the scope as much. -/
@@ -201,8 +180,7 @@ variable {user actor : Actor} {context more scope : Scope} {entityKind : EntityK
 variable {message acting entity : Query}
 
 /--
-**A context that names a plain kind is not consistent** (statement 58 of
-`sketch/access-resolution/plan.md`, section 1), among the scopes that
+**A context that names a plain kind is not consistent**, among the scopes that
 records give, where the configuration names each kind once. The context
 names an actor of a kind that the configuration says is plain.
 -/
@@ -324,17 +302,10 @@ theorem inForce_iff_of_names
       (hkinds scope hheld)).mpr hlies⟩
 
 /-- A lookup finds a value for a key that the list gives one. -/
-theorem lookup_isSome_of_mem : ∀ {list : List (String × Value)} {key : String} {value : Value},
-    (key, value) ∈ list → (list.lookup key).isSome
-  | head :: tail, key, value, hmem => by
-    rw [List.lookup_cons]
-    split
-    · rfl
-    · rename_i hne
-      rcases List.mem_cons.mp hmem with heq | htail
-      · rw [← heq] at hne
-        simp at hne
-      · exact lookup_isSome_of_mem htail
+theorem lookup_isSome_of_mem {list : List (String × Value)} {key : String} {value : Value}
+    (hmem : (key, value) ∈ list) : (list.lookup key).isSome := by
+  rw [Option.isSome_iff_ne_none, ne_eq, List.lookup_eq_none_iff]
+  exact fun h => by simpa using h (key, value) hmem
 
 /-- What the completed context gives, the context and the records give
 together. -/

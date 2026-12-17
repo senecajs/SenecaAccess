@@ -152,7 +152,7 @@ one query and put to the policy.
 | Entity check           | `Policy.AllowsEntity`    | The policy as asked allows the gathered query.    |
 | The check, with its names | `Policy.check`        | The names are checked, then the entity: an answer, or an error that names a name. |
 | Operation              | `EntityOperation`        | `load`, `remove`, `create` or `update`.           |
-| Operation check        | `Policy.AllowsOperation` | What each operation must have allowed.            |
+| Operation check        | `Policy.AllowsOperation` | What each operation must have allowed, lifted over the entities of an operation by `EntityOperation.Forall`. |
 | List                   | `Policy.visible`         | The entities of a result that the actor may load. |
 
 What each operation checks:
@@ -178,7 +178,10 @@ the values the calling code derives, and the values Seneca itself
 establishes about the request. Each source has its own keys, so that no
 source can state a fact that belongs to another. A key of an access
 pattern says which source it reads by its mark, the character it begins
-with (`sourceOf`).
+with (`sourceOf`). Any key also parses into its structured form `ParsedKey`
+(`parseKey`) — message key, entity field, named-record field, derived value,
+or system value — and renders back to itself (`renderKey`,
+`renderKey_parseKey`), unifying `sourceOf`, `recordOf`, and `ownField`.
 
 | Mark | Source          | Examples                              | Read from |
 | ---- | --------------- | ------------------------------------- | --------- |
@@ -475,6 +478,14 @@ fact count as left out (`leftOut`):
 - a derived value that the calling code did not pass;
 - a system value that the core did not fill;
 - a field of a named record that was not passed with the entity.
+
+Whether each named record was passed can be supplied explicitly as a
+predicate (`PassedRecords`, built from a query by `passedIn` or from a list
+of passed records by `passedOf`), giving `leftOutWith`, `answerableWith`,
+`Policy.askedWith`, and `Policy.AllowsEntityWith` without relying on
+sentinel keys inside the query. The sentinel-key check and the explicit form
+are proved equivalent (`leftOut_eq_leftOutWith`,
+`Policy.allowsEntity_iff_allowsEntityWith`).
 
 A grant that tests a fact that was left out gives nothing, as the key has
 no value. An exclusion that tests one still applies: in an exclusion, a
@@ -1861,8 +1872,7 @@ Each of these can be computed. What follows from the definitions:
   with the guard list and the bounds, where the context that names more
   is consistent and gives a chosen kind no more
   (`Directory.AllowsEntityBounded.of_more`,
-  `Directory.AllowsOperationBounded.of_more`). That is statement 2 of
-  contexts.md section 6, with bounds.
+  `Directory.AllowsOperationBounded.of_more`).
 - A new membership never takes access away
   (`Directory.AllowsEntityBounded.mono`,
   `Directory.AllowsOperationBounded.mono`,
@@ -2015,9 +2025,8 @@ user's reach holds in a scope that does not give the record's own kind
 changes a naming field (`Directory.AllowsSave.heldIn_above_of_renames`), an
 update that changes an ownership field
 (`Directory.AllowsSave.heldIn_above_of_moves`) and a remove
-(`Directory.AllowsOperationPlaced.heldIn_above_of_remove`). That is
-statement 7 of contexts.md section 6, with the move and the remove beside
-the two writes that it names. So what a role of a project grants does not
+(`Directory.AllowsOperationPlaced.heldIn_above_of_remove`). So what a role
+of a project grants does not
 name the policy of that project: the write is allowed by a policy that is
 held above. No user's own policy lets the user choose it either: the user's
 own scope gives the kind `user`, so the actor is not the user
@@ -2052,9 +2061,9 @@ the organisation, a user's own scope is a scope of the kinds that the record
 carries. Where the user's own policy grants the write, the user creates a
 project record that carries the user's id in an organisation of which the
 user's reach holds no actor, moves it and removes it. It is the scope rule's
-answer for any entity that carries `user` beside another kind, and statement
-31 of the plan keeps the kind `user` off what an organisation owns for that
-reason. Nothing here requires that of a configuration.
+answer for any entity that carries `user` beside another kind, which is why
+configurations keep the kind `user` off what an organisation owns. Nothing
+here requires that of a configuration.
 `SenecaAccess/SavesExamples.lean` has both cases, under "A record that
 carries a user beside its organisation" and "With a chosen kind".
 
@@ -2392,26 +2401,18 @@ entity that names no place may still name an actor: a user is no place
 (`Kinds.places`), so a profile that names a user with no record names no
 place, and is not complete.
 
-This part first made five readings of its own. Each is ruled since, as the
-Lean has it (statements 77, 78, 79 and 81 of plan.md section 1). The first
-is which conditions the system's own save keeps. Statement 66 names one
-condition on what is stored: that it is complete. The Lean keeps three more,
-for the system as for a user, and statement 77 has what may be stored the
-same for every save. Two of the three rest on rulings that speak of every
-record: a record names only a stored policy that lies above it, and the
-plugin refuses to save the record of no actor. That an update is of the
-stored entity is this specification's own condition for a user, and
-statement 77 keeps it for the system. So the sentence of statement 66 that
-the system policy alone decides is of who may save, and not of what may be
-stored. The second is that only a new entity is filled from the context, for
-a user as for the system (statement 78): an update by the system is filled
-from the records alone. The third is that no acting user is among what fills
-a new entity, and the fourth that a save with no context has the empty
-context (statement 81). The fifth is that the context fills, and is asked
-nothing else (statement 79). So a value that the system gives is kept, and
-need not lie within the context. One thing that follows from the five is
-ruled with them (statement 80): the system's own save may store a new entity
-that names no actor, as it was sent.
+Five rulings fix the details of the system's own save. The first is which
+conditions the system's own save keeps: what may be stored is the same for
+every save (complete, naming only stored policies that lie above the record,
+never the record of no actor, and with every update keeping the stored
+entity's `id`), while the system policy alone decides who may save. The
+second is that only a new entity is filled from the context, for a user as
+for the system: an update by the system is filled from the records alone.
+The third is that no acting user is among what fills a new entity, and the
+fourth that a save with no context has the empty context. The fifth is that
+the context fills, and is asked nothing else: a value that the system gives
+is kept, and need not lie within the context. It follows that the system's
+own save may store a new entity that names no actor, as it was sent.
 
 A save is one of three, by where it comes from (`Directory.AllowsSaveFrom`):
 one that carries an identification, the system's own, and one with no
@@ -2546,12 +2547,8 @@ that is read at the fields which a check asks, a condition that the store
 is sent with the query, and an answer that is given before an entity is
 read. A store that reads by key answers a condition by a plan of reads.
 The condition that is sent for a policy, and the answer before a read,
-are both under [The policy's condition](#the-policys-condition). A plan
-for the others, and for the ownership fields they rest on, is in
-[sketch/access-resolution](../sketch/access-resolution/README.md). It is a
-working paper. What the maintainer has ruled of it is adopted, and the
-rest is proposed. This page relies on none of it: a ruling that the
-specification states is stated here in full.
+are both under [The policy's condition](#the-policys-condition). Every
+ruling that the specification states is stated here in full.
 
 Two things that are declared bear on what a store is sent. A condition that
 the application declares for a derived value narrows it. A helper field lets
@@ -2819,9 +2816,8 @@ record of which the mark or the key of a field is kept, whole
 (`cutRecords`). The condition is on the names of the whole lists.
 `SenecaAccess/ReadsExamples.lean` has a field with a wrong name that the
 policy does not read: the check of the whole lists is an error, and the
-check of the shorter lists, which do not hold the field, answers. Statement
-50 of plan.md section 1 has it so: parity is stated for a store in which
-every entity is well named.
+check of the shorter lists, which do not hold the field, answers. Parity is
+therefore stated for a store in which every entity is well named.
 
 **A derived value is not a field of the store.** The calling code works
 it out and passes it, and this specification does not say from which
@@ -2885,9 +2881,8 @@ condition that is weaker than a sound one is sound (`Condition.Weaker`,
 `Condition.Sound.weaker`).
 
 Each store declares what it can test: "one of", "or" and "not"
-(`Abilities`). That is statement 49 of plan.md section 1. A condition that
-the store cannot test is made weaker before it is sent (`Condition.weaken`,
-`Store.sent`).
+(`Abilities`). A condition that the store cannot test is made weaker before
+it is sent (`Condition.weaken`, `Store.sent`).
 
 - "One of" becomes an "or" of equalities where the store tests "or", and
   otherwise the test that the field has a value.
@@ -2909,11 +2904,10 @@ What is sent is not always the strongest condition that the store can test.
 value, for a store with neither "one of" nor "or", is sent as "has a value",
 though the store can test the equality. An "or" of two values of one field,
 for a store with "one of" and no "or", is sent as a condition that every
-entity satisfies, though the store can test "one of" the two. Statement 5 of
-plan.md section 1 has a list select the smallest superset of entities from
-the store. What is smallest is said of the policy's condition before it is
-made weaker for a store ([The policy's condition](#the-policys-condition)).
-It is not said of what a store is sent.
+entity satisfies, though the store can test "one of" the two. What is
+smallest is said of the policy's condition before it is made weaker for a
+store ([The policy's condition](#the-policys-condition)), and is not said of
+what a store is sent.
 
 A store has its own reading of a condition (`Store`). It **keeps the
 contract** when, for every condition of stored fields that it can test, it
@@ -2941,10 +2935,9 @@ never checked, so its error is never given.
 `SenecaAccess/ConditionExamples.lean` has two issues of which the second has
 a field with a wrong name. The plain check of the two is an error. The list
 that is read with a sound condition is not, since the store does not give
-the second. Statement 50 of plan.md section 1 has it so: parity is stated
-for a store in which every entity is well named. Where the names that are
-passed are well formed, the check that is passed names gives the rule's
-answer (`Policy.check_of_wellNamed`).
+the second. Parity is therefore stated for a store in which every entity is
+well named: where the names that are passed are well formed, the check that
+is passed names gives the rule's answer (`Policy.check_of_wellNamed`).
 
 How a condition is made weaker is proposed, and the theorem does not turn on
 it: any condition of stored fields that the store can test and that is sound
@@ -3026,9 +3019,9 @@ more than this specification's test does, and the final check refuses it.
 Some stores read by key alone. A read names an index and gives each
 attribute of its partition key by equality, and the store charges for every
 entity that the read passes over. On such a store a weaker condition is not
-free, and at the far end it is a scan of a table. By statement 17 of plan.md
-section 1, a store that reads by key refuses a request that it cannot answer
-from a key, before anything is read (`SenecaAccess/Keyed.lean`).
+free, and at the far end it is a scan of a table. A store that reads by key
+refuses a request that it cannot answer from a key, before anything is read
+(`SenecaAccess/Keyed.lean`).
 
 So the keys are declared for each kind of entity (`Index`, `Keys`): the
 indexes, the key of the table among them, each with the attributes of its
@@ -3037,18 +3030,15 @@ kind is required to carry; and the values that a key can hold. An index
 holds an entity exactly where every key attribute of the index has a value
 that a key can hold (`Keys.holds`).
 
-Statement 71 of plan.md section 1 rules that the configuration may declare
-an attribute required for a kind of entity, that an index whose key holds
-the attribute can then serve a list that does not test it, and that the
-attribute counts for a plan only once every stored item has been checked to
-carry it. The Lean reads that in three ways of its own. A required attribute
-that a clause does not fix serves in the sort key of an index alone: a read
-gives each attribute of a partition key by equality, so the clause has to
-fix those (`Keys.canServe`). To carry a required attribute is to have a
-value for it that a key can hold. And that every entity of the kind carries
-each one is a hypothesis of the theorems for a list (`Keys.Carries`). The
-statement also has a save that lacks the attribute refused, and that is not
-stated here.
+The configuration may declare an attribute required for a kind of entity, so
+that an index whose key holds the attribute can serve a list that does not
+test it, once every stored item has been checked to carry it. A required
+attribute that a clause does not fix serves in the sort key of an index
+alone: a read gives each attribute of a partition key by equality, so the
+clause has to fix those (`Keys.canServe`). To carry a required attribute is
+to have a value for it that a key can hold. And that every entity of the kind
+carries each one is a hypothesis of the theorems for a list (`Keys.Carries`).
+Refusing a save that lacks a required attribute is not stated here.
 
 A list is planned before anything is read. The condition comes as clauses,
 of which an entity that the check allows satisfies one. They are the parts
@@ -3114,21 +3104,20 @@ issues, each checked.
 ### The policy's condition
 
 The condition that a list is read with is worked out from the policy, before
-the store is read (`SenecaAccess/Known.lean`). Statement 5 of plan.md
-section 1 has a list select the smallest superset of entities from the
-store, and this section says what is smallest.
+the store is read (`SenecaAccess/Known.lean`). A list selects the smallest
+superset of entities from the store that what is known before the read
+determines, and this section says what is smallest.
 
 **What is known.** Before the store is read, the message is known, and so
 are the facts about the request: the system values, and the fields of the
-actor's record. By statement 52 of plan.md section 1, a record that the
-calling code passes once for the whole request is known as well, where it
-passes that same record with every entity (`Known`). That is a hypothesis of
-each theorem here that compares a condition with the check of an entity, and
-it is stated of one entity. An **entity of the request** holds each such
-record as the request holds it, and holds nothing under the record of the
-actor (`Known.Of`). A theorem for a list asks it of each entity that the
-application's query matches. Each key that a policy may name then reads one
-of three things (`Known.factOf`):
+actor's record. A record that the calling code passes once for the whole
+request is known as well, where it passes that same record with every entity
+(`Known`). That is a hypothesis of each theorem here that compares a
+condition with the check of an entity, and it is stated of one entity. An
+**entity of the request** holds each such record as the request holds it,
+and holds nothing under the record of the actor (`Known.Of`). A theorem for
+a list asks it of each entity that the application's query matches. Each key
+that a policy may name then reads one of three things (`Known.factOf`):
 
 - A key of the message and a system value are **known**. So is a stored key
   for which the facts about the request have a value, and a field of a
@@ -3157,7 +3146,8 @@ covered takes out the entities that pass its tests (`Known.excluded`). One
 that bites and has an unread pair may or may not take an entity out. It is
 counted as taking out nothing, and is left to the final check.
 
-**The condition of a policy** is the "or" over the patterns of a grant and
+**The condition of a policy** is built by structural recursion over the
+policy (`Policy.conditionOf`): the "or" over the patterns of a grant and
 over the two sides of a union, and for an exclusion the condition of the
 base and of each excluded pattern (`Policy.condition`). Each entity of the
 request that the policy allows satisfies it
@@ -3167,14 +3157,14 @@ well formed policy it is a condition of stored fields
 the contract, a list of entities of the request that is read with it is the
 plain check's list (`Policy.visible_read_condition`).
 
-The **sure** condition counts a pattern with an unread pair the other way: a
-granted pattern as dropped, and an excluded pattern that bites as taking out
-every entity that passes its tests (`Policy.sufficient`). The policy allows
-each entity of the request that satisfies it
-(`Policy.allowsEntity_of_holds_sufficient`). So an entity of the request
-that satisfies the sure condition is allowed, and one that does not satisfy
-the policy's condition is refused. For any other entity the two conditions
-settle nothing, and the final check answers.
+The **sure** condition uses the same `Policy.conditionOf` builder, counting a
+pattern with an unread pair the other way: a granted pattern as dropped, and
+an excluded pattern that bites as taking out every entity that passes its
+tests (`Policy.sufficient`). The policy allows each entity of the request
+that satisfies it (`Policy.allowsEntity_of_holds_sufficient`). So an entity
+of the request that satisfies the sure condition is allowed, and one that
+does not satisfy the policy's condition is refused. For any other entity the
+two conditions settle nothing, and the final check answers.
 
 A policy is **covered** by what is known when no granted pattern that is
 left, and no excluded pattern that bites, has an unread pair
@@ -3377,33 +3367,30 @@ is worked out from the entity's own fields, so that an index of its own can
 serve a clause which fixes those fields. Each is a hypothesis of the
 theorems that use it.
 
-**A declared condition.** By statement 54 of plan.md section 1, the
-application may declare a condition that holds whenever a derived value has
-a given value, and may say "exactly when". Here a declaration names the
-derived value, the value, and a condition of the entity (`Declaration`). It
-**holds** of an entity when the entity satisfies the condition if its
-derived value meets what the pair asks, and, where the declaration says
-"exactly when", when the converse holds as well (`Declaration.Holds`). The
-statement has the theorem take the declaration as a hypothesis, which the
-application's tests carry, and nothing here checks it.
+**A declared condition.** The application may declare a condition that holds
+whenever a derived value has a given value, and may say "exactly when". Here
+a declaration names the derived value, the value, and a condition of the
+entity (`Declaration`). It **holds** of an entity when the entity satisfies
+the condition if its derived value meets what the pair asks, and, where the
+declaration says "exactly when", when the converse holds as well
+(`Declaration.Holds`). The theorems take the declaration as a hypothesis,
+which the application's tests carry, and nothing here checks it.
 
-Four things in what a declaration is here are this specification's own
-reading, and not the statement's. A declaration is given as it stands for
-one request, so its condition may name what the request knows, such as the
-id of the acting user. Its value is compared as a pair of a pattern compares
-it, so a declaration for `*` is for every entity that has the derived value.
-A declaration is for one pair: a pattern gains its condition only where the
-pattern has that very pair, and it gains the condition of each declaration
-that is for the pair. And the theorems for a list ask that each declaration
-holds of each entity that the application's query matches, whichever of them
-the patterns of the policy use, and whether or not the policy allows the
-entity.
+A declaration is given as it stands for one request, so its condition may
+name what the request knows, such as the id of the acting user. Its value is
+compared as a pair of a pattern compares it, so a declaration for `*` is for
+every entity that has the derived value. A declaration is for one pair: a
+pattern gains its condition only where the pattern has that very pair, and it
+gains the condition of each declaration that is for the pair. And the
+theorems for a list ask that each declaration holds of each entity that the
+application's query matches, whichever of them the patterns of the policy
+use, and whether or not the policy allows the entity.
 
 A granted pattern that is left then gives, beside its tests, the condition
 of each declaration that is for one of its pairs (`Declaration.tests`,
 `Known.grantedWith`). **The policy's condition with the declarations** is
-built from those as the policy's condition is (`Policy.declaredCondition`).
-Each entity of the request that the policy allows satisfies it, where each
+built from those via the same `Policy.conditionOf` recursion as the policy's
+condition (`Policy.declaredCondition`). Each entity of the request that the policy allows satisfies it, where each
 declaration holds of the entity
 (`Policy.holds_declaredCondition_of_allowsEntity`). It asks at least what
 the policy's condition asks (`Policy.weaker_condition_declaredCondition`).
@@ -3481,19 +3468,17 @@ declaration holds, it changes no list in a context
 that are asked with the guard list, it changes none with the guard list and
 the bounds (`Directory.visibleBounded_read_declaredConditionIn`).
 
-**A helper field.** By statement 53 of plan.md section 1, helper fields are
-written where the configuration declares them, for a kind of entity. Here a
-helper has a name, the fields that it is worked out from, and how its value
-is worked out from the values of those fields (`Helper`, `Helper.valueOf`).
-That a helper is worked out from the entity's own fields, and from nothing
-else, is this specification's own reading, which plan.md section 6 proposes:
-the statement does not say what a helper is worked out from. No value is
-worked out for an entity that has no value for one of the fields, or where
-the working out gives none. An entity **carries** the helper when, where a
-value is worked out for it, it has that value for the helper field
-(`Helper.Carries`). The statement has a helper serve no list until every
-stored entity has been checked to carry it. So that every entity of the kind
-carries each helper is a hypothesis of the theorems for a list.
+**A helper field.** Helper fields are written where the configuration
+declares them, for a kind of entity. Here a helper has a name, the fields
+that it is worked out from, and how its value is worked out from the values
+of those fields (`Helper`, `Helper.valueOf`). A helper is worked out from the
+entity's own fields, and from nothing else. No value is worked out for an
+entity that has no value for one of the fields, or where the working out
+gives none. An entity **carries** the helper when, where a value is worked
+out for it, it has that value for the helper field (`Helper.Carries`). A
+helper serves no list until every stored entity has been checked to carry
+it, so that every entity of the kind carries each helper is a hypothesis of
+the theorems for a list.
 
 A clause that fixes every field of a helper asks for one value of the
 helper, where the working out gives one: the value that is worked out from
@@ -3577,28 +3562,25 @@ in the order asked for, whatever relation states that order
 (`Store.read`), so a store that gives the entities in another order is not
 stated.
 
-**A limit, a count and the first match.** By statement 69 of plan.md section
-1, a limit means the first entities, in the order asked for, that the user
-may load, and a count counts only those. A load by a query, and a remove of
-one match, take the first entity that the user may load or remove. This
-specification's own reading is that these are two rules: a load by a query
-takes the first entity that the user may load, and a remove of one match
-takes the first that the user may remove, whether or not the user may load
-it. Here the list that a limit means is the first entities that pass the
-check, as many as the limit (`Listing.limited`). The count is how many pass
-(`Listing.count`), and the first match is the first that passes
-(`Listing.first`). The list that a limit means is a start of the whole list
-(`Listing.limited_prefix`). It has as many entities as the limit, or as the
-count where that is less (`Listing.length_limited`), and it is the whole
-list where the count is no more than the limit
-(`Listing.limited_of_count_le`). The first match is the one entity of the
-list that a limit of one means, where there is one
+**A limit, a count and the first match.** A limit means the first entities,
+in the order asked for, that the user may load, and a count counts only
+those. A load by a query, and a remove of one match, take the first entity
+that the user may load or remove: a load by a query takes the first entity
+that the user may load, and a remove of one match takes the first that the
+user may remove, whether or not the user may load it. Here the list that a
+limit means is the first entities that pass the check, as many as the limit
+(`Listing.limited`). The count is how many pass (`Listing.count`), and the
+first match is the first that passes (`Listing.first`). The list that a limit
+means is a start of the whole list (`Listing.limited_prefix`). It has as many
+entities as the limit, or as the count where that is less
+(`Listing.length_limited`), and it is the whole list where the count is no
+more than the limit (`Listing.limited_of_count_le`). The first match is the
+one entity of the list that a limit of one means, where there is one
 (`Listing.first_eq_head?_limited`), and there is none exactly when the count
 is zero (`Listing.first_eq_none_iff`).
 
-**What the store may take.** The statement has the store count only where
-its condition is exact. This specification's own reading of that is as
-follows. Where the store makes the test of the condition that it is sent as
+**What the store may take.** The store counts only where its condition is
+exact. Where the store makes the test of the condition that it is sent as
 this specification does, what the store gives is already the list exactly
 when that condition is exact for the check, among the entities that the
 application's query matches (`Store.read_eq_filter_iff_exactOn`). Both are
@@ -3608,11 +3590,9 @@ examples have such a store. The condition need be exact only among the
 entities that the query matches, and one that is exact of every entity is so
 among any (`Condition.Exact.exactOn`). Where what the store gives is already
 the list, the number of entities that it gives is the count
-(`Store.length_read_eq_count`). The statement speaks of a count alone. That
-the same holds of a limit and of the first match is this specification's own
-reading too, which plan.md section 6 proposes for a limit: the first
-entities that the store gives, as many as the limit, are the list that the
-limit means, and the first that it gives is the first match
+(`Store.length_read_eq_count`). The same holds of a limit and of the first
+match: the first entities that the store gives, as many as the limit, are the
+list that the limit means, and the first that it gives is the first match
 (`Store.take_read_eq_limited`, `Store.head?_read_eq_first`). A limit that a
 store takes is here the first of the entities that it gives for its
 condition. A limit that counts the entities that a store reads, before its
@@ -3678,9 +3658,7 @@ later than the place where the longer page stops
 they are the rest of the list from the place where the page starts
 (`Listing.page_append_rest`). With the rest of the list from the place where
 the longer page stops they need not be, and the examples lose an entity so.
-The theorem says that there is such a place, and not which it is. plan.md
-section 6 proposes that a cursor marks the last entity dealt with where a
-page fills first. That this is such a place is not stated.
+The theorem says that there is such a place, and not which it is.
 
 What the store gives of the entities between two places, each checked, is
 the page, where the store keeps the contract and the condition is of stored
@@ -3691,32 +3669,27 @@ stated. The reads of a plan are stated of a whole list
 the entities (`Keys.list_eq_none_iff`). A place in each read of a plan, and
 how the pages of several reads are joined in one order, are not stated.
 
-By statements 17 and 51, on a store that reads by key each request reads
-within a budget, and a page may be short or empty without being the end.
-Here the place where a page stops is an argument. So nothing is said of a
-budget, and a page that does not stop before it starts is the next part of
-the list wherever it stops. Where the pages stop changes which entities each
-of them has. It does not change what they are together, where they are read
-in turn from the first place to the end and none stops before it starts
-(`Listing.flatten_pages_of_end`). Statement 51 has a list refused whose page
-spends a whole budget and cannot move its place on. No refusal is stated
+On a store that reads by key each request reads within a budget, and a page
+may be short or empty without being the end. Here the place where a page
+stops is an argument. So nothing is said of a budget, and a page that does
+not stop before it starts is the next part of the list wherever it stops.
+Where the pages stop changes which entities each of them has. It does not
+change what they are together, where they are read in turn from the first
+place to the end and none stops before it starts
+(`Listing.flatten_pages_of_end`). No budget-exhaustion refusal is stated
 here. A page that stops where it starts, or before it, has no entity
 (`Listing.page_eq_nil_of_le`). Where each page moves the place on, and none
 stops past the number of the entities, there are no more pages than entities
-(`Listing.length_pages_le`). That a place is a number of entities, each
-dealt with, is this specification's own reading, which plan.md section 6
-proposes: statement 69 has a page go on from a cursor, and does not say what
-a cursor marks. A cursor is not stated, and neither is how one is sealed,
-which statement 72 rules.
+(`Listing.length_pages_le`). A place is modelled here as a number of
+entities dealt with; cursors and how one is sealed are not stated here.
 
-**A number of rows to skip** is refused by statement 69, and no skip is
-given a meaning here. In the examples, the row that is skipped in the store
-is one that the user may not load, so the list that is left still has its
-first entity. A place is itself a number of entities to pass over, and here
-any number may be given as one: nothing in the Lean tells a place from a
-number of rows to skip. By statement 69 a page goes on from a cursor, which
-statement 72 has sealed and tied to its request, and plan.md section 6
-proposes that a cursor marks a place. None of that is stated here.
+**A number of rows to skip** is refused, and no skip is given a meaning
+here. In the examples, the row that is skipped in the store is one that the
+user may not load, so the list that is left still has its first entity. A
+place is itself a number of entities to pass over, and here any number may
+be given as one: nothing in the Lean tells a place from a number of rows to
+skip. Cursors and how they are sealed and tied to a request are not stated
+here.
 
 **A remove of every match.** By statement 70, a remove of every match is a
 read of the matches, a check of each as a remove, and a remove of each that
@@ -3797,17 +3770,15 @@ other limits. That shape is this specification's own reading.
   the same policy of each actor of that reach
   (`Directory.guarded_congr_owned`). So a kept policy that is out of date
   changes no answer of a user who does not reach its actor.
-- **Memberships.** By statement 36 of plan.md section 1, the kept copy of a
-  reach holds memberships alone. A copy that covers the reach changes no
-  answer, as [A kept copy of the reach](#a-kept-copy-of-the-reach) has it. A
-  copy that holds the pairs which `Directory.keptCopy` gives of the
-  memberships as they are stored, and no others, covers the reach, whatever
-  the records are (`Directory.covers_of_keptCopy`). That is how this
-  specification reads "equal to a fresh read" of a kept reach. Those pairs
-  are the memberships of every actor that the memberships lead to from the
-  user. The statement lists the memberships of the actors that the user
-  reaches, which can be fewer, and that section says why a copy holds the
-  others.
+- **Memberships.** The kept copy of a reach holds memberships alone. A copy
+  that covers the reach changes no answer, as [A kept copy of the
+  reach](#a-kept-copy-of-the-reach) has it. A copy that holds the pairs which
+  `Directory.keptCopy` gives of the memberships as they are stored, and no
+  others, covers the reach, whatever the records are
+  (`Directory.covers_of_keptCopy`). That is how this specification reads
+  "equal to a fresh read" of a kept reach. Those pairs are the memberships of
+  every actor that the memberships lead to from the user; that section says
+  why a copy holds the ones beyond the actors that the user reaches.
 - **Policies and memberships together.** What is kept is a fresh read for a
   user where three things hold (`Directory.FreshFor`). The kept directory
   gives each actor the scope that the fresh one gives. Its memberships cover
@@ -3838,12 +3809,7 @@ other limits. That shape is this specification's own reading.
   (`Directory.inForce_congr_completed`). For a message that names no entity
   it is the same where the two contexts, as they are completed for the user,
   give the same pairs (`Directory.inForceMessage_congr_completed`). Both are
-  stated of one directory. loading.md section 5 proposes that such a list is
-  kept, under the completed context and the entity's ownership fields, with
-  the reach's version and the policy number. That the pairs of chosen kinds
-  are enough of the completed context is this specification's own, and the
-  two numbers are not stated here. loading.md is a working paper beside
-  plan.md.
+  stated of one directory.
 - **Entities.** What a request reads of an entity is stated under [Reading
   only the fields that a check
   asks](#reading-only-the-fields-that-a-check-asks): two entities that agree
@@ -3851,38 +3817,33 @@ other limits. That shape is this specification's own reading.
   Nothing more is stated of a kept entity, and when one is current is not
   stated.
 
-**A version is fixed once it is written.** By statement 73 of plan.md
-section 1, a version of a stored policy is fixed once it is written: a
-change writes a new version and moves the head of the policy.
-`Kept.Versions` is the versions of one policy, each under a number, and its
-head, which is a number where the policy has one. That shape is this
-specification's own reading. What a version holds is left open: a stored
-policy, or what is prepared from one. `Kept.Versions.Fixed` says of two
-states that each version which the earlier holds is in the later under the
-same number, and is the same there. That is how the statement is read here.
-It holds from a state to itself, and from a first state to a third where it
-holds from the first to a second and from the second to the third
+**A version is fixed once it is written.** A version of a stored policy is
+fixed once it is written: a change writes a new version and moves the head of
+the policy. `Kept.Versions` is the versions of one policy, each under a
+number, and its head, which is a number where the policy has one. What a
+version holds is left open: a stored policy, or what is prepared from one.
+`Kept.Versions.Fixed` says of two states that each version which the earlier
+holds is in the later under the same number, and is the same there. It holds
+from a state to itself, and from a first state to a third where it holds from
+the first to a second and from the second to the third
 (`Kept.Versions.Fixed.refl`, `Kept.Versions.Fixed.trans`). Where it holds, a
 copy of a version that was taken in the earlier state is what the policy
 currently is in the later one, wherever the head there names that version
 (`Kept.Versions.current`, `Kept.Versions.Fixed.current_eq`). So only the
-head has to be known to be current, as the statement has it. That a write
-leaves every version fixed is a condition: how a version is written is not
-stated.
+head has to be known to be current. That a write leaves every version fixed
+is a condition: how a version is written is not stated.
 
-**Stamps.** By statement 18 of plan.md section 1, the gateway stamps each
-request with the version of the user's reach and one policy number, and a
-kept copy is used only where it is as new as the stamp. The later messages
-of one request use the numbers read at its start, and a kept copy is read
-again after a minute, whatever the numbers say. Statements 74 and 75 bear on
-the numbers. By statement 74 the plugin writes the kept copy of a user's
-reach in its own actions that write a membership, the actions that write an
-actor's record raise the policy number, and another process finishes a
-change of membership that stops part way. By statement 75 the policy number
-is one number for the installation, kept in several copies where the rate of
-requests needs it. This part states none of the three as a rule. It states
-what a stamp gives where an order of writing and of reading is kept. Who
-keeps the order, and how, is not stated.
+**Stamps.** The gateway stamps each request with the version of the user's
+reach and one policy number, and a kept copy is used only where it is as new
+as the stamp. The later messages of one request use the numbers read at its
+start, and a kept copy is read again after a minute, whatever the numbers
+say. The plugin writes the kept copy of a user's reach in its own actions
+that write a membership, the actions that write an actor's record raise the
+policy number, and another process finishes a change of membership that stops
+part way; the policy number is one number for the installation, kept in
+several copies where the rate of requests needs it. This part states none of
+these as a rule. It states what a stamp gives where an order of writing and
+of reading is kept. Who keeps the order, and how, is not stated.
 
 `Kept.History` is this specification's own model of what is stored under one
 number. Moments are natural numbers. The changes are taken in one order, the
@@ -3897,20 +3858,18 @@ stored (`Kept.History.map`, `Kept.History.stored_map`). So one number may
 count the changes of many things, of which a process keeps some, as the
 policy number of statement 75 does.
 
-loading.md section 5 proposes an order of writing and of reading. It is not
-a ruling, and it is taken here as hypotheses, of which each theorem asks
-only those that it needs. A writer puts the data first and the number last:
-at no moment does the number count further than what is stored holds
-(`Kept.History.DataFirst`). A reader takes the number first and the data
-after, which the first theorem below asks of a copy. The paper has every
-read be up to date. The model has that in what a read gives: what is stored
-at its moment, and the number as it counts then. Two conditions are asked of
-a history beside, and they are this specification's own. What is stored
-holds at a later moment at least as many of the changes as at an earlier
-one, and the number counts at least as far (`Kept.History.NeverBack`,
+An order of writing and of reading is taken here as hypotheses, of which
+each theorem asks only those that it needs. A writer puts the data first and
+the number last: at no moment does the number count further than what is
+stored holds (`Kept.History.DataFirst`). A reader takes the number first and
+the data after, which the first theorem below asks of a copy. Every read is
+modelled as up to date: it gives what is stored at its moment, and the
+number as it counts then. Two conditions are asked of a history beside: what
+is stored holds at a later moment at least as many of the changes as at an
+earlier one, and the number counts at least as far (`Kept.History.NeverBack`,
 `Kept.History.NeverFalls`).
 
-The paper's rule that no write overwrites blindly is not stated, beyond what
+Whether writes avoid blind overwrites is not stated, beyond what
 `Kept.Versions.Fixed` says of the versions of a policy. In the model each
 write is one more change, and what is stored is what a fresh read gives,
 whatever was written. A write that puts old data back is a change like any
@@ -3919,19 +3878,15 @@ the examples have such a history. So this part states when a copy is what is
 stored. Whether two writers at once leave what each meant to store is not
 stated.
 
-What "as new as the stamp" means is this specification's own reading too,
-and it is read in two ways. A copy that is kept under a number is as new as
-a stamp where that number is no lower than the stamp's. A copy that carries
-its own version, as loading.md has a kept reach do, is as new as a stamp
-where it holds at least the changes that the stamp counts
-(`Kept.History.Holds`).
+What "as new as the stamp" means is read in two ways. A copy that is kept
+under a number is as new as a stamp where that number is no lower than the
+stamp's. A copy that carries its own version is as new as a stamp where it
+holds at least the changes that the stamp counts (`Kept.History.Holds`).
 
 A process compares numbers, and the theorems compare what the numbers count.
 `Kept.History.Rises` says of a number, given as it stands at each moment,
 that it rises with what it counts: from a moment to a later one, where it
-counts further at the later, it is higher there. That is this
-specification's own reading of a number that each change raises, as
-loading.md has a writer raise the policy number. A number that rises so, and
+counts further at the later, it is higher there. A number that rises so, and
 never falls in what it counts, counts no less at a moment where it stands no
 lower (`Kept.History.Rises.counted_le`). Where the number is kept in several
 copies, a history is of one of them. Nothing is stated of a stamp that was
@@ -4023,9 +3978,9 @@ reach covers the user's reach in a directory that has those memberships
 (`Kept.covers_of_stamped`).
 
 When the stored copy of a reach holds the pairs of `Directory.keptCopy` is
-not stated. loading.md section 5 proposes that a change of membership writes
-the membership first and the reaches after: between the two, the stored copy
-is behind the memberships. The limits are no part of the theorem: the five
+not stated (for instance, while a change of membership is writing the
+membership and the reaches in turn, the stored copy may lag behind the
+memberships). The limits are no part of the theorem: the five
 theorems are stated with the same limits on both sides.
 
 Where the third or the sixth fails, copies that hold what their stamps count
@@ -4046,9 +4001,8 @@ count whenever it is read. The copy of her reach is from before she left,
 and the records are from after the policy was given. A load is allowed from
 the two, and the plain check refuses it on what is stored at every moment.
 The copies of one request are read at different moments, and those two were
-never stored together. Nothing is stated of such a combination. loading.md
-section 5 proposes that a stamp is good for a stated time, after which the
-numbers are read again. No such time is stated here.
+never stored together. Nothing is stated of such a combination, and no time
+limit on a stamp is stated here.
 
 **Kept answers.** An answer of one policy may be kept under what the check
 reads. For an entity that is the value of each key that the policy names, in
@@ -4057,9 +4011,7 @@ exclusion of the policy names was passed (`Policy.entityKey`). Two requests
 that are alike in those get the same answer from the policy
 (`Policy.allowsEntity_congr_entityKey`). For a message that names no entity
 it is the value of each key that the policy names (`Policy.messageKey`,
-`Policy.allowsMessage_congr_messageKey`). That an answer is kept so is this
-specification's own reading, which plan.md section 6 proposes. The paper
-keeps an answer under the version of the policy as well: here the policy is
+`Policy.allowsMessage_congr_messageKey`). Here the policy is
 one policy, and its version is not stated. The answer of the rule in a
 context, with the guard list and the bounds, reads more, and no key is
 stated for it.
@@ -4120,13 +4072,10 @@ get different answers.
 ## A worked example: an issue tracker
 
 `SenecaAccess/TrackerExamples.lean` takes one application through the
-sections above: an issue tracker, and eleven requests of one user. It states
-no rule. Each statement in it is an example of the definitions and theorems
-above, which the build checks, and the table of [What is
-proved](#what-is-proved) lists nothing of it. The tracker and its requests
-are those of the working paper
-[queries.md](../sketch/access-resolution/queries.md), in the set-up that the
-paper gives under "The same requests under the scope rule".
+sections above: an issue tracker, and eleven requests of one user under the
+scope rule. It states no rule. Each statement in it is an example of the
+definitions and theorems above, which the build checks, and the table of
+[What is proved](#what-is-proved) lists nothing of it.
 
 **The set-up.** The kinds of actor are `org`, `project` and `user`, which an
 entity carries as `org_id`, `project_id` and `user_id`, and `team`, which is
@@ -4255,9 +4204,8 @@ that makes each test so and lacks that one ability.
   is refused in the context of `p0`: the updated issue is not within it. It
   is refused in the context of `o0` alone as well. There the team's policy
   is in force for the stored issue and not for the updated one, so the
-  stored issue passes the check of a save and the updated one does not. The
-  paper's move, to a project `p3` that has no record, fails as the move to
-  `p1` does: the updated issue is not within the context of `p0`, and in the
+  stored issue passes the check of a save and the updated one does not. A
+  move to a project `p3` that has no record fails as the move to `p1` does: the updated issue is not within the context of `p0`, and in the
   context of `o0` alone it does not pass the check of a save. As a save in
   the context of `o0` it fails two of the five things that a save asks: the
   issue as it would be stored does not carry every kind of where it lies,
@@ -4289,26 +4237,11 @@ that makes each test so and lacks that one ability.
   there too. In the context of `o0` alone, and in the context of `o1`, the
   team's policy is not in force, and the report is refused.
 
-**Where the examples differ from the paper.** The paper moves the issue of
-request 9 to a project `p3`, of which its set-up keeps no record. A save
-that names an actor with no record is refused (statement 37), so that move
-is refused beside the paper's two reasons. The examples make the paper's two
-points with a move to `p1`, which has a record, and show the move to `p3`
-beside them, also where the organisation grants the save. The paper names no
-project of `o1`: the examples add `q0`, so that an issue of `o1` holds a
-project as an issue of `o0` does. The paper gives the reporter's plain field
-no name, and the examples name it `reporter_id`. The paper's page of request
-3 holds twenty issues, and the examples take a limit of two. The paper does
-not say for which issues the application works out `assignee`. In the
-examples it does so for an issue that is open and is assigned to `u0`, so
-that one issue of request 6 holds `u0` as its `assignee_id` and no
-`assignee`.
-
-**What of the paper is not worked.** The indexes that the paper names for
-each request are not worked, and neither are the plans by key that the
-working paper dynamodb.md gives for them. Of request 1, the order that the
-store applies is not worked. Of request 3, a store that drops an issue with
-no `confidential` field, and one that compares loosely, are not worked:
+**What is left outside this worked example.** Index selection and plans by
+key are not worked here (`SenecaAccess/KeyedExamples.lean` has keyed
+reads). Of request 1, the order that the store applies is not worked. Of
+request 3, a store that drops an issue with no `confidential` field, and
+one that compares loosely, are not worked:
 `SenecaAccess/ConditionExamples.lean` has a store whose tests are loose. Of
 request 5, which fields the check of the issue reads is not worked, and
 neither is a kept entity that saves the read:
@@ -4323,15 +4256,13 @@ store by hand: sent the condition whole, a store that declares no "or" is
 sent `always`. Of requests 6 and 7, reading on until a limit is met, with a
 store that is read in parts, is not worked. Of request 7, the helper token
 is not worked: `SenecaAccess/DeclaredExamples.lean` has a helper field. Of
-request 8, the declaration that a list which the issue keeps contains the
+request 8, a declaration that a list which the issue keeps contains the
 acting user's id is not worked: a condition has no test that a list contains
 a value. Neither is a list that the application narrows by the ids that it
 holds. Of request 9, a derived value that is worked out for the stored issue
 and for the updated one is not worked. Of request 11, a prepared router that
 answers without the store is not worked:
-`SenecaAccess/PreparedExamples.lean` has prepared policies. The paper's
-first set-up, in which every policy is merged in every context and each
-pattern names the ids of where it holds, is not worked either.
+`SenecaAccess/PreparedExamples.lean` has prepared policies.
 
 ## What is proved
 
@@ -4875,7 +4806,7 @@ anything beyond Lean's three standard axioms: `propext`,
   which it answers as a fresh read does ([Kept copies](#kept-copies)). The
   moments, the changes and the counts of a history are a model of this
   specification's own. The order of writing and of reading is a hypothesis,
-  which loading.md section 5 proposes and no ruling has. It is not stated
+  and is not stated as a rule. It is not stated
   that a writer or a reader keeps that order, that no write overwrites
   blindly, how a number is stored or read, what a stamp is carried in, how
   long a stamp is good for, or what the greatest age is. Nothing is stated

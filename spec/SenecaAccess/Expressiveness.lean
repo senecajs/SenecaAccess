@@ -65,26 +65,16 @@ theorem exists_two_not_mem (values : List Value) :
     show textLength value ≤ (values.map textLength).sum
     induction values with
     | nil => cases hmem
-    | cons head tail ih =>
+    | cons _ _ ih =>
       simp only [List.map_cons, List.sum_cons]
-      rcases List.mem_cons.mp hmem with rfl | hmem
+      rcases List.mem_cons.mp hmem with rfl | hm
       · omega
-      · have := ih hmem
-        omega
+      · have := ih hm; omega
   refine ⟨.text (String.ofList (List.replicate (bound + 1) 'a')),
     .text (String.ofList (List.replicate (bound + 2) 'a')), ?_, ?_, ?_⟩
-  · intro heq
-    have hlength := congrArg textLength heq
-    simp only [textLength, String.toList_ofList, List.length_replicate] at hlength
-    omega
-  · intro hmem
-    have := hle _ hmem
-    simp only [textLength, String.toList_ofList, List.length_replicate] at this
-    omega
-  · intro hmem
-    have := hle _ hmem
-    simp only [textLength, String.toList_ofList, List.length_replicate] at this
-    omega
+  · intro heq; have := congrArg textLength heq; simp [textLength] at this
+  · intro hmem; have := hle _ hmem; simp [textLength] at this; omega
+  · intro hmem; have := hle _ hmem; simp [textLength] at this; omega
 
 namespace Permission
 
@@ -98,12 +88,9 @@ the permission of one of those roles does.
 -/
 theorem permits_flatMap {Role : Type} {roles : List Role} {grants : Role → Permission} :
     Permits (roles.flatMap grants) query ↔ ∃ role ∈ roles, (grants role).Permits query := by
-  constructor
-  · intro ⟨pattern, hmem, hmatch⟩
-    obtain ⟨role, hrole, hin⟩ := List.mem_flatMap.mp hmem
-    exact ⟨role, hrole, pattern, hin, hmatch⟩
-  · intro ⟨role, hrole, pattern, hin, hmatch⟩
-    exact ⟨pattern, List.mem_flatMap.mpr ⟨role, hrole, hin⟩, hmatch⟩
+  simp only [Permits, List.mem_flatMap]
+  exact ⟨fun ⟨p, ⟨r, hr, hp⟩, hm⟩ => ⟨r, hr, p, hp, hm⟩,
+    fun ⟨r, hr, p, hp, hm⟩ => ⟨p, ⟨r, hr, hp⟩, hm⟩⟩
 
 /-! ## Access lists -/
 
@@ -145,12 +132,10 @@ theorem permits_ofValues_iff_of_star_not_mem {key : Key} {values : List Value}
     (ofValues key values).Permits query ↔ ∃ value ∈ values, query key = some value := by
   rw [permits_ofValues_iff]
   constructor
-  · intro ⟨found, hfound, hor⟩
-    rcases hor with hlisted | hlisted
+  · rintro ⟨found, hfound, hlisted | hlisted⟩
     · exact absurd hlisted hstar
     · exact ⟨found, hlisted, hfound⟩
-  · intro ⟨value, hvalue, hget⟩
-    exact ⟨value, hget, .inr hvalue⟩
+  · exact fun ⟨value, hvalue, hget⟩ => ⟨value, hget, .inr hvalue⟩
 
 /-! ## Presence -/
 
@@ -186,7 +171,7 @@ theorem no_permission_requires_absence (key : Key) :
   have hnil : permission.Permits (queryOf []) := (hexact _).mpr rfl
   have hone : permission.Permits (queryOf [(key, "")]) := hnil.extend (queryOf_nil_within _)
   have hnone := (hexact _).mp hone
-  simp [queryOf, List.lookup] at hnone
+  simp at hnone
 
 end Permission
 
@@ -211,13 +196,8 @@ An exclusion inside one role takes nothing away from the other roles.
 theorem ofRoles_allows_iff {Role : Type} {roles : List Role} {policyOf : Role → Policy} :
     (ofRoles roles policyOf).Allows query ↔
       ∃ role ∈ roles, (policyOf role).Allows query := by
-  constructor
-  · intro h
-    obtain ⟨found, hmem, hallows⟩ := allows_merge.mp h
-    obtain ⟨role, hrole, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨role, hrole, hallows⟩
-  · intro ⟨role, hrole, hallows⟩
-    exact allows_merge.mpr ⟨policyOf role, List.mem_map.mpr ⟨role, hrole, rfl⟩, hallows⟩
+  simp only [ofRoles, allows_merge, List.mem_map]
+  exact ⟨fun ⟨_, ⟨r, hr, rfl⟩, h⟩ => ⟨r, hr, h⟩, fun ⟨r, hr, h⟩ => ⟨_, ⟨r, hr, rfl⟩, h⟩⟩
 
 /--
 When every role only grants, the roles together are one permission: the
@@ -241,13 +221,7 @@ theorem allows_excluding_ofValues_iff {key : Key} {values : List Value}
     (hstar : star ∉ values) :
     (base.excluding (Permission.ofValues key values)).Allows query ↔
       base.Allows query ∧ ∀ value ∈ values, query key ≠ some value := by
-  show base.Allows query ∧ ¬ (Permission.ofValues key values).Permits query ↔ _
-  rw [Permission.permits_ofValues_iff_of_star_not_mem hstar]
-  constructor
-  · intro ⟨hbase, hnone⟩
-    exact ⟨hbase, fun value hvalue hget => hnone ⟨value, hvalue, hget⟩⟩
-  · intro ⟨hbase, hnone⟩
-    exact ⟨hbase, fun ⟨value, hvalue, hget⟩ => hnone value hvalue hget⟩
+  simp [Permission.permits_ofValues_iff_of_star_not_mem hstar]
 
 /--
 **A policy can make an exception.** There is a policy that allows a query
@@ -262,13 +236,9 @@ theorem exception_exists (key : Key) (value : Value) :
     ∃ (policy : Policy) (query more : Query),
       Within query more ∧ policy.Allows query ∧ ¬ policy.Allows more := by
   refine ⟨(grant [[]]).excluding [[(key, value)]], queryOf [], queryOf [(key, value)],
-    queryOf_nil_within _, ⟨?_, ?_⟩, ?_⟩
-  · exact Permission.permits_of_empty_mem (List.mem_singleton.mpr rfl)
-  · intro hexcluded
-    obtain ⟨_, hget, _⟩ := matches_pair_iff.mp (Permission.permits_singleton.mp hexcluded)
-    cases hget
-  · refine not_allows_excluding_of_permits (Permission.permits_singleton.mpr ?_)
-    exact matches_pair_iff.mpr ⟨value, by simp [queryOf, List.lookup], .inr rfl⟩
+    queryOf_nil_within _, ?_, ?_⟩
+  · simp
+  · simp
 
 /-! ## Absence -/
 

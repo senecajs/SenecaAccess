@@ -105,15 +105,8 @@ theorem bothClause_eq_some_iff {left right : Permission × Permission} {part : P
         part = (grant (Permission.both left.1 right.1)).excluding (left.2 ++ right.2) := by
   unfold bothClause
   split
-  · rename_i hnil
-    simp [hnil]
-  · rename_i hne
-    constructor
-    · intro hsome
-      cases hsome
-      exact ⟨hne, rfl⟩
-    · rintro ⟨_, rfl⟩
-      rfl
+  · simp_all
+  · exact ⟨fun h => ⟨‹_›, (Option.some.inj h).symm⟩, fun ⟨_, h⟩ => congrArg some h.symm⟩
 
 /--
 The policy that allows what two policies both allow. Each clause of the
@@ -177,13 +170,12 @@ theorem allowsEntity_both_iff {first second : Policy} {message actor entity : Qu
       ⟨right, hright, hgrantedRight, hclearRight⟩⟩
     have hgranted : (Permission.both left.1 right.1).Permits (gather message actor entity) :=
       Permission.permits_both_iff.mpr ⟨hgrantedLeft, hgrantedRight⟩
-    refine ⟨_, List.mem_map.mpr ⟨_, List.mem_flatMap.mpr
+    exact ⟨_, List.mem_map.mpr ⟨_, List.mem_flatMap.mpr
       ⟨left, hleft, List.mem_filterMap.mpr ⟨right, hright,
-        bothClause_eq_some_iff.mpr ⟨Permission.ne_nil_of_permits hgranted, rfl⟩⟩⟩, rfl⟩, ?_, ?_⟩
-    · exact hgranted
-    · intro h
-      rw [List.map_append] at h
-      exact (Permission.permits_append.mp h).elim hclearLeft hclearRight
+        bothClause_eq_some_iff.mpr ⟨Permission.ne_nil_of_permits hgranted, rfl⟩⟩⟩, rfl⟩,
+      hgranted, fun h => by
+        rw [List.map_append] at h
+        exact (Permission.permits_append.mp h).elim hclearLeft hclearRight⟩
 
 /--
 The same for a message that names no entity. There the exclusions of both
@@ -206,10 +198,7 @@ theorem allowsMessage_both_filled_iff {policy : Policy} {message actor : Query}
     (both policy (grant [[(markSystem name, star)]])).AllowsMessage message actor ↔
       policy.AllowsMessage message actor ∧ ∃ value, actor (markSystem name) = some value := by
   rw [allowsMessage_both_iff, allowsMessage_grant, Permission.permits_singleton,
-    matches_pair_iff, gatherMessage_of_system (sourceOf_markSystem name)]
-  exact and_congr Iff.rfl
-    ⟨fun ⟨found, hfound, _⟩ => ⟨found, hfound⟩,
-      fun ⟨found, hfound⟩ => ⟨found, hfound, .inl rfl⟩⟩
+    matches_star_iff, gatherMessage_of_system (sourceOf_markSystem name)]
 
 /-- A pattern of `both` is a pattern that `Permission.both` gives for the
 grants of a clause of each policy, or a pattern that one of those two

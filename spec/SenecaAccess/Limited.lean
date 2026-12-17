@@ -7,9 +7,6 @@ A list, in the modules before this one, is whole: the entities that the
 application's query matches, each checked. This module states what a limit,
 a count and the first match mean, what a store may take of them itself, what
 reading on gives, what a page is, and what a remove of every match removes.
-Statements 69 and 70 rule the meanings, and statements 17 and 51 rule the
-pages of a store that reads by key. A statement that is cited by its number
-alone is one of `sketch/access-resolution/plan.md`, section 1.
 
 The check here is any check of one entity. Each list of the earlier modules
 is the entities, each checked: that of one policy (`Policy.visible`), of a
@@ -18,47 +15,43 @@ the bounds (`Directory.visibleBounded`). So what is stated here is stated of
 each of them.
 
 **The order asked for** is the order in which the entities that the
-application's query matches are given here. That is this specification's own
-reading: nothing here says how an order is asked for, or how a store brings
-entities into it. A check keeps the order, so the list that a limit means is
-in it, whatever relation states it (`Listing.pairwise_limited`). What a
-store gives keeps the order as well (`Store.read`), so a store that gives
-the entities in another order is not stated.
+application's query matches are given here: nothing here says how an order
+is asked for, or how a store brings entities into it. A check keeps the
+order, so the list that a limit means is in it, whatever relation states it
+(`Listing.pairwise_limited`). What a store gives keeps the order as well
+(`Store.read`), so a store that gives the entities in another order is not
+stated.
 
-**The meanings.** By statement 69, a limit means the first entities, in the
-order asked for, that the user may load (`Listing.limited`), and a count
-counts only those that the user may load (`Listing.count`). A load by a
-query, and a remove of one match, take the first entity that the user may
-load or remove (`Listing.first`). This specification's own reading is that
-these are two rules: a load by a query takes the first entity that the user
+**The meanings.** A limit means the first entities, in the order asked for,
+that the user may load (`Listing.limited`), and a count counts only those
+that the user may load (`Listing.count`). A load by a query, and a remove of
+one match, take the first entity that the user may load or remove
+(`Listing.first`): a load by a query takes the first entity that the user
 may load, and a remove of one match takes the first that the user may
 remove, whether or not the user may load it. The first entity that passes a
 check is the one entity of the list that a limit of one means, where there
 is one (`Listing.first_eq_head?_limited`).
 
-**Where the store takes them.** Statement 69 has the store count only where
-its condition is exact. This specification's own reading of that is as
-follows. Where the store makes the test of the condition that it is sent as
-this specification does, what the store gives is already the list exactly
-when that condition is exact for the check, among the entities that the
-application's query matches (`Store.read_eq_filter_iff_exactOn`). Both are
-needed: a store that keeps the contract may give more than its condition
+**Where the store takes them.** A store counts directly only where its
+condition is exact. Where the store makes the test of the condition that it
+is sent as this specification does, what the store gives is already the list
+exactly when that condition is exact for the check, among the entities that
+the application's query matches (`Store.read_eq_filter_iff_exactOn`). Both
+are needed: a store that keeps the contract may give more than its condition
 asks, and a condition that is exact does not then make its count right, as
 `SenecaAccess/LimitedExamples.lean` shows. The condition need be exact only
 among the entities that the query matches, and one that is exact of every
 entity is so among any (`Condition.Exact.exactOn`). Where what a store gives
 is already the list, the number of entities that it gives is the count
-(`Store.length_read_eq_count`). The statement speaks of a count alone. That
-the same holds of a limit and of the first match is this specification's own
-reading too, which plan.md section 6 proposes for a limit: the first
-entities that the store gives, as many as the limit, are the list that the
-limit means, and the first that it gives is the first match
-(`Store.take_read_eq_limited`, `Store.head?_read_eq_first`). A limit that a
-store takes is here the first of the entities that it gives for its
-condition. A limit that counts the entities that a store reads, before its
-own test, is another thing: what such a store gives is stated below, of a
-page (`Store.filter_read_page`). The earlier modules say when a store gives
-the list for the condition of a policy (`Policy.read_condition_eq_visible`,
+(`Store.length_read_eq_count`), the first entities that it gives, as many as
+the limit, are the list that the limit means, and the first that it gives is
+the first match (`Store.take_read_eq_limited`, `Store.head?_read_eq_first`).
+A limit that a store takes is here the first of the entities that it gives
+for its condition. A limit that counts the entities that a store reads,
+before its own test, is another thing: what such a store gives is stated
+below, of a page (`Store.filter_read_page`). The earlier modules say when a
+store gives the list for the condition of a policy
+(`Policy.read_condition_eq_visible`,
 `Policy.read_declaredCondition_eq_visible`).
 
 A condition that is sound and not exact is another matter. What follows in
@@ -101,19 +94,17 @@ they are joined, wherever each of them stops (`Listing.pages`,
 So nothing is said of entities that are written between one page and the
 next, and what a place then means is not stated.
 
-**A limit and a page.** Statement 69 gives a limit its meaning for a list
-from its start. That a limit is also the most entities that one page has is
-this specification's own reading. A page that has as many entities as a
-limit is the next entities of the list, as many as the limit
-(`Listing.page_of_filled`), and so are the first entities, as many as the
-limit, of a page that has more (`Listing.take_page_of_enough`). Where a page
-does not stop before it starts, those first entities are themselves a page,
-from the same place to some place that is no earlier than that one, and no
-later than the place where the longer page stops
-(`Listing.take_page_eq_page`). With the rest of the list from such a place
-they are the rest of the list from the place where the page starts
-(`Listing.page_append_rest`). With the rest of the list from the place where
-the longer page stops they need not be, and
+**A limit and a page.** A limit is also the most entities that one page has.
+A page that has as many entities as a limit is the next entities of the list,
+as many as the limit (`Listing.page_of_filled`), and so are the first
+entities, as many as the limit, of a page that has more
+(`Listing.take_page_of_enough`). Where a page does not stop before it starts,
+those first entities are themselves a page, from the same place to some place
+that is no earlier than that one, and no later than the place where the
+longer page stops (`Listing.take_page_eq_page`). With the rest of the list
+from such a place they are the rest of the list from the place where the page
+starts (`Listing.page_append_rest`). With the rest of the list from the place
+where the longer page stops they need not be, and
 `SenecaAccess/LimitedExamples.lean` loses an entity so. The theorem says
 that there is such a place, and not which it is.
 
@@ -125,37 +116,28 @@ stated. The reads of a plan are stated of a whole list
 (`Keys.list_eq_some`), and a place in each read of a plan, and how the pages
 of several reads are joined in one order, are not stated.
 
-Statements 17 and 51 have each request read within a budget, and a page that
-may be short or empty without being the end. Here the place where a page
-stops is an argument, so nothing is said of a budget: a page that does not
-stop before it starts is the next part of the list wherever it stops.
-Statement 51 has a list refused whose page spends a whole budget and cannot
-move its place on. No refusal is stated here. A page that stops where it
-starts, or before it, has no entity (`Listing.page_eq_nil_of_le`). Where
-each page moves the place on, and none stops past the number of the
-entities, there are no more pages than entities (`Listing.length_pages_le`).
-That a place is a number of entities, each dealt with, is this
-specification's own reading, which plan.md section 6 proposes: statement 69
-has a page go on from a cursor, and does not say what a cursor marks.
+Here the place where a page stops is an argument, so nothing is said of a
+budget: a page that does not stop before it starts is the next part of the
+list wherever it stops. No refusal for an exhausted budget is stated here. A
+page that stops where it starts, or before it, has no entity
+(`Listing.page_eq_nil_of_le`). Where each page moves the place on, and none
+stops past the number of the entities, there are no more pages than entities
+(`Listing.length_pages_le`).
 
-**A number of rows to skip** is refused by statement 69, and no skip is
-stated here. `SenecaAccess/LimitedExamples.lean` shows why a skip in the
-store is not a skip in the list: a row that is skipped may be one that the
-user may not load. A place is itself a number of entities to pass over, and
-here any number may be given as one: nothing in this module tells a place
-from a number of rows to skip. By statement 69 a page goes on from a cursor,
-which statement 72 has sealed and tied to its request, and plan.md section 6
-proposes that a cursor marks a place. None of that is stated here.
+**A number of rows to skip** is not stated here.
+`SenecaAccess/LimitedExamples.lean` shows why a skip in the store is not a
+skip in the list: a row that is skipped may be one that the user may not
+load. A place is itself a number of entities to pass over, and here any
+number may be given as one: nothing in this module tells a place from a
+number of rows to skip, nor how a cursor is sealed and tied to its request.
 
-**A remove of every match.** By statement 70 it is a read of the matches, a
-check of each as a remove, and a remove of each that passes
-(`Listing.removed`). The others are left as they are (`Listing.kept`,
-`Listing.mem_kept_iff`): what is removed and what is left are, together, the
-stored entities (`Listing.removed_append_kept_perm`). The statement has the
-caller not told of the others. What a reply holds is not stated here, so
-this specification's own reading states that of what is removed. It is the
-same from two lists of stored entities that are the same once the matches
-that the check refuses are taken out of each
+**A remove of every match** is a read of the matches, a check of each as a
+remove, and a remove of each that passes (`Listing.removed`). The others
+are left as they are (`Listing.kept`, `Listing.mem_kept_iff`): what is
+removed and what is left are, together, the stored entities
+(`Listing.removed_append_kept_perm`). What a reply holds is not stated here;
+what is removed is the same from two lists of stored entities that are the
+same once the matches that the check refuses are taken out of each
 (`Listing.removed_congr_refused`), and so it is the same from a list without
 those matches (`Listing.removed_without_refused`). The remove is stated of
 the matches whole, with no page. The check of a match is a check of that
@@ -165,7 +147,7 @@ of a remove, where the store keeps the contract and the condition is of
 stored fields (`Store.filter_read_eq_removed`).
 
 Nothing here says how an order is asked for, what a budget is counted in,
-what a reply holds, or how a cursor is sealed, which statement 72 rules.
+what a reply holds, or how a cursor is sealed.
 -/
 
 namespace SenecaAccess
@@ -434,20 +416,9 @@ def rest (check : Query → Bool) (start : Nat) (entities : List Query) : List Q
 those from the later place on. -/
 private theorem drop_eq_append (hle : start ≤ stop) :
     entities.drop start = (entities.take stop).drop start ++ entities.drop stop := by
-  induction entities generalizing start stop with
-  | nil => simp
-  | cons head tail ih =>
-    cases stop with
-    | zero =>
-      have hzero : start = 0 := Nat.le_zero.mp hle
-      subst hzero
-      rfl
-    | succ stop =>
-      cases start with
-      | zero =>
-        show head :: tail = head :: (tail.take stop ++ tail.drop stop)
-        rw [List.take_append_drop]
-      | succ start => exact ih (Nat.le_of_succ_le_succ hle)
+  have h : entities.drop stop = (entities.drop start).drop (stop - start) := by
+    rw [List.drop_drop, Nat.add_sub_of_le hle]
+  rw [List.drop_take, h, List.take_append_drop]
 
 /-- The rest of the list from the first place is the list. -/
 theorem rest_zero : rest check 0 entities = entities.filter check := rfl

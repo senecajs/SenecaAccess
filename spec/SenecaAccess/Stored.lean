@@ -38,9 +38,8 @@ a value (`StoredPattern.matches_fill_star_iff`): "an issue assigned to the
 acting user" would be every issue that is assigned to anyone. So a policy
 that has an open value is not built for that user (`StoredPolicy.build`,
 `BuildError.star`). A policy with no open value is built as for any user
-(`StoredPolicy.policy_eq_of_hasOpen_eq_false`). Statement 56 of
-`sketch/access-resolution/plan.md`, section 1, has since made an actor of
-that id no actor. A directory that is read from records gives such a user
+(`StoredPolicy.policy_eq_of_hasOpen_eq_false`). An actor of
+that id is no actor (`Kinds.NoActor`). A directory that is read from records gives such a user
 no record, and the rule then asks no policy for it
 (`Directory.StarFree.applies_eq_nothing_of_user_star`). The build does not
 read a directory: for that id it refuses a policy that has an open value,
@@ -277,21 +276,11 @@ cannot, together. -/
 theorem definable_congr {first second : Policy}
     (hkeys : first.patterns.map Pattern.keys = second.patterns.map Pattern.keys) :
     first.Definable ↔ second.Definable := by
-  have hnot : ∀ {one other : Policy},
-      one.patterns.map Pattern.keys = other.patterns.map Pattern.keys →
-        ¬ one.Definable → ¬ other.Definable := by
-    intro one other hsame hone hother
-    cases hdefine : one.define with
-    | ok given => exact hone (define_eq_ok_iff.mp hdefine).1
-    | error raised =>
-      have hraised := (define_error_congr hsame).mp hdefine
-      rw [define_of_definable hother] at hraised
-      cases hraised
-  constructor
-  · intro hfirst
-    exact Classical.byContradiction fun hsecond => hnot hkeys.symm hsecond hfirst
-  · intro hsecond
-    exact Classical.byContradiction fun hfirst => hnot hkeys hfirst hsecond
+  have hflat : first.keys = second.keys := by simp only [keys, List.flatMap_def, hkeys]
+  have hnodup : first.KeyedOnce ↔ second.KeyedOnce :=
+    (List.forall_mem_map (P := List.Nodup) (f := Pattern.keys)).symm.trans
+      (by rw [hkeys]; exact List.forall_mem_map)
+  exact and_congr (by simp only [WellFormed, hflat]) hnodup
 
 end Policy
 

@@ -25,13 +25,11 @@ specification's own reading.
   bounds, the limits being the same
   (`Directory.allowsEntityBounded_congr_owned` and the four theorems after
   it).
-* **Memberships.** Statement 36 of `sketch/access-resolution/plan.md`,
-  section 1, has the kept copy of a reach hold memberships alone.
+* **Memberships.** A kept copy of a reach holds memberships alone.
   `Reach.lean` and the modules after it state that a copy which covers the
   reach changes no answer. A copy that holds the pairs which
   `Directory.keptCopy` gives of the memberships as they are stored, and no
-  others, covers the reach (`Directory.covers_of_keptCopy`). That is how the
-  specification reads "equal to a fresh read" of a kept reach. Those pairs
+  others, covers the reach (`Directory.covers_of_keptCopy`). Those pairs
   are the memberships of every actor that the memberships lead to from the
   user, which can be more than those of the actors that the user reaches.
 * **Policies and memberships together.** What is kept is a fresh read for a
@@ -41,9 +39,8 @@ specification's own reading.
   policy that the fresh ones give. What is kept then answers as the fresh
   read does for the acting user, with the guard list and the bounds, the
   limits being the same (`Directory.allowsEntityBounded_of_kept` and the
-  four theorems after it). The first of the three is asked of every actor,
-  which is the specification's own choice: which records a request reads is
-  not stated.
+  four theorems after it). The first of the three is asked of every actor:
+  which records a request reads is not stated.
 * **Bounds.** Of the bounds that the records name, a request on an entity
   reads those of the places whose bounds apply to the entity, of the acting
   user and of the member of staff who acts as that user, alone: two sets of
@@ -57,44 +54,31 @@ specification's own reading.
   (`Directory.inForce_congr_completed`). For a message that names no entity
   it is the same where the two contexts, as they are completed for the user,
   give the same pairs (`Directory.inForceMessage_congr_completed`). Both are
-  stated of one directory. `sketch/access-resolution/loading.md`, section 5,
-  proposes that such a list is kept, under the completed context and the
-  entity's ownership fields, with two numbers. That the pairs of chosen
-  kinds are enough of the completed context is the specification's own, and
-  the numbers are not stated here.
+  stated of one directory, so such a list may be kept under the chosen-kind
+  pairs of the completed context and the entity's ownership fields.
 * **Entities.** `Directory.allowsEntityBounded_congr_entity` of `Reads.lean`
   states what a request reads of an entity. Nothing more is stated here of a
   kept entity.
 
 ## A version is fixed once it is written
 
-Statement 73 has a version of a stored policy fixed once it is written.
 `Kept.Versions` is the versions of one policy, each under a number, and its
-head, which is a number where the policy has one. That shape is the
-specification's own reading, and what a version holds is left open.
-`Kept.Versions.Fixed` says of two states that each version which the earlier
-holds is in the later under the same number, and is the same there, which is
-how the statement is read here. Where it holds, a copy of a version that was
-taken in the earlier state is what the policy currently is in the later one,
-wherever the head there names that version
-(`Kept.Versions.Fixed.current_eq`). So only the head has to be known to be
-current, as the statement has it. That a write leaves every version fixed is
-a condition: how a version is written is not stated.
+head, which is a number where the policy has one. What a version holds is
+left open. `Kept.Versions.Fixed` says of two states that each version which
+the earlier holds is in the later under the same number, and is the same
+there. Where it holds, a copy of a version that was taken in the earlier
+state is what the policy currently is in the later one, wherever the head
+there names that version (`Kept.Versions.Fixed.current_eq`). So only the
+head has to be known to be current. That a write leaves every version fixed
+is a condition: how a version is written is not stated.
 
 ## Stamps
 
-Statement 18 has each request stamped with numbers that are read when it
-arrives, and has a kept copy used only where it is as new as the stamp. It
-also has a kept copy read again after a minute, whatever the numbers say.
-Statements 74 and 75 bear on the numbers. The plugin writes the kept copy of
-a reach, and raises the policy number where it writes an actor's record.
-Another process finishes a change of membership that stops part way. And the
-policy number is one number for the installation. None of that is stated
-here as a rule.
-
-`Kept.History` is the specification's own model of what is stored under one
-number. Moments are natural numbers. The changes are taken in the order in
-which they are stored, and each write is one of them. At each moment what
+Each request can be stamped with numbers read when it arrives, with a kept
+copy used only where it is as new as the stamp (and re-read after a greatest
+age whatever the numbers say). `Kept.History` models what is stored under
+one number. Moments are natural numbers. The changes are taken in the order
+in which they are stored, and each write is one of them. At each moment what
 is stored holds the first so many, and each change that the number counts
 is one of the first so many. What is stored at a moment is the state after
 the changes that it holds, and that is what a fresh read gives then. A part
@@ -102,31 +86,26 @@ of what is stored has a history with the same counts (`Kept.History.map`):
 one number may count the changes of many things, of which a process keeps
 some.
 
-`loading.md`, section 5, proposes an order of writing and of reading. It is
-not a ruling, and it is taken here as hypotheses, of which each theorem asks
-only those that it needs. A writer puts the data first and the number last
-(`Kept.History.DataFirst`). A reader takes the number first and the data
-after, which is the hypothesis `numbered ≤ read` of
-`Kept.History.holds_of_numbered`. The paper has every read be up to date.
-The model has that in what a read gives: what is stored at its moment, and
-the number as it counts then. Two conditions are asked of a history beside,
-which are the specification's own. What is stored holds at a later moment at
-least as many of the changes as at an earlier one, and the number counts at
-least as far (`Kept.History.NeverBack`, `Kept.History.NeverFalls`). The
-paper's rule that no write overwrites blindly is not stated here, beyond
-`Kept.Versions.Fixed`. In the model each write is one more change, and what
-is stored is what a fresh read gives, whatever was written.
+The order of writing and of reading is taken here as hypotheses, of which
+each theorem asks only those that it needs. A writer puts the data first and
+the number last (`Kept.History.DataFirst`). A reader takes the number first
+and the data after, which is the hypothesis `numbered ≤ read` of
+`Kept.History.holds_of_numbered`. Every read gives what is stored at its
+moment, and the number as it counts then. Two conditions are asked of a
+history beside: what is stored holds at a later moment at least as many of
+the changes as at an earlier one, and the number counts at least as far
+(`Kept.History.NeverBack`, `Kept.History.NeverFalls`). In the model each
+write is one more change, and what is stored is what a fresh read gives,
+whatever was written.
 
-The reading of "as new as the stamp" is the specification's own as well, and
-it is read in two ways. A copy that is kept under a number is as new as a
-stamp where that number is no lower than the stamp's. A copy that carries
-its own version, as a kept reach does in `loading.md`, is as new as a stamp
-where it holds at least the changes that the stamp counts, which is
-`Kept.History.Holds` itself. A process compares numbers, and the theorems
-compare what the numbers count. A number that rises with what it counts
+"As new as the stamp" is read in two ways. A copy that is kept under a
+number is as new as a stamp where that number is no lower than the stamp's.
+A copy that carries its own version is as new as a stamp where it holds at
+least the changes that the stamp counts, which is `Kept.History.Holds`
+itself. A process compares numbers, and the theorems compare what the
+numbers count. A number that rises with what it counts
 (`Kept.History.Rises`), and never falls in what it counts, counts no less
-where it stands no lower (`Kept.History.Rises.counted_le`). That reading of
-a number which each change raises is the specification's own.
+where it stands no lower (`Kept.History.Rises.counted_le`).
 
 * A copy that is kept under a number which was read no later than its data
   holds every change that a stamp counts, where that number counts no less
@@ -136,8 +115,7 @@ a number which each change raises is the specification's own.
   change that it counted at any earlier moment, where the number never falls
   (`Kept.History.Holds.earlier`). So a change that the number counted at any
   moment up to the reading of a request's numbers is held by each copy that
-  holds every change which the request's stamp counts. That is how the
-  specification reads "a change takes effect at the next request".
+  holds every change which the request's stamp counts.
 * A copy that holds every change which a stamp counts is what a fresh read
   gives when the copy is used, where nothing changes beyond what the stamp
   counts, up to the use (`Kept.History.Unchanged`), what is stored never
@@ -155,8 +133,7 @@ a number which each change raises is the specification's own.
   one as the plain check allowed before the change.
 * A copy that was read no longer before its use than a greatest age holds
   every change that was stored that long before the use, where what is
-  stored never goes back (`Kept.History.written_le_of_age`). The minute of
-  the statement is here a number of moments.
+  stored never goes back (`Kept.History.written_le_of_age`).
 
 The model does not say when the number comes to count a change that is
 written.
@@ -183,11 +160,11 @@ gets the answer that the plain check gives on that fresh read, the limits
 being the same. The part on the reach is stated alone as well
 (`Kept.covers_of_stamped`).
 
-Those shapes are the specification's own reading. When the stored copy of a
-reach holds the pairs of `Directory.keptCopy` is not stated. The scopes are
-asked of every actor, as `Directory.FreshFor` asks them. `KeptExamples.lean`
-has the record of a user removed, which breaks that condition, where a load
-is still answered from the copies as the plain check answers at the use.
+When the stored copy of a reach holds the pairs of `Directory.keptCopy` is
+not stated. The scopes are asked of every actor, as `Directory.FreshFor`
+asks them. `KeptExamples.lean` has the record of a user removed, which breaks
+that condition, where a load is still answered from the copies as the plain
+check answers at the use.
 
 The copies of one request are read at different moments. Where the stored
 copy of the reach, a scope or a policy changes beyond what its stamp counts,
@@ -204,10 +181,9 @@ that is gathered from the request, and whether each record that an exclusion
 of the policy names was passed (`Policy.entityKey`,
 `Policy.allowsEntity_congr_entityKey`). For a message that names no entity
 it is the value of each key that the policy names (`Policy.messageKey`,
-`Policy.allowsMessage_congr_messageKey`). That an answer is kept so is the
-specification's own reading, which `plan.md`, section 6, proposes. The
-answer of the rule in a context, with the guard list and the bounds, reads
-more, and no key is stated for it.
+`Policy.allowsMessage_congr_messageKey`). The answer of the rule in a
+context, with the guard list and the bounds, reads more, and no key is
+stated for it.
 -/
 
 namespace SenecaAccess
@@ -285,7 +261,8 @@ theorem allowsOperationBounded_congr_owned
       dir.AllowsOperationBounded kinds owned limits who context entityKind message acting
         operation := by
   cases operation <;>
-    simp only [AllowsOperationBounded, allowsEntityBounded_congr_owned hsame]
+    simp only [AllowsOperationBounded, EntityOperation.Forall,
+      allowsEntityBounded_congr_owned hsame]
 
 /-- The same for a list: the two sets of policies give the same list. -/
 theorem visibleBounded_congr_owned
@@ -313,7 +290,7 @@ theorem allowsSave_congr_owned
     dir.AllowsSave kinds kept limits policies who context entityKind message acting save ↔
       dir.AllowsSave kinds owned limits policies who context entityKind message acting
         save := by
-  unfold AllowsSave AllowsOperationPlaced
+  unfold AllowsSave AllowsSaveWith AllowsOperationPlaced
   rw [allowsOperationBounded_congr_owned hsame]
 
 /-! ## Kept memberships -/
@@ -339,30 +316,20 @@ theorem boundsFor_congr_bound {placed lies : Scope → Prop} [DecidablePred plac
     (huser : held.bound who.user = limits.bound who.user)
     (hstaff : ∀ member, who.staff = some member → held.bound member = limits.bound member) :
     dir.boundsFor held who placed lies places = dir.boundsFor limits who placed lies places := by
-  have hfirst : ∀ list : List Actor,
-      (∀ place ∈ list, held.bound place = limits.bound place) →
-        list.filterMap (dir.placeBound held.bound placed) =
-          list.filterMap (dir.placeBound limits.bound placed) := by
-    intro list
-    induction list with
-    | nil => intro _; rfl
+  have hfirst : places.filterMap (dir.placeBound held.bound placed) =
+      places.filterMap (dir.placeBound limits.bound placed) := by
+    induction places with
+    | nil => rfl
     | cons place rest ih =>
-      intro hall
-      have hplace : dir.placeBound held.bound placed place =
-          dir.placeBound limits.bound placed place := by
-        unfold placeBound
-        rw [hall place List.mem_cons_self]
-      simp only [List.filterMap_cons, hplace,
-        ih fun later hlater => hall later (List.mem_cons_of_mem _ hlater)]
-  have hthird : ∀ staff : Option Actor,
-      (∀ member, staff = some member → held.bound member = limits.bound member) →
-        dir.staffBounds held.bound staff = dir.staffBounds limits.bound staff := by
-    intro staff hsame
-    cases staff with
+      simp only [List.filterMap_cons,
+        show dir.placeBound held.bound placed place = dir.placeBound limits.bound placed place by
+          simp only [placeBound, hplaces place List.mem_cons_self],
+        ih fun later hlater => hplaces later (List.mem_cons_of_mem _ hlater)]
+  have hthird : dir.staffBounds held.bound who.staff = dir.staffBounds limits.bound who.staff := by
+    cases h : who.staff with
     | none => rfl
-    | some member => simp only [staffBounds, hsame member rfl]
-  unfold boundsFor
-  rw [hfirst places hplaces, huser, hthird who.staff hstaff]
+    | some member => simp only [staffBounds, hstaff member h]
+  simp only [boundsFor, hfirst, huser, hthird]
 
 /--
 **Which bounds of the records a request on an entity reads.** Two sets of
@@ -645,9 +612,8 @@ theorem Rises.counted_le (hrises : history.Rises number) (hfalls : history.Never
     history.counted moment ≤ history.counted numbered := by
   by_cases horder : moment ≤ numbered
   · exact hfalls moment numbered horder
-  · refine Nat.le_of_not_lt fun hless => ?_
-    exact absurd (hrises numbered moment (Nat.le_of_lt (Nat.lt_of_not_ge horder)) hless)
-      (Nat.not_lt.mpr hnew)
+  · exact Nat.le_of_not_lt fun hless =>
+      Nat.not_lt.mpr hnew (hrises numbered moment (by omega) hless)
 
 /--
 **Nothing changes beyond what a stamp counts, up to a moment**: the state

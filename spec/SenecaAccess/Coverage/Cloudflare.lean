@@ -1062,20 +1062,13 @@ theorem allowsEntity_excluding_iff {base : Policy} {excluded : Permission}
       base.AllowsEntity message actor entity ∧
         ¬ Permission.Permits (excluded.map (answerable (gather message actor entity)))
           (gather message actor entity) :=
-  Iff.rfl
+  Policy.allowsEntity_excluding_iff
 
 /-- A merge allows an entity exactly when one of its policies does. -/
 theorem allowsEntity_merge {policies : List Policy} {message actor entity : Query} :
     (Policy.merge policies).AllowsEntity message actor entity ↔
-      ∃ policy ∈ policies, policy.AllowsEntity message actor entity := by
-  unfold Policy.AllowsEntity
-  rw [Policy.asked_merge, Policy.allows_merge]
-  constructor
-  · rintro ⟨asked, hmem, hallows⟩
-    obtain ⟨policy, hpolicy, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨policy, hpolicy, hallows⟩
-  · rintro ⟨policy, hpolicy, hallows⟩
-    exact ⟨_, List.mem_map.mpr ⟨policy, hpolicy, rfl⟩, hallows⟩
+      ∃ policy ∈ policies, policy.AllowsEntity message actor entity :=
+  Policy.allowsEntity_merge
 
 /-- The sign-in gate allows only what the policy inside it allows. -/
 theorem ssoGate_base {policy : Policy} {message actor entity : Query}
@@ -1170,126 +1163,67 @@ theorem tempCredential_within_parent {world : World} {id : Value}
   · exact Or.inl (policyOf_of h (allowsEntity_excluding_iff.mpr ⟨huser, hclear⟩))
   · exact Or.inr (policyOf_of h (allowsEntity_excluding_iff.mpr ⟨haccount, hclear⟩))
 
-/-! ## What no policy can check
-
-Each limit is stated on the entity check, for facts passed with the entity
-under stored or derived keys, with an empty message and an empty actor. A
-policy that checked the property for every message and actor would check
-it there.
--/
+/-! ## What no policy can check -/
 
 /-- The policy as asked of a query depends only on which keys the query
 has a value for: what was left out is read from that alone. -/
 theorem asked_congr {query other : Query}
     (hsame : ∀ key, (query key).isSome = (other key).isSome)
-    (policy : Policy) : policy.asked query = policy.asked other := by
-  have hnone : ∀ key, (query key).isNone = (other key).isNone := by
-    intro key
-    have hkey := hsame key
-    cases hquery : query key <;> cases hother : other key <;> simp_all
-  have hleft : ∀ key, leftOut query key = leftOut other key := by
-    intro key
-    simp only [leftOut, hnone]
-  induction policy with
-  | grant permission => rfl
-  | union first second ihFirst ihSecond => simp only [Policy.asked, ihFirst, ihSecond]
-  | excluding base excluded ih =>
-    simp only [Policy.asked, ih]
-    congr 1
-    apply List.map_congr_left
-    intro pattern _
-    unfold answerable
-    apply List.filter_congr
-    intro pair _
-    rw [hleft]
+    (policy : Policy) : policy.asked query = policy.asked other :=
+  Policy.asked_congr hsame policy
 
 /-- A list of facts under stored and derived keys gives no value to a key
 of the message, nor to a key marked `$`. -/
 theorem queryOf_facts_eq_none {pairs : List (Key × Value)} {key : Key}
     (hfacts : ∀ pair ∈ pairs, sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived)
     (hkey : sourceOf key = .message ∨ sourceOf key = .system) : queryOf pairs key = none :=
-  queryOf_eq_none_of_ne fun pair hmem heq => by
-    rw [← heq] at hkey
-    rcases hfacts pair hmem with hpair | hpair <;> rcases hkey with hkey | hkey <;>
-      rw [hpair] at hkey <;> cases hkey
+  Policy.queryOf_facts_eq_none hfacts hkey
 
-/--
-**The entity check on facts alone.** With an empty message and an empty
+/-- **The entity check on facts alone.** With an empty message and an empty
 actor, the entity check on facts under stored and derived keys is the
 policy, as asked of any query that has a value for the same keys, allowing
-those facts.
--/
+those facts. -/
 theorem allowsEntity_facts_iff {policy : Policy} {pairs : List (Key × Value)} {other : Query}
     (hfacts : ∀ pair ∈ pairs, sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived)
     (hsame : ∀ key, (queryOf pairs key).isSome = (other key).isSome) :
     policy.AllowsEntity (queryOf []) (queryOf []) (queryOf pairs) ↔
-      (policy.asked other).Allows (queryOf pairs) := by
-  have hgather : gather (queryOf []) (queryOf []) (queryOf pairs) = queryOf pairs := by
-    funext key
-    cases hsource : sourceOf key with
-    | message =>
-      rw [gather_of_message hsource, queryOf_facts_eq_none hfacts (.inl hsource)]
-      rfl
-    | stored => rw [gather_of_stored hsource]; rfl
-    | derived => rw [gather_of_derived hsource]
-    | system =>
-      rw [gather_of_system hsource, queryOf_facts_eq_none hfacts (.inr hsource)]
-      rfl
-  unfold Policy.AllowsEntity
-  rw [hgather, asked_congr hsame policy]
+      (policy.asked other).Allows (queryOf pairs) :=
+  Policy.allowsEntity_facts_iff hfacts hsame
 
 /-- Two lists of two pairs under the same keys give a value to the same
 keys. -/
 theorem isSome_queryOf_two (first second key : Key) (one two three four : Value) :
     (queryOf [(first, one), (second, two)] key).isSome =
-      (queryOf [(first, three), (second, four)] key).isSome := by
-  simp only [queryOf, List.lookup]
-  cases key == first <;> cases key == second <;> rfl
+      (queryOf [(first, three), (second, four)] key).isSome :=
+  Policy.isSome_queryOf_two first second key one two three four
 
 /-- One pair under a key gives a value to the same keys whatever its value. -/
 theorem isSome_queryOf_one (first key : Key) (one two : Value) :
-    (queryOf [(first, one)] key).isSome = (queryOf [(first, two)] key).isSome := by
-  simp only [queryOf, List.lookup]
-  cases key == first <;> rfl
+    (queryOf [(first, one)] key).isSome = (queryOf [(first, two)] key).isSome :=
+  Policy.isSome_queryOf_one first key one two
 
-/--
-**No policy checks an expiry.** Take the time now and an end time, each a
+/-- **No policy checks an expiry.** Take the time now and an end time, each a
 number, passed as facts under two keys, each stored or derived. No policy
-allows exactly the entities in which the time now is before the end time.
-This holds for a token's dates, a temporary credential's lifetime and the
-account team's window.
--/
+allows exactly the entities in which the time now is before the end time. -/
 theorem no_policy_checks_expiry {now expiry : Key} (hne : now ≠ expiry)
     (hnow : sourceOf now = .stored ∨ sourceOf now = .derived)
     (hexpiry : sourceOf expiry = .stored ∨ sourceOf expiry = .derived) :
     ¬ ∃ policy : Policy, ∀ time limit : Nat,
         policy.AllowsEntity (queryOf []) (queryOf [])
-            (queryOf [(now, .number time), (expiry, .number limit)]) ↔ time < limit := by
-  intro ⟨policy, hexact⟩
-  refine Policy.no_policy_orders_two_numbers hne
-    ⟨policy.asked (queryOf [(now, .number 0), (expiry, .number 0)]), fun time limit => ?_⟩
-  have hfacts : ∀ pair ∈ [(now, Value.number time), (expiry, Value.number limit)],
-      sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    rintro pair (rfl | rfl)
-    · exact hnow
-    · exact hexpiry
-  rw [← allowsEntity_facts_iff hfacts (fun key => isSome_queryOf_two now expiry key _ _ _ _)]
-  exact hexact time limit
+            (queryOf [(now, .number time), (expiry, .number limit)]) ↔ time < limit :=
+  Policy.no_policy_orders_two_numbers_entity hne hnow hexpiry
 
-/--
-**No policy checks an address against a range.** Take a client's address
+/-- **No policy checks an address against a range.** Take a client's address
 and the end of a range, each a number, passed as facts under two keys,
 each stored or derived. No policy allows exactly the entities in which the
-address is below the end of the range.
--/
+address is below the end of the range. -/
 theorem no_policy_checks_address_range {address rangeEnd : Key} (hne : address ≠ rangeEnd)
     (haddress : sourceOf address = .stored ∨ sourceOf address = .derived)
     (hend : sourceOf rangeEnd = .stored ∨ sourceOf rangeEnd = .derived) :
     ¬ ∃ policy : Policy, ∀ client last : Nat,
         policy.AllowsEntity (queryOf []) (queryOf [])
             (queryOf [(address, .number client), (rangeEnd, .number last)]) ↔ client < last :=
-  no_policy_checks_expiry hne haddress hend
+  Policy.no_policy_orders_two_numbers_entity hne haddress hend
 
 /-- **No policy checks a prefix of an object key.** No policy allows
 exactly the R2 objects whose key, the stored field `@object_key`, starts
@@ -1297,18 +1231,8 @@ with `key:uploads/user-123/`. -/
 theorem no_policy_checks_prefix :
     ¬ ∃ policy : Policy, ∀ text : String,
         policy.AllowsEntity (queryOf []) (queryOf []) (queryOf [("@object_key", .text text)]) ↔
-          "key:uploads/user-123/".toList <+: text.toList := by
-  intro ⟨policy, hexact⟩
-  refine Policy.no_policy_tests_prefix "@object_key"
-    (start := "key:uploads/user-123/".toList) (by decide)
-    ⟨policy.asked (queryOf [("@object_key", .text "")]), fun text => ?_⟩
-  have hfacts : ∀ pair ∈ [("@object_key", Value.text text)],
-      sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    rintro pair rfl
-    exact .inl (show sourceOf "@object_key" = .stored by decide)
-  rw [← allowsEntity_facts_iff hfacts (fun key => isSome_queryOf_one "@object_key" key _ _)]
-  exact hexact text
+          "key:uploads/user-123/".toList <+: text.toList :=
+  Policy.no_policy_tests_prefix_entity "@object_key" (.inl (by decide)) (by decide)
 
 /-- **No policy checks the domain of an email address.** For every key that
 is stored or derived, and every domain that is not empty, no policy allows
@@ -1319,57 +1243,8 @@ theorem no_policy_checks_email_domain (key : Key)
     (hdomain : domain ≠ []) :
     ¬ ∃ policy : Policy, ∀ text : String,
         policy.AllowsEntity (queryOf []) (queryOf []) (queryOf [(key, .text text)]) ↔
-          domain <:+ text.toList := by
-  intro ⟨written, hwritten⟩
-  let policy := written.asked (queryOf [(key, .text "")])
-  have hexact : ∀ text : String,
-      policy.Allows (queryOf [(key, .text text)]) ↔ domain <:+ text.toList := fun text => by
-    have hfacts : ∀ pair ∈ [(key, Value.text text)],
-        sourceOf pair.1 = .stored ∨ sourceOf pair.1 = .derived := by
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro pair rfl
-      exact hkey
-    rw [← allowsEntity_facts_iff hfacts (fun other => isSome_queryOf_one key other _ _)]
-    exact hwritten text
-  -- the property that the policy would decide, of every value
-  let holds : Value → Prop := fun value =>
-    match value with
-    | .text text => domain <:+ text.toList
-    | other => policy.Allows (queryOf [(key, other)])
-  refine Policy.no_policy_tests_property key holds ?_ ?_ ⟨policy, fun value => ?_⟩
-  · intro values
-    refine ⟨.text (String.ofList
-      (List.replicate ((values.map textLength).sum + 1) 'a' ++ domain)),
-      Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [textLength, String.toList_ofList, List.length_append, List.length_replicate]
-      omega
-    · show domain <:+ (String.ofList _).toList
-      simp only [String.toList_ofList]
-      exact List.suffix_append _ _
-  · intro values
-    obtain ⟨last, rest, hlast⟩ :=
-      List.exists_cons_of_ne_nil (List.reverse_ne_nil_iff.mpr hdomain)
-    refine ⟨.text (String.ofList (List.replicate
-      ((values.map textLength).sum + 1)
-      (if last = 'a' then 'b' else 'a'))),
-      Policy.not_mem_of_longer ?_, ?_⟩
-    · simp only [textLength, String.toList_ofList, List.length_replicate]
-      omega
-    · show ¬ domain <:+ (String.ofList _).toList
-      simp only [String.toList_ofList]
-      intro hsuffix
-      have hprefix := List.reverse_prefix.mpr hsuffix
-      rw [hlast, List.reverse_replicate, List.replicate_succ, List.cons_prefix_cons] at hprefix
-      obtain ⟨hhead, _⟩ := hprefix
-      by_cases ha : last = 'a'
-      · rw [ite_eq_left ha, ha] at hhead
-        exact absurd hhead (by decide)
-      · rw [ite_eq_right ha] at hhead
-        exact ha hhead
-  · cases value with
-    | text text => exact hexact text
-    | number number => exact Iff.rfl
-    | boolean boolean => exact Iff.rfl
+          domain <:+ text.toList :=
+  Policy.no_policy_tests_suffix_entity key hkey hdomain
 
 /-! ## The world -/
 
@@ -1503,25 +1378,9 @@ def principals : List Principal :=
     world.accountTokens.map (.accountToken ·.id) ++
     world.tempCredentials.map (.tempCredential ·.id) ++ [.accountTeam]
 
-/-! ### The policy of every actor can be defined
+/-! ### The policy of every actor can be defined -/
 
-Every key that the policy of each principal names is one a policy may
-name: a key of the message, `@field`, `@record.field`, a derived value or a
-system value. And each pattern of it gives each key once. So each policy
-can be defined (`Policy.Definable`), and an implementation is given it back
-when it defines it (`Policy.define`).
-The kernel checks each policy, by `decide +kernel`.
--/
-
-example : ∀ user ∈ users, (policy (.session user)).Definable := by decide +kernel
-example : ∀ user ∈ users, (policy (.globalKey user)).Definable := by decide +kernel
-example : ∀ token ∈ world.userTokens, (policy (.userToken token.id)).Definable := by
-  decide +kernel
-example : ∀ token ∈ world.accountTokens, (policy (.accountToken token.id)).Definable := by
-  decide +kernel
-example : ∀ credential ∈ world.tempCredentials,
-    (policy (.tempCredential credential.id)).Definable := by decide +kernel
-example : (policy .accountTeam).Definable := by decide +kernel
+example : ∀ principal ∈ principals, (policy principal).Definable := by decide +kernel
 
 /-! ## Messages, actors and facts -/
 
@@ -1811,58 +1670,51 @@ example : (policy (.session "dora")).check (messageOf "update" "dns")
     (acmeRecords ++ [("actor", [("two_factor", (true : Value))])])
     [("sso_domain_user", false)] = .error .actor := by decide
 
+private abbrev may (p : Principal) (m a e : Query) : Prop :=
+  (policy p).AllowsEntity m a e
+
+private abbrev mayOp (p : Principal) (m a : Query) (op : EntityOperation) : Prop :=
+  (policy p).AllowsOperation m a op
+
+private abbrev upd (e : Query) : EntityOperation := .update e e
+
 /-! ## Members and sign-in to the account -/
 
 /-! ### Rule 1: A verified Super Administrator manages members and domain groups (Covered) -/
 
--- Sara invites a member, removes another Super Administrator, and creates a domain group.
-example : (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (memberEntity "newbie" (derived := ssoUser))) := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "remove" "members") sara
-    (.remove (memberEntity "sven" (derived := ssoUser))) := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "create" "domainGroups") sara
-    (.create (accountPart "domainGroups" (derived := ssoUser))) := by decide
--- Sven is a Super Administrator whose email is not verified.
-example : ¬ (policy (.session "sven")).AllowsOperation (messageOf "create" "members")
-    (actorOf "sven" (verified := false)) (.create (memberEntity "newbie")) := by decide
-example : ¬ (policy (.session "sven")).AllowsOperation (messageOf "create" "domainGroups")
-    (actorOf "sven" (verified := false)) (.create (accountPart "domainGroups")) := by decide
--- With `@actor.email_verified` missing from the actor's record, the field is absent, and
--- not left out: the actor's record is always passed. So the exclusion that tests it keeps
--- nothing out, and Sven's grants let him invite. This is why the application always passes
--- the field. The policy holds it too: `userFacts` asks that it has a value, so the check is
--- refused.
-example : (userGrants world "sven").AllowsOperation (messageOf "create" "members")
-    (actorWithout "sven" "@actor.email_verified") (.create (memberEntity "newbie")) := by
-  decide
-example : ¬ (policy (.session "sven")).AllowsOperation (messageOf "create" "members")
-    (actorWithout "sven" "@actor.email_verified") (.create (memberEntity "newbie")) := by
-  decide
+example :
+    mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (memberEntity "newbie" (derived := ssoUser))) ∧
+    mayOp (.session "sara") (messageOf "remove" "members") sara
+      (.remove (memberEntity "sven" (derived := ssoUser))) ∧
+    mayOp (.session "sara") (messageOf "create" "domainGroups") sara
+      (.create (accountPart "domainGroups" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "sven") (messageOf "create" "members")
+      (actorOf "sven" (verified := false)) (.create (memberEntity "newbie")) ∧
+    ¬ mayOp (.session "sven") (messageOf "create" "domainGroups")
+      (actorOf "sven" (verified := false)) (.create (accountPart "domainGroups")) ∧
+    (userGrants world "sven").AllowsOperation (messageOf "create" "members")
+      (actorWithout "sven" "@actor.email_verified") (.create (memberEntity "newbie")) ∧
+    ¬ mayOp (.session "sven") (messageOf "create" "members")
+      (actorWithout "sven" "@actor.email_verified") (.create (memberEntity "newbie")) := by decide
 
 /-! ### Rule 2: Only a Super Administrator changes the account's security settings (Covered) -/
 
--- Two-factor enforcement, the account team's access, and enabling an SSO connector.
-example : (policy (.session "sara")).AllowsOperation
-    (messageOf "update" "twoFactorEnforcement") sara
-    (.update (accountPart "twoFactorEnforcement" (derived := ssoUser))
-      (accountPart "twoFactorEnforcement" (derived := ssoUser))) := by decide
-example : ¬ (policy (.session "adam")).AllowsOperation
-    (messageOf "update" "twoFactorEnforcement") (actorOf "adam")
-    (.update (accountPart "twoFactorEnforcement") (accountPart "twoFactorEnforcement")) := by
-  decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "update" "teamAccess")
-    (actorOf "adam") (.update (accountPart "teamAccess") (accountPart "teamAccess")) := by
-  decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "create" "domainGroups")
-    (actorOf "adam") (.create (accountPart "domainGroups")) := by decide
-example : ¬ (policy (.session "sam")).AllowsOperation (messageOf "update" "teamAccess")
-    (actorOf "sam") (.update (accountPart "teamAccess") (accountPart "teamAccess")) := by
-  decide
-example : (policy (.session "sara")).AllowsEntity (messageOf "enableConnector" "ssoConnectors")
-    sara (connectorEntity "acme" "new.example" true (derived := ssoUser)) := by decide
-example : ¬ (policy (.session "adam")).AllowsEntity
-    (messageOf "enableConnector" "ssoConnectors") (actorOf "adam")
-    (connectorEntity "acme" "new.example" true) := by decide
+example :
+    mayOp (.session "sara") (messageOf "update" "twoFactorEnforcement") sara
+      (upd (accountPart "twoFactorEnforcement" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "adam") (messageOf "update" "twoFactorEnforcement") (actorOf "adam")
+      (upd (accountPart "twoFactorEnforcement")) ∧
+    ¬ mayOp (.session "adam") (messageOf "update" "teamAccess") (actorOf "adam")
+      (upd (accountPart "teamAccess")) ∧
+    ¬ mayOp (.session "adam") (messageOf "create" "domainGroups") (actorOf "adam")
+      (.create (accountPart "domainGroups")) ∧
+    ¬ mayOp (.session "sam") (messageOf "update" "teamAccess") (actorOf "sam")
+      (upd (accountPart "teamAccess")) ∧
+    may (.session "sara") (messageOf "enableConnector" "ssoConnectors") sara
+      (connectorEntity "acme" "new.example" true (derived := ssoUser)) ∧
+    ¬ may (.session "adam") (messageOf "enableConnector" "ssoConnectors") (actorOf "adam")
+      (connectorEntity "acme" "new.example" true) := by decide
 
 /-- `acme` as an entity in the area `accounts`, with two-factor enforcement
 written as a field of the account itself: the facts as they must never be
@@ -1871,79 +1723,50 @@ def acmeEnforcing (on : Bool) : Query :=
   accountEntity "acme" (inOrganisation "orgAcme" "enterprise" ++
     ([("@two_factor_enforced", .boolean on)] : List (Key × Value)))
 
--- What this shows: if a plain `update` in `accounts` wrote two-factor enforcement, Adam,
--- an Administrator, would turn it off. The check allows it: his grant takes the account
--- whatever the field holds, and no pattern keeps a field as it is stored
--- (`Policy.AllowsOperation.update_mix`). The application keeps it out: enforcement is
--- written only by a message in the area `twoFactorEnforcement`.
-example : (policy (.session "adam")).AllowsOperation (messageOf "update" "accounts")
-    (actorOf "adam") (.update (acmeEnforcing true) (acmeEnforcing false)) := by decide
+-- Plain `update` in `accounts` would allow changing `@two_factor_enforced` (`update_mix`);
+-- enforcement is written only through `twoFactorEnforcement`.
+example : mayOp (.session "adam") (messageOf "update" "accounts") (actorOf "adam")
+    (.update (acmeEnforcing true) (acmeEnforcing false)) := by decide
 
-/-! ### Rule 3: An invitation is accepted by its invitee alone, and gives no more (Covered) -/
+/-! ### Rules 3–5: Invitations, leaving, and deleting accounts or users (Covered) -/
 
-example : (policy (.session "pat")).AllowsEntity (messageOf "accept" "members") (actorOf "pat")
-    (memberEntity "pat") := by decide
--- Not by a Super Administrator, nor by an Administrator, for him.
-example : ¬ (policy (.session "sara")).AllowsEntity (messageOf "accept" "members") sara
-    (memberEntity "pat" (derived := ssoUser)) := by decide
-example : ¬ (policy (.session "adam")).AllowsEntity (messageOf "accept" "members")
-    (actorOf "adam") (memberEntity "pat") := by decide
--- Not another invitation, and not the access the invitation offers.
-example : ¬ (policy (.session "pat")).AllowsEntity (messageOf "accept" "members")
-    (actorOf "pat") (memberEntity "newbie") := by decide
-example : ¬ (policy (.session "pat")).AllowsOperation (messageOf "load" "dns") (actorOf "pat")
-    (.load (zoneEntity "z1")) := by decide
-
-/-! ### Rule 4: A member leaves an account by removing their own membership (Covered) -/
-
-example : (policy (.session "dora")).AllowsOperation (messageOf "remove" "members")
-    (actorOf "dora") (.remove (memberEntity "dora")) := by decide
-example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "remove" "members")
-    (actorOf "dora") (.remove (memberEntity "sven")) := by decide
-
-/-! ### Rule 5: No member deletes an account; a user deletes their own user (Covered) -/
-
--- Not an Administrator, and not a Super Administrator.
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "remove" "accounts")
-    (actorOf "adam")
-    (.remove (accountEntity "acme" (inOrganisation "orgAcme" "enterprise"))) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "remove" "accounts") sara
-    (.remove (accountEntity "acme" (inOrganisation "orgAcme" "enterprise") ssoUser)) := by
-  decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "remove" "users") sara
-    (.remove (userEntity "sara" ssoUser)) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "remove" "users") sara
-    (.remove (userEntity "dora" ssoUser)) := by decide
+example :
+    may (.session "pat") (messageOf "accept" "members") (actorOf "pat") (memberEntity "pat") ∧
+    ¬ may (.session "sara") (messageOf "accept" "members") sara
+      (memberEntity "pat" (derived := ssoUser)) ∧
+    ¬ may (.session "adam") (messageOf "accept" "members") (actorOf "adam") (memberEntity "pat") ∧
+    ¬ may (.session "pat") (messageOf "accept" "members") (actorOf "pat")
+      (memberEntity "newbie") ∧
+    ¬ mayOp (.session "pat") (messageOf "load" "dns") (actorOf "pat") (.load (zoneEntity "z1")) ∧
+    mayOp (.session "dora") (messageOf "remove" "members") (actorOf "dora")
+      (.remove (memberEntity "dora")) ∧
+    ¬ mayOp (.session "dora") (messageOf "remove" "members") (actorOf "dora")
+      (.remove (memberEntity "sven")) ∧
+    ¬ mayOp (.session "adam") (messageOf "remove" "accounts") (actorOf "adam")
+      (.remove (accountEntity "acme" (inOrganisation "orgAcme" "enterprise"))) ∧
+    ¬ mayOp (.session "sara") (messageOf "remove" "accounts") sara
+      (.remove (accountEntity "acme" (inOrganisation "orgAcme" "enterprise") ssoUser)) ∧
+    mayOp (.session "sara") (messageOf "remove" "users") sara (.remove (userEntity "sara" ssoUser)) ∧
+    ¬ mayOp (.session "sara") (messageOf "remove" "users") sara
+      (.remove (userEntity "dora" ssoUser)) := by decide
 
 /-! ### Rule 6: With 2FA enforced, a member acts in the account only with 2FA (Covered) -/
 
-example : (policy (.session "beth")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "beth") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
--- Ben holds the same role, without two-factor authentication.
-example : ¬ (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "ben" (twoFactor := false))
-    (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
--- A Super Administrator too.
-example : (policy (.session "boris")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "boris") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
-example : ¬ (policy (.session "boris")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "boris" (twoFactor := false))
-    (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
--- Without enforcement, two-factor authentication is not asked for.
-example : (policy (.session "dora")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dora" (twoFactor := false)) (.update (zoneEntity "z1") (zoneEntity "z1")) := by
-  decide
-
--- With `@actor.two_factor` missing from the actor's record, the field is absent, and the
--- exclusion of two-factor enforcement keeps nothing out: Ben's grants let him edit `beta`'s
--- DNS. This is why the application always passes the field. `userFacts` asks that it has a
--- value, so the check is refused.
-example : (userGrants world "ben").AllowsOperation (messageOf "update" "dns")
-    (actorWithout "ben" "@actor.two_factor")
-    (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
-example : ¬ (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
-    (actorWithout "ben" "@actor.two_factor")
-    (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
+example :
+    mayOp (.session "beth") (messageOf "update" "dns") (actorOf "beth")
+      (upd (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "ben") (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+      (upd (zoneEntity "zb" "beta")) ∧
+    mayOp (.session "boris") (messageOf "update" "dns") (actorOf "boris")
+      (upd (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "boris") (messageOf "update" "dns") (actorOf "boris" (twoFactor := false))
+      (upd (zoneEntity "zb" "beta")) ∧
+    mayOp (.session "dora") (messageOf "update" "dns") (actorOf "dora" (twoFactor := false))
+      (upd (zoneEntity "z1")) ∧
+    (userGrants world "ben").AllowsOperation (messageOf "update" "dns")
+      (actorWithout "ben" "@actor.two_factor") (upd (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "ben") (messageOf "update" "dns")
+      (actorWithout "ben" "@actor.two_factor") (upd (zoneEntity "zb" "beta")) := by decide
 
 /-- A DNS record of `beta`, passed with the record `account` that lacks the field
 `two_factor_enforced`: the record was passed, so the field is absent, and not left out. -/
@@ -1951,137 +1774,89 @@ def betaWithoutEnforcement : Query :=
   factsOf [("@id", "zb"), ("@level", "zone"), ("@zone", "zb"), ("@account", "beta"),
     ("@account.api_access", false)] []
 
--- A field missing from a record that was passed is not met in an exclusion: the exclusion
--- of two-factor enforcement does not apply, and Ben edits `beta`'s DNS without a second
--- factor. This is why the application passes the record with every field tested.
-example : leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
-    betaWithoutEnforcement) "@account.two_factor_enforced" = false := by decide
-example : (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "ben" (twoFactor := false))
-    (.update betaWithoutEnforcement betaWithoutEnforcement) := by decide
-
 /-- The same DNS record of `beta` passed without the record `account`: the facts say that
 the other three records were passed, and not that one. -/
 def betaWithoutAccount : Query :=
   factsOf [("@id", "zb"), ("@level", "zone"), ("@zone", "zb"), ("@account", "beta")] []
     (passed.filter fun mark => mark.1 != "@account.")
 
--- With the record `account` left out, its field counts as met in the exclusion, and the
--- exclusion of two-factor enforcement applies: Ben is refused without a second factor, and
--- allowed with one.
-example : leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
-    betaWithoutAccount) "@account.two_factor_enforced" = true := by decide
-example : ¬ (policy (.session "ben")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "ben" (twoFactor := false))
-    (.update betaWithoutAccount betaWithoutAccount) := by decide
-example : (policy (.session "beth")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "beth") (.update betaWithoutAccount betaWithoutAccount) := by decide
+example :
+    leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+      betaWithoutEnforcement) "@account.two_factor_enforced" = false ∧
+    mayOp (.session "ben") (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+      (upd betaWithoutEnforcement) ∧
+    leftOut (gather (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+      betaWithoutAccount) "@account.two_factor_enforced" = true ∧
+    ¬ mayOp (.session "ben") (messageOf "update" "dns") (actorOf "ben" (twoFactor := false))
+      (upd betaWithoutAccount) ∧
+    mayOp (.session "beth") (messageOf "update" "dns") (actorOf "beth")
+      (upd betaWithoutAccount) := by decide
 
-/-! ### Rule 7: Under 2FA enforcement, a non-Super Administrator accepts with 2FA (Covered) -/
+/-! ### Rules 7–8: 2FA on invitation acceptance and API access overrides (Covered) -/
 
-example : (policy (.session "pia")).AllowsEntity (messageOf "accept" "members")
-    (actorOf "pia") (memberEntity "pia" "beta") := by decide
-example : ¬ (policy (.session "pia")).AllowsEntity (messageOf "accept" "members")
-    (actorOf "pia" (twoFactor := false)) (memberEntity "pia" "beta") := by decide
--- Paul is invited as Super Administrator.
-example : (policy (.session "paul")).AllowsEntity (messageOf "accept" "members")
-    (actorOf "paul" (twoFactor := false)) (memberEntity "paul" "beta") := by decide
-
-/-! ### Rule 8: A member's own API access setting overrides the account's (Covered) -/
-
--- `beta` turns API access off. Beth follows it; Bill's own setting allows.
-example : (policy (.session "beth")).AllowsOperation (messageOf "load" "dns") (actorOf "beth")
-    (.load (zoneEntity "zb" "beta")) := by decide
-example : ¬ (policy (.session "beth")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "beth" (channel := "api"))
-    (.load (zoneEntity "zb" "beta")) := by decide
-example : (policy (.session "bill")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "bill" (channel := "api"))
-    (.load (zoneEntity "zb" "beta")) := by decide
--- A message cannot state the account's setting: `@account.api_access` is read from the
--- record of the account alone.
-example : ¬ (policy (.session "beth")).AllowsOperation
-    (messageOf "load" "dns" [("@account.api_access", true)])
-    (actorOf "beth" (channel := "api")) (.load (zoneEntity "zb" "beta")) := by decide
--- Nor its channel: the call came through the API, whatever the message writes.
-example : ¬ (policy (.session "beth")).AllowsOperation
-    (messageOf "load" "dns" [("channel", "dashboard")])
-    (actorOf "beth" (channel := "api")) (.load (zoneEntity "zb" "beta")) := by decide
--- `acme` allows API access; Bob's own setting blocks it, for his Global API Key too.
-example : ¬ (policy (.session "bob")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "bob" (channel := "api"))
-    (.load (zoneEntity "z1")) := by decide
-example : ¬ (policy (.globalKey "bob")).AllowsOperation (messageOf "load" "dns")
-    (apiActor "bob" "globalKey") (.load (zoneEntity "z1")) := by decide
-example : (policy (.session "dora")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "dora" (channel := "api"))
-    (.load (zoneEntity "z1")) := by decide
+example :
+    may (.session "pia") (messageOf "accept" "members") (actorOf "pia")
+      (memberEntity "pia" "beta") ∧
+    ¬ may (.session "pia") (messageOf "accept" "members") (actorOf "pia" (twoFactor := false))
+      (memberEntity "pia" "beta") ∧
+    may (.session "paul") (messageOf "accept" "members") (actorOf "paul" (twoFactor := false))
+      (memberEntity "paul" "beta") ∧
+    mayOp (.session "beth") (messageOf "load" "dns") (actorOf "beth")
+      (.load (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "beth") (messageOf "load" "dns") (actorOf "beth" (channel := "api"))
+      (.load (zoneEntity "zb" "beta")) ∧
+    mayOp (.session "bill") (messageOf "load" "dns") (actorOf "bill" (channel := "api"))
+      (.load (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "beth") (messageOf "load" "dns" [("@account.api_access", true)])
+      (actorOf "beth" (channel := "api")) (.load (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "beth") (messageOf "load" "dns" [("channel", "dashboard")])
+      (actorOf "beth" (channel := "api")) (.load (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "bob") (messageOf "load" "dns") (actorOf "bob" (channel := "api"))
+      (.load (zoneEntity "z1")) ∧
+    ¬ mayOp (.globalKey "bob") (messageOf "load" "dns") (apiActor "bob" "globalKey")
+      (.load (zoneEntity "z1")) ∧
+    mayOp (.session "dora") (messageOf "load" "dns") (actorOf "dora" (channel := "api"))
+      (.load (zoneEntity "z1")) := by decide
 
 /-! ## Roles and scopes -/
 
--- With `$channel` not filled, the system value counts as left out, and the exclusion of
--- API calls applies: Beth does not read `beta`'s DNS, whose API access is off, even without
--- `requestGuard`. Leaving the channel out gains nothing.
-example : leftOut (gather (messageOf "load" "dns") (actorWithout "beth" "$channel")
-    (zoneEntity "zb" "beta")) "$channel" = true := by decide
-example : ¬ (withoutRequestGuard (.session "beth")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "beth" "$channel") (.load (zoneEntity "zb" "beta")) := by decide
-example : ¬ (policy (.session "beth")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "beth" "$channel") (.load (zoneEntity "zb" "beta")) := by decide
--- What the guard still does: where no exclusion tests the channel, a call without it is
--- allowed without `requestGuard`, and refused with it. Dora reads `acme`'s DNS, which allows
--- API access.
-example : (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "dora" "$channel") (.load (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "dora" "$channel") (.load (zoneEntity "z1")) := by decide
--- The same holds of the credential. No exclusion that tests `$credential` matches a read,
--- so the read without it is allowed without `requestGuard`, and refused with it.
-example : (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "dora" "$credential") (.load (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "dora" "$credential") (.load (zoneEntity "z1")) := by decide
+-- Missing `$channel` or `$credential` fails closed under exclusions and `requestGuard`.
+example :
+    leftOut (gather (messageOf "load" "dns") (actorWithout "beth" "$channel")
+      (zoneEntity "zb" "beta")) "$channel" = true ∧
+    ¬ (withoutRequestGuard (.session "beth")).AllowsOperation (messageOf "load" "dns")
+      (actorWithout "beth" "$channel") (.load (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "beth") (messageOf "load" "dns") (actorWithout "beth" "$channel")
+      (.load (zoneEntity "zb" "beta")) ∧
+    (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
+      (actorWithout "dora" "$channel") (.load (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "dora") (messageOf "load" "dns") (actorWithout "dora" "$channel")
+      (.load (zoneEntity "z1")) ∧
+    (withoutRequestGuard (.session "dora")).AllowsOperation (messageOf "load" "dns")
+      (actorWithout "dora" "$credential") (.load (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "dora") (messageOf "load" "dns") (actorWithout "dora" "$credential")
+      (.load (zoneEntity "z1")) := by decide
 
-/-! ### Rule 9: An account-scoped role applies to the account and all its domains (Covered) -/
+/-! ### Rules 9–12: Account, domain, domain-group, and resource scopes (Covered) -/
 
-example : (policy (.session "dora")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dora") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
-example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dora") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
-
-/-! ### Rule 10: A domain-scoped role applies to its named domain only (Covered) -/
-
-example : (policy (.session "dan")).AllowsOperation (messageOf "update" "dns") (actorOf "dan")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "dan")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dan") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
--- A list of `acme`'s DNS records shows Dan the one of his domain. Each record is checked as
--- its load, with the message that loads one DNS record (`Policy.visible`), and not with the
--- message that asked for the list, which none of Dan's grants names.
-example : ((policy (.session "dan")).visible (messageOf "load" "dns") (actorOf "dan")
-    [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).map (· "@id") =
-      [some ("z1" : Value)] := by decide
-example : ((policy (.session "dan")).visible (messageOf "list" "dns") (actorOf "dan")
-    [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).length = 0 := by decide
-
-/-! ### Rule 11: A role on a domain group applies to each domain in the group (Covered) -/
-
--- Gina's group policy is on `acme`'s domain group `prod`, of `z1` and `z3`: a pattern
--- for each, with the zone as a value.
-example : (policy (.session "gina")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "gina") (.update (zoneEntity "z3") (zoneEntity "z3")) := by decide
-example : ¬ (policy (.session "gina")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "gina") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
--- `beta` has a domain group of the same id, of `zb`: it is not `acme`'s.
-example : ¬ (policy (.session "gina")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "gina") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
-
-/-! ### Rule 12: A resource-scoped role applies to its one resource only (Covered) -/
-
-example : (policy (.session "rita")).AllowsOperation (messageOf "update" "access")
-    (actorOf "rita") (.update (accessApp "app1") (accessApp "app1")) := by decide
-example : ¬ (policy (.session "rita")).AllowsOperation (messageOf "update" "access")
-    (actorOf "rita") (.update (accessApp "app2") (accessApp "app2")) := by decide
+example :
+    mayOp (.session "dora") (messageOf "update" "dns") (actorOf "dora") (upd (zoneEntity "z2")) ∧
+    ¬ mayOp (.session "dora") (messageOf "update" "dns") (actorOf "dora")
+      (upd (zoneEntity "zb" "beta")) ∧
+    mayOp (.session "dan") (messageOf "update" "dns") (actorOf "dan") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "dan") (messageOf "update" "dns") (actorOf "dan") (upd (zoneEntity "z2")) ∧
+    ((policy (.session "dan")).visible (messageOf "load" "dns") (actorOf "dan")
+      [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).map (· "@id") = [some ("z1" : Value)] ∧
+    ((policy (.session "dan")).visible (messageOf "list" "dns") (actorOf "dan")
+      [zoneEntity "z1", zoneEntity "z2", zoneEntity "z3"]).length = 0 ∧
+    mayOp (.session "gina") (messageOf "update" "dns") (actorOf "gina") (upd (zoneEntity "z3")) ∧
+    ¬ mayOp (.session "gina") (messageOf "update" "dns") (actorOf "gina") (upd (zoneEntity "z2")) ∧
+    ¬ mayOp (.session "gina") (messageOf "update" "dns") (actorOf "gina")
+      (upd (zoneEntity "zb" "beta")) ∧
+    mayOp (.session "rita") (messageOf "update" "access") (actorOf "rita")
+      (upd (accessApp "app1")) ∧
+    ¬ mayOp (.session "rita") (messageOf "update" "access") (actorOf "rita")
+      (upd (accessApp "app2")) := by decide
 
 /-! ### Rule 13: A role is given only in a policy whose scope fits its kind (Covered) -/
 
@@ -2092,121 +1867,84 @@ def policyRole (roleScope scopeType : Value) (derived : List (Key × Value) := [
   factsOf (([("@id", "p1"), ("@object", "policyRole"), ("@role.scope", roleScope),
     ("@scope_type", scopeType)] : List (Key × Value)) ++ inAccount "acme") derived
 
-example : (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (policyRole "domain" "domainGroup" ssoUser)) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (policyRole "account" "domain" ssoUser)) := by decide
+example :
+    mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (policyRole "domain" "domainGroup" ssoUser)) ∧
+    ¬ mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (policyRole "account" "domain" ssoUser)) := by decide
 
-/-! ### Rule 14: A product role allows its own product, at its own level (Covered) -/
+/-! ### Rules 14–16: Product roles, role exceptions, and Administrator (Covered) -/
 
--- DNS edits DNS records, and not firewall rules.
-example : (policy (.session "dora")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dora") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "dora")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dora") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
--- Cloudflare R2 Read reads objects, and does not write them.
-example : (policy (.session "rosa")).AllowsEntity
-    (s3Message "GetObject") (apiActor "rosa" "session" "s3")
-    (r2Object "acme_default_b1" "key:a.png") := by decide
-example : ¬ (policy (.session "rosa")).AllowsEntity
-    (s3Message "PutObject") (apiActor "rosa" "session" "s3")
-    (r2Object "acme_default_b1" "key:a.png") := by decide
+example :
+    mayOp (.session "dora") (messageOf "update" "dns") (actorOf "dora") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "dora") (messageOf "update" "firewall") (actorOf "dora")
+      (upd (zoneEntity "z1")) ∧
+    may (.session "rosa") (s3Message "GetObject") (apiActor "rosa" "session" "s3")
+      (r2Object "acme_default_b1" "key:a.png") ∧
+    ¬ may (.session "rosa") (s3Message "PutObject") (apiActor "rosa" "session" "s3")
+      (r2Object "acme_default_b1" "key:a.png") ∧
+    mayOp (.session "sam") (messageOf "update" "ssl") (actorOf "sam") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "sam") (messageOf "update" "dns") (actorOf "sam") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "sam") (messageOf "update" "firewall") (actorOf "sam")
+      (upd (zoneEntity "z1")) ∧
+    mayOp (.session "adam") (messageOf "update" "dns") (actorOf "adam") (upd (zoneEntity "z1")) ∧
+    mayOp (.session "adam") (messageOf "load" "billingProfile") (actorOf "adam")
+      (.load (accountPart "billingProfile")) ∧
+    ¬ mayOp (.session "adam") (messageOf "update" "billingProfile") (actorOf "adam")
+      (upd (accountPart "billingProfile")) ∧
+    ¬ mayOp (.session "adam") (messageOf "create" "members") (actorOf "adam")
+      (.create (memberEntity "newbie")) ∧
+    ¬ mayOp (.session "adam") (messageOf "load" "accountTokens") (actorOf "adam")
+      (.load (accountTokenEntity "at1" "rex")) ∧
+    mayOp (.session "sara") (messageOf "update" "billingProfile") sara
+      (upd (accountPart "billingProfile" (derived := ssoUser))) := by decide
 
-/-! ### Rule 15: A role with stated exceptions allows all but those exceptions (Covered) -/
+/-! ### Rules 17–19: Administrator Read Only, Domain Administrator, and user groups (Covered) -/
 
--- Sam holds SSL/TLS, Caching, Performance, Page Rules, and Customization.
-example : (policy (.session "sam")).AllowsOperation (messageOf "update" "ssl") (actorOf "sam")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "sam")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "sam") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "sam")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "sam") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-
-/-! ### Rule 16: An Administrator does all but members, tokens, billing and security (Covered) -/
-
-example : (policy (.session "adam")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "adam") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : (policy (.session "adam")).AllowsOperation (messageOf "load" "billingProfile")
-    (actorOf "adam") (.load (accountPart "billingProfile")) := by decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "update" "billingProfile")
-    (actorOf "adam")
-    (.update (accountPart "billingProfile") (accountPart "billingProfile")) := by decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "create" "members")
-    (actorOf "adam") (.create (memberEntity "newbie")) := by decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "load" "accountTokens")
-    (actorOf "adam") (.load (accountTokenEntity "at1" "rex")) := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "update" "billingProfile") sara
-    (.update (accountPart "billingProfile" (derived := ssoUser))
-      (accountPart "billingProfile" (derived := ssoUser))) := by decide
-
-/-! ### Rule 17: Administrator Read Only reads all but members and account tokens (Covered) -/
-
-example : (policy (.session "rory")).AllowsOperation (messageOf "load" "billingProfile")
-    (actorOf "rory") (.load (accountPart "billingProfile")) := by decide
-example : ¬ (policy (.session "rory")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "rory") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "rory")).AllowsOperation (messageOf "load" "accountTokens")
-    (actorOf "rory") (.load (accountTokenEntity "at1" "rex")) := by decide
-example : ¬ (policy (.session "rory")).AllowsOperation (messageOf "load" "members")
-    (actorOf "rory") (.load (memberEntity "sven")) := by decide
-
-/-! ### Rule 18: A Domain Administrator has its domains, and reads three account areas (Covered) -/
-
-example : (policy (.session "dave")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dave") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : (policy (.session "dave")).AllowsOperation (messageOf "load" "firewall")
-    (actorOf "dave") (.load (accountPart "firewall")) := by decide
-example : ¬ (policy (.session "dave")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dave") (.update (accountPart "firewall") (accountPart "firewall")) := by decide
-example : ¬ (policy (.session "dave")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dave") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
-
-/-! ### Rule 19: A member has their own policies and those of their user groups (Covered) -/
-
--- Gina's own policy gives Cloudflare Access; her group's gives DNS on `prod`.
-example : (policy (.session "gina")).AllowsOperation (messageOf "update" "access")
-    (actorOf "gina") (.update (accessApp "app2") (accessApp "app2")) := by decide
-example : (policy (.session "gina")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "gina") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "gina")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "gina") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
+example :
+    mayOp (.session "rory") (messageOf "load" "billingProfile") (actorOf "rory")
+      (.load (accountPart "billingProfile")) ∧
+    ¬ mayOp (.session "rory") (messageOf "update" "dns") (actorOf "rory") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "rory") (messageOf "load" "accountTokens") (actorOf "rory")
+      (.load (accountTokenEntity "at1" "rex")) ∧
+    ¬ mayOp (.session "rory") (messageOf "load" "members") (actorOf "rory")
+      (.load (memberEntity "sven")) ∧
+    mayOp (.session "dave") (messageOf "update" "firewall") (actorOf "dave")
+      (upd (zoneEntity "z1")) ∧
+    mayOp (.session "dave") (messageOf "load" "firewall") (actorOf "dave")
+      (.load (accountPart "firewall")) ∧
+    ¬ mayOp (.session "dave") (messageOf "update" "firewall") (actorOf "dave")
+      (upd (accountPart "firewall")) ∧
+    ¬ mayOp (.session "dave") (messageOf "update" "firewall") (actorOf "dave")
+      (upd (zoneEntity "z2")) ∧
+    mayOp (.session "gina") (messageOf "update" "access") (actorOf "gina")
+      (upd (accessApp "app2")) ∧
+    mayOp (.session "gina") (messageOf "update" "dns") (actorOf "gina") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "gina") (messageOf "update" "firewall") (actorOf "gina")
+      (upd (zoneEntity "z1")) := by decide
 
 /-! ### Rule 20: A denying member policy refuses what other policies allow (Covered) -/
 
--- Mia has DNS on the account, and a denying policy on `z2`.
-example : (policy (.session "mia")).AllowsOperation (messageOf "update" "dns") (actorOf "mia")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "mia")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "mia") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
--- Dex holds Super Administrator only in a denying policy: it refuses all of `beta`, and
--- makes him no Super Administrator.
-example : ¬ (policy (.session "dex")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "dex") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
-example : ¬ (policy (.session "dex")).AllowsOperation (creatingUnder "beta")
-    (actorOf "dex") (.create (newOrganisation "enterprise")) := by decide
--- Sid's policies allow and deny Super Administrator on `beta`: the deny wins.
-example : ¬ (policy (.session "sid")).AllowsOperation (creatingUnder "beta")
-    (actorOf "sid") (.create (newOrganisation "enterprise")) := by decide
-example : (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris") (.create (newOrganisation "enterprise")) := by decide
--- Nina has DNS, and a denying SSL/TLS policy: it denies what that role grants, and the
--- role's own exception, DNS, stays hers.
-example : (policy (.session "nina")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "nina") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.session "nina")).AllowsOperation (messageOf "update" "ssl")
-    (actorOf "nina") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
--- Axel is an Administrator denied Super Administrator: nothing is left. A Super
--- Administrator's verified email is a condition, not an exception of the role, so the
--- deny takes the domain groups away whatever his address. Adam, an Administrator with
--- no deny, reads them with his address unverified; Axel does not, unverified or not.
-example : ¬ (policy (.session "axel")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "axel") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : (policy (.session "adam")).AllowsOperation (messageOf "load" "domainGroups")
-    (actorOf "adam" (verified := false)) (.load (accountPart "domainGroups")) := by decide
-example : ¬ (policy (.session "axel")).AllowsOperation (messageOf "load" "domainGroups")
-    (actorOf "axel" (verified := false)) (.load (accountPart "domainGroups")) := by decide
-example : ¬ (policy (.session "axel")).AllowsOperation (messageOf "load" "domainGroups")
-    (actorOf "axel") (.load (accountPart "domainGroups")) := by decide
+example :
+    mayOp (.session "mia") (messageOf "update" "dns") (actorOf "mia") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "mia") (messageOf "update" "dns") (actorOf "mia") (upd (zoneEntity "z2")) ∧
+    ¬ mayOp (.session "dex") (messageOf "update" "dns") (actorOf "dex")
+      (upd (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "dex") (creatingUnder "beta") (actorOf "dex")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "sid") (creatingUnder "beta") (actorOf "sid")
+      (.create (newOrganisation "enterprise")) ∧
+    mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris")
+      (.create (newOrganisation "enterprise")) ∧
+    mayOp (.session "nina") (messageOf "update" "dns") (actorOf "nina") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "nina") (messageOf "update" "ssl") (actorOf "nina") (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "axel") (messageOf "update" "dns") (actorOf "axel") (upd (zoneEntity "z1")) ∧
+    mayOp (.session "adam") (messageOf "load" "domainGroups") (actorOf "adam" (verified := false))
+      (.load (accountPart "domainGroups")) ∧
+    ¬ mayOp (.session "axel") (messageOf "load" "domainGroups") (actorOf "axel" (verified := false))
+      (.load (accountPart "domainGroups")) ∧
+    ¬ mayOp (.session "axel") (messageOf "load" "domainGroups") (actorOf "axel")
+      (.load (accountPart "domainGroups")) := by decide
 
 /-! ### Rule 21: A SCIM-synced user group and its members change only through SCIM (Covered) -/
 
@@ -2221,25 +1959,6 @@ def groupMemberEntity (group source : Value) (derived : List (Key × Value) := [
   factsOf (([("@id", "dora"), ("@object", "groupMember"), ("@group", group),
     ("@group.source", source)] : List (Key × Value)) ++ inAccount "acme") derived
 
-example : (policy (.session "sara")).AllowsOperation (messageOf "update" "members") sara
-    (.update (userGroupEntity "manualOps" "manual" ssoUser)
-      (userGroupEntity "manualOps" "manual" ssoUser)) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "update" "members") sara
-    (.update (userGroupEntity "scimOps" "scim" ssoUser)
-      (userGroupEntity "scimOps" "scim" ssoUser)) := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (groupMemberEntity "manualOps" "manual" ssoUser)) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (groupMemberEntity "scimOps" "scim" ssoUser)) := by decide
-example : (policy (.session "sara")).AllowsOperation
-    (messageOf "create" "members")
-    (actorOf "sara" (channel := "scim")) (.create (groupMemberEntity "scimOps" "scim" ssoUser)) :=
-  by decide
--- A message that writes `channel: scim` from the dashboard is still refused.
-example : ¬ (policy (.session "sara")).AllowsOperation
-    (messageOf "create" "members" [("channel", "scim")])
-    sara (.create (groupMemberEntity "scimOps" "scim" ssoUser)) := by decide
-
 /-- A new member of `acme` passed without the record `group`: a member is in no user
 group, and the facts say that the other three records were passed, and not that one. -/
 def newbieWithoutGroup : Query :=
@@ -2247,64 +1966,31 @@ def newbieWithoutGroup : Query :=
     ("@member", "newbie")] : List (Key × Value)) ++ inAccount "acme") ssoUser
     (passed.filter fun mark => mark.1 != "@group.")
 
--- With the record `group` left out, `@group.source` counts as met, and the exclusion of
--- changes to what SCIM syncs applies: Sara invites no member.
-example : leftOut (gather (messageOf "create" "members") sara newbieWithoutGroup)
-    "@group.source" = true := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create newbieWithoutGroup) := by decide
--- The same member with the record `group` passed with no fields, as a member that is in no
--- group is: the field is absent, the exclusion does not apply, and Sara invites them.
-example : leftOut (gather (messageOf "create" "members") sara
-    (memberEntity "newbie" (derived := ssoUser))) "@group.source" = false := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "create" "members") sara
-    (.create (memberEntity "newbie" (derived := ssoUser))) := by decide
+example :
+    mayOp (.session "sara") (messageOf "update" "members") sara
+      (upd (userGroupEntity "manualOps" "manual" ssoUser)) ∧
+    ¬ mayOp (.session "sara") (messageOf "update" "members") sara
+      (upd (userGroupEntity "scimOps" "scim" ssoUser)) ∧
+    mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (groupMemberEntity "manualOps" "manual" ssoUser)) ∧
+    ¬ mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (groupMemberEntity "scimOps" "scim" ssoUser)) ∧
+    mayOp (.session "sara") (messageOf "create" "members") (actorOf "sara" (channel := "scim"))
+      (.create (groupMemberEntity "scimOps" "scim" ssoUser)) ∧
+    ¬ mayOp (.session "sara") (messageOf "create" "members" [("channel", "scim")]) sara
+      (.create (groupMemberEntity "scimOps" "scim" ssoUser)) ∧
+    leftOut (gather (messageOf "create" "members") sara newbieWithoutGroup)
+      "@group.source" = true ∧
+    ¬ mayOp (.session "sara") (messageOf "create" "members") sara (.create newbieWithoutGroup) ∧
+    leftOut (gather (messageOf "create" "members") sara
+      (memberEntity "newbie" (derived := ssoUser))) "@group.source" = false ∧
+    mayOp (.session "sara") (messageOf "create" "members") sara
+      (.create (memberEntity "newbie" (derived := ssoUser))) := by decide
 
-/-! ### Rule 22: The account team edits only while the approved window lasts (Derived value) -/
+/-! ### Rules 22–23: Account team editing window (Derived value) and scope limits (Covered) -/
 
-/-!
-The application works out `%editing_window_open`, from the end of the
-duration the Super Administrator chose, stored on the account, and the
-time now: `true` while the time now is before the end. A policy cannot
-compare two times (`no_policy_checks_expiry`).
--/
-
-/-- The derived value of a check made while the account team's window is
-open. -/
+/-- The derived value of a check made while the account team's window is open. -/
 def windowOpen : List (Key × Value) := [("%editing_window_open", true)]
-
-example : (policy .accountTeam).AllowsOperation (messageOf "update" "dns") teamCall
-    (.update (zoneEntity "z1" (derived := windowOpen))
-      (zoneEntity "z1" (derived := windowOpen))) := by decide
-example : ¬ (policy .accountTeam).AllowsOperation (messageOf "update" "dns") teamCall
-    (.update (zoneEntity "z1" (derived := [("%editing_window_open", false)]))
-      (zoneEntity "z1" (derived := [("%editing_window_open", false)]))) := by decide
--- Left out, the grant that tests it gives nothing.
-example : ¬ (policy .accountTeam).AllowsOperation (messageOf "update" "dns") teamCall
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
--- A message cannot state it.
-example : ¬ (policy .accountTeam).AllowsOperation
-    (messageOf "update" "dns" [("%editing_window_open", true)])
-    (requestOf "dashboard" "session")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-
-/-! ### Rule 23: The account team does nothing only a Super Administrator may (Covered) -/
-
-example : (policy .accountTeam).AllowsOperation (messageOf "update" "firewall") teamCall
-    (.update (accountPart "firewall" (derived := windowOpen))
-      (accountPart "firewall" (derived := windowOpen))) := by decide
--- It extends no window of its own, invites no member, makes no account token.
-example : ¬ (policy .accountTeam).AllowsOperation (messageOf "update" "teamAccess")
-    (requestOf "dashboard" "session") (.update (accountPart "teamAccess" (derived := windowOpen))
-      (accountPart "teamAccess" (derived := windowOpen))) := by decide
-example : ¬ (policy .accountTeam).AllowsOperation (messageOf "create" "members") teamCall
-    (.create (memberEntity "newbie" (derived := windowOpen))) := by decide
-example : ¬ (policy .accountTeam).AllowsOperation (messageOf "create" "accountTokens")
-    teamCall (.create (accountTokenEntity "at8" "team" windowOpen)) := by decide
-example : ¬ (policy .accountTeam).AllowsEntity (messageOf "enableConnector" "ssoConnectors")
-    teamCall (connectorEntity "acme" "new.example" true (derived := windowOpen)) := by decide
-example : ¬ (policy .accountTeam).AllowsEntity (messageOf "accept" "members") teamCall
-    (memberEntity "pat" (derived := windowOpen)) := by decide
 
 /-- `acme` as an entity in the area `accounts`, with the end of the account
 team's window written as a field of the account itself: the facts as they
@@ -2313,23 +1999,32 @@ def acmeTeamWindow (ends : Nat) : Query :=
   accountEntity "acme" (inOrganisation "orgAcme" "enterprise" ++
     ([("@team_access_end", .number ends)] : List (Key × Value))) windowOpen
 
--- What this shows: if a plain `update` in `accounts` wrote the end of the team's window,
--- the team would extend its own window. The check allows it, as no pattern keeps a field
--- as it is stored (`Policy.AllowsOperation.update_mix`). The application keeps it out:
--- the window is written only by a message in the area `teamAccess`.
-example : (policy .accountTeam).AllowsOperation (messageOf "update" "accounts") teamCall
-    (.update (acmeTeamWindow 5) (acmeTeamWindow 500)) := by decide
+example :
+    mayOp .accountTeam (messageOf "update" "dns") teamCall
+      (upd (zoneEntity "z1" (derived := windowOpen))) ∧
+    ¬ mayOp .accountTeam (messageOf "update" "dns") teamCall
+      (upd (zoneEntity "z1" (derived := [("%editing_window_open", false)]))) ∧
+    ¬ mayOp .accountTeam (messageOf "update" "dns") teamCall (upd (zoneEntity "z1")) ∧
+    ¬ mayOp .accountTeam (messageOf "update" "dns" [("%editing_window_open", true)])
+      (requestOf "dashboard" "session") (upd (zoneEntity "z1")) ∧
+    mayOp .accountTeam (messageOf "update" "firewall") teamCall
+      (upd (accountPart "firewall" (derived := windowOpen))) ∧
+    ¬ mayOp .accountTeam (messageOf "update" "teamAccess") (requestOf "dashboard" "session")
+      (upd (accountPart "teamAccess" (derived := windowOpen))) ∧
+    ¬ mayOp .accountTeam (messageOf "create" "members") teamCall
+      (.create (memberEntity "newbie" (derived := windowOpen))) ∧
+    ¬ mayOp .accountTeam (messageOf "create" "accountTokens") teamCall
+      (.create (accountTokenEntity "at8" "team" windowOpen)) ∧
+    ¬ may .accountTeam (messageOf "enableConnector" "ssoConnectors") teamCall
+      (connectorEntity "acme" "new.example" true (derived := windowOpen)) ∧
+    ¬ may .accountTeam (messageOf "accept" "members") teamCall
+      (memberEntity "pat" (derived := windowOpen)) ∧
+    mayOp .accountTeam (messageOf "update" "accounts") teamCall
+      (.update (acmeTeamWindow 5) (acmeTeamWindow 500)) := by decide
 
 /-! ## Organizations -/
 
-/-! ### Rule 24: An Organization's Super Administrators run each of its accounts (Covered) -/
-
-example : (policy (.session "olga")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "olga") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : (policy (.session "olga")).AllowsOperation (messageOf "create" "members")
-    (actorOf "olga") (.create (memberEntity "newbie")) := by decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "olga") (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
+/-! ### Rules 24–28: Organization admins, Distributors, kind immutability, and API channel (Covered) -/
 
 /-- A DNS record of `acme`, passed with an account record that enforces
 two-factor authentication and turns API access off. -/
@@ -2337,234 +2032,122 @@ def acmeLocked : Query :=
   factsOf [("@id", "z1"), ("@level", "zone"), ("@zone", "z1"), ("@account", "acme"),
     ("@account.two_factor_enforced", true), ("@account.api_access", false)] []
 
--- The account's settings hold for implicit access as for a member.
-example : ¬ (policy (.session "olga")).AllowsOperation
-    (messageOf "update" "dns") (actorOf "olga" (channel := "api"))
-    (.update acmeLocked acmeLocked) := by decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "olga" (twoFactor := false)) (.update acmeLocked acmeLocked) := by decide
-example : (policy (.session "olga")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "olga") (.update acmeLocked acmeLocked) := by decide
+example :
+    mayOp (.session "olga") (messageOf "update" "dns") (actorOf "olga") (upd (zoneEntity "z1")) ∧
+    mayOp (.session "olga") (messageOf "create" "members") (actorOf "olga")
+      (.create (memberEntity "newbie")) ∧
+    ¬ mayOp (.session "olga") (messageOf "update" "dns") (actorOf "olga")
+      (upd (zoneEntity "zb" "beta")) ∧
+    ¬ mayOp (.session "olga") (messageOf "update" "dns") (actorOf "olga" (channel := "api"))
+      (upd acmeLocked) ∧
+    ¬ mayOp (.session "olga") (messageOf "update" "dns") (actorOf "olga" (twoFactor := false))
+      (upd acmeLocked) ∧
+    mayOp (.session "olga") (messageOf "update" "dns") (actorOf "olga") (upd acmeLocked) ∧
+    mayOp (.session "dina") (messageOf "update" "firewall") (actorOf "dina")
+      (upd (accountPart "firewall" "gamma")) ∧
+    ¬ mayOp (.session "dina") (messageOf "update" "firewall") (actorOf "dina")
+      (upd (accountPart "firewall")) := by decide
 
-/-! ### Rule 25: A Distributor's access reaches its child Organizations' accounts (Covered) -/
+example :
+    mayOp (.session "olga") (messageOf "create" "orgMembers") (actorOf "olga")
+      (.create (orgMemberEntity "newbie" "orgAcme")) ∧
+    mayOp (.session "olga") (messageOf "update" "organisations") (actorOf "olga")
+      (upd (orgEntity "orgAcme" "enterprise")) ∧
+    ¬ mayOp (.session "olga") (messageOf "create" "orgMembers") (actorOf "olga")
+      (.create (orgMemberEntity "newbie" "dist")) ∧
+    mayOp (.session "dina") (messageOf "create" "orgMembers") (actorOf "dina")
+      (.create (orgMemberEntity "newbie" "mssp")) ∧
+    ¬ mayOp (.session "olga") (messageOf "update" "organisations") (actorOf "olga")
+      (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "mssp")) ∧
+    mayOp (.globalKey "olga") (messageOf "update" "organisations") (apiActor "olga" "globalKey")
+      (upd (orgEntity "orgAcme" "enterprise")) ∧
+    ¬ mayOp (.userToken "t11") (messageOf "update" "organisations") (apiActor "olga" "userToken")
+      (upd (orgEntity "orgAcme" "enterprise")) ∧
+    ¬ mayOp (.userToken "t11") (messageOf "create" "orgMembers" [("credential", "globalKey")])
+      (apiActor "olga" "userToken") (.create (orgMemberEntity "newbie" "orgAcme")) := by decide
 
-example : (policy (.session "dina")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dina")
-    (.update (accountPart "firewall" "gamma") (accountPart "firewall" "gamma")) := by decide
-example : ¬ (policy (.session "dina")).AllowsOperation (messageOf "update" "firewall")
-    (actorOf "dina") (.update (accountPart "firewall") (accountPart "firewall")) := by decide
-
-/-! ### Rule 26: An Organization Super Administrator manages it and its members (Covered) -/
-
-example : (policy (.session "olga")).AllowsOperation (messageOf "create" "orgMembers")
-    (actorOf "olga") (.create (orgMemberEntity "newbie" "orgAcme")) := by decide
-example : (policy (.session "olga")).AllowsOperation (messageOf "update" "organisations")
-    (actorOf "olga")
-    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "enterprise")) := by
-  decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "create" "orgMembers")
-    (actorOf "olga") (.create (orgMemberEntity "newbie" "dist")) := by decide
--- The Distributor's administrator manages its MSSP Organizations too.
-example : (policy (.session "dina")).AllowsOperation (messageOf "create" "orgMembers")
-    (actorOf "dina") (.create (orgMemberEntity "newbie" "mssp")) := by decide
-
-/-! ### Rule 27: An Organization's kind is set when it is created (Covered) -/
-
-/-!
-An update is two questions, one on the stored Organization and one on the
-updated one, and no pattern says that a fact keeps its value
-(`Policy.AllowsOperation.update_mix`). The grant writes the kind the
-Organization's record stores, `@kind`, followed from the membership's link,
-so the updated Organization must have it too.
--/
-
-example : (policy (.session "olga")).AllowsOperation (messageOf "update" "organisations")
-    (actorOf "olga")
-    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "enterprise")) := by
-  decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "update" "organisations")
-    (actorOf "olga")
-    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "mssp")) := by decide
-
-/-! ### Rule 28: Through the API, managing an Organization takes the Global API Key (Covered) -/
-
-/-!
-No permission group grants reading, updating or deleting an Organization,
-or managing its members, so a token is refused by default deny. The
-credential is `$credential`, a system value the core fills: a message that
-writes `credential: globalKey` changes nothing. The Global API Key has its user's
-access.
--/
-
-example : (policy (.globalKey "olga")).AllowsOperation
-    (messageOf "update" "organisations") (apiActor "olga" "globalKey")
-    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "enterprise")) := by
-  decide
-example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "update" "organisations") (apiActor "olga" "userToken")
-    (.update (orgEntity "orgAcme" "enterprise") (orgEntity "orgAcme" "enterprise")) := by
-  decide
-example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "orgMembers" [("credential", "globalKey")])
-    (apiActor "olga" "userToken") (.create (orgMemberEntity "newbie" "orgAcme")) := by decide
-
-/-! ### Rule 29: Accepting or creating an Organization takes two-factor or SSO (Derived value) -/
-
-/-!
-The pending Organization membership, and a Super Administrator membership
-of an Enterprise account, give one pattern with `@actor.two_factor: true`
-and one with `%sso_domain_user: true`. The application works out
-`%sso_domain_user` from the user's email address and the records of email
-domains: the domain is the part of the address after `@`
-(`no_policy_checks_email_domain`), and the value is `true` when that
-domain's record names an enabled SSO connector.
--/
-
-example : (policy (.session "pete")).AllowsEntity (messageOf "accept" "orgMembers")
-    (actorOf "pete") (orgMemberEntity "pete" "orgAcme") := by decide
-example : (policy (.session "pete")).AllowsEntity (messageOf "accept" "orgMembers")
-    (actorOf "pete" (twoFactor := false)) (orgMemberEntity "pete" "orgAcme" ssoUser) := by
-  decide
-example : ¬ (policy (.session "pete")).AllowsEntity (messageOf "accept" "orgMembers")
-    (actorOf "pete" (twoFactor := false)) (orgMemberEntity "pete" "orgAcme") := by decide
-example : (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris" (twoFactor := false))
-    (.create (newOrganisation "enterprise" (derived := ssoUser))) := by decide
-example : ¬ (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris" (twoFactor := false)) (.create (newOrganisation "enterprise")) := by decide
-
-/-! ### Rule 30: The invitee's own user token accepts, with no further permission (Covered) -/
-
--- Pete's token `tp` holds no permission.
-example : (policy (.userToken "tp")).AllowsEntity
-    (messageOf "accept" "orgMembers")
-    (apiActor "pete" "userToken") (orgMemberEntity "pete" "orgAcme") := by decide
-example : ¬ (policy (.userToken "tp")).AllowsEntity
-    (messageOf "accept" "orgMembers")
-    (apiActor "pete" "userToken") (orgMemberEntity "newbie" "orgAcme") := by decide
-
-/-! ### Rule 31: Only Enterprise Super Administrators create Organizations (Covered) -/
-
-example : (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris") (.create (newOrganisation "enterprise")) := by decide
--- Bea is Super Administrator of `delta`, on the Free plan; Alex is Administrator of `beta`.
-example : ¬ (policy (.session "bea")).AllowsOperation (creatingUnder "delta")
-    (actorOf "bea") (.create (newOrganisation "enterprise")) := by decide
-example : ¬ (policy (.session "alex")).AllowsOperation (creatingUnder "beta")
-    (actorOf "alex") (.create (newOrganisation "enterprise")) := by decide
-
-/-! ### Rule 32: No Organization is made by one whose Enterprise account is in one (Covered) -/
-
--- Sara's Enterprise account `acme` is in `orgAcme`; the record of it takes the right away.
-example : ¬ (policy (.session "sara")).AllowsOperation (creatingUnder "acme")
-    sara (.create (newOrganisation "enterprise" (derived := ssoUser))) := by decide
+/-! ### Rules 29–33: Creating and joining Organizations (Derived value / Covered) -/
 
 /-- The world with `acme` in no Organization, and nothing else changed. -/
 def worldAcmeAlone : World :=
   { world with accounts := world.accounts.map fun account =>
       if account.id == ("acme" : Value) then { account with organisation := none } else account }
 
--- The kernel checks the policy of this world too.
-example : (policyOf worldAcmeAlone (.session "sara")).Definable := by decide +kernel
-example : (policyOf worldAcmeAlone (.session "sara")).AllowsOperation
-    (creatingUnder "acme") sara
-    (.create (newOrganisation "enterprise" (derived := ssoUser))) := by decide
--- Carl runs Enterprise `eta`, in none, and Free `gamma`, in an MSSP: only Enterprise counts.
-example : (policy (.session "carl")).AllowsOperation (creatingUnder "eta")
-    (actorOf "carl") (.create (newOrganisation "enterprise")) := by decide
-
-/-! ### Rule 33: A user creates one Enterprise Organization at most (Covered) -/
-
--- Otto runs `eta`, an Enterprise account in no Organization, and has created `orgOtto`.
-example : ¬ (policy (.session "otto")).AllowsOperation (creatingUnder "eta")
-    (actorOf "otto") (.create (newOrganisation "enterprise")) := by decide
-
 /-- The world without the Organization Otto created, and nothing else changed. -/
 def worldWithoutOrgOtto : World :=
   { world with organisations := world.organisations.filter fun organisation =>
       organisation.id != "orgOtto" }
 
--- The kernel checks the policy of this world too.
-example : (policyOf worldWithoutOrgOtto (.session "otto")).Definable := by decide +kernel
-example : (policyOf worldWithoutOrgOtto (.session "otto")).AllowsOperation
-    (creatingUnder "eta") (actorOf "otto")
-    (.create (newOrganisation "enterprise")) := by decide
+example : (policyOf worldAcmeAlone (.session "sara")).Definable ∧
+    (policyOf worldWithoutOrgOtto (.session "otto")).Definable := by decide +kernel
 
-/-! ### Rule 34: A company has one Enterprise Organization at most (Covered) -/
+example :
+    may (.session "pete") (messageOf "accept" "orgMembers") (actorOf "pete")
+      (orgMemberEntity "pete" "orgAcme") ∧
+    may (.session "pete") (messageOf "accept" "orgMembers") (actorOf "pete" (twoFactor := false))
+      (orgMemberEntity "pete" "orgAcme" ssoUser) ∧
+    ¬ may (.session "pete") (messageOf "accept" "orgMembers") (actorOf "pete" (twoFactor := false))
+      (orgMemberEntity "pete" "orgAcme") ∧
+    mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris" (twoFactor := false))
+      (.create (newOrganisation "enterprise" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris" (twoFactor := false))
+      (.create (newOrganisation "enterprise")) ∧
+    may (.userToken "tp") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "pete" "orgAcme") ∧
+    ¬ may (.userToken "tp") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "newbie" "orgAcme") ∧
+    mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "bea") (creatingUnder "delta") (actorOf "bea")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "alex") (creatingUnder "beta") (actorOf "alex")
+      (.create (newOrganisation "enterprise")) := by decide
 
-/-!
-A user may run Enterprise accounts of several companies, so the message
-names the account acted under (`account`), and the pattern that account's
-membership gives asks for it. The new Organization is for that account's
-company, a stored link. The application follows it and passes the
-company's record as `company`. The record keeps, as a yes or no field
-written when the company's Enterprise Organization is created, whether it
-has one (`has_enterprise_org`): a stored fact, not a search. The pattern
-asks for `@company.has_enterprise_org: false`, so a company that has one is
-refused, and so is a check made without the company's record.
--/
+example :
+    ¬ mayOp (.session "sara") (creatingUnder "acme") sara
+      (.create (newOrganisation "enterprise" (derived := ssoUser))) ∧
+    (policyOf worldAcmeAlone (.session "sara")).AllowsOperation (creatingUnder "acme") sara
+      (.create (newOrganisation "enterprise" (derived := ssoUser))) ∧
+    mayOp (.session "carl") (creatingUnder "eta") (actorOf "carl")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "otto") (creatingUnder "eta") (actorOf "otto")
+      (.create (newOrganisation "enterprise")) ∧
+    (policyOf worldWithoutOrgOtto (.session "otto")).AllowsOperation (creatingUnder "eta")
+      (actorOf "otto") (.create (newOrganisation "enterprise")) := by decide
 
-example : (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris") (.create (newOrganisation "enterprise")) := by decide
--- If `beta`'s company already had one.
-example : ¬ (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris") (.create (newOrganisation "enterprise" (company := some true))) := by
-  decide
--- The company's record left out: the grant that tests it gives nothing.
-example : ¬ (policy (.session "boris")).AllowsOperation (creatingUnder "beta")
-    (actorOf "boris") (.create (newOrganisation "enterprise" (company := none))) := by decide
--- Carl runs Enterprise `eta` and Free `gamma`. Under `eta` he creates one; under `gamma`,
--- whose membership gives no such pattern, he does not, nor with no account named.
-example : (policy (.session "carl")).AllowsOperation (creatingUnder "eta")
-    (actorOf "carl") (.create (newOrganisation "enterprise")) := by decide
-example : ¬ (policy (.session "carl")).AllowsOperation (creatingUnder "gamma")
-    (actorOf "carl") (.create (newOrganisation "enterprise")) := by decide
-example : ¬ (policy (.session "carl")).AllowsOperation (messageOf "create" "organisations")
-    (actorOf "carl") (.create (newOrganisation "enterprise")) := by decide
+/-! ### Rules 34–37: Company limit, API creation, Distributors, and nesting depth (Covered / Derived value) -/
 
-/-! ### Rule 35: Through the API, an Organization is created by key or User Details (Covered) -/
+example :
+    mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris")
+      (.create (newOrganisation "enterprise" (company := some true))) ∧
+    ¬ mayOp (.session "boris") (creatingUnder "beta") (actorOf "boris")
+      (.create (newOrganisation "enterprise" (company := none))) ∧
+    mayOp (.session "carl") (creatingUnder "eta") (actorOf "carl")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "carl") (creatingUnder "gamma") (actorOf "carl")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.session "carl") (messageOf "create" "organisations") (actorOf "carl")
+      (.create (newOrganisation "enterprise")) ∧
+    mayOp (.globalKey "boris") (creatingUnder "beta") (apiActor "boris" "globalKey")
+      (.create (newOrganisation "enterprise")) ∧
+    mayOp (.userToken "tb1") (creatingUnder "beta") (apiActor "boris" "userToken")
+      (.create (newOrganisation "enterprise")) ∧
+    ¬ mayOp (.userToken "tb2") (creatingUnder "beta") (apiActor "boris" "userToken")
+      (.create (newOrganisation "enterprise")) ∧
+    mayOp (.session "dina") (messageOf "create" "organisations") (actorOf "dina")
+      (.create (newOrganisation "mssp" (some "dist"))) ∧
+    ¬ mayOp (.session "mona") (messageOf "create" "organisations") (actorOf "mona")
+      (.create (newOrganisation "mssp" (some "dist"))) ∧
+    mayOp (.session "mona") (messageOf "create" "organisations") (actorOf "mona")
+      (.create (newOrganisation "mssp" (some "mssp")
+        (derived := [("%within_nesting_limit", true)]))) ∧
+    ¬ mayOp (.session "mona") (messageOf "create" "organisations") (actorOf "mona")
+      (.create (newOrganisation "mssp" (some "mssp")
+        (derived := [("%within_nesting_limit", false)]))) := by decide
 
-example : (policy (.globalKey "boris")).AllowsOperation
-    (creatingUnder "beta") (apiActor "boris" "globalKey")
-    (.create (newOrganisation "enterprise")) := by decide
--- `tb1` holds User Details Write; `tb2` holds DNS Write on `beta`.
-example : (policy (.userToken "tb1")).AllowsOperation
-    (creatingUnder "beta") (apiActor "boris" "userToken")
-    (.create (newOrganisation "enterprise")) := by decide
-example : ¬ (policy (.userToken "tb2")).AllowsOperation
-    (creatingUnder "beta") (apiActor "boris" "userToken")
-    (.create (newOrganisation "enterprise")) := by decide
-
-/-! ### Rule 36: A Distributor creates child MSSP Organizations (Covered) -/
-
-example : (policy (.session "dina")).AllowsOperation (messageOf "create" "organisations")
-    (actorOf "dina") (.create (newOrganisation "mssp" (some "dist"))) := by decide
-example : ¬ (policy (.session "mona")).AllowsOperation (messageOf "create" "organisations")
-    (actorOf "mona") (.create (newOrganisation "mssp" (some "dist"))) := by decide
-
-/-! ### Rule 37: An MSSP nests sub-Organizations five levels deep at most (Derived value) -/
-
-/-!
-The application works out `%within_nesting_limit` from the parent links of
-the Organizations above the new one: the depth of the new Organization
-below its MSSP Organization, compared with five
-(`Policy.no_policy_orders_two_keys`).
--/
-
-example : (policy (.session "mona")).AllowsOperation (messageOf "create" "organisations")
-    (actorOf "mona") (.create (newOrganisation "mssp" (some "mssp")
-      (derived := [("%within_nesting_limit", true)]))) := by decide
-example : ¬ (policy (.session "mona")).AllowsOperation (messageOf "create" "organisations")
-    (actorOf "mona") (.create (newOrganisation "mssp" (some "mssp")
-      (derived := [("%within_nesting_limit", false)]))) := by decide
-
-/-! ### Rule 38: An Enterprise Organization creates five Free accounts at most (Derived value) -/
-
-/-!
-The application counts the Free accounts the Organization has created, from
-the accounts' records, and passes `%below_free_account_limit`. The count is
-compared with five (`Policy.no_policy_orders_two_keys`).
--/
+/-! ### Rules 38–40: Creating accounts in Organizations (Derived value / Covered) -/
 
 /-- A new account in `orgAcme`, with whether the Organization is below its
 limit of Free accounts. -/
@@ -2572,106 +2155,40 @@ def newAcmeAccount (below : Bool) : Query :=
   accountEntity "new1" (inOrganisation "orgAcme" "enterprise")
     [("%below_free_account_limit", .boolean below)]
 
-example : (policy (.session "olga")).AllowsOperation (messageOf "create" "accounts")
-    (actorOf "olga") (.create (newAcmeAccount true)) := by decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "create" "accounts")
-    (actorOf "olga") (.create (newAcmeAccount false)) := by decide
-
-/-! ### Rule 39: An MSSP's Super Administrators create its customer accounts (Covered) -/
-
 /-- A new account in an MSSP Organization under `dist`. -/
 def newMsspAccount (organisation : Value) : Query :=
   accountEntity "new2" (inOrganisation organisation "mssp" (some "dist"))
     [("%below_free_account_limit", false)]
 
--- With no limit, by the MSSP's own administrator or its Distributor's.
-example : (policy (.session "mona")).AllowsOperation (messageOf "create" "accounts")
-    (actorOf "mona") (.create (newMsspAccount "mssp")) := by decide
-example : (policy (.session "dina")).AllowsOperation (messageOf "create" "accounts")
-    (actorOf "dina") (.create (newMsspAccount "mssp")) := by decide
-example : ¬ (policy (.session "olga")).AllowsOperation (messageOf "create" "accounts")
-    (actorOf "olga") (.create (newMsspAccount "mssp")) := by decide
+example :
+    mayOp (.session "olga") (messageOf "create" "accounts") (actorOf "olga")
+      (.create (newAcmeAccount true)) ∧
+    ¬ mayOp (.session "olga") (messageOf "create" "accounts") (actorOf "olga")
+      (.create (newAcmeAccount false)) ∧
+    mayOp (.session "mona") (messageOf "create" "accounts") (actorOf "mona")
+      (.create (newMsspAccount "mssp")) ∧
+    mayOp (.session "dina") (messageOf "create" "accounts") (actorOf "dina")
+      (.create (newMsspAccount "mssp")) ∧
+    ¬ mayOp (.session "olga") (messageOf "create" "accounts") (actorOf "olga")
+      (.create (newMsspAccount "mssp")) ∧
+    mayOp (.userToken "t11") (messageOf "update" "accounts") (apiActor "olga" "userToken")
+      (upd (accountEntity "acme" (inOrganisation "orgAcme" "enterprise"))) ∧
+    ¬ mayOp (.userToken "t11") (messageOf "create" "accounts") (apiActor "olga" "userToken")
+      (.create (newAcmeAccount true)) ∧
+    ¬ mayOp (.userToken "t11") (messageOf "create" "accounts" [("credential", "session")])
+      (apiActor "olga" "userToken") (.create (newAcmeAccount true)) ∧
+    mayOp (.session "olga") (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
+      (.create (newAcmeAccount true)) ∧
+    mayOp (.userToken "t11") (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
+      (.create (newAcmeAccount true)) ∧
+    ¬ (withoutRequestGuard (.userToken "t11")).AllowsOperation (messageOf "create" "accounts")
+      (actorWithout "olga" "$credential" "api") (.create (newAcmeAccount true)) ∧
+    ¬ mayOp (.userToken "t11") (messageOf "create" "accounts")
+      (actorWithout "olga" "$credential" "api") (.create (newAcmeAccount true)) ∧
+    ¬ (withoutRequestGuard (.session "olga")).AllowsOperation (messageOf "create" "accounts")
+      (actorWithout "olga" "$credential") (.create (newAcmeAccount true)) := by decide
 
-/-! ### Rule 40: API and OAuth tokens do not create accounts in an Organization (Covered) -/
-
--- Olga's token, on all accounts, changes an account's settings.
-example : (policy (.userToken "t11")).AllowsOperation
-    (messageOf "update" "accounts") (apiActor "olga" "userToken")
-    (.update (accountEntity "acme" (inOrganisation "orgAcme" "enterprise"))
-      (accountEntity "acme" (inOrganisation "orgAcme" "enterprise"))) := by decide
--- It does not create an account in her Organization, which she may herself.
-example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (apiActor "olga" "userToken")
-    (.create (newAcmeAccount true)) := by decide
--- The credential is read from the system values the core filled: a message that writes
--- `credential: session` changes nothing.
-example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts" [("credential", "session")]) (apiActor "olga" "userToken")
-    (.create (newAcmeAccount true)) := by decide
-example : (policy (.session "olga")).AllowsOperation
-    (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
-    (.create (newAcmeAccount true)) := by decide
--- The policy checked is the token's because the credential is a token, and the exclusion
--- reads the credential from `$credential`. The rule rests on the core filling that value
--- in agreement with the principal whose policy it checks. A pairing the core never makes
--- shows it: the token's policy, checked with the facts of a session, would create the
--- account.
-example : (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (actorOf "olga" (channel := "api"))
-    (.create (newAcmeAccount true)) := by decide
-
--- With `$credential` not filled, the system value counts as met in the exclusion of
--- tokens, which applies: Olga's token creates no account in her Organization, even without
--- `requestGuard`. Leaving the credential out gains nothing.
-example : ¬ (withoutRequestGuard (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (actorWithout "olga" "$credential" "api")
-    (.create (newAcmeAccount true)) := by decide
-example : ¬ (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "accounts") (actorWithout "olga" "$credential" "api")
-    (.create (newAcmeAccount true)) := by decide
--- Nor does her session, checked without it: the exclusion cannot tell a session from a
--- token there, and applies.
-example : ¬ (withoutRequestGuard (.session "olga")).AllowsOperation
-    (messageOf "create" "accounts") (actorWithout "olga" "$credential")
-    (.create (newAcmeAccount true)) := by decide
-
-/-! ### Rule 41: An account's Super Administrator adds it to an Organization if in none (Covered) -/
-
-/-!
-Adding an account bears on two records, the account and the Organization,
-and each is asked on its own (rules 41 and 42). This is the account's
-question: its Super Administrator, while it has no `@organisation`. An
-account in no Organization has no such field, by design, so the exclusion
-of `@organisation: *` does not apply to it.
--/
-
-example : (policy (.session "bea")).AllowsEntity (messageOf "addToOrganisation" "accounts")
-    (actorOf "bea") (accountEntity "delta") := by decide
-example : ¬ (policy (.session "bea")).AllowsEntity (messageOf "addToOrganisation" "accounts")
-    (actorOf "bea") (accountEntity "delta" (inOrganisation "orgOtto" "enterprise")) := by decide
--- Alex is Administrator of `beta`, not Super Administrator.
-example : ¬ (policy (.session "alex")).AllowsEntity (messageOf "addToOrganisation" "accounts")
-    (actorOf "alex") (accountEntity "beta") := by decide
--- What this shows: if a plain `update` in `accounts` wrote the account's Organization,
--- Alex would put `beta` in `orgOtto`. The check allows it: his grant takes the account
--- whatever `@organisation` holds, and no pattern keeps a field as it is stored
--- (`Policy.AllowsOperation.update_mix`). The application keeps it out: an account's
--- Organization is written only by `addToOrganisation` with `addAccount`, and by
--- `moveAccount` with `receiveAccount`.
-example : (policy (.session "alex")).AllowsOperation (messageOf "update" "accounts")
-    (actorOf "alex")
-    (.update (accountEntity "beta") (accountEntity "beta" (inOrganisation "orgOtto" "enterprise")))
-  := by decide
-
-/-! ### Rule 42: Only the target Organization's Super Administrator adds an account (Covered) -/
-
-example : (policy (.session "olga")).AllowsEntity (messageOf "addAccount" "organisations")
-    (actorOf "olga") (orgEntity "orgAcme" "enterprise") := by decide
--- Bea runs `delta`, and is no administrator of `orgAcme`.
-example : ¬ (policy (.session "bea")).AllowsEntity (messageOf "addAccount" "organisations")
-    (actorOf "bea") (orgEntity "orgAcme" "enterprise") := by decide
-
-/-! ### Rule 43: MSSP and Distributor Organizations take in no existing account (Covered) -/
+/-! ### Rules 41–45: Adding and moving accounts across Organizations (Covered) -/
 
 /-- The message of moving an account to an Organization, which it names. -/
 def movingTo (target : Value) : Query :=
@@ -2682,252 +2199,151 @@ with the key that says it was passed and the Distributor above it. -/
 def targetOrg (distributor : Value) : List (Key × Value) :=
   [("@target_org.", true), ("@target_org.distributor", distributor)]
 
--- An Enterprise Organization takes one in; an MSSP or a Distributor does not.
-example : (policy (.session "olga")).AllowsEntity (messageOf "addAccount" "organisations")
-    (actorOf "olga") (orgEntity "orgAcme" "enterprise") := by decide
-example : ¬ (policy (.session "mona")).AllowsEntity (messageOf "addAccount" "organisations")
-    (actorOf "mona") (orgEntity "mssp" "mssp" (some "dist")) := by decide
-example : ¬ (policy (.session "dina")).AllowsEntity (messageOf "addAccount" "organisations")
-    (actorOf "dina") (orgEntity "dist" "distributor") := by decide
--- Nor by a move: Bea runs `delta`, in none, and `msspB`.
-example : ¬ (policy (.session "bea")).AllowsEntity (movingTo "msspB") (actorOf "bea")
-    (accountEntity "delta" (targetOrg "dist")) := by decide
-example : ¬ (policy (.session "bea")).AllowsEntity (messageOf "receiveAccount" "organisations")
-    (actorOf "bea") (orgEntity "msspB" "mssp" (some "dist")) := by decide
-
-/-! ### Rule 44: A Distributor moves accounts between its MSSP Organizations (Covered) -/
-
-/-!
-A move bears on the account and on the Organization that receives it, each
-asked on its own. The message names the receiving Organization. The
-account's question is passed the record of the Organization the account is
-in, `org`, and the record of the one the message names, `target_org`, each
-with the Distributor above it.
--/
-
-/-- `gamma`, in `mssp` under `dist`, moved to an Organization under a
-Distributor. -/
+/-- `gamma`, in `mssp` under `dist`, moved to an Organization under a Distributor. -/
 def gammaTo (distributor : Value) : Query :=
   accountEntity "gamma" (inOrganisation "mssp" "mssp" (some "dist") ++ targetOrg distributor)
 
-example : (policy (.session "dina")).AllowsEntity (movingTo "msspB") (actorOf "dina")
-    (gammaTo "dist") := by decide
-example : (policy (.session "dina")).AllowsEntity (messageOf "receiveAccount" "organisations")
-    (actorOf "dina") (orgEntity "msspB" "mssp" (some "dist")) := by decide
--- Mona runs `mssp` and `msspB`, and is no Distributor; Gus is Administrator of `gamma`.
-example : ¬ (policy (.session "mona")).AllowsEntity (movingTo "msspB") (actorOf "mona")
-    (gammaTo "dist") := by decide
-example : ¬ (policy (.session "mona")).AllowsEntity
-    (messageOf "receiveAccount" "organisations")
-    (actorOf "mona") (orgEntity "msspB" "mssp" (some "dist")) := by decide
-example : ¬ (policy (.session "gus")).AllowsEntity (movingTo "msspB") (actorOf "gus")
-    (gammaTo "dist") := by decide
--- What this shows: if a plain `update` in `accounts` wrote the account's Organization,
--- Gus, an Administrator of `gamma`, would move it from `mssp` to `orgAcme`. The check
--- allows it, for the same reason as under rule 41. The application keeps it out.
-example : (policy (.session "gus")).AllowsOperation (messageOf "update" "accounts")
-    (actorOf "gus")
-    (.update (accountEntity "gamma" (inOrganisation "mssp" "mssp" (some "dist")))
-      (accountEntity "gamma" (inOrganisation "orgAcme" "enterprise"))) := by decide
--- An account of an Enterprise Organization does not move.
-example : ¬ (policy (.session "olga")).AllowsEntity (movingTo "msspB") (actorOf "olga")
-    (accountEntity "acme" (inOrganisation "orgAcme" "enterprise" ++ targetOrg "dist")) := by
-  decide
+example :
+    may (.session "bea") (messageOf "addToOrganisation" "accounts") (actorOf "bea")
+      (accountEntity "delta") ∧
+    ¬ may (.session "bea") (messageOf "addToOrganisation" "accounts") (actorOf "bea")
+      (accountEntity "delta" (inOrganisation "orgOtto" "enterprise")) ∧
+    ¬ may (.session "alex") (messageOf "addToOrganisation" "accounts") (actorOf "alex")
+      (accountEntity "beta") ∧
+    mayOp (.session "alex") (messageOf "update" "accounts") (actorOf "alex")
+      (.update (accountEntity "beta")
+        (accountEntity "beta" (inOrganisation "orgOtto" "enterprise"))) ∧
+    may (.session "olga") (messageOf "addAccount" "organisations") (actorOf "olga")
+      (orgEntity "orgAcme" "enterprise") ∧
+    ¬ may (.session "bea") (messageOf "addAccount" "organisations") (actorOf "bea")
+      (orgEntity "orgAcme" "enterprise") ∧
+    ¬ may (.session "mona") (messageOf "addAccount" "organisations") (actorOf "mona")
+      (orgEntity "mssp" "mssp" (some "dist")) ∧
+    ¬ may (.session "dina") (messageOf "addAccount" "organisations") (actorOf "dina")
+      (orgEntity "dist" "distributor") ∧
+    ¬ may (.session "bea") (movingTo "msspB") (actorOf "bea")
+      (accountEntity "delta" (targetOrg "dist")) ∧
+    ¬ may (.session "bea") (messageOf "receiveAccount" "organisations") (actorOf "bea")
+      (orgEntity "msspB" "mssp" (some "dist")) := by decide
 
-/-! ### Rule 45: A move stays within one Distributor (Covered) -/
-
--- Dina also runs `dist2`, with `mssp3`; `gamma` is under `dist`.
-example : (policy (.session "dina")).AllowsEntity (messageOf "receiveAccount" "organisations")
-    (actorOf "dina") (orgEntity "mssp3" "mssp" (some "dist2")) := by decide
-example : ¬ (policy (.session "dina")).AllowsEntity (movingTo "mssp3") (actorOf "dina")
-    (gammaTo "dist2") := by decide
+example :
+    may (.session "dina") (movingTo "msspB") (actorOf "dina") (gammaTo "dist") ∧
+    may (.session "dina") (messageOf "receiveAccount" "organisations") (actorOf "dina")
+      (orgEntity "msspB" "mssp" (some "dist")) ∧
+    ¬ may (.session "mona") (movingTo "msspB") (actorOf "mona") (gammaTo "dist") ∧
+    ¬ may (.session "mona") (messageOf "receiveAccount" "organisations") (actorOf "mona")
+      (orgEntity "msspB" "mssp" (some "dist")) ∧
+    ¬ may (.session "gus") (movingTo "msspB") (actorOf "gus") (gammaTo "dist") ∧
+    mayOp (.session "gus") (messageOf "update" "accounts") (actorOf "gus")
+      (.update (accountEntity "gamma" (inOrganisation "mssp" "mssp" (some "dist")))
+        (accountEntity "gamma" (inOrganisation "orgAcme" "enterprise"))) ∧
+    ¬ may (.session "olga") (movingTo "msspB") (actorOf "olga")
+      (accountEntity "acme" (inOrganisation "orgAcme" "enterprise" ++ targetOrg "dist")) ∧
+    may (.session "dina") (messageOf "receiveAccount" "organisations") (actorOf "dina")
+      (orgEntity "mssp3" "mssp" (some "dist2")) ∧
+    ¬ may (.session "dina") (movingTo "mssp3") (actorOf "dina") (gammaTo "dist2") := by decide
 
 /-! ## API tokens -/
 
 /-- The derived values of a check by Sara within a token's dates. -/
 def saraValid : List (Key × Value) := saraWith [("%within_validity", true)]
 
-/-- The derived values of a check by Sara from an address a token's filter
-allows. -/
+/-- The derived values of a check by Sara from an address a token's filter allows. -/
 def saraAllowedAddress : List (Key × Value) := saraWith [("%client_ip_allowed", true)]
 
-/-! ### Rule 46: A token acts only on the accounts and zones it includes (Covered) -/
+/-! ### Rules 46–49: Token includes, excludes, denies, and permission groups (Covered) -/
 
-example : (policy (.userToken "t5")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z3" (derived := saraValid))
-      (zoneEntity "z3" (derived := saraValid))) := by decide
-example : ¬ (policy (.userToken "t5")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z1" (derived := saraValid))
-      (zoneEntity "z1" (derived := saraValid))) := by decide
+example :
+    mayOp (.userToken "t5") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z3" (derived := saraValid))) ∧
+    ¬ mayOp (.userToken "t5") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := saraValid))) ∧
+    mayOp (.userToken "t1") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := saraAllowedAddress))) ∧
+    ¬ mayOp (.userToken "t1") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z2" (derived := saraAllowedAddress))) ∧
+    mayOp (.userToken "t6") (messageOf "load" "analytics") (saraVia "api" "userToken")
+      (.load (zoneEntity "z3" (derived := ssoUser))) ∧
+    mayOp (.userToken "t6") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.userToken "t6") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z3" (derived := ssoUser))) := by decide
 
-/-! ### Rule 47: A resource a token policy excludes is out of its reach (Covered) -/
+example :
+    mayOp (.userToken "t7") (messageOf "load" "analytics") (saraVia "api" "userToken")
+      (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.userToken "t7") (messageOf "load" "analytics") (saraVia "api" "userToken")
+      (.load (accountPart "analytics" (derived := ssoUser))) ∧
+    ¬ mayOp (.userToken "t7") (messageOf "update" "analytics") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := ssoUser))) ∧
+    mayOp (.userToken "t11") (messageOf "create" "members") (apiActor "olga" "userToken")
+      (.create (memberEntity "newbie")) ∧
+    ¬ mayOp (.userToken "t7") (messageOf "create" "members") (saraVia "api" "userToken")
+      (.create (memberEntity "newbie" (derived := ssoUser))) ∧
+    mayOp (.userToken "t8") (messageOf "create" "apiTokens") (saraVia "api" "userToken")
+      (.create (userTokenEntity "t13" "sara" ssoUser)) ∧
+    ¬ mayOp (.userToken "t5") (messageOf "create" "apiTokens") (saraVia "api" "userToken")
+      (.create (userTokenEntity "t13" "sara" saraValid)) := by decide
 
--- `t1` includes all zones of `acme` and excludes `z2`.
-example : (policy (.userToken "t1")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z1" (derived := saraAllowedAddress))
-      (zoneEntity "z1" (derived := saraAllowedAddress))) := by decide
-example : ¬ (policy (.userToken "t1")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z2" (derived := saraAllowedAddress))
-      (zoneEntity "z2" (derived := saraAllowedAddress))) := by decide
+/-! ### Rules 50–52: User token bounds and Global API Key (Covered) -/
 
-/-! ### Rule 48: A denying token policy refuses what its other policies allow (Covered) -/
+example :
+    mayOp (.userToken "t8") (messageOf "load" "apiTokens") (saraVia "api" "userToken")
+      (.load (userTokenEntity "t5" "sara" ssoUser)) ∧
+    ¬ mayOp (.userToken "t8") (messageOf "load" "apiTokens") (saraVia "api" "userToken")
+      (.load (userTokenEntity "t9" "ivan" ssoUser)) ∧
+    mayOp (.userToken "t9") (messageOf "update" "dns") (apiActor "ivan" "userToken")
+      (upd (zoneEntity "z1")) ∧
+    ¬ mayOp (.userToken "t9") (messageOf "update" "dns") (apiActor "ivan" "userToken")
+      (upd (zoneEntity "z2")) ∧
+    ¬ mayOp (.userToken "t10") (messageOf "update" "dns") (apiActor "rex" "userToken")
+      (upd (zoneEntity "z1")) ∧
+    mayOp (.globalKey "sara") (messageOf "update" "dns") (saraVia "api" "globalKey")
+      (upd (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.globalKey "sven") (messageOf "update" "dns")
+      (actorOf "sven" (verified := false) (channel := "api") (signIn := none)
+        (credential := "globalKey")) (upd (zoneEntity "z1")) ∧
+    mayOp (.session "sven") (messageOf "update" "dns") (actorOf "sven" (verified := false))
+      (upd (zoneEntity "z1")) := by decide
 
--- `t6` allows DNS and analytics on `acme`, and denies DNS on `z3`.
-example : (policy (.userToken "t6")).AllowsOperation
-    (messageOf "load" "analytics") (saraVia "api" "userToken")
-    (.load (zoneEntity "z3" (derived := ssoUser))) := by decide
-example : (policy (.userToken "t6")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z1" (derived := ssoUser))
-      (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.userToken "t6")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z3" (derived := ssoUser))
-      (zoneEntity "z3" (derived := ssoUser))) := by decide
+/-! ### Rules 53–54: IP filters and validity dates (Derived value) -/
 
-/-! ### Rule 49: A permission group grants its area at its level, with Read or Edit (Covered) -/
+example :
+    mayOp (.userToken "t1") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := saraAllowedAddress))) ∧
+    ¬ mayOp (.userToken "t1") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := saraWith [("%client_ip_allowed", false)]))) ∧
+    ¬ mayOp (.userToken "t1") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z1" (derived := ssoUser))) ∧
+    may (.userToken "t1") (messageOf "verifyToken" "apiTokens") (saraVia "api" "userToken")
+      (userTokenEntity "t1" "sara" (saraWith [("%client_ip_allowed", false)])) ∧
+    may (.userToken "tq") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "pete" "orgAcme"
+        [("%client_ip_allowed", true), ("%within_validity", true)]) ∧
+    ¬ may (.userToken "tq") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "pete" "orgAcme"
+        [("%client_ip_allowed", false), ("%within_validity", true)]) := by decide
 
--- `t7` holds Analytics Read, a zone group.
-example : (policy (.userToken "t7")).AllowsOperation
-    (messageOf "load" "analytics") (saraVia "api" "userToken")
-    (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.userToken "t7")).AllowsOperation
-    (messageOf "load" "analytics") (saraVia "api" "userToken")
-    (.load (accountPart "analytics" (derived := ssoUser))) := by decide
-example : ¬ (policy (.userToken "t7")).AllowsOperation
-    (messageOf "update" "analytics") (saraVia "api" "userToken")
-    (.update (zoneEntity "z1" (derived := ssoUser))
-      (zoneEntity "z1" (derived := ssoUser))) := by decide
--- Account Settings Edit manages members: Olga's `t11`, on all accounts.
-example : (policy (.userToken "t11")).AllowsOperation
-    (messageOf "create" "members") (apiActor "olga" "userToken")
-    (.create (memberEntity "newbie")) := by decide
-example : ¬ (policy (.userToken "t7")).AllowsOperation
-    (messageOf "create" "members") (saraVia "api" "userToken")
-    (.create (memberEntity "newbie" (derived := ssoUser))) := by decide
--- API Tokens Edit creates user tokens: `t8` does, `t5` does not.
-example : (policy (.userToken "t8")).AllowsOperation
-    (messageOf "create" "apiTokens") (saraVia "api" "userToken")
-    (.create (userTokenEntity "t13" "sara" ssoUser)) := by decide
-example : ¬ (policy (.userToken "t5")).AllowsOperation
-    (messageOf "create" "apiTokens") (saraVia "api" "userToken")
-    (.create (userTokenEntity "t13" "sara" saraValid)) := by decide
+example :
+    mayOp (.userToken "t5") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z3" (derived := saraValid))) ∧
+    ¬ mayOp (.userToken "t5") (messageOf "update" "dns") (saraVia "api" "userToken")
+      (upd (zoneEntity "z3" (derived := saraWith [("%within_validity", false)]))) ∧
+    ¬ may (.userToken "t5") (messageOf "verifyToken" "apiTokens") (saraVia "api" "userToken")
+      (userTokenEntity "t5" "sara" (saraWith [("%within_validity", false)])) ∧
+    may (.userToken "tq") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "pete" "orgAcme"
+        [("%client_ip_allowed", true), ("%within_validity", true)]) ∧
+    ¬ may (.userToken "tq") (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
+      (orgMemberEntity "pete" "orgAcme"
+        [("%client_ip_allowed", true), ("%within_validity", false)]) ∧
+    may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:shared/manifest.json"
+        (saraWith [("%within_validity", false)])) := by decide
 
-/-! ### Rule 50: A token's user permissions act on its own user only (Covered) -/
-
-example : (policy (.userToken "t8")).AllowsOperation
-    (messageOf "load" "apiTokens") (saraVia "api" "userToken")
-    (.load (userTokenEntity "t5" "sara" ssoUser)) := by decide
-example : ¬ (policy (.userToken "t8")).AllowsOperation
-    (messageOf "load" "apiTokens") (saraVia "api" "userToken")
-    (.load (userTokenEntity "t9" "ivan" ssoUser)) := by decide
-
-/-! ### Rule 51: A user token does no more than its user, while a member (Covered) -/
-
--- Ivan's token is on all zones of `acme`; Ivan has DNS on `z1` only.
-example : (policy (.userToken "t9")).AllowsOperation (messageOf "update" "dns")
-    (apiActor "ivan" "userToken") (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : ¬ (policy (.userToken "t9")).AllowsOperation (messageOf "update" "dns")
-    (apiActor "ivan" "userToken") (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
--- Rex is no longer a member of `acme`.
-example : ¬ (policy (.userToken "t10")).AllowsOperation
-    (messageOf "update" "dns") (apiActor "rex" "userToken")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-
-/-! ### Rule 52: A Global API Key has its user's access, once the email is verified (Covered) -/
-
-example : (policy (.globalKey "sara")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "globalKey") (.update (zoneEntity "z1" (derived := ssoUser))
-      (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.globalKey "sven")).AllowsOperation
-    (messageOf "update" "dns")
-    (actorOf "sven" (verified := false) (channel := "api") (signIn := none)
-      (credential := "globalKey"))
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
-example : (policy (.session "sven")).AllowsOperation (messageOf "update" "dns")
-    (actorOf "sven" (verified := false)) (.update (zoneEntity "z1") (zoneEntity "z1")) := by
-  decide
-
-/-! ### Rule 53: A filtered token is used only from an allowed address (Derived value) -/
-
-/-!
-The application works out `%client_ip_allowed` from the client's address
-and the token's filter: `true` when the address is in a range of the
-filter's `in` list and in none of its `not_in` list. Being in a range is an
-order on addresses (`no_policy_checks_address_range`). Verifying the token
-is not held to the filter.
--/
-
-example : (policy (.userToken "t1")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z1" (derived := saraAllowedAddress))
-      (zoneEntity "z1" (derived := saraAllowedAddress))) := by decide
-example : ¬ (policy (.userToken "t1")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken")
-    (.update (zoneEntity "z1" (derived := saraWith [("%client_ip_allowed", false)]))
-      (zoneEntity "z1" (derived := saraWith [("%client_ip_allowed", false)]))) := by decide
--- Left out, the grant that tests it gives nothing.
-example : ¬ (policy (.userToken "t1")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z1" (derived := ssoUser))
-      (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : (policy (.userToken "t1")).AllowsEntity
-    (messageOf "verifyToken" "apiTokens") (saraVia "api" "userToken")
-    (userTokenEntity "t1" "sara" (saraWith [("%client_ip_allowed", false)])) := by decide
--- Accepting an invitation with a token is held to the filter: Pete's `tq` has one.
-example : (policy (.userToken "tq")).AllowsEntity (messageOf "accept" "orgMembers")
-    (apiActor "pete" "userToken") (orgMemberEntity "pete" "orgAcme"
-      [("%client_ip_allowed", true), ("%within_validity", true)]) := by decide
-example : ¬ (policy (.userToken "tq")).AllowsEntity
-    (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
-    (orgMemberEntity "pete" "orgAcme"
-      [("%client_ip_allowed", false), ("%within_validity", true)]) := by decide
-
-/-! ### Rule 54: A token or credential is used only between its start and end (Derived value) -/
-
-/-!
-The application works out `%within_validity` from the time now and the
-dates stored on the token: `true` when the time now is not before
-`not_before` and before `expires_on`, or for a temporary credential, before
-its creation time and `ttlSeconds`. `no_policy_checks_expiry` shows a
-policy cannot do it. Verifying the token is held to its dates.
--/
-
-example : (policy (.userToken "t5")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken") (.update (zoneEntity "z3" (derived := saraValid))
-      (zoneEntity "z3" (derived := saraValid))) := by decide
-example : ¬ (policy (.userToken "t5")).AllowsOperation (messageOf "update" "dns")
-    (saraVia "api" "userToken")
-    (.update (zoneEntity "z3" (derived := saraWith [("%within_validity", false)]))
-      (zoneEntity "z3" (derived := saraWith [("%within_validity", false)]))) := by decide
-example : ¬ (policy (.userToken "t5")).AllowsEntity
-    (messageOf "verifyToken" "apiTokens") (saraVia "api" "userToken")
-    (userTokenEntity "t5" "sara" (saraWith [("%within_validity", false)])) := by decide
--- Accepting an invitation with a token is held to its dates: Pete's `tq` has them.
-example : (policy (.userToken "tq")).AllowsEntity (messageOf "accept" "orgMembers")
-    (apiActor "pete" "userToken") (orgMemberEntity "pete" "orgAcme"
-      [("%client_ip_allowed", true), ("%within_validity", true)]) := by decide
-example : ¬ (policy (.userToken "tq")).AllowsEntity
-    (messageOf "accept" "orgMembers") (apiActor "pete" "userToken")
-    (orgMemberEntity "pete" "orgAcme"
-      [("%client_ip_allowed", true), ("%within_validity", false)]) := by decide
-example : (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) := by decide
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:shared/manifest.json"
-      (saraWith [("%within_validity", false)])) := by decide
-
-/-! ### Rule 55: API Token Provisioning or Super Administrator creates account tokens (Covered) -/
-
-example : (policy (.session "tara")).AllowsOperation (messageOf "create" "accountTokens")
-    (actorOf "tara") (.create (accountTokenEntity "at4" "tara")) := by decide
-example : ¬ (policy (.session "adam")).AllowsOperation (messageOf "create" "accountTokens")
-    (actorOf "adam") (.create (accountTokenEntity "at4" "adam")) := by decide
-
-/-! ### Rule 56: A member gives a token a named resource only if they hold it (Covered) -/
-
-/-!
-Making a token bears on each of its permissions, and each is a question of
-its own: the operation it grants, on the resource it names, put to the
-policy of the member who makes the token. The token is made only when every
-answer is yes.
--/
+/-! ### Rules 55–57: Creating tokens and delegating named or all-zone permissions (Covered) -/
 
 /-- A permission of a token being made, on one zone of an account. -/
 def zonePart (zone : Value) (account : Value := "acme") : Query :=
@@ -2936,30 +2352,6 @@ def zonePart (zone : Value) (account : Value := "acme") : Query :=
 /-- The message of asking about a permission of a token being made. -/
 def delegating (area : Value := "dns") : Query :=
   messageOf "update" area [("purpose", "delegate")]
-
-example : (policy (.session "dan")).AllowsEntity delegating (actorOf "dan") (zonePart "z1") := by
-  decide
-example : ¬ (policy (.session "dan")).AllowsEntity delegating (actorOf "dan")
-    (zonePart "z2") := by decide
--- Tara gives the DNS that `at2` holds; she holds it herself, and not analytics.
-example : (policy (.session "tara")).AllowsEntity delegating (actorOf "tara")
-    (zonePart "z2") := by decide
-example : ¬ (policy (.session "tara")).AllowsEntity (delegating "analytics") (actorOf "tara")
-    (zonePart "z1") := by decide
-
-/-! ### Rule 57: A member gives a token all zones only if they hold it on the account (Covered) -/
-
-/-!
-A permission on all zones of an account is asked as several questions, as
-one action that bears on several records. One is on the account as a
-whole: a part at the level of zones with the account and no zone, which
-only a permission held on the account itself allows, and which covers
-zones added later. Then one on each zone of the account, found by following
-the account's link to its zones: a denying policy refuses the question on
-each zone it names. The permission is given only when every answer is yes.
-A permission on all accounts, which a user token may hold, is asked in this
-form once for each account the user is a member of.
--/
 
 /-- A permission of a token being made, on all zones of an account: the
 account and no zone. -/
@@ -2972,275 +2364,119 @@ def zonesOfAccount (account : Value) : List Value :=
 
 /-- **The questions of giving a token DNS on all zones of an account**: one
 on the account as a whole, and one on each of its zones. -/
-def allZonesAllowed (principal : Principal) (actor : Query) (account : Value) : Prop :=
+abbrev allZonesAllowed (principal : Principal) (actor : Query) (account : Value) : Prop :=
   (policy principal).AllowsEntity delegating actor (allZonesPart account) ∧
     ∀ zone ∈ zonesOfAccount account,
       (policy principal).AllowsEntity delegating actor (zonePart zone account)
 
-/-- Whether every question is answered yes can be computed. -/
-instance decidableAllZonesAllowed (principal : Principal) (actor : Query) (account : Value) :
-    Decidable (allZonesAllowed principal actor account) := by
-  unfold allZonesAllowed
-  infer_instance
+example :
+    mayOp (.session "tara") (messageOf "create" "accountTokens") (actorOf "tara")
+      (.create (accountTokenEntity "at4" "tara")) ∧
+    ¬ mayOp (.session "adam") (messageOf "create" "accountTokens") (actorOf "adam")
+      (.create (accountTokenEntity "at4" "adam")) ∧
+    may (.session "dan") delegating (actorOf "dan") (zonePart "z1") ∧
+    ¬ may (.session "dan") delegating (actorOf "dan") (zonePart "z2") ∧
+    may (.session "tara") delegating (actorOf "tara") (zonePart "z2") ∧
+    ¬ may (.session "tara") (delegating "analytics") (actorOf "tara") (zonePart "z1") := by decide
 
--- Dora holds DNS on the account.
-example : allZonesAllowed (.session "dora") (actorOf "dora") "acme" := by decide
--- Mia holds it on the account, and a denial on `z2` refuses the question on that zone.
-example : (policy (.session "mia")).AllowsEntity delegating (actorOf "mia")
-    (allZonesPart "acme") := by decide
-example : ¬ (policy (.session "mia")).AllowsEntity delegating (actorOf "mia")
-    (zonePart "z2") := by decide
-example : ¬ allZonesAllowed (.session "mia") (actorOf "mia") "acme" := by decide
--- Dan holds it on `z1` alone; Gina on the domain group `prod`.
-example : ¬ allZonesAllowed (.session "dan") (actorOf "dan") "acme" := by decide
-example : ¬ allZonesAllowed (.session "gina") (actorOf "gina") "acme" := by decide
--- Zed holds it on each zone of `acme` today, one policy each, and not on the account.
-example : (∀ zone ∈ zonesOfAccount "acme",
-    (policy (.session "zed")).AllowsEntity delegating (actorOf "zed") (zonePart zone)) := by
-  decide
-example : ¬ allZonesAllowed (.session "zed") (actorOf "zed") "acme" := by decide
--- On all accounts: Dora is a member of `acme` only, and `acme` is asked; Beth of `beta`.
-example : allZonesAllowed (.session "beth") (actorOf "beth") "beta" := by decide
-example : ¬ allZonesAllowed (.session "dora") (actorOf "dora") "beta" := by decide
+example :
+    allZonesAllowed (.session "dora") (actorOf "dora") "acme" ∧
+    may (.session "mia") delegating (actorOf "mia") (allZonesPart "acme") ∧
+    ¬ may (.session "mia") delegating (actorOf "mia") (zonePart "z2") ∧
+    ¬ allZonesAllowed (.session "mia") (actorOf "mia") "acme" ∧
+    ¬ allZonesAllowed (.session "dan") (actorOf "dan") "acme" ∧
+    ¬ allZonesAllowed (.session "gina") (actorOf "gina") "acme" ∧
+    (∀ zone ∈ zonesOfAccount "acme",
+      may (.session "zed") delegating (actorOf "zed") (zonePart zone)) ∧
+    ¬ allZonesAllowed (.session "zed") (actorOf "zed") "acme" ∧
+    allZonesAllowed (.session "beth") (actorOf "beth") "beta" ∧
+    ¬ allZonesAllowed (.session "dora") (actorOf "dora") "beta" := by decide
 
-/-! ### Rule 58: Super Administrators manage all account tokens, others their own (Covered) -/
-
-example : (policy (.session "tara")).AllowsOperation (messageOf "update" "accountTokens")
-    (actorOf "tara")
-    (.update (accountTokenEntity "at2" "tara") (accountTokenEntity "at2" "tara")) := by decide
-example : ¬ (policy (.session "tara")).AllowsOperation (messageOf "update" "accountTokens")
-    (actorOf "tara")
-    (.update (accountTokenEntity "at1" "rex") (accountTokenEntity "at1" "rex")) := by decide
-example : (policy (.session "sara")).AllowsOperation (messageOf "update" "accountTokens") sara
-    (.update (accountTokenEntity "at1" "rex" ssoUser)
-      (accountTokenEntity "at1" "rex" ssoUser)) := by decide
-
-/-! ### Rule 59: An account token acts, and verifies itself, in its own account only (Covered) -/
-
--- `at1` was made by Rex, who has left `acme`.
-example : (policy (.accountToken "at1")).AllowsOperation
-    (messageOf "update" "dns") (requestOf "api" "accountToken")
-    (.update (zoneEntity "z1") (zoneEntity "z1")) := by decide
--- `at3` holds DNS on all zones, and reaches no zone of another account.
-example : (policy (.accountToken "at3")).AllowsOperation
-    (messageOf "update" "dns") (requestOf "api" "accountToken")
-    (.update (zoneEntity "z2") (zoneEntity "z2")) := by decide
-example : ¬ (policy (.accountToken "at3")).AllowsOperation
-    (messageOf "update" "dns") (requestOf "api" "accountToken")
-    (.update (zoneEntity "zb" "beta") (zoneEntity "zb" "beta")) := by decide
--- `at1` verifies itself through its account, and verifies no other token.
-example : (policy (.accountToken "at1")).AllowsEntity
-    (messageOf "verifyToken" "accountTokens") (requestOf "api" "accountToken")
-    (accountTokenEntity "at1" "rex") := by decide
-example : ¬ (policy (.accountToken "at1")).AllowsEntity
-    (messageOf "verifyToken" "accountTokens") (requestOf "api" "accountToken")
-    (accountTokenEntity "at2" "tara") := by decide
+/-! ### Rules 58–59: Account token management and account scoping (Covered) -/
 
 /-- An account token of `acme` whose policy names the zones of `beta`. No
 token of the world is like it. -/
 def strayToken : AccountToken :=
   ⟨"at8", "acme", "sara", [allowOn [.dnsWrite] [.zonesOf "beta"]], false, false⟩
 
--- Its policy gives four patterns on DNS, and each asks `@account` for `beta`. The token
--- is held to `@account: acme`, and no query matches both. So none of the four is
--- granted, and what is left is verifying itself. The policy can be defined.
-example : ((allowOn [.dnsWrite] [.zonesOf "beta"]).grants "at8").length = 4 := by decide
-example : (accountTokenPolicy strayToken).grants =
-    ([[("cmd", "verifyToken"), ("@token", "at8"), ("@account", "acme")]] : Permission) := by
-  decide
-example : (accountTokenPolicy strayToken).Definable := by decide
+example :
+    mayOp (.session "tara") (messageOf "update" "accountTokens") (actorOf "tara")
+      (upd (accountTokenEntity "at2" "tara")) ∧
+    ¬ mayOp (.session "tara") (messageOf "update" "accountTokens") (actorOf "tara")
+      (upd (accountTokenEntity "at1" "rex")) ∧
+    mayOp (.session "sara") (messageOf "update" "accountTokens") sara
+      (upd (accountTokenEntity "at1" "rex" ssoUser)) ∧
+    mayOp (.accountToken "at1") (messageOf "update" "dns") (requestOf "api" "accountToken")
+      (upd (zoneEntity "z1")) ∧
+    mayOp (.accountToken "at3") (messageOf "update" "dns") (requestOf "api" "accountToken")
+      (upd (zoneEntity "z2")) ∧
+    ¬ mayOp (.accountToken "at3") (messageOf "update" "dns") (requestOf "api" "accountToken")
+      (upd (zoneEntity "zb" "beta")) ∧
+    may (.accountToken "at1") (messageOf "verifyToken" "accountTokens")
+      (requestOf "api" "accountToken") (accountTokenEntity "at1" "rex") ∧
+    ¬ may (.accountToken "at1") (messageOf "verifyToken" "accountTokens")
+      (requestOf "api" "accountToken") (accountTokenEntity "at2" "tara") ∧
+    ((allowOn [.dnsWrite] [.zonesOf "beta"]).grants "at8").length = 4 ∧
+    (accountTokenPolicy strayToken).grants =
+      ([[("cmd", "verifyToken"), ("@token", "at8"), ("@account", "acme")]] : Permission) ∧
+    (accountTokenPolicy strayToken).Definable := by decide
 
 /-! ## Resources in an account -/
 
-/-! ### Rule 60: A token scoped to R2 buckets acts on those buckets only (Covered) -/
+/-! ### Rules 60–63: R2 buckets, S3 channel, temporary credentials, and prefixes (Covered / Derived value) -/
 
-example : (policy (.userToken "t4")).AllowsEntity
-    (s3Message "PutObject") (saraVia "s3" "userToken")
-    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
-example : ¬ (policy (.userToken "t4")).AllowsEntity
-    (s3Message "PutObject") (saraVia "s3" "userToken")
-    (r2Object "acme_default_b2" "key:a.png" ssoUser) := by decide
+example :
+    may (.userToken "t4") (s3Message "PutObject") (saraVia "s3" "userToken")
+      (r2Object "acme_default_b1" "key:a.png" ssoUser) ∧
+    ¬ may (.userToken "t4") (s3Message "PutObject") (saraVia "s3" "userToken")
+      (r2Object "acme_default_b2" "key:a.png" ssoUser) ∧
+    ¬ may (.userToken "t4") (messageOf "PutObject" "r2objects") (saraVia "api" "userToken")
+      (r2Object "acme_default_b1" "key:a.png" ssoUser) ∧
+    ¬ may (.userToken "t4") (messageOf "PutObject" "r2objects" [("channel", "s3")])
+      (saraVia "api" "userToken") (r2Object "acme_default_b1" "key:a.png" ssoUser) ∧
+    ¬ (withoutRequestGuard (.userToken "t4")).AllowsEntity (s3Message "PutObject")
+      (actorWithout "sara" "$channel") (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
 
-/-! ### Rule 61: R2 bucket permissions work only through the S3 API (Covered) -/
-
-example : (policy (.userToken "t4")).AllowsEntity
-    (s3Message "PutObject") (saraVia "s3" "userToken")
-    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
-example : ¬ (policy (.userToken "t4")).AllowsEntity
-    (messageOf "PutObject" "r2objects") (saraVia "api" "userToken")
-    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
--- A message that writes `channel: s3` changes nothing.
-example : ¬ (policy (.userToken "t4")).AllowsEntity
-    (messageOf "PutObject" "r2objects" [("channel", "s3")]) (saraVia "api" "userToken")
-    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
--- With `$channel` not filled, the grant that tests it gives nothing, without
--- `requestGuard` too.
-example : ¬ (withoutRequestGuard (.userToken "t4")).AllowsEntity
-    (s3Message "PutObject") (actorWithout "sara" "$channel")
-    (r2Object "acme_default_b1" "key:a.png" ssoUser) := by decide
-
-/-! ### Rule 62: A temporary credential keeps to its bucket, actions and objects (Covered) -/
-
-example : (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) := by decide
--- Not an operation it does not list, though its parent token holds it.
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "PutObject") saraS3
-    (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) := by decide
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "ListObjectsV2") saraS3
-    (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) := by decide
--- Not another bucket, and not an object it does not name.
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b2" "key:shared/manifest.json" saraValid) := by decide
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:shared/other.json"
-      (saraWith [("%within_validity", true), ("%within_prefixes", false)])) := by decide
--- `tc2` names the object `*`, written with its prefix: it is that object, not every one.
-example : (policy (.tempCredential "tc2")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:*" saraValid) := by decide
-example : ¬ (policy (.tempCredential "tc2")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:private/x" saraValid) := by decide
--- `tc3` comes from the account token `at9`, which reads `b1`.
-example : (policy (.tempCredential "tc3")).AllowsEntity (s3Message "GetObject")
-    (requestOf "s3" "tempCredential")
-    (r2Object "acme_default_b1" "key:a.png" [("%within_validity", true)]) := by decide
-example : ¬ (policy (.tempCredential "tc3")).AllowsEntity (s3Message "GetObject")
-    (requestOf "s3" "tempCredential")
-    (r2Object "acme_default_b2" "key:a.png" [("%within_validity", true)]) := by decide
-
-/-! ### Rule 63: A prefix-limited credential acts only on keys with its prefixes (Derived value) -/
-
-/-!
-The application works out `%within_prefixes` from the object key and the
-prefixes stored on the credential: `true` when the key starts with one of
-them. A policy cannot ask whether a value starts with given text
-(`no_policy_checks_prefix`).
--/
-
-example : (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:uploads/user-123/a.png"
-      (saraWith [("%within_validity", true), ("%within_prefixes", true)])) := by decide
-example : ¬ (policy (.tempCredential "tc1")).AllowsEntity (s3Message "GetObject") saraS3
-    (r2Object "acme_default_b1" "key:private/a.png"
-      (saraWith [("%within_validity", true), ("%within_prefixes", false)])) := by decide
+example :
+    may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "PutObject") saraS3
+      (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "ListObjectsV2") saraS3
+      (r2Object "acme_default_b1" "key:shared/manifest.json" saraValid) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b2" "key:shared/manifest.json" saraValid) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:shared/other.json"
+        (saraWith [("%within_validity", true), ("%within_prefixes", false)])) ∧
+    may (.tempCredential "tc2") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:*" saraValid) ∧
+    ¬ may (.tempCredential "tc2") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:private/x" saraValid) ∧
+    may (.tempCredential "tc3") (s3Message "GetObject") (requestOf "s3" "tempCredential")
+      (r2Object "acme_default_b1" "key:a.png" [("%within_validity", true)]) ∧
+    ¬ may (.tempCredential "tc3") (s3Message "GetObject") (requestOf "s3" "tempCredential")
+      (r2Object "acme_default_b2" "key:a.png" [("%within_validity", true)]) ∧
+    may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:uploads/user-123/a.png"
+        (saraWith [("%within_validity", true), ("%within_prefixes", true)])) ∧
+    ¬ may (.tempCredential "tc1") (s3Message "GetObject") saraS3
+      (r2Object "acme_default_b1" "key:private/a.png"
+        (saraWith [("%within_validity", true), ("%within_prefixes", false)])) := by decide
 
 /-! ## Sign-in -/
 
-/-! ### Rule 64: Users of an SSO email domain sign in through its provider (Derived value) -/
-
-/-!
-The application works out `%sso_domain_user` from the user's email address
-and the records of email domains: `true` when the part of the address after
-`@` is a domain whose record names an enabled SSO connector. A policy
-cannot ask whether an address ends with a domain
-(`no_policy_checks_email_domain`). With the value given, the dashboard is
-allowed to such a user only by a grant of `$sign_in: sso`, a system value.
-The exclusion tests `$channel: dashboard` and the derived value, and a pair
-whose value was left out counts as met. So a check made on the dashboard
-without the derived value is held to what a user of an SSO domain is held
-to: it is refused unless the session signed in by SSO. On another channel
-the exclusion does not apply, with the value or without it. A check made
-without `$channel` is held to what the dashboard is held to, and
-`requestGuard` refuses it besides. A check made without `$sign_in` is
-refused where the exclusion applies: the grant that tests it gives
-nothing.
--/
-
-example : (policy (.session "sara")).AllowsOperation (messageOf "load" "dns") sara
-    (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "sara" (signIn := some "password"))
-    (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "sara" (signIn := some "passkey"))
-    (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
--- A message that writes `sign_in: sso` changes nothing: Sara signed in with a password.
-example : ¬ (policy (.session "sara")).AllowsOperation
-    (messageOf "load" "dns" [("sign_in", "sso"), ("channel", "dashboard")])
-    (actorOf "sara" (signIn := some "password"))
-    (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
--- Dora's address is in another domain.
-example : (policy (.session "dora")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "dora" (signIn := some "password"))
-    (.load (zoneEntity "z1")) := by decide
-
--- With `$sign_in` not filled, the grant of `$sign_in: sso` gives nothing: Sara, of an SSO
--- domain, is refused on the dashboard, without `requestGuard` too. Dora, of no SSO
--- domain, is not asked for it.
-example : ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "sara" "$sign_in") (.load (zoneEntity "z1" (derived := ssoUser))) := by
-  decide
-example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorWithout "dora" "$sign_in") (.load (zoneEntity "z1")) := by decide
+/-! ### Rules 64–66: SSO sign-in, single-account domain binding, and verified connectors (Derived value / Covered) -/
 
 /-- A DNS record of `z1` passed with no `%sso_domain_user`. -/
 def zoneWithoutSso : Query :=
   queryOf (([("@id", "z1"), ("@level", "zone"), ("@zone", "z1")] : List (Key × Value)) ++
     inAccount "acme" ++ passed)
 
--- Left out, the value counts as met in the exclusion: Dora is refused on the dashboard
--- signed in with a password, and allowed signed in by SSO.
-example : ¬ (policy (.session "dora")).AllowsOperation
-    (messageOf "load" "dns") (actorOf "dora" (signIn := some "password"))
-    (.load zoneWithoutSso) := by decide
-example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorOf "dora") (.load zoneWithoutSso) := by decide
--- On the API the exclusion does not apply, with the value or without it.
-example : (policy (.session "dora")).AllowsOperation (messageOf "load" "dns")
-    (actorOf "dora" (channel := "api") (signIn := some "password"))
-    (.load zoneWithoutSso) := by decide
-
 /-- The facts about Sara's request with `$channel` not filled, signed in as `how`. -/
 def saraWithoutChannel (how : Value) : Query :=
   queryOf [("$credential", "session"), ("$sign_in", how), ("@actor.id", "sara"),
     ("@actor.email_verified", true), ("@actor.two_factor", true)]
-
--- With `$channel` not filled, the check is held to what the dashboard is held to. Without
--- `requestGuard`, Sara is refused signed in with a password, and allowed signed in by SSO.
--- With the guard she is refused either way.
-example : ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
-    (saraWithoutChannel "password") (.load (zoneEntity "z1" (derived := ssoUser))) := by
-  decide
-example : (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
-    (saraWithoutChannel "sso") (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
-example : ¬ (policy (.session "sara")).AllowsOperation (messageOf "load" "dns")
-    (saraWithoutChannel "sso") (.load (zoneEntity "z1" (derived := ssoUser))) := by decide
-
-/-! ### Rule 65: An SSO domain is enabled on one account at a time (Covered) -/
-
-/-!
-The email domain is a record of its own, passed with a connector as
-`domain`. Its field `connector_enabled` says whether a connector is enabled
-for it already, on any account. One exclusion refuses enabling another.
--/
-
--- `acme` has `acme.example` enabled; the domain's record says so.
-example : (policy (.session "boris")).AllowsEntity (messageOf "enableConnector" "ssoConnectors")
-    (actorOf "boris") (connectorEntity "beta" "beta.example" true) := by decide
-example : ¬ (policy (.session "boris")).AllowsEntity
-    (messageOf "enableConnector" "ssoConnectors") (actorOf "boris")
-    (connectorEntity "beta" "acme.example" true (enabled := true)) := by decide
-
-/-! ### Rule 66: An SSO connector is enabled only once its domain is verified (Covered) -/
-
-example : (policy (.session "boris")).AllowsEntity (messageOf "enableConnector" "ssoConnectors")
-    (actorOf "boris") (connectorEntity "beta" "beta.example" true) := by decide
-example : ¬ (policy (.session "boris")).AllowsEntity
-    (messageOf "enableConnector" "ssoConnectors")
-    (actorOf "boris") (connectorEntity "beta" "beta.example" false) := by decide
--- A connector is created not enabled, whatever its domain: one written as enabled is
--- refused by the policy itself.
-example : (policy (.session "boris")).AllowsOperation (messageOf "create" "ssoConnectors")
-    (actorOf "boris") (.create (connectorEntity "beta" "x.example" false true)) := by decide
-example : ¬ (policy (.session "boris")).AllowsOperation (messageOf "create" "ssoConnectors")
-    (actorOf "boris") (.create (connectorEntity "beta" "x.example" false true (on := true))) :=
-  by decide
--- What this shows: if a plain `update` in `ssoConnectors` wrote `@enabled`, Boris would
--- enable a connector of an unverified domain that another account has enabled. The check
--- allows it (`Policy.AllowsOperation.update_mix`). The application keeps it out: a
--- connector's `enabled` is written only by `enableConnector`.
-example : (policy (.session "boris")).AllowsOperation (messageOf "update" "ssoConnectors")
-    (actorOf "boris") (.update (connectorEntity "beta" "x.example" false true)
-      (connectorEntity "beta" "x.example" false true (on := true))) := by decide
 
 /-- A connector of `beta` passed without the record `domain`: the facts say
 that the other records were passed, and not that one. -/
@@ -3249,11 +2485,50 @@ def connectorWithoutDomain : Query :=
     ("@enabled", .boolean false)] : List (Key × Value)) ++ inAccount "beta") []
     (passed.filter fun mark => mark.1 != "@domain.")
 
--- With the record `domain` left out, both connector exclusions apply: a field of a record
--- that was not passed counts as met in an exclusion. So Boris enables no connector, and
--- leaving the record out gains nothing.
-example : ¬ (policy (.session "boris")).AllowsEntity
-    (messageOf "enableConnector" "ssoConnectors") (actorOf "boris") connectorWithoutDomain :=
-  by decide
+example :
+    mayOp (.session "sara") (messageOf "load" "dns") sara
+      (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "sara") (messageOf "load" "dns") (actorOf "sara" (signIn := some "password"))
+      (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "sara") (messageOf "load" "dns") (actorOf "sara" (signIn := some "passkey"))
+      (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "sara")
+      (messageOf "load" "dns" [("sign_in", "sso"), ("channel", "dashboard")])
+      (actorOf "sara" (signIn := some "password")) (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    mayOp (.session "dora") (messageOf "load" "dns") (actorOf "dora" (signIn := some "password"))
+      (.load (zoneEntity "z1")) ∧
+    ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+      (actorWithout "sara" "$sign_in") (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    mayOp (.session "dora") (messageOf "load" "dns") (actorWithout "dora" "$sign_in")
+      (.load (zoneEntity "z1")) ∧
+    ¬ mayOp (.session "dora") (messageOf "load" "dns") (actorOf "dora" (signIn := some "password"))
+      (.load zoneWithoutSso) ∧
+    mayOp (.session "dora") (messageOf "load" "dns") (actorOf "dora") (.load zoneWithoutSso) ∧
+    mayOp (.session "dora") (messageOf "load" "dns")
+      (actorOf "dora" (channel := "api") (signIn := some "password")) (.load zoneWithoutSso) := by
+  decide
+
+example :
+    ¬ (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+      (saraWithoutChannel "password") (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    (withoutRequestGuard (.session "sara")).AllowsOperation (messageOf "load" "dns")
+      (saraWithoutChannel "sso") (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    ¬ mayOp (.session "sara") (messageOf "load" "dns") (saraWithoutChannel "sso")
+      (.load (zoneEntity "z1" (derived := ssoUser))) ∧
+    may (.session "boris") (messageOf "enableConnector" "ssoConnectors") (actorOf "boris")
+      (connectorEntity "beta" "beta.example" true) ∧
+    ¬ may (.session "boris") (messageOf "enableConnector" "ssoConnectors") (actorOf "boris")
+      (connectorEntity "beta" "acme.example" true (enabled := true)) ∧
+    ¬ may (.session "boris") (messageOf "enableConnector" "ssoConnectors") (actorOf "boris")
+      (connectorEntity "beta" "beta.example" false) ∧
+    mayOp (.session "boris") (messageOf "create" "ssoConnectors") (actorOf "boris")
+      (.create (connectorEntity "beta" "x.example" false true)) ∧
+    ¬ mayOp (.session "boris") (messageOf "create" "ssoConnectors") (actorOf "boris")
+      (.create (connectorEntity "beta" "x.example" false true (on := true))) ∧
+    mayOp (.session "boris") (messageOf "update" "ssoConnectors") (actorOf "boris")
+      (.update (connectorEntity "beta" "x.example" false true)
+        (connectorEntity "beta" "x.example" false true (on := true))) ∧
+    ¬ may (.session "boris") (messageOf "enableConnector" "ssoConnectors") (actorOf "boris")
+      connectorWithoutDomain := by decide
 
 end SenecaAccess.Coverage.Cloudflare

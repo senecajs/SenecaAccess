@@ -71,8 +71,7 @@ theorem holds_fixed (hholds : condition.Holds entity) :
   induction condition with
   | equals field value =>
     intro pair hmem
-    have hpair : pair = (field, value) := by simpa [fixed] using hmem
-    subst hpair
+    obtain rfl : pair = (field, value) := by simpa [fixed] using hmem
     exact holds_equals_iff.mp hholds
   | and first second ihFirst ihSecond =>
     intro pair hmem
@@ -80,12 +79,7 @@ theorem holds_fixed (hholds : condition.Holds entity) :
     rcases List.mem_append.mp hmem with hmem | hmem
     · exact ihFirst hfirst pair hmem
     · exact ihSecond hsecond pair hmem
-  | always => intro pair hmem; simp [fixed] at hmem
-  | never => intro pair hmem; simp [fixed] at hmem
-  | oneOf field values => intro pair hmem; simp [fixed] at hmem
-  | present field => intro pair hmem; simp [fixed] at hmem
-  | or first second => intro pair hmem; simp [fixed] at hmem
-  | not inner => intro pair hmem; simp [fixed] at hmem
+  | _ => simp [fixed]
 
 end Condition
 
@@ -407,12 +401,8 @@ no declared index that can serve it, and the list is then refused. The plan
 is worked out from what is declared and from the clauses alone, so a list is
 refused before anything is read.
 -/
-def plan (keys : Keys) : List Condition → Option (List KeyedRead)
-  | [] => some []
-  | clause :: rest =>
-    match keys.readOf clause, keys.plan rest with
-    | some read, some reads => some (read :: reads)
-    | _, _ => none
+def plan (keys : Keys) (clauses : List Condition) : Option (List KeyedRead) :=
+  clauses.mapM keys.readOf
 
 variable {clauses : List Condition} {reads : List KeyedRead}
 
@@ -422,25 +412,16 @@ theorem plan_cons_eq_some {rest : List Condition}
     (hplan : keys.plan (clause :: rest) = some reads) :
     ∃ read others, keys.readOf clause = some read ∧ keys.plan rest = some others ∧
       reads = read :: others := by
-  unfold plan at hplan
-  cases hread : keys.readOf clause with
-  | none =>
-    rw [hread] at hplan
-    cases hplan
-  | some read =>
-    cases hrest : keys.plan rest with
-    | none =>
-      rw [hread, hrest] at hplan
-      cases hplan
-    | some others =>
-      rw [hread, hrest] at hplan
-      exact ⟨read, others, rfl, rfl, (Option.some.inj hplan).symm⟩
+  simp only [plan, List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    Option.some.injEq] at hplan
+  obtain ⟨read, hread, others, hrest, rfl⟩ := hplan
+  exact ⟨read, others, hread, hrest, rfl⟩
 
 /-- **Each clause is served by a read of the plan.** -/
 theorem plan_serves (hplan : keys.plan clauses = some reads) :
     ∀ clause ∈ clauses, ∃ read ∈ reads, keys.Serves read clause := by
   induction clauses generalizing reads with
-  | nil => intro clause hmem; cases hmem
+  | nil => simp
   | cons head rest ih =>
     obtain ⟨read, others, hread, hrest, rfl⟩ := plan_cons_eq_some hplan
     intro clause hmem
@@ -453,11 +434,7 @@ theorem plan_serves (hplan : keys.plan clauses = some reads) :
 theorem plan_served (hplan : keys.plan clauses = some reads) :
     ∀ read ∈ reads, ∃ clause ∈ clauses, keys.Serves read clause := by
   induction clauses generalizing reads with
-  | nil =>
-    intro read hmem
-    have hreads : reads = [] := (Option.some.inj hplan).symm
-    rw [hreads] at hmem
-    cases hmem
+  | nil => simp [plan] at hplan; subst hplan; simp
   | cons head rest ih =>
     obtain ⟨first, others, hread, hrest, rfl⟩ := plan_cons_eq_some hplan
     intro read hmem
@@ -470,26 +447,20 @@ theorem plan_served (hplan : keys.plan clauses = some reads) :
 theorem filter_mem_of_plan (hplan : keys.plan clauses = some reads) :
     ∀ read ∈ reads, read.filter ∈ clauses := by
   induction clauses generalizing reads with
-  | nil =>
-    intro read hmem
-    have hreads : reads = [] := (Option.some.inj hplan).symm
-    rw [hreads] at hmem
-    cases hmem
+  | nil => simp [plan] at hplan; subst hplan; simp
   | cons head rest ih =>
     obtain ⟨first, others, hread, hrest, rfl⟩ := plan_cons_eq_some hplan
     intro read hmem
     rcases List.mem_cons.mp hmem with rfl | hmem
-    · rw [filter_of_readOf hread]
-      exact List.mem_cons_self
+    · rw [filter_of_readOf hread]; exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (ih hrest read hmem)
 
 /-- **Each read of a plan is keyed**: it gives every attribute of the
 partition key of its index. -/
 theorem keyed_of_plan (hplan : keys.plan clauses = some reads) :
-    ∀ read ∈ reads, read.Keyed := by
-  intro read hmem
-  obtain ⟨_, _, hserves⟩ := plan_served hplan read hmem
-  exact hserves.keyed
+    ∀ read ∈ reads, read.Keyed := fun read hmem =>
+  let ⟨_, _, hserves⟩ := plan_served hplan read hmem
+  hserves.keyed
 
 /-- **A plan exists exactly when each clause has a declared index that can
 serve it.** -/
@@ -499,69 +470,31 @@ theorem plan_isSome_iff :
   induction clauses with
   | nil => simp [plan]
   | cons head rest ih =>
-    unfold plan
-    cases hread : keys.readOf head with
-    | none =>
-      have hnone : ¬ ∃ index ∈ keys.indexes, keys.canServe index head = true := by
-        intro hsome
-        have := readOf_isSome_iff.mpr hsome
-        rw [hread] at this
-        cases this
-      constructor
-      · intro h
-        cases h
-      · intro hall
-        exact absurd (hall head List.mem_cons_self) hnone
-    | some read =>
-      have hhead : ∃ index ∈ keys.indexes, keys.canServe index head = true :=
-        readOf_isSome_iff.mp (by rw [hread]; rfl)
-      cases hrest : keys.plan rest with
-      | none =>
-        constructor
-        · intro h
-          cases h
-        · intro hall
-          have hsome := ih.mpr fun clause hmem => hall clause (List.mem_cons_of_mem _ hmem)
-          rw [hrest] at hsome
-          cases hsome
-      | some others =>
-        constructor
-        · intro _ clause hmem
-          rcases List.mem_cons.mp hmem with rfl | hmem
-          · exact hhead
-          · exact ih.mp (by rw [hrest]; rfl) clause hmem
-        · intro _
-          rfl
+    simp only [List.mem_cons, forall_eq_or_imp]
+    rw [← ih, ← readOf_isSome_iff]
+    simp only [plan, List.mapM_cons, Option.pure_def, Option.bind_eq_bind]
+    cases keys.readOf head <;> cases List.mapM keys.readOf rest <;> simp
 
 /-- **A list is refused exactly when some clause has no declared index that
 can serve it.** -/
 theorem plan_eq_none_iff :
     keys.plan clauses = none ↔
       ∃ clause ∈ clauses, ∀ index ∈ keys.indexes, keys.canServe index clause = false := by
+  have hiff : keys.plan clauses = none ↔ ¬ (keys.plan clauses).isSome = true := by
+    cases keys.plan clauses <;> simp
+  rw [hiff, plan_isSome_iff]
   constructor
-  · intro hnone
-    apply Classical.byContradiction
+  · intro hnot
+    apply Decidable.byContradiction
     intro hno
-    have hall : ∀ clause ∈ clauses, ∃ index ∈ keys.indexes,
-        keys.canServe index clause = true := by
-      intro clause hmem
-      apply Classical.byContradiction
-      intro hnot
-      refine hno ⟨clause, hmem, fun index hindex => ?_⟩
-      cases hserve : keys.canServe index clause with
-      | false => rfl
-      | true => exact absurd ⟨index, hindex, hserve⟩ hnot
-    have hsome := plan_isSome_iff.mpr hall
-    rw [hnone] at hsome
-    cases hsome
-  · rintro ⟨clause, hmem, hnone⟩
-    cases hplan : keys.plan clauses with
-    | none => rfl
-    | some reads =>
-      obtain ⟨index, hindex, hserve⟩ :=
-        plan_isSome_iff.mp (by rw [hplan]; rfl) clause hmem
-      rw [hnone index hindex] at hserve
-      cases hserve
+    refine hnot fun clause hmem => Decidable.byContradiction fun hnone => hno ⟨clause, hmem, ?_⟩
+    intro index hindex
+    cases hserve : keys.canServe index clause
+    · rfl
+    · exact absurd ⟨index, hindex, hserve⟩ hnone
+  · rintro ⟨clause, hmem, hnone⟩ hall
+    obtain ⟨index, hindex, hserve⟩ := hall clause hmem
+    simp [hnone index hindex] at hserve
 
 end Keys
 

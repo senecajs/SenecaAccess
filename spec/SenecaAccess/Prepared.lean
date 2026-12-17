@@ -269,24 +269,22 @@ private theorem mem_table_foldl_indexAdd :
     · subst hsame
       simp only [↓reduceIte, Option.getD_some, List.mem_cons]
       constructor
-      · rintro ((hmark | hold) | ⟨other, hother, hrest⟩)
-        · exact .inr ⟨pair, .inl rfl, hmark.symm, rfl⟩
+      · rintro ((rfl | hold) | ⟨other, hother, hrest⟩)
+        · exact .inr ⟨pair, .inl rfl, rfl, rfl⟩
         · exact .inl hold
         · exact .inr ⟨other, .inr hother, hrest⟩
-      · rintro (hold | ⟨other, hother | hother, hmark, hcanon⟩)
+      · rintro (hold | ⟨other, rfl | hother, hmark, hcanon⟩)
         · exact .inl (.inr hold)
-        · subst hother
-          exact .inl (.inl hmark.symm)
+        · exact .inl (.inl hmark.symm)
         · exact .inr ⟨other, hother, hmark, hcanon⟩
     · simp only [hsame, ↓reduceIte, List.mem_cons]
       constructor
       · rintro (hold | ⟨other, hother, hrest⟩)
         · exact .inl hold
         · exact .inr ⟨other, .inr hother, hrest⟩
-      · rintro (hold | ⟨other, hother | hother, hmark, hcanon⟩)
+      · rintro (hold | ⟨other, rfl | hother, hmark, hcanon⟩)
         · exact .inl hold
-        · subst hother
-          exact absurd hcanon.symm hsame
+        · exact absurd hcanon.symm hsame
         · exact .inr ⟨other, hother, hmark, hcanon⟩
 
 variable {order : KeyOrder} {pairs : List (Pattern × α)}
@@ -306,42 +304,33 @@ theorem mem_collect_indexRouter
     (hwell : ∀ pair ∈ pairs, keyed pair.1 = true ∧ (Pattern.keys pair.1).Nodup) {mark : α} :
     mark ∈ ((indexRouter order pairs).collect query).flatten ↔
       ∃ pair ∈ pairs, pair.2 = mark ∧ Matches pair.1 query := by
-  have hvalid := indexRouter_valid order pairs
   have horder : (indexRouter order pairs).order = order :=
     order_foldl_indexAdd pairs (Router.empty order)
   have htable : ∀ stored : Pattern,
       mark ∈ (((indexRouter order pairs).table stored).getD []) ↔
-        ∃ pair ∈ pairs, pair.2 = mark ∧ canon order pair.1 = stored := by
-    intro stored
-    have h := mem_table_foldl_indexAdd pairs (Router.empty order)
-      (fun pair hmem => (hwell pair hmem).1) stored mark
-    simpa [indexRouter, Router.empty, Router.table] using h
-  obtain ⟨entries, hdata, hentries, _⟩ := Router.collect_spec hvalid query
+        ∃ pair ∈ pairs, pair.2 = mark ∧ canon order pair.1 = stored := fun stored => by
+    simpa [indexRouter, Router.empty, Router.table] using
+      mem_table_foldl_indexAdd pairs (Router.empty order)
+        (fun pair hmem => (hwell pair hmem).1) stored mark
+  obtain ⟨entries, hdata, hentries, _⟩ :=
+    Router.collect_spec (indexRouter_valid order pairs) query
   rw [horder] at hentries
   rw [← hdata, List.mem_flatten]
   constructor
-  · rintro ⟨marks, hmarks, hmark⟩
+  · rintro ⟨_, hmarks, hmark⟩
     obtain ⟨entry, hentry, rfl⟩ := List.mem_map.mp hmarks
     obtain ⟨_, hheld, hmatch⟩ := (hentries entry.1 entry.2).mp hentry
-    have hin : mark ∈ (((indexRouter order pairs).table entry.1).getD []) := by
-      rw [hheld]
-      exact hmark
-    obtain ⟨pair, hpair, hsame, hcanon⟩ := (htable entry.1).mp hin
-    refine ⟨pair, hpair, hsame, ?_⟩
-    rw [← hcanon] at hmatch
-    exact (matches_canon_iff (hwell pair hpair).2).mp hmatch
+    obtain ⟨pair, hpair, hsame, hcanon⟩ := (htable entry.1).mp (by rw [hheld]; exact hmark)
+    exact ⟨pair, hpair, hsame, (matches_canon_iff (hwell pair hpair).2).mp (hcanon ▸ hmatch)⟩
   · rintro ⟨pair, hpair, hsame, hmatch⟩
-    have hin : mark ∈ (((indexRouter order pairs).table (canon order pair.1)).getD []) :=
-      (htable _).mpr ⟨pair, hpair, hsame, rfl⟩
+    have hin := (htable (canon order pair.1)).mpr ⟨pair, hpair, hsame, rfl⟩
     cases hheld : (indexRouter order pairs).table (canon order pair.1) with
-    | none =>
-      rw [hheld] at hin
-      cases hin
+    | none => simp [hheld] at hin
     | some marks =>
       rw [hheld] at hin
-      refine ⟨marks, List.mem_map.mpr ⟨(canon order pair.1, marks), ?_, rfl⟩, hin⟩
-      exact (hentries _ _).mpr ⟨canon_canonical (hwell pair hpair).1, hheld,
-        matches_canon_of_matches hmatch⟩
+      exact ⟨marks, List.mem_map.mpr ⟨(canon order pair.1, marks),
+        (hentries _ _).mpr ⟨canon_canonical (hwell pair hpair).1, hheld,
+          matches_canon_of_matches hmatch⟩, rfl⟩, hin⟩
 
 
 /-! ## One router for all the clauses of a policy -/
@@ -356,17 +345,12 @@ grants it. -/
 theorem mem_grantedAt {clauses : List Clause} {pattern : Pattern} {place : Nat} :
     (pattern, place) ∈ grantedAt clauses ↔
       ∃ clause, clauses[place]? = some clause ∧ pattern ∈ clause.1 := by
-  unfold grantedAt
+  simp only [grantedAt, List.mem_flatMap, List.mem_map, Prod.mk.injEq, List.mem_zipIdx_iff_getElem?]
   constructor
-  · intro hmem
-    obtain ⟨entry, hentry, hin⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨granted, hgranted, hsame⟩ := List.mem_map.mp hin
-    have hat := List.mem_zipIdx_iff_getElem?.mp hentry
-    cases hsame
-    exact ⟨entry.1, hat, hgranted⟩
+  · rintro ⟨⟨clause, _⟩, hat, _, hgranted, rfl, rfl⟩
+    exact ⟨clause, hat, hgranted⟩
   · rintro ⟨clause, hat, hgranted⟩
-    exact List.mem_flatMap.mpr ⟨(clause, place), List.mem_zipIdx_iff_getElem?.mpr hat,
-      List.mem_map.mpr ⟨pattern, hgranted, rfl⟩⟩
+    exact ⟨(clause, place), hat, pattern, hgranted, rfl, rfl⟩
 
 namespace Policy
 

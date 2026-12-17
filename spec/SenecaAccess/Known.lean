@@ -157,165 +157,6 @@ namespace SenecaAccess
 
 open Patrun
 
-/-! ## The fields of the entity itself -/
-
-/--
-**The field of the entity that a key reads.** For an `@` key with no `.`,
-it is what stands after the `@`. Any other key reads none.
--/
-def ownField (key : Key) : Option String :=
-  match key.toList with
-  | '@' :: rest =>
-    match rest.span (· != '.') with
-    | (_, []) => some (String.ofList rest)
-    | (_, _ :: _) => none
-  | _ => none
-
-/-- The key of a field of the entity reads that field. -/
-theorem ownField_markField {field : String} (h : isFieldName field = true) :
-    ownField (markField field) = some field := by
-  unfold ownField
-  rw [toList_markField]
-  simp only [span_of_not_dot_mem (not_dot_mem_of_isFieldChars h), String.ofList_toList]
-
-/-- A key that reads a field of the entity is the key of that field. -/
-theorem markField_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    markField name = key := by
-  unfold ownField at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-      apply String.toList_inj.mp
-      rw [toList_markField, hlist, String.toList_ofList]
-    · cases h
-  · cases h
-
-/-- A key that reads a field of the entity is read as a stored fact. -/
-theorem sourceOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    sourceOf key = .stored := by
-  rw [← markField_of_ownField h]
-  exact sourceOf_markField name
-
-/-- A key that reads a field of the entity reads no named record. -/
-theorem recordOf_of_ownField {key : Key} {name : String} (h : ownField key = some name) :
-    recordOf key = none := by
-  unfold ownField at h
-  unfold recordOf
-  split at h
-  · rename_i rest hlist
-    split at h
-    · rename_i hspan
-      simp only [hlist, hspan]
-    · cases h
-  · cases h
-
-/-- A key that reads a field of a named record reads no field of the entity
-itself. -/
-theorem ownField_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
-    ownField key = none := by
-  cases hown : ownField key with
-  | none => rfl
-  | some name =>
-    rw [recordOf_of_ownField hown] at h
-    cases h
-
-/-- What a cut of a list gives: the elements that pass the test, as far as
-the first that fails it, and what follows from that one on. -/
-theorem span_loop_spec {α : Type} {test : α → Bool} :
-    ∀ (items done first rest : List α), List.span.loop test items done = (first, rest) →
-      ∃ passed, first = done.reverse ++ passed ∧ items = passed ++ rest ∧
-        (∀ item ∈ passed, test item = true) ∧
-        ∀ stop tail, rest = stop :: tail → test stop = false
-  | [], done, first, rest, h => by
-    simp only [List.span.loop] at h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    exact ⟨[], by simp, rfl, by simp, by simp⟩
-  | item :: more, done, first, rest, h => by
-    by_cases hitem : test item = true
-    · simp only [List.span.loop, hitem] at h
-      obtain ⟨passed, hfirst, hitems, hall, hstop⟩ :=
-        span_loop_spec more (item :: done) first rest h
-      refine ⟨item :: passed, ?_, ?_, ?_, hstop⟩
-      · rw [hfirst]
-        simp
-      · rw [hitems]
-        rfl
-      · intro other hmem
-        rcases List.mem_cons.mp hmem with rfl | hmem
-        · exact hitem
-        · exact hall other hmem
-    · simp only [List.span.loop, hitem] at h
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-      refine ⟨[], by simp, rfl, by simp, ?_⟩
-      intro stop tail hrest
-      cases hrest
-      simpa using hitem
-
-/-- A list that is cut at its first `.` is what stands before that `.`,
-which has no `.`, and then what the cut leaves. What the cut leaves is
-empty or begins with the `.`. -/
-theorem span_dot_spec {chars first rest : List Char}
-    (h : chars.span (· != '.') = (first, rest)) :
-    chars = first ++ rest ∧ '.' ∉ first ∧ ∀ stop tail, rest = stop :: tail → stop = '.' := by
-  unfold List.span at h
-  obtain ⟨passed, hfirst, hitems, hall, hstop⟩ := span_loop_spec chars [] first rest h
-  have hpassed : first = passed := by simpa using hfirst
-  subst hpassed
-  refine ⟨hitems, fun hmem => absurd (hall '.' hmem) (by decide), ?_⟩
-  intro stop tail hrest
-  simpa using hstop stop tail hrest
-
-/-- What stands before the first `.` of a list of characters has no `.`. -/
-theorem not_dot_mem_of_span {chars first rest : List Char}
-    (h : chars.span (· != '.') = (first, rest)) : '.' ∉ first :=
-  (span_dot_spec h).2.1
-
-/-- The key that says a record was passed reads the record of any key that
-reads a field of that record. -/
-theorem recordOf_markRecord_of_recordOf {key : Key} {record : String}
-    (h : recordOf key = some record) : recordOf (markRecord record) = some record := by
-  unfold recordOf at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-    · rename_i chars c tail hspan
-      cases h
-      unfold recordOf
-      rw [toList_markRecord, String.toList_ofList]
-      simp only [span_append_dot (not_dot_mem_of_span hspan)]
-  · cases h
-
-/-- A key that reads a field of a named record is the key of a field of
-that record. The field's name is empty for the key that says the record was
-passed. -/
-theorem exists_markRecordField_of_recordOf {key : Key} {record : String}
-    (h : recordOf key = some record) : ∃ field, key = markRecordField record field := by
-  unfold recordOf at h
-  split at h
-  · rename_i rest hlist
-    split at h
-    · cases h
-    · rename_i chars stop tail hspan
-      cases h
-      obtain ⟨hsplit, _, hstop⟩ := span_dot_spec hspan
-      have hdot : stop = '.' := hstop stop tail rfl
-      subst hdot
-      refine ⟨String.ofList tail, ?_⟩
-      apply String.toList_inj.mp
-      rw [toList_markRecordField, hlist, hsplit, String.toList_ofList, String.toList_ofList]
-  · cases h
-
-/-- A key that reads a field of a named record is read as a stored fact. -/
-theorem sourceOf_of_recordOf {key : Key} {record : String} (h : recordOf key = some record) :
-    sourceOf key = .stored := by
-  cases hsource : sourceOf key with
-  | stored => rfl
-  | message => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-  | derived => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-  | system => rw [recordOf_of_sourceOf_ne (by rw [hsource]; decide)] at h; cases h
-
 /-! ## What is known before the store is read -/
 
 /--
@@ -913,16 +754,139 @@ namespace Policy
 variable {policy : Policy} {known : Known} {entity : Query} {sure : Bool}
 
 /--
+Generic condition compiler over a policy's syntax tree, parameterized by
+the pattern compilers for grants and exclusions.
+-/
+def conditionOf (grant exclude : Pattern → Condition) : Policy → Condition
+  | .grant permission => Condition.any (permission.map grant)
+  | .union first second =>
+    (first.conditionOf grant exclude).or (second.conditionOf grant exclude)
+  | .excluding base excluded =>
+    (base.conditionOf grant exclude).and (Condition.all (excluded.map exclude))
+
+/-- Generic soundness of `conditionOf`. -/
+theorem holds_conditionOf_of_allowsEntity {grant exclude : Pattern → Condition}
+    {message actor : Query}
+    (hgrant : ∀ pattern ∈ policy.grants,
+      Matches pattern (gather message actor entity) → (grant pattern).Holds entity)
+    (hexcl : ∀ pattern ∈ policy.exclusions,
+      ¬ Matches (answerable (gather message actor entity) pattern) (gather message actor entity) →
+        (exclude pattern).Holds entity)
+    (hallows : policy.AllowsEntity message actor entity) :
+    (policy.conditionOf grant exclude).Holds entity := by
+  induction policy with
+  | grant permission =>
+    obtain ⟨p, hp, hm⟩ := hallows
+    exact Condition.holds_any_iff.mpr ⟨_, List.mem_map_of_mem hp, hgrant p hp hm⟩
+  | union _ _ ih₁ ih₂ =>
+    rcases hallows with h | h
+    · exact Condition.holds_or_iff.mpr (.inl (ih₁ (fun p hp => hgrant p (List.mem_append_left _ hp))
+        (fun p hp => hexcl p (List.mem_append_left _ hp)) h))
+    · exact Condition.holds_or_iff.mpr (.inr (ih₂ (fun p hp => hgrant p (List.mem_append_right _ hp))
+        (fun p hp => hexcl p (List.mem_append_right _ hp)) h))
+  | excluding _ _ ih =>
+    refine Condition.holds_and_iff.mpr ⟨ih hgrant
+      (fun p hp => hexcl p (List.mem_append_left _ hp)) hallows.1,
+      Condition.holds_all_iff.mpr fun _ hmem => ?_⟩
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+    exact hexcl p (List.mem_append_right _ hp) fun hm =>
+      hallows.2 ⟨_, List.mem_map_of_mem hp, hm⟩
+
+/-- Generic sufficiency of `conditionOf`. -/
+theorem allowsEntity_of_holds_conditionOf {grant exclude : Pattern → Condition}
+    {message actor : Query}
+    (hgrant : ∀ pattern ∈ policy.grants,
+      (grant pattern).Holds entity → Matches pattern (gather message actor entity))
+    (hexcl : ∀ pattern ∈ policy.exclusions,
+      (exclude pattern).Holds entity →
+        ¬ Matches (answerable (gather message actor entity) pattern) (gather message actor entity))
+    (hholds : (policy.conditionOf grant exclude).Holds entity) :
+    policy.AllowsEntity message actor entity := by
+  induction policy with
+  | grant permission =>
+    obtain ⟨_, hmem, hc⟩ := Condition.holds_any_iff.mp hholds
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+    exact ⟨p, hp, hgrant p hp hc⟩
+  | union _ _ ih₁ ih₂ =>
+    rcases Condition.holds_or_iff.mp hholds with h | h
+    · exact .inl (ih₁ (fun p hp => hgrant p (List.mem_append_left _ hp))
+        (fun p hp => hexcl p (List.mem_append_left _ hp)) h)
+    · exact .inr (ih₂ (fun p hp => hgrant p (List.mem_append_right _ hp))
+        (fun p hp => hexcl p (List.mem_append_right _ hp)) h)
+  | excluding _ _ ih =>
+    obtain ⟨hb, hr⟩ := Condition.holds_and_iff.mp hholds
+    refine ⟨ih hgrant (fun p hp => hexcl p (List.mem_append_left _ hp)) hb, ?_⟩
+    rintro ⟨_, hmem, hm⟩
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+    exact hexcl p (List.mem_append_right _ hp)
+      (Condition.holds_all_iff.mp hr _ (List.mem_map_of_mem hp)) hm
+
+/-- Generic congruence of `conditionOf`. -/
+theorem conditionOf_congr {g₁ g₂ e₁ e₂ : Pattern → Condition}
+    (hgrant : ∀ pattern ∈ policy.grants, g₁ pattern = g₂ pattern)
+    (hexcl : ∀ pattern ∈ policy.exclusions, e₁ pattern = e₂ pattern) :
+    policy.conditionOf g₁ e₁ = policy.conditionOf g₂ e₂ := by
+  induction policy with
+  | grant _ => exact congrArg Condition.any (List.map_congr_left hgrant)
+  | union _ _ ih₁ ih₂ =>
+    simp only [conditionOf]
+    rw [ih₁ (fun p hp => hgrant p (List.mem_append_left _ hp))
+          (fun p hp => hexcl p (List.mem_append_left _ hp)),
+        ih₂ (fun p hp => hgrant p (List.mem_append_right _ hp))
+          (fun p hp => hexcl p (List.mem_append_right _ hp))]
+  | excluding _ _ ih =>
+    simp only [conditionOf]
+    rw [ih hgrant (fun p hp => hexcl p (List.mem_append_left _ hp)),
+        List.map_congr_left fun p hp => hexcl p (List.mem_append_right _ hp)]
+
+/-- Generic weakening of `conditionOf` under weaker grant compilers. -/
+theorem weaker_conditionOf {g₁ g₂ exclude : Pattern → Condition}
+    (hgrant : ∀ pattern ∈ policy.grants, (g₁ pattern).Weaker (g₂ pattern)) :
+    (policy.conditionOf g₁ exclude).Weaker (policy.conditionOf g₂ exclude) := by
+  intro entity hholds
+  induction policy with
+  | grant _ =>
+    obtain ⟨_, hmem, hc⟩ := Condition.holds_any_iff.mp hholds
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+    exact Condition.holds_any_iff.mpr ⟨_, List.mem_map_of_mem hp, hgrant p hp entity hc⟩
+  | union _ _ ih₁ ih₂ =>
+    rcases Condition.holds_or_iff.mp hholds with h | h
+    · exact Condition.holds_or_iff.mpr (.inl (ih₁ (fun p hp => hgrant p (List.mem_append_left _ hp)) h))
+    · exact Condition.holds_or_iff.mpr (.inr (ih₂ (fun p hp => hgrant p (List.mem_append_right _ hp)) h))
+  | excluding _ _ ih =>
+    obtain ⟨hb, hr⟩ := Condition.holds_and_iff.mp hholds
+    exact Condition.holds_and_iff.mpr ⟨ih hgrant hb, hr⟩
+
+/-- Generic well-namedness of `conditionOf`. -/
+theorem wellNamed_conditionOf {grant exclude : Pattern → Condition}
+    (hgrant : ∀ pattern ∈ policy.grants, (grant pattern).WellNamed)
+    (hexcl : ∀ pattern ∈ policy.exclusions, (exclude pattern).WellNamed) :
+    (policy.conditionOf grant exclude).WellNamed := by
+  induction policy with
+  | grant _ =>
+    simp only [conditionOf, Condition.wellNamed_any]
+    intro _ hmem; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem; exact hgrant p hp
+  | union _ _ ih₁ ih₂ =>
+    exact Condition.wellNamed_or.mpr
+      ⟨ih₁ (fun p hp => hgrant p (List.mem_append_left _ hp))
+        (fun p hp => hexcl p (List.mem_append_left _ hp)),
+       ih₂ (fun p hp => hgrant p (List.mem_append_right _ hp))
+        (fun p hp => hexcl p (List.mem_append_right _ hp))⟩
+  | excluding _ _ ih =>
+    refine Condition.wellNamed_and.mpr
+      ⟨ih hgrant (fun p hp => hexcl p (List.mem_append_left _ hp)), ?_⟩
+    simp only [Condition.wellNamed_all]
+    intro _ hmem; obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hmem
+    exact hexcl p (List.mem_append_right _ hp)
+
+/--
 The condition of a policy, from what is known before the store is read, in
 its two forms. A grant gives the "or" of the conditions of its patterns, a
 union the "or" of its two parts, and an exclusion the condition of its base
 and the condition of each pattern that it excludes.
 -/
-def conditionWith (known : Known) (sure : Bool) : Policy → Condition
-  | .grant permission => Condition.any (permission.map (known.granted sure))
-  | .union first second => (first.conditionWith known sure).or (second.conditionWith known sure)
-  | .excluding base excluded =>
-    (base.conditionWith known sure).and (Condition.all (excluded.map (known.excluded sure)))
+def conditionWith (known : Known) (sure : Bool) (policy : Policy) : Condition :=
+  policy.conditionOf (known.granted sure) (known.excluded sure)
 
 /--
 **The policy's condition**, from what is known before the store is read.
@@ -947,24 +911,11 @@ policy allows satisfies it.
 -/
 theorem holds_condition_of_allowsEntity (hof : known.Of entity)
     (hallows : policy.AllowsEntity known.message known.actor entity) :
-    (policy.condition known).Holds entity := by
-  unfold condition
-  induction policy with
-  | grant permission =>
-    obtain ⟨pattern, hmem, hmatch⟩ := hallows
-    exact Condition.holds_any_iff.mpr
-      ⟨_, List.mem_map.mpr ⟨pattern, hmem, rfl⟩, Known.holds_granted_of_matches hof hmatch⟩
-  | union first second ihFirst ihSecond =>
-    rcases hallows with hfirst | hsecond
-    · exact Condition.holds_or_iff.mpr (.inl (ihFirst hfirst))
-    · exact Condition.holds_or_iff.mpr (.inr (ihSecond hsecond))
-  | excluding base excluded ih =>
-    obtain ⟨hbase, hclear⟩ := hallows
-    refine Condition.holds_and_iff.mpr ⟨ih hbase, Condition.holds_all_iff.mpr ?_⟩
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.holds_excluded_of_not_matches hof fun hmatch =>
-      hclear ⟨_, List.mem_map.mpr ⟨pattern, hpattern, rfl⟩, hmatch⟩
+    (policy.condition known).Holds entity :=
+  holds_conditionOf_of_allowsEntity
+    (fun _ _ hm => Known.holds_granted_of_matches hof hm)
+    (fun _ _ hc => Known.holds_excluded_of_not_matches hof hc)
+    hallows
 
 /--
 **The sure condition of a policy is enough.** The policy allows each entity
@@ -972,24 +923,11 @@ of the request that satisfies it.
 -/
 theorem allowsEntity_of_holds_sufficient (hof : known.Of entity)
     (hholds : (policy.sufficient known).Holds entity) :
-    policy.AllowsEntity known.message known.actor entity := by
-  unfold sufficient at hholds
-  induction policy with
-  | grant permission =>
-    obtain ⟨condition, hmem, hcondition⟩ := Condition.holds_any_iff.mp hholds
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨pattern, hpattern, Known.matches_of_holds_granted hof hcondition⟩
-  | union first second ihFirst ihSecond =>
-    rcases Condition.holds_or_iff.mp hholds with hfirst | hsecond
-    · exact .inl (ihFirst hfirst)
-    · exact .inr (ihSecond hsecond)
-  | excluding base excluded ih =>
-    obtain ⟨hbase, hrest⟩ := Condition.holds_and_iff.mp hholds
-    refine ⟨ih hbase, ?_⟩
-    rintro ⟨asked, hmem, hmatch⟩
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.not_matches_of_holds_excluded hof
-      (Condition.holds_all_iff.mp hrest _ (List.mem_map.mpr ⟨pattern, hpattern, rfl⟩)) hmatch
+    policy.AllowsEntity known.message known.actor entity :=
+  allowsEntity_of_holds_conditionOf
+    (fun _ _ hc => Known.matches_of_holds_granted hof hc)
+    (fun _ _ hc => Known.not_matches_of_holds_excluded hof hc)
+    hholds
 
 /-- The policy's condition is sound for the entities of the request. -/
 theorem sound_condition :
@@ -1023,43 +961,14 @@ instance decidableCovered (policy : Policy) (known : Known) :
 /-- For a policy that is covered, the sure condition is the policy's
 condition. -/
 theorem sufficient_eq_condition (hcovered : policy.Covered known) :
-    policy.sufficient known = policy.condition known := by
-  unfold sufficient condition
-  induction policy with
-  | grant permission =>
-    show Condition.any (permission.map (known.granted true)) =
-      Condition.any (permission.map (known.granted false))
-    congr 1
-    apply List.map_congr_left
-    intro pattern hmem
-    unfold Known.granted
-    cases hleft : known.left pattern with
-    | false => rfl
-    | true =>
-      rw [hcovered.1 pattern hmem hleft]
-      rfl
-  | union first second ihFirst ihSecond =>
-    show (first.conditionWith known true).or (second.conditionWith known true) = _
-    rw [ihFirst ⟨fun pattern hmem => hcovered.1 pattern (List.mem_append.mpr (.inl hmem)),
-        fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inl hmem))⟩,
-      ihSecond ⟨fun pattern hmem => hcovered.1 pattern (List.mem_append.mpr (.inr hmem)),
-        fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inr hmem))⟩]
-    rfl
-  | excluding base excluded ih =>
-    show (base.conditionWith known true).and
-      (Condition.all (excluded.map (known.excluded true))) = _
-    have hsame : excluded.map (known.excluded true) = excluded.map (known.excluded false) := by
-      apply List.map_congr_left
-      intro pattern hmem
+    policy.sufficient known = policy.condition known :=
+  conditionOf_congr
+    (fun p hp => by
+      unfold Known.granted
+      cases hleft : known.left p <;> simp [hleft, hcovered.1 p hp])
+    (fun p hp => by
       unfold Known.excluded
-      cases hbites : known.bites pattern with
-      | false => rfl
-      | true =>
-        rw [hcovered.2 pattern (List.mem_append.mpr (.inr hmem)) hbites]
-        rfl
-    rw [ih ⟨hcovered.1,
-      fun pattern hmem => hcovered.2 pattern (List.mem_append.mpr (.inl hmem))⟩, hsame]
-    rfl
+      cases hbites : known.bites p <;> simp [hbites, hcovered.2 p hp])
 
 /--
 **The condition of a covered policy is exact for the entities of the
@@ -1089,25 +998,12 @@ end Policy
 itself, reads a field whose name is a field name. -/
 theorem isFieldName_of_ownField {key : Key} {name : String} (hown : ownField key = some name)
     (hkey : isPolicyKey key = true) : isFieldName name = true := by
-  have hsource := sourceOf_of_ownField hown
-  unfold isPolicyKey at hkey
-  rw [hsource] at hkey
-  have hstored : isStoredKey key = true := (Bool.and_eq_true_iff.mp hkey).2
-  unfold isStoredKey at hstored
-  unfold ownField at hown
-  split at hown
-  · rename_i rest hlist
-    split at hown
-    · rename_i first hspan
-      cases hown
-      rw [hlist] at hstored
-      simp only [hspan] at hstored
-      have hrest : rest = first := by simpa using (span_dot_spec hspan).1
-      unfold isFieldName
-      rw [String.toList_ofList, hrest]
-      exact hstored
-    · cases hown
-  · cases hown
+  have hstored : isStoredKey key = true := by
+    have := (Bool.and_eq_true_iff.mp hkey).2
+    simpa [sourceOf_of_ownField hown] using this
+  unfold ownField at hown; unfold isStoredKey at hstored
+  cases hp : parseKey key <;> simp [hp] at hown hstored
+  exact hown ▸ hstored
 
 namespace Known
 
@@ -1132,8 +1028,7 @@ theorem wellNamed_granted (hkeys : ∀ pair ∈ pattern, isPolicyKey pair.1 = tr
   unfold granted
   split
   · exact wellNamed_tests hkeys
-  · intro field hfield
-    cases hfield
+  · intro field hfield; cases hfield
 
 /-- The condition of an excluded pattern whose keys a policy may name is of
 stored fields. -/
@@ -1142,8 +1037,7 @@ theorem wellNamed_excluded (hkeys : ∀ pair ∈ pattern, isPolicyKey pair.1 = t
   unfold excluded
   split
   · exact wellNamed_tests hkeys
-  · intro field hfield
-    cases hfield
+  · intro field hfield; cases hfield
 
 end Known
 
@@ -1151,32 +1045,43 @@ namespace Policy
 
 variable {policy : Policy} {known : Known} {entity : Query} {sure : Bool}
 
+theorem isPolicyKey_of_mem_grants (hwell : policy.WellFormed)
+    {pattern : Pattern} (hmem : pattern ∈ policy.grants) :
+    ∀ pair ∈ pattern, isPolicyKey pair.1 = true := by
+  have hpat : pattern ∈ policy.patterns := by
+    clear hwell
+    induction policy with
+    | grant _ => exact hmem
+    | union _ _ ih₁ ih₂ =>
+      exact (List.mem_append.mp hmem).elim (List.mem_append_left _ ∘ ih₁)
+        (List.mem_append_right _ ∘ ih₂)
+    | excluding _ _ ih => exact List.mem_append_left _ (ih hmem)
+  exact fun pair hpair =>
+    hwell pair.1 (List.mem_flatMap.mpr ⟨pattern, hpat, List.mem_map_of_mem hpair⟩)
+
+theorem isPolicyKey_of_mem_exclusions (hwell : policy.WellFormed)
+    {pattern : Pattern} (hmem : pattern ∈ policy.exclusions) :
+    ∀ pair ∈ pattern, isPolicyKey pair.1 = true := by
+  have hpat : pattern ∈ policy.patterns := by
+    clear hwell
+    induction policy with
+    | grant _ => cases hmem
+    | union _ _ ih₁ ih₂ =>
+      exact (List.mem_append.mp hmem).elim (List.mem_append_left _ ∘ ih₁)
+        (List.mem_append_right _ ∘ ih₂)
+    | excluding _ _ ih =>
+      exact (List.mem_append.mp hmem).elim (List.mem_append_left _ ∘ ih)
+        (List.mem_append_right _)
+  exact fun pair hpair =>
+    hwell pair.1 (List.mem_flatMap.mpr ⟨pattern, hpat, List.mem_map_of_mem hpair⟩)
+
 /-- **The condition of a well formed policy is of stored fields**, in both
 its forms. -/
 theorem wellNamed_conditionWith (hwell : policy.WellFormed) :
-    (policy.conditionWith known sure).WellNamed := by
-  have hkeys : ∀ pattern ∈ policy.patterns, ∀ pair ∈ pattern, isPolicyKey pair.1 = true :=
-    fun pattern hmem pair hpair =>
-      hwell pair.1 (List.mem_flatMap.mpr ⟨pattern, hmem, List.mem_map_of_mem hpair⟩)
-  clear hwell
-  induction policy with
-  | grant permission =>
-    show (Condition.any (permission.map (known.granted sure))).WellNamed
-    rw [Condition.wellNamed_any]
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.wellNamed_granted (hkeys pattern hpattern)
-  | union first second ihFirst ihSecond =>
-    exact Condition.wellNamed_or.mpr
-      ⟨ihFirst fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inl hmem)),
-        ihSecond fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inr hmem))⟩
-  | excluding base excluded ih =>
-    refine Condition.wellNamed_and.mpr
-      ⟨ih fun pattern hmem => hkeys pattern (List.mem_append.mpr (.inl hmem)), ?_⟩
-    rw [Condition.wellNamed_all]
-    intro condition hmem
-    obtain ⟨pattern, hpattern, rfl⟩ := List.mem_map.mp hmem
-    exact Known.wellNamed_excluded (hkeys pattern (List.mem_append.mpr (.inr hpattern)))
+    (policy.conditionWith known sure).WellNamed :=
+  wellNamed_conditionOf
+    (fun _ hp => Known.wellNamed_granted (isPolicyKey_of_mem_grants hwell hp))
+    (fun _ hp => Known.wellNamed_excluded (isPolicyKey_of_mem_exclusions hwell hp))
 
 /-- The policy's condition is of stored fields where the policy is well
 formed. -/
@@ -1235,74 +1140,45 @@ def simplify : Condition → Condition
   | present field => present field
 
 /-- The folded "and" holds exactly when both sides hold. -/
-theorem holds_conj_iff :
+@[simp] theorem holds_conj_iff :
     (conj first second).Holds entity ↔ first.Holds entity ∧ second.Holds entity := by
   unfold conj
   split
-  · rename_i hnever
-    rcases hnever with rfl | rfl
-    · simp [not_holds_never]
-    · simp [not_holds_never]
+  · rcases ‹_› with rfl | rfl <;> simp
   · split
-    · rename_i halways
-      subst halways
-      simp [holds_always]
+    · subst ‹_›; simp
     · split
-      · rename_i halways
-        subst halways
-        simp [holds_always]
-      · exact holds_and_iff
+      · subst ‹_›; simp
+      · simp
 
 /-- The folded "or" holds exactly when one of the two sides holds. -/
-theorem holds_disj_iff :
+@[simp] theorem holds_disj_iff :
     (disj first second).Holds entity ↔ first.Holds entity ∨ second.Holds entity := by
   unfold disj
   split
-  · rename_i halways
-    rcases halways with rfl | rfl
-    · simp [holds_always]
-    · simp [holds_always]
+  · rcases ‹_› with rfl | rfl <;> simp
   · split
-    · rename_i hnever
-      subst hnever
-      simp [not_holds_never]
+    · subst ‹_›; simp
     · split
-      · rename_i hnever
-        subst hnever
-        simp [not_holds_never]
-      · exact holds_or_iff
+      · subst ‹_›; simp
+      · simp
 
 /-- The folded "not" holds exactly when what is negated does not. -/
-theorem holds_neg_iff : (neg inner).Holds entity ↔ ¬ inner.Holds entity := by
+@[simp] theorem holds_neg_iff : (neg inner).Holds entity ↔ ¬ inner.Holds entity := by
   unfold neg
   split
-  · rename_i halways
-    subst halways
-    simp [holds_always, not_holds_never]
+  · subst ‹_›; simp
   · split
-    · rename_i hnever
-      subst hnever
-      simp [holds_always, not_holds_never]
-    · exact holds_not_iff
+    · subst ‹_›; simp
+    · simp
 
 /-- **Folding changes no answer.** An entity satisfies the folded condition
 exactly when it satisfies the condition. -/
-theorem holds_simplify_iff : condition.simplify.Holds entity ↔ condition.Holds entity := by
+@[simp] theorem holds_simplify_iff : condition.simplify.Holds entity ↔ condition.Holds entity := by
   induction condition with
-  | always => exact Iff.rfl
-  | never => exact Iff.rfl
-  | equals field value => exact Iff.rfl
-  | oneOf field values => exact Iff.rfl
-  | present field => exact Iff.rfl
-  | and first second ihFirst ihSecond =>
-    show (conj first.simplify second.simplify).Holds entity ↔ _
-    rw [holds_conj_iff, ihFirst, ihSecond, holds_and_iff]
-  | or first second ihFirst ihSecond =>
-    show (disj first.simplify second.simplify).Holds entity ↔ _
-    rw [holds_disj_iff, ihFirst, ihSecond, holds_or_iff]
-  | not inner ih =>
-    show (neg inner.simplify).Holds entity ↔ _
-    rw [holds_neg_iff, ih, holds_not_iff]
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ => simp [simplify, ih₁, ih₂]
+  | not _ ih => simp [simplify, ih]
+  | _ => rfl
 
 /-- Whether a condition has neither `always` nor `never` in it, computed. -/
 def plain : Condition → Bool
@@ -1336,20 +1212,12 @@ theorem Settled.conj (hfirst : first.Settled) (hsecond : second.Settled) :
   unfold Condition.conj
   split
   · exact .inr (.inl rfl)
-  · rename_i hnever
-    split
+  · split
     · exact hsecond
-    · rename_i hfirstAlways
-      split
+    · split
       · exact hfirst
-      · rename_i hsecondAlways
-        rcases hfirst with rfl | rfl | hfirst
-        · exact absurd rfl hfirstAlways
-        · exact absurd (.inl rfl) hnever
-        · rcases hsecond with rfl | rfl | hsecond
-          · exact absurd rfl hsecondAlways
-          · exact absurd (.inr rfl) hnever
-          · exact .inr (.inr (Bool.and_eq_true_iff.mpr ⟨hfirst, hsecond⟩))
+      · rcases hfirst with rfl | rfl | h₁ <;> rcases hsecond with rfl | rfl | h₂ <;>
+          simp_all [Settled, Plain, plain]
 
 /-- The folded "or" of two conditions that each have one of the three
 outcomes has one of them. -/
@@ -1358,20 +1226,12 @@ theorem Settled.disj (hfirst : first.Settled) (hsecond : second.Settled) :
   unfold Condition.disj
   split
   · exact .inl rfl
-  · rename_i halways
-    split
+  · split
     · exact hsecond
-    · rename_i hfirstNever
-      split
+    · split
       · exact hfirst
-      · rename_i hsecondNever
-        rcases hfirst with rfl | rfl | hfirst
-        · exact absurd (.inl rfl) halways
-        · exact absurd rfl hfirstNever
-        · rcases hsecond with rfl | rfl | hsecond
-          · exact absurd (.inr rfl) halways
-          · exact absurd rfl hsecondNever
-          · exact .inr (.inr (Bool.and_eq_true_iff.mpr ⟨hfirst, hsecond⟩))
+      · rcases hfirst with rfl | rfl | h₁ <;> rcases hsecond with rfl | rfl | h₂ <;>
+          simp_all [Settled, Plain, plain]
 
 /-- The folded "not" of a condition that has one of the three outcomes has
 one of them. -/
@@ -1379,14 +1239,9 @@ theorem Settled.neg (hinner : inner.Settled) : (neg inner).Settled := by
   unfold Condition.neg
   split
   · exact .inr (.inl rfl)
-  · rename_i halways
-    split
+  · split
     · exact .inl rfl
-    · rename_i hnever
-      rcases hinner with rfl | rfl | hinner
-      · exact absurd rfl halways
-      · exact absurd rfl hnever
-      · exact .inr (.inr hinner)
+    · rcases hinner with rfl | rfl | h <;> simp_all [Settled, Plain, plain]
 
 /--
 **The three outcomes.** A folded condition is `always`, or `never`, or is
@@ -1396,12 +1251,10 @@ theorem settled_simplify (condition : Condition) : condition.simplify.Settled :=
   induction condition with
   | always => exact .inl rfl
   | never => exact .inr (.inl rfl)
-  | equals field value => exact .inr (.inr rfl)
-  | oneOf field values => exact .inr (.inr rfl)
-  | present field => exact .inr (.inr rfl)
-  | and first second ihFirst ihSecond => exact ihFirst.conj ihSecond
-  | or first second ihFirst ihSecond => exact ihFirst.disj ihSecond
-  | not inner ih => exact ih.neg
+  | equals _ _ | oneOf _ _ | present _ => exact .inr (.inr rfl)
+  | and _ _ ih₁ ih₂ => exact ih₁.conj ih₂
+  | or _ _ ih₁ ih₂ => exact ih₁.disj ih₂
+  | not _ ih => exact ih.neg
 
 /-- The folded "and" tests no field that neither side tests. -/
 theorem fields_conj {field : String} (hmem : field ∈ (conj first second).fields) :
@@ -1441,20 +1294,12 @@ theorem fields_neg {field : String} (hmem : field ∈ (neg inner).fields) :
 theorem fields_simplify {field : String} (hmem : field ∈ condition.simplify.fields) :
     field ∈ condition.fields := by
   induction condition with
-  | always => exact hmem
-  | never => exact hmem
-  | equals name value => exact hmem
-  | oneOf name values => exact hmem
-  | present name => exact hmem
-  | and first second ihFirst ihSecond =>
-    rcases fields_conj hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | or first second ihFirst ihSecond =>
-    rcases fields_disj hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | not inner ih => exact ih (fields_neg hmem)
+  | and _ _ ih₁ ih₂ =>
+    exact (fields_conj hmem).elim (List.mem_append_left _ ∘ ih₁) (List.mem_append_right _ ∘ ih₂)
+  | or _ _ ih₁ ih₂ =>
+    exact (fields_disj hmem).elim (List.mem_append_left _ ∘ ih₁) (List.mem_append_right _ ∘ ih₂)
+  | not _ ih => exact ih (fields_neg hmem)
+  | _ => exact hmem
 
 /-- A folded condition of stored fields is of stored fields. -/
 theorem WellNamed.simplify (hnamed : condition.WellNamed) : condition.simplify.WellNamed :=
@@ -1491,87 +1336,46 @@ theorem holds_given_iff {fixed : List (String × Value)}
     (hfixed : ∀ pair ∈ fixed, entity (markField pair.1) = some pair.2) :
     (condition.given fixed).Holds entity ↔ condition.Holds entity := by
   induction condition with
-  | always => exact Iff.rfl
-  | never => exact Iff.rfl
+  | always | never => rfl
   | equals field value =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup]
-      by_cases hsame : value = held
-      · simp [hsame, holds_always, holds_equals_iff, hheld]
-      · simp only [hsame, ↓reduceIte, holds_equals_iff, hheld, Option.some.injEq]
-        exact ⟨fun h => absurd h not_holds_never, fun h => absurd h.symm hsame⟩
+      by_cases hsame : value = held <;> simp [given, hlookup, hsame, hheld, eq_comm]
   | oneOf field values =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup]
-      by_cases hmem : held ∈ values
-      · simp only [hmem, ↓reduceIte, holds_oneOf_iff, hheld, Option.some.injEq]
-        exact ⟨fun _ => ⟨held, hmem, rfl⟩, fun _ => holds_always⟩
-      · simp only [hmem, ↓reduceIte, holds_oneOf_iff, hheld, Option.some.injEq]
-        exact ⟨fun h => absurd h not_holds_never,
-          fun ⟨value, hvalue, hsame⟩ => absurd (hsame ▸ hvalue) hmem⟩
+      by_cases hmem : held ∈ values <;> simp [given, hlookup, hmem, hheld]
   | present field =>
     cases hlookup : fixed.lookup field with
-    | none => simp only [given, hlookup]
+    | none => simp [given, hlookup]
     | some held =>
       have hheld := hfixed (field, held) (mem_of_lookup_eq_some hlookup)
-      simp only [given, hlookup, holds_present_iff, hheld]
-      exact ⟨fun _ => ⟨held, rfl⟩, fun _ => holds_always⟩
-  | and first second ihFirst ihSecond =>
-    show ((first.given fixed).and (second.given fixed)).Holds entity ↔ _
-    rw [holds_and_iff, ihFirst, ihSecond, holds_and_iff]
-  | or first second ihFirst ihSecond =>
-    show ((first.given fixed).or (second.given fixed)).Holds entity ↔ _
-    rw [holds_or_iff, ihFirst, ihSecond, holds_or_iff]
-  | not inner ih =>
-    show ((inner.given fixed).not).Holds entity ↔ _
-    rw [holds_not_iff, ih, holds_not_iff]
+      simp [given, hlookup, hheld]
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ => simp [given, ih₁, ih₂]
+  | not _ ih => simp [given, ih]
 
 /-- A condition, given values, tests no field that the condition does not
 test. -/
 theorem fields_given {fixed : List (String × Value)} {field : String}
     (hmem : field ∈ (condition.given fixed).fields) : field ∈ condition.fields := by
   induction condition with
-  | always => exact hmem
-  | never => exact hmem
-  | equals name value =>
+  | always | never => exact hmem
+  | equals name _ | oneOf name _ | present name =>
     cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
+    | none => simpa [given, hlookup] using hmem
     | some held =>
       simp only [given, hlookup] at hmem
-      split at hmem <;> cases hmem
-  | oneOf name values =>
-    cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
-    | some held =>
-      simp only [given, hlookup] at hmem
-      split at hmem <;> cases hmem
-  | present name =>
-    cases hlookup : fixed.lookup name with
-    | none =>
-      simp only [given, hlookup] at hmem
-      exact hmem
-    | some held =>
-      simp only [given, hlookup] at hmem
-      cases hmem
-  | and first second ihFirst ihSecond =>
-    rcases List.mem_append.mp hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | or first second ihFirst ihSecond =>
-    rcases List.mem_append.mp hmem with hfirst | hsecond
-    · exact List.mem_append.mpr (.inl (ihFirst hfirst))
-    · exact List.mem_append.mpr (.inr (ihSecond hsecond))
-  | not inner ih => exact ih hmem
+      try split at hmem
+      all_goals cases hmem
+  | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ =>
+    rcases List.mem_append.mp hmem with h | h
+    · exact List.mem_append_left _ (ih₁ h)
+    · exact List.mem_append_right _ (ih₂ h)
+  | not _ ih => exact ih hmem
 
 /-- A condition of stored fields, given values, is of stored fields. -/
 theorem WellNamed.given (hnamed : condition.WellNamed) (fixed : List (String × Value)) :
@@ -1849,11 +1653,8 @@ theorem not_allowsOperation_of_never (hnever : (policy.condition known).simplify
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ policy.AllowsOperation known.message known.actor operation := by
   cases operation with
-  | load stored => exact not_allowsEntity_of_never hnever (hof stored List.mem_cons_self)
-  | remove stored => exact not_allowsEntity_of_never hnever (hof stored List.mem_cons_self)
-  | create created => exact not_allowsEntity_of_never hnever (hof created List.mem_cons_self)
-  | update stored updated =>
-    exact fun hboth => not_allowsEntity_of_never hnever (hof stored List.mem_cons_self) hboth.1
+  | load s | remove s | create s => exact not_allowsEntity_of_never hnever (hof s List.mem_cons_self)
+  | update s _ => exact fun h => not_allowsEntity_of_never hnever (hof s List.mem_cons_self) h.1
 
 /-- Where the sure condition of the policy folds to `always`, the policy
 allows every operation whose entities are entities of the request. -/
@@ -1861,12 +1662,10 @@ theorem allowsOperation_of_always (halways : (policy.sufficient known).simplify 
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     policy.AllowsOperation known.message known.actor operation := by
   cases operation with
-  | load stored => exact allowsEntity_of_always halways (hof stored List.mem_cons_self)
-  | remove stored => exact allowsEntity_of_always halways (hof stored List.mem_cons_self)
-  | create created => exact allowsEntity_of_always halways (hof created List.mem_cons_self)
-  | update stored updated =>
-    exact ⟨allowsEntity_of_always halways (hof stored List.mem_cons_self),
-      allowsEntity_of_always halways (hof updated (List.mem_cons_of_mem _ List.mem_cons_self))⟩
+  | load s | remove s | create s => exact allowsEntity_of_always halways (hof s List.mem_cons_self)
+  | update s u =>
+    exact ⟨allowsEntity_of_always halways (hof s List.mem_cons_self),
+      allowsEntity_of_always halways (hof u (List.mem_cons_of_mem _ List.mem_cons_self))⟩
 
 /--
 **A list that is empty before the store is read.** Where the policy's
@@ -2325,13 +2124,12 @@ theorem not_allowsOperationIn_of_never
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ dir.AllowsOperationIn kinds owned user context entityKind known.message known.actor
       operation := by
-  have hrefused := fun entity (hmem : entity ∈ operation.entities) =>
-    not_allowsEntityIn_of_never hplaced hfields hstar hnever (hof entity hmem)
+  intro hallows
+  have hmem := EntityOperation.forall_iff_mem_entities.mp hallows
   cases operation with
-  | load stored => exact hrefused stored List.mem_cons_self
-  | remove stored => exact hrefused stored List.mem_cons_self
-  | create created => exact hrefused created List.mem_cons_self
-  | update stored updated => exact fun hboth => hrefused stored List.mem_cons_self hboth.1
+  | load s | remove s | create s | update s _ =>
+    exact not_allowsEntityIn_of_never hplaced hfields hstar hnever (hof s List.mem_cons_self)
+      (hmem s List.mem_cons_self)
 
 /--
 **Allowed before a read, for an operation in a context.** Where the sure
@@ -2351,37 +2149,9 @@ theorem allowsOperationIn_iff_within_of_always
         operation ↔
       ∀ entity ∈ operation.entities,
         kinds.Within (dir.withinContext context) entityKind entity := by
-  have hiff := fun entity (hmem : entity ∈ operation.entities) =>
+  rw [AllowsOperationIn, EntityOperation.forall_iff_mem_entities]
+  exact forall_congr' fun entity => imp_congr_right fun hmem =>
     allowsEntityIn_iff_within_of_always hplaced hfields hstar halways (hof entity hmem)
-  cases operation with
-  | load stored =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff stored List.mem_cons_self).mp hallows,
-      fun hwithin => (hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self)⟩
-  | remove stored =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff stored List.mem_cons_self).mp hallows,
-      fun hwithin => (hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self)⟩
-  | create created =>
-    exact ⟨fun hallows entity hmem => by
-        rw [List.mem_singleton.mp hmem]
-        exact (hiff created List.mem_cons_self).mp hallows,
-      fun hwithin =>
-        (hiff created List.mem_cons_self).mpr (hwithin created List.mem_cons_self)⟩
-  | update stored updated =>
-    have hsecond : updated ∈ (EntityOperation.update stored updated).entities :=
-      List.mem_cons_of_mem _ List.mem_cons_self
-    constructor
-    · rintro ⟨hstored, hupdated⟩ entity hmem
-      simp only [EntityOperation.entities, List.mem_cons, List.not_mem_nil, or_false] at hmem
-      rcases hmem with rfl | rfl
-      · exact (hiff _ List.mem_cons_self).mp hstored
-      · exact (hiff _ hsecond).mp hupdated
-    · intro hwithin
-      exact ⟨(hiff stored List.mem_cons_self).mpr (hwithin stored List.mem_cons_self),
-        (hiff updated hsecond).mpr (hwithin updated hsecond)⟩
 
 /--
 **Refused before a read, with the guard list and the bounds.** The
@@ -2420,15 +2190,10 @@ theorem not_allowsOperationBounded_of_never
       who.user context entityKind known = .never)
     (hof : ∀ entity ∈ operation.entities, known.Of entity) :
     ¬ dir.AllowsOperationBounded kinds owned limits who context entityKind known.message
-      known.actor operation := by
-  have hrefused := fun entity (hmem : entity ∈ operation.entities) =>
-    not_allowsEntityBounded_of_never (owned := owned) (limits := limits) hplaced hfields hstar
-      hnever (hof entity hmem)
-  cases operation with
-  | load stored => exact hrefused stored List.mem_cons_self
-  | remove stored => exact fun hboth => hrefused stored List.mem_cons_self hboth.2
-  | create created => exact fun hboth => hrefused created List.mem_cons_self hboth.2
-  | update stored updated => exact fun hall => hrefused stored List.mem_cons_self hall.2.1
+      known.actor operation :=
+  fun hallows =>
+    not_allowsOperationIn_of_never hplaced hfields hstar hnever hof
+      (hallows.forall_entities.mono fun _ h => h.1)
 
 /--
 **A list with the guard list and the bounds that is empty before the store

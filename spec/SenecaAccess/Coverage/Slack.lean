@@ -1351,7 +1351,7 @@ def policyOf (holder : Holder) : Policy :=
 /-- A pattern matches a query that has each of its pairs. -/
 theorem matches_of_values {pattern : Pattern} {query : Query}
     (h : ∀ pair ∈ pattern, query pair.1 = some pair.2) : Matches pattern query :=
-  fun pair hmem => ⟨pair.2, h pair hmem, .inr rfl⟩
+  Policy.matches_of_values h
 
 /-- **A person whose accounts are all deactivated may do nothing**, whatever
 else they hold, whatever the message and the facts. -/
@@ -1886,119 +1886,31 @@ def runs (holder : Holder) (actor workflow : Query) (steps : List (Query × Quer
   decide ((policyOf holder).AllowsEntity (ask "run" "workflow") actor workflow) &&
     steps.all fun step => decide ((policyOf holder).AllowsOperation step.1 actor (.create step.2))
 
+private abbrev may (h : Holder) (m a e : Query) : Prop :=
+  (policyOf h).AllowsEntity m a e
+
+private abbrev mayOp (h : Holder) (m a : Query) (op : EntityOperation) : Prop :=
+  (policyOf h).AllowsOperation m a op
+
+private abbrev mayP (acc : Account) (m e : Query) : Prop :=
+  (policyOf (.person [acc])).AllowsEntity m (personActor acc) e
+
+private abbrev mayPOp (acc : Account) (m : Query) (op : EntityOperation) : Prop :=
+  (policyOf (.person [acc])).AllowsOperation m (personActor acc) op
+
 /-! ## Rules -/
 
-/-! ### Rule 1: Only the Primary Owner deletes or transfers the workspace (Covered) -/
+/-! ### Rules 1–6: Workspace ownership, roles, deactivation, and guest expiry -/
 
 /-- The workspace `w-acme`, as the entity checked. -/
 def acmeWorkspace : Query := facts [("@id", "w-acme")]
 
-example : (policyOf (.person [paula])).AllowsEntity (ask "deleteWorkspace" "workspace")
-    (personActor paula) acmeWorkspace := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "deleteWorkspace" "workspace")
-    (personActor olga) acmeWorkspace := by decide
--- Paula acting under a workspace she holds no account in deletes nothing.
-example : ¬ (policyOf (.person [paula])).AllowsEntity
-    (ask "deleteWorkspace" "workspace" [] "w-two")
-    (personActor paula) acmeWorkspace := by decide
-
-/-! ### Rule 2: Who changes a role depends on their role and the account's role (Covered)
-
-An admin promotes a member to admin and manages guest roles; an owner also
-promotes to owner and demotes admins; only the Primary Owner demotes owners.
-A guest becomes an admin only by first becoming a member. All in the
-admin's own workspace. The role asked for is a key of the message
-(`new_role`), and the role the account has is its stored field (`@role`).
--/
-
-example : (policyOf (.person [paula])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor paula) (account "owner") := by
-  decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor olga) (account "owner") := by
-  decide
-example : (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor adam) (account "member") := by
-  decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")]) (personActor adam) (account "owner") := by
-  decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor olga)
-    (account "multiGuest") := by decide
--- No plain update of an account is granted: a change of role is made by its own message.
-example : ¬ (policyOf (.person [paula])).AllowsOperation (ask "update" "account")
-    (personActor paula)
-    (.update (account "member") (account "member" (changes := [("@role", "owner")]))) := by
-  decide
--- An admin of another organisation makes no one of `acme` an admin.
-example : ¬ (policyOf (.person [gus])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")] "w-globex") (personActor gus)
-    (account "member") := by decide
-
-/-! ### Rule 3: Who deactivates or removes an account depends on its role (Covered)
-
-Outside an Enterprise organisation an account is deactivated; in one, it is
-removed from a workspace. The table is the same: admins act on members and
-guests, owners also on admins, the Primary Owner also on owners, and no one
-on the Primary Owner. Whether the workspace is part of an Enterprise
-organisation is a field of its record (`@workspace.enterprise`).
--/
-
 /-- The settings of a workspace that is not part of an Enterprise organisation. -/
 def standalone : List (Key × Value) := [("@workspace.enterprise", false)]
-
-example : (policyOf (.person [adam])).AllowsEntity (ask "deactivate" "account")
-    (personActor adam) (account "member" (changes := standalone)) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "deactivate" "account")
-    (personActor adam) (account "admin" (changes := standalone)) := by decide
-example : (policyOf (.person [paula])).AllowsEntity (ask "deactivate" "account")
-    (personActor paula) (account "owner" (changes := standalone)) := by decide
-example : ¬ (policyOf (.person [paula])).AllowsEntity (ask "deactivate" "account")
-    (personActor paula) (account "primaryOwner" (changes := standalone)) := by decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "removeFromWorkspace" "account")
-    (personActor adam) (account "member") := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "removeFromWorkspace" "account")
-    (personActor adam) (account "admin") := by decide
--- In an Enterprise organisation an admin does not deactivate.
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "deactivate" "account")
-    (personActor adam) (account "member") := by decide
-
-/-! ### Rule 4: A deactivated account may do nothing (Covered)
-
-`deactivated_allows_nothing` proves it for every person.
--/
-
-example : (policyOf (.person [ben])).AllowsEntity (ask "load" "message") (personActor ben)
-    (message eng "mia") := by decide
-example : ¬ (policyOf (.person [dora])).AllowsEntity (ask "load" "message") (personActor dora)
-    (message eng "mia") := by decide
-
-/-! ### Rule 5: A person invited and not yet joined only accepts the invitation (Covered) -/
 
 /-- The invitation sent to `nina`, with whether it is within its 30 days, as the
 application derives it (rule 12). -/
 def ninaInvitation (live : Bool) : Query := facts [("@id", "inv-7"), ("%invitation_live", live)]
-
-example : (policyOf (.person [nina])).AllowsEntity (ask "accept" "invitation")
-    (personActor nina) (ninaInvitation true) := by decide
-example : ¬ (policyOf (.person [nina])).AllowsEntity (ask "join" "channel") (personActor nina)
-    (channel design) := by decide
-example : ¬ (policyOf (.person [nina])).AllowsOperation (ask "create" "invitation")
-    (personActor nina) (.create (invitation "inv-1" "member")) := by decide
-example : ¬ (policyOf (.person [nina])).AllowsEntity (ask "install" "app") (personActor nina)
-    (app "none") := by decide
-
-/-! ### Rule 6: A guest whose deactivation date has passed may do nothing (Derived value)
-
-The application derives `%expired`: whether the account the person holds in
-the workspace the message names is a guest account whose deactivation date
-has passed, from that date and the clock (`no_policy_sees_deadline`). It
-passes it with the entity's facts. A
-guest's policy is put with a grant of `%expired: false` by `Policy.both`.
-`expired_guest_allows_nothing` proves the rule for every guest, with the
-value `true` or left out.
--/
 
 /-- A message of `c-eng`, with `%expired` left out. -/
 def engMessageUndated : Query :=
@@ -2006,126 +1918,79 @@ def engMessageUndated : Query :=
       List (Key × Value)) ++
     eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++ orgDefaults ++ recordMarks)
 
-example : (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
-    (personActor gina) (message eng "mia") := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
-    (personActor gina) (message eng "mia" (changes := [("%expired", true)])) := by decide
--- With the value left out, the grant gives nothing.
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
-    (personActor gina) engMessageUndated := by decide
--- A member's policy does not test it.
-example : (policyOf (.person [ben])).AllowsEntity (ask "load" "message")
-    (personActor ben) engMessageUndated := by decide
+example :
+    mayP paula (ask "deleteWorkspace" "workspace") acmeWorkspace ∧
+    ¬ mayP olga (ask "deleteWorkspace" "workspace") acmeWorkspace ∧
+    ¬ mayP paula (ask "deleteWorkspace" "workspace" [] "w-two") acmeWorkspace ∧
+    mayP paula (ask "changeRole" "account" [("new_role", "admin")]) (account "owner") ∧
+    ¬ mayP olga (ask "changeRole" "account" [("new_role", "admin")]) (account "owner") ∧
+    mayP adam (ask "changeRole" "account" [("new_role", "admin")]) (account "member") ∧
+    ¬ mayP adam (ask "changeRole" "account" [("new_role", "member")]) (account "owner") ∧
+    ¬ mayP olga (ask "changeRole" "account" [("new_role", "admin")]) (account "multiGuest") ∧
+    ¬ mayPOp paula (ask "update" "account")
+      (.update (account "member") (account "member" (changes := [("@role", "owner")]))) ∧
+    ¬ mayP gus (ask "changeRole" "account" [("new_role", "admin")] "w-globex") (account "member") :=
+  by decide +kernel
 
-/-! ### Rule 7: Members add only Multi-Channel Guests, to private channels (Derived value)
+example :
+    mayP adam (ask "deactivate" "account") (account "member" (changes := standalone)) ∧
+    ¬ mayP adam (ask "deactivate" "account") (account "admin" (changes := standalone)) ∧
+    mayP paula (ask "deactivate" "account") (account "owner" (changes := standalone)) ∧
+    ¬ mayP paula (ask "deactivate" "account") (account "primaryOwner" (changes := standalone)) ∧
+    mayP adam (ask "removeFromWorkspace" "account") (account "member") ∧
+    ¬ mayP adam (ask "removeFromWorkspace" "account") (account "admin") ∧
+    ¬ mayP adam (ask "deactivate" "account") (account "member") ∧
+    mayP ben (ask "load" "message") (message eng "mia") ∧
+    ¬ mayP dora (ask "load" "message") (message eng "mia") := by decide +kernel
 
-Owners and admins add guests to any public channel that lies in their
-workspace, and to the channels they are in. Whether a channel lies in the
-workspace the message names is derived (`%in_workspace`), from the
-workspaces the channel lies in, a list. A member adds a Multi-Channel Guest
-only to a private channel they are in. The account added is passed as the
-record `member`.
--/
+example :
+    mayP nina (ask "accept" "invitation") (ninaInvitation true) ∧
+    ¬ mayP nina (ask "join" "channel") (channel design) ∧
+    ¬ mayPOp nina (ask "create" "invitation") (.create (invitation "inv-1" "member")) ∧
+    ¬ mayP nina (ask "install" "app") (app "none") ∧
+    mayP gina (ask "load" "message") (message eng "mia") ∧
+    ¬ mayP gina (ask "load" "message") (message eng "mia" (changes := [("%expired", true)])) ∧
+    ¬ mayP gina (ask "load" "message") engMessageUndated ∧
+    mayP ben (ask "load" "message") engMessageUndated := by decide +kernel
 
-example : (policyOf (.person [mia])).AllowsOperation (ask "create" "membership")
-    (personActor mia) (.create (membership plans "multiGuest")) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsOperation (ask "create" "membership")
-    (personActor mia) (.create (membership eng "multiGuest")) := by decide
-example : (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership design "multiGuest")) := by decide
--- Adam is not in the private `c-plans`, and adds no one to it.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership plans "multiGuest")) := by decide
--- `c-x` lies in `w-two`, where Adam holds no admin role.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership cx "multiGuest")) := by decide
-
-/-! ### Rule 8: A Single-Channel Guest is added to a channel only while in no other (Covered)
-
-A limit of one. The channel the guest is in is stored on the account, the
-field `guest_channel` of the record `member`, `none` when there is none. The
-grant that adds a Single-Channel Guest asks for `@member.guest_channel:
-none`, so a guest already in a channel, or a record passed without the
-field, is refused. Every grant of an addition asks for `@member.role`, so a
-membership passed without the record `member` is refused.
--/
-
-example : (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership eng "singleGuest")) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership eng "singleGuest" "c-design")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "membership")
-    (personActor ben) (.create (membership eng "singleGuest")) := by decide
--- With the field missing from the record `member` that was passed, the grant gives nothing.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam)
-    (.create (facts (([("@channel", "c-eng"), ("@member.", true), ("@member.role", "singleGuest")] :
-      List (Key × Value)) ++ eng.record ++ eng.derived "w-acme"))) := by decide
--- With the record of the account added not passed, no grant applies. No exclusion tests
--- the record `member`, so nothing else turns on it.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (facts (([("@channel", "c-eng")] : List (Key × Value)) ++
-      eng.record ++
-      eng.derived "w-acme"))) := by decide
-
-/-! ### Rule 9: A guest becomes a member only if in one workspace (Derived value)
-
-The owners and admins of a workspace change a guest to a member, or a
-member to a guest, only if the person is in one workspace. Org Owners and
-Org Admins make a guest a member whatever the workspaces, and make no one a
-guest by a change of role.
-
-That the person is in no workspace other than this one relates each of
-their workspaces to this one, and no policy relates two facts
-(`Policy.no_policy_relates_two_keys`). The builder compares no two values
-either, so it cannot leave this workspace out of a list. The application
-counts the person's accounts and passes `%one_workspace`.
--/
+/-! ### Rules 7–9: Guest channel limits and guest-to-member conversions -/
 
 /-- An account of `w-acme` whose person is in `w-two` as well. -/
 def inTwo (role : Value) : Query := account role (personIn := ["w-acme", "w-two"])
 
-example : (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")])
-    (personActor adam) (account "multiGuest") := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")])
-    (personActor adam) (inTwo "multiGuest") := by decide
-example : (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "singleGuest")])
-    (personActor adam) (account "member") := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "singleGuest")])
-    (personActor adam) (inTwo "member") := by decide
--- Oscar, an Org Owner, makes a guest a member whatever workspaces the person is in. He
--- makes no one a guest by a change of role, in one workspace or in several.
-example : (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")])
-    (personActor oscar) (inTwo "multiGuest") := by decide
-example : (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")])
-    (personActor oscar) (account "singleGuest") := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "multiGuest")])
-    (personActor oscar) (account "member") := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "multiGuest")])
-    (personActor oscar) (inTwo "member") := by decide
--- With the value left out, an admin changes no one between member and guest.
-example : ¬ (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")]) (personActor adam)
-    (facts [("@id", "someone"), ("@role", "multiGuest"), ("@org_role", "none"),
-      ("@workspace", "w-acme"), ("@owner_org", "acme")]) := by decide
--- The change between the two guest roles asks for no such thing.
-example : (policyOf (.person [adam])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "singleGuest")])
-    (personActor adam) (inTwo "multiGuest") := by decide
+example :
+    mayPOp mia (ask "create" "membership") (.create (membership plans "multiGuest")) ∧
+    ¬ mayPOp mia (ask "create" "membership") (.create (membership eng "multiGuest")) ∧
+    mayPOp adam (ask "create" "membership") (.create (membership design "multiGuest")) ∧
+    ¬ mayPOp adam (ask "create" "membership") (.create (membership plans "multiGuest")) ∧
+    ¬ mayPOp adam (ask "create" "membership") (.create (membership cx "multiGuest")) ∧
+    mayPOp adam (ask "create" "membership") (.create (membership eng "singleGuest")) ∧
+    ¬ mayPOp adam (ask "create" "membership") (.create (membership eng "singleGuest" "c-design")) ∧
+    ¬ mayPOp ben (ask "create" "membership") (.create (membership eng "singleGuest")) ∧
+    ¬ mayPOp adam (ask "create" "membership")
+      (.create (facts (([("@channel", "c-eng"), ("@member.", true),
+        ("@member.role", "singleGuest")] : List (Key × Value)) ++
+        eng.record ++ eng.derived "w-acme"))) ∧
+    ¬ mayPOp adam (ask "create" "membership")
+      (.create (facts (([("@channel", "c-eng")] : List (Key × Value)) ++
+        eng.record ++ eng.derived "w-acme"))) := by decide +kernel
 
-/-! ### Rule 10: Members invite new members unless invitations need admin approval (Covered)
+example :
+    mayP adam (ask "changeRole" "account" [("new_role", "member")]) (account "multiGuest") ∧
+    ¬ mayP adam (ask "changeRole" "account" [("new_role", "member")]) (inTwo "multiGuest") ∧
+    mayP adam (ask "changeRole" "account" [("new_role", "singleGuest")]) (account "member") ∧
+    ¬ mayP adam (ask "changeRole" "account" [("new_role", "singleGuest")]) (inTwo "member") ∧
+    mayP oscar (ask "changeRole" "account" [("new_role", "member")]) (inTwo "multiGuest") ∧
+    mayP oscar (ask "changeRole" "account" [("new_role", "member")]) (account "singleGuest") ∧
+    ¬ mayP oscar (ask "changeRole" "account" [("new_role", "multiGuest")]) (account "member") ∧
+    ¬ mayP oscar (ask "changeRole" "account" [("new_role", "multiGuest")]) (inTwo "member") ∧
+    ¬ mayP adam (ask "changeRole" "account" [("new_role", "member")])
+      (facts [("@id", "someone"), ("@role", "multiGuest"), ("@org_role", "none"),
+        ("@workspace", "w-acme"), ("@owner_org", "acme")]) ∧
+    mayP adam (ask "changeRole" "account" [("new_role", "singleGuest")]) (inTwo "multiGuest") := by
+  decide +kernel
 
-Whether invitations need approval is a field of the workspace's record
-(`@workspace.invite_approval`).
--/
+/-! ### Rules 10–14: Invitations, public channels, and multi-workspace channels -/
 
 /-- An invitation to join as a member, under the settings given. -/
 def memberInvitation (changes : List (Key × Value) := []) : Query :=
@@ -2137,185 +2002,61 @@ def guestInvitation : Query := invitation "inv-8" "multiGuest"
 /-- The settings of a workspace whose invitations need admin approval. -/
 def approvalOn : List (Key × Value) := [("@workspace.invite_approval", true)]
 
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "invitation")
-    (personActor ben) (.create (memberInvitation)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "invitation")
-    (personActor ben) (.create (memberInvitation approvalOn)) := by decide
-example : (policyOf (.person [adam])).AllowsOperation (ask "create" "invitation")
-    (personActor adam) (.create (memberInvitation approvalOn)) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "create" "invitation")
-    (personActor gina) (.create (memberInvitation)) := by decide
-
-/-! ### Rule 11: Only owners and admins invite guests (Covered) -/
-
-example : (policyOf (.person [adam])).AllowsOperation (ask "create" "invitation")
-    (personActor adam) (.create guestInvitation) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "invitation")
-    (personActor ben) (.create guestInvitation) := by decide
-
-/-! ### Rule 12: An invitation is accepted only within 30 days of being sent (Derived value)
-
-The application derives `%invitation_live` from when the invitation was sent
-or last resent, and the clock (`no_policy_sees_deadline`).
--/
-
-example : (policyOf (.person [nina])).AllowsEntity (ask "accept" "invitation")
-    (personActor nina) (ninaInvitation true) := by decide
-example : ¬ (policyOf (.person [nina])).AllowsEntity (ask "accept" "invitation")
-    (personActor nina) (ninaInvitation false) := by decide
--- With the value left out, the grant gives nothing.
-example : ¬ (policyOf (.person [nina])).AllowsEntity (ask "accept" "invitation")
-    (personActor nina) (facts [("@id", "inv-7")]) := by decide
-
-/-! ### Rule 13: Members see and join public channels of their workspace (Derived value)
-
-The channel lies in the workspace the message names: `%in_workspace`, derived
-from the workspaces the channel lies in, a list.
--/
-
 /-- `c-design`, with `%in_workspace` left out. -/
 def designUnplaced : Query :=
   queryOf (design.fields ++
     ([("%multi_workspace", false), ("%large_channel", false)] : List (Key × Value)) ++ standing)
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    (channel design) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "join" "channel")
-    (personActor gina) (channel design) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    (channel theirs) := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "load" "message") (personActor ben)
-    (message design "mia") := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
-    (personActor gina) (message design "mia") := by decide
--- With the value left out, the grant gives nothing.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    designUnplaced := by decide
--- Ben, naming a workspace he holds no account in, joins nothing there.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "join" "channel" [] "w-two")
-    (personActor ben) (channel everywhere (workspace := "w-two")) := by decide
-
-/-! ### Rule 14: A setting says who makes a channel for several workspaces (Derived value)
-
-A channel of an Enterprise organisation may lie in several of its
-workspaces, a list. The organisation's setting says which role types
-create such a channel: by default Org Owners and Org Admins, a box of the
-organisation's record (`@org.create_multi_workspace_org_admin`). The
-members of each of its workspaces see and join it. Anyone else creates a
-channel in the workspace the message names and in no other.
-
-A member's grant names their own workspace. It cannot say that the channel
-lists no workspace other than that one: a pattern asks only for the facts
-it names, an exclusion would have to name each other workspace, and the
-builder compares no two values to tell which those are
-(`Policy.no_policy_relates_two_keys`). The application derives whether the
-channel lies in the workspace the message names (`%in_workspace`), and
-whether it lies in more than one (`%multi_workspace`, a count).
--/
-
 /-- A new public channel in `w-acme` and `w-two`. -/
 def newShared : Channel := { newPublic with workspaces := ["w-acme", "w-two"] }
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    (channel everywhere) := by decide
-example : (policyOf (.person [wes])).AllowsEntity (ask "join" "channel" [] "w-two")
-    (personActor wes) (channel everywhere (workspace := "w-two")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    (channel cx) := by decide
-example : (policyOf (.person [oscar])).AllowsOperation (ask "create" "channel")
-    (personActor oscar) (.create (channel everywhere)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben) (.create (channel everywhere)) := by decide
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben) (.create (channel newPublic)) := by decide
--- Ben names two workspaces: the application counts them, and he is refused.
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben) (.create (channel newShared)) := by decide
--- The policy rests on that count. Were the same channel passed with
--- `%multi_workspace: false`, Ben's grant on his own workspace would allow it.
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben) (.create (channel newShared [("%multi_workspace", false)])) := by decide
--- Wes, of `w-two`, creates no channel of `w-acme` alone.
-example : ¬ (policyOf (.person [wes])).AllowsOperation (ask "create" "channel" [] "w-two")
-    (personActor wes) (.create (channel newPublic (workspace := "w-two"))) := by decide
--- An organisation role makes channels for several workspaces, and no direct message.
-example : ¬ (policyOf (.person [oscar])).AllowsOperation (ask "create" "channel")
-    (personActor oscar)
-    (.create (channel
-      { id := "d-all", visibility := "dm", workspaces := ["w-acme", "w-two"] })) := by
-  decide
--- The setting is a choice of role types. With the box of the organisation's roles
--- unticked, Oscar is refused; with the members' box ticked, Ben creates the channel.
-example : ¬ (policyOf (.person [oscar])).AllowsOperation (ask "create" "channel")
-    (personActor oscar)
-    (.create (channel everywhere [("@org.create_multi_workspace_org_admin", false)])) := by
-  decide
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben)
-    (.create (channel everywhere [("@org.create_multi_workspace_member", true)])) := by decide
--- The workspace named is among those the channel lists. Wes, of `w-two`, creates no
--- channel of `w-acme` and `w-other`, and a guest none under any box.
-example : ¬ (policyOf (.person [wes])).AllowsOperation (ask "create" "channel" [] "w-two")
-    (personActor wes)
-    (.create (channel { newPublic with workspaces := ["w-acme", "w-other"] }
-      [("@org.create_multi_workspace_member", true)] "w-two")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "create" "channel")
-    (personActor gina)
-    (.create (channel { newPrivate with workspaces := ["w-acme", "w-two"] }
-      [("@org.create_multi_workspace_multi_guest", true),
-        ("@workspace.create_private_multi_guest", true)])) := by decide
+example :
+    mayPOp ben (ask "create" "invitation") (.create memberInvitation) ∧
+    ¬ mayPOp ben (ask "create" "invitation") (.create (memberInvitation approvalOn)) ∧
+    mayPOp adam (ask "create" "invitation") (.create (memberInvitation approvalOn)) ∧
+    ¬ mayPOp gina (ask "create" "invitation") (.create memberInvitation) ∧
+    mayPOp adam (ask "create" "invitation") (.create guestInvitation) ∧
+    ¬ mayPOp ben (ask "create" "invitation") (.create guestInvitation) ∧
+    mayP nina (ask "accept" "invitation") (ninaInvitation true) ∧
+    ¬ mayP nina (ask "accept" "invitation") (ninaInvitation false) ∧
+    ¬ mayP nina (ask "accept" "invitation") (facts [("@id", "inv-7")]) := by decide +kernel
 
-/-! ### Rule 15: Private channels and direct messages are reached by their members (Covered)
+example :
+    mayP ben (ask "join" "channel") (channel design) ∧
+    ¬ mayP gina (ask "join" "channel") (channel design) ∧
+    ¬ mayP ben (ask "join" "channel") (channel theirs) ∧
+    mayP ben (ask "load" "message") (message design "mia") ∧
+    ¬ mayP gina (ask "load" "message") (message design "mia") ∧
+    ¬ mayP ben (ask "join" "channel") designUnplaced ∧
+    ¬ mayP ben (ask "join" "channel" [] "w-two") (channel everywhere (workspace := "w-two")) ∧
+    mayP ben (ask "join" "channel") (channel everywhere) ∧
+    mayP wes (ask "join" "channel" [] "w-two") (channel everywhere (workspace := "w-two")) ∧
+    ¬ mayP ben (ask "join" "channel") (channel cx) := by decide +kernel
 
-A private channel, a direct message and a group direct message are reached
-only by their members.
--/
+example :
+    mayPOp oscar (ask "create" "channel") (.create (channel everywhere)) ∧
+    ¬ mayPOp ben (ask "create" "channel") (.create (channel everywhere)) ∧
+    mayPOp ben (ask "create" "channel") (.create (channel newPublic)) ∧
+    ¬ mayPOp ben (ask "create" "channel") (.create (channel newShared)) ∧
+    mayPOp ben (ask "create" "channel") (.create (channel newShared [("%multi_workspace", false)])) ∧
+    ¬ mayPOp wes (ask "create" "channel" [] "w-two")
+      (.create (channel newPublic (workspace := "w-two"))) ∧
+    ¬ mayPOp oscar (ask "create" "channel")
+      (.create (channel
+        { id := "d-all", visibility := "dm", workspaces := ["w-acme", "w-two"] })) ∧
+    ¬ mayPOp oscar (ask "create" "channel")
+      (.create (channel everywhere [("@org.create_multi_workspace_org_admin", false)])) ∧
+    mayPOp ben (ask "create" "channel")
+      (.create (channel everywhere [("@org.create_multi_workspace_member", true)])) ∧
+    ¬ mayPOp wes (ask "create" "channel" [] "w-two")
+      (.create (channel { newPublic with workspaces := ["w-acme", "w-other"] }
+        [("@org.create_multi_workspace_member", true)] "w-two")) ∧
+    ¬ mayPOp gina (ask "create" "channel")
+      (.create (channel { newPrivate with workspaces := ["w-acme", "w-two"] }
+        [("@org.create_multi_workspace_multi_guest", true),
+          ("@workspace.create_private_multi_guest", true)])) := by decide +kernel
 
-example : (policyOf (.person [mia])).AllowsEntity (ask "load" "message") (personActor mia)
-    (message plans "olga") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "load" "message") (personActor ben)
-    (message plans "olga") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "load" "message") (personActor olga)
-    (message dmMiaBen "mia") := by decide
-example : (policyOf (.person [gina])).AllowsEntity (ask "load" "message")
-    (personActor gina) (message plans "olga") := by decide
--- A list of messages shows those of the channels the actor is in. Each message is checked
--- as the load of that message, with `ask "load" "message"`, the message that asks to load
--- one, and not with the message that asked for the list (`Policy.visible`).
-example : ((policyOf (.person [ben])).visible (ask "load" "message") (personActor ben)
-      [message plans "olga", message dmMiaBen "mia", message groupDm "adam"]).map
-        (· "@channel") = ([some "d-mb", some "g-mbg"] : List (Option Value)) := by decide
-
-/-! ### Rule 16: Who creates a channel is a setting of role types (Covered)
-
-By default owners, admins and members create both kinds. The guest table
-marks private channels for Multi-Channel Guests "only if a Workspace Owner
-chooses", so that box is not ticked by default. Each box is a field of the
-workspace's record, such as `@workspace.create_public_member`.
--/
-
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "channel") (personActor ben)
-    (.create (channel newPublic)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben)
-    (.create (channel newPublic [("@workspace.create_public_member", false)])) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "create" "channel")
-    (personActor gina) (.create (channel newPrivate)) := by decide
-example : (policyOf (.person [gina])).AllowsOperation (ask "create" "channel")
-    (personActor gina)
-    (.create (channel newPrivate [("@workspace.create_private_multi_guest", true)])) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "create" "channel")
-    (personActor gina)
-    (.create (channel newPublic [("@workspace.create_private_multi_guest", true)])) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "channel")
-    (personActor ben)
-    (.create (channel newPrivate [("@workspace.create_private_member", false)])) := by decide
-
-/-! ### Rule 17: A member adds people to a channel unless it restricts invitations (Covered)
-
-Then only owners, admins and the channel's managers may. Only people of the
-organisation that owns the channel add people this way.
--/
+/-! ### Rules 15–19: Private channels, creation, adding/removing members, and restrictions -/
 
 /-- `mia` in the restricted channel, as its manager. -/
 def miaOnBoard : Account := { mia with channels := ["c-board"], managed := ["c-board"] }
@@ -2323,190 +2064,101 @@ def miaOnBoard : Account := { mia with channels := ["c-board"], managed := ["c-b
 /-- `ben` in the restricted channel. -/
 def benOnBoard : Account := { ben with channels := ["c-board"] }
 
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "membership")
-    (personActor ben) (.create (membership eng "member")) := by decide
-example : ¬ (policyOf (.person [benOnBoard])).AllowsOperation (ask "create" "membership")
-    (personActor ben) (.create (membership board "member")) := by decide
-example : (policyOf (.person [miaOnBoard])).AllowsOperation (ask "create" "membership")
-    (personActor mia) (.create (membership board "member")) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsOperation (ask "create" "membership" [] "w-globex")
-    (personActor xena) (.create (membership deal "member" (workspace := "w-globex"))) := by
-  decide
+example :
+    mayP mia (ask "load" "message") (message plans "olga") ∧
+    ¬ mayP ben (ask "load" "message") (message plans "olga") ∧
+    ¬ mayP olga (ask "load" "message") (message dmMiaBen "mia") ∧
+    mayP gina (ask "load" "message") (message plans "olga") ∧
+    ((policyOf (.person [ben])).visible (ask "load" "message") (personActor ben)
+      [message plans "olga", message dmMiaBen "mia", message groupDm "adam"]).map (· "@channel") =
+      ([some "d-mb", some "g-mbg"] : List (Option Value)) ∧
+    mayPOp ben (ask "create" "channel") (.create (channel newPublic)) ∧
+    ¬ mayPOp ben (ask "create" "channel")
+      (.create (channel newPublic [("@workspace.create_public_member", false)])) ∧
+    ¬ mayPOp gina (ask "create" "channel") (.create (channel newPrivate)) ∧
+    mayPOp gina (ask "create" "channel")
+      (.create (channel newPrivate [("@workspace.create_private_multi_guest", true)])) ∧
+    ¬ mayPOp gina (ask "create" "channel")
+      (.create (channel newPublic [("@workspace.create_private_multi_guest", true)])) ∧
+    ¬ mayPOp ben (ask "create" "channel")
+      (.create (channel newPrivate [("@workspace.create_private_member", false)])) := by decide +kernel
 
-/-! ### Rule 18: Owners, admins and Channel Managers restrict who adds people (Covered)
+example :
+    mayPOp ben (ask "create" "membership") (.create (membership eng "member")) ∧
+    ¬ mayPOp benOnBoard (ask "create" "membership") (.create (membership board "member")) ∧
+    mayPOp miaOnBoard (ask "create" "membership") (.create (membership board "member")) ∧
+    ¬ mayPOp xena (ask "create" "membership" [] "w-globex")
+      (.create (membership deal "member" (workspace := "w-globex"))) ∧
+    mayP mia (ask "restrictInvites" "channel") (channel eng) ∧
+    mayP adam (ask "restrictInvites" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "restrictInvites" "channel") (channel eng) ∧
+    ¬ mayP mia (ask "restrictInvites" "channel") (channel plans) := by decide +kernel
 
-They do so for the channels they are in, and managers for the channels
-assigned to them.
--/
+example :
+    mayPOp adam (ask "remove" "membership") (.remove (membership eng "member")) ∧
+    ¬ mayPOp adam (ask "remove" "membership") (.remove (membership design "member")) ∧
+    ¬ mayPOp ben (ask "remove" "membership") (.remove (membership eng "member")) ∧
+    mayPOp ben (ask "remove" "membership")
+      (.remove (membership eng "member"
+        (changes := [("@workspace.remove_from_public_member", true)]))) ∧
+    mayPOp mia (ask "remove" "membership") (.remove (membership eng "member")) ∧
+    mayPOp mia (ask "remove" "membership") (.remove (membership plans "member")) ∧
+    ¬ mayPOp gina (ask "remove" "membership") (.remove (membership plans "member")) := by decide +kernel
 
-example : (policyOf (.person [mia])).AllowsEntity (ask "restrictInvites" "channel")
-    (personActor mia) (channel eng) := by decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "restrictInvites" "channel")
-    (personActor adam) (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "restrictInvites" "channel")
-    (personActor ben) (channel eng) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "restrictInvites" "channel")
-    (personActor mia) (channel plans) := by decide
-
-/-! ### Rule 19: Who removes people depends on the channel's type, settings and managers (Covered)
-
-Two settings, for public and for private channels, tick role types, each
-for the channels a person is in; by default owners and admins remove people
-from public channels, and members of a private channel from it. A Channel
-Manager removes people from the channels assigned to them.
--/
-
-example : (policyOf (.person [adam])).AllowsOperation (ask "remove" "membership")
-    (personActor adam) (.remove (membership eng "member")) := by decide
--- Adam is not in `c-design`: the setting is for "public channels they're a member of".
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "membership")
-    (personActor adam) (.remove (membership design "member")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "remove" "membership")
-    (personActor ben) (.remove (membership eng "member")) := by decide
-example : (policyOf (.person [ben])).AllowsOperation (ask "remove" "membership")
-    (personActor ben)
-    (.remove (membership eng "member"
-      (changes := [("@workspace.remove_from_public_member", true)]))) := by
-  decide
-example : (policyOf (.person [mia])).AllowsOperation (ask "remove" "membership")
-    (personActor mia) (.remove (membership eng "member")) := by decide
-example : (policyOf (.person [mia])).AllowsOperation (ask "remove" "membership")
-    (personActor mia) (.remove (membership plans "member")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "remove" "membership")
-    (personActor gina) (.remove (membership plans "member")) := by decide
-
-/-! ### Rule 20: Members archive and unarchive channels they are in, by a setting (Covered)
-
-Two settings tick role types, one for archiving and one for unarchiving;
-by default owners, admins and members.
--/
+/-! ### Rules 20–24: Archiving, deleting, renaming, and converting to private -/
 
 /-- `ben`, who was in the archived channel. -/
 def benInOld : Account := { ben with channels := ["c-old"] }
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "archive" "channel") (personActor ben)
-    (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "archive" "channel") (personActor ben)
-    (channel eng [("@workspace.archive_member", false)]) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "archive" "channel")
-    (personActor gina) (channel eng) := by decide
-example : (policyOf (.person [benInOld])).AllowsEntity (ask "unarchive" "channel")
-    (personActor ben) (channel old) := by decide
-example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "unarchive" "channel")
-    (personActor ben) (channel old [("@workspace.unarchive_member", false)]) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "unarchive" "channel")
-    (personActor ben) (channel old) := by decide
+example :
+    mayP ben (ask "archive" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "archive" "channel") (channel eng [("@workspace.archive_member", false)]) ∧
+    ¬ mayP gina (ask "archive" "channel") (channel eng) ∧
+    mayP benInOld (ask "unarchive" "channel") (channel old) ∧
+    ¬ mayP benInOld (ask "unarchive" "channel")
+      (channel old [("@workspace.unarchive_member", false)]) ∧
+    ¬ mayP ben (ask "unarchive" "channel") (channel old) ∧
+    mayP mia (ask "restrictArchiving" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "restrictArchiving" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "archive" "channel") (channel engLocked) ∧
+    mayP adam (ask "archive" "channel") (channel engLocked) ∧
+    mayP mia (ask "archive" "channel") (channel engLocked) := by decide +kernel
 
-/-! ### Rule 21: A Channel Manager may keep members from archiving their channel (Covered)
+example :
+    mayPOp adam (ask "remove" "channel") (.remove (channel eng)) ∧
+    ¬ mayPOp ben (ask "remove" "channel") (.remove (channel eng)) ∧
+    mayPOp ben (ask "remove" "channel")
+      (.remove (channel eng [("@workspace.delete_channel_member", true)])) ∧
+    mayP adam (ask "rename" "channel") (channel design) ∧
+    ¬ mayP ben (ask "rename" "channel") (channel eng) ∧
+    mayP ben (ask "rename" "channel") (channel eng [("@workspace.rename_member", true)]) ∧
+    ¬ mayPOp adam (ask "remove" "channel") (.remove (channel plans)) ∧
+    ¬ mayP adam (ask "rename" "channel") (channel plans) ∧
+    mayPOp olga (ask "remove" "channel") (.remove (channel plans)) ∧
+    mayP olga (ask "rename" "channel") (channel plans) := by decide +kernel
 
-In an Enterprise organisation. Then owners, admins and the managers still
-may.
--/
+example :
+    ¬ mayPOp gus (ask "remove" "channel" [] "w-globex")
+      (.remove (channel deal (workspace := "w-globex"))) ∧
+    ¬ mayPOp gus (ask "remove" "channel" [] "w-globex")
+      (.remove (channel design (workspace := "w-globex"))) ∧
+    ¬ mayP gus (ask "rename" "channel" [] "w-globex") (channel deal (workspace := "w-globex")) ∧
+    ¬ may (.person [adam, adamInTwo]) (ask "rename" "channel") (personActor adam) (channel cx) ∧
+    ¬ may (.person [adam, adamInTwo]) (ask "rename" "channel" [] "w-two") (personActor adam)
+      (channel cx (workspace := "w-two")) ∧
+    may (.person [adam, adamInTwo]) (ask "rename" "channel") (personActor adam)
+      (channel { cx with workspaces := ["w-acme", "w-two"] }) ∧
+    ¬ mayP adam (ask "rename" "channel") (facts design.fields) ∧
+    mayP mia (ask "archive" "channel") (channel eng [("@workspace.archive_member", false)]) ∧
+    mayP mia (ask "rename" "channel") (channel eng) ∧
+    ¬ mayP mia (ask "rename" "channel") (channel plans) ∧
+    mayP mia (ask "convertToPrivate" "channel") (channel eng) ∧
+    ¬ mayP mia (ask "convertToPrivate" "channel")
+      (channel eng [("@workspace.create_private_member", false)]) ∧
+    mayP adam (ask "convertToPrivate" "channel") (channel design) ∧
+    ¬ mayP ben (ask "convertToPrivate" "channel") (channel eng) := by decide +kernel
 
-example : (policyOf (.person [mia])).AllowsEntity (ask "restrictArchiving" "channel")
-    (personActor mia) (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "restrictArchiving" "channel")
-    (personActor ben) (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "archive" "channel") (personActor ben)
-    (channel engLocked) := by decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel") (personActor adam)
-    (channel engLocked) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "archive" "channel") (personActor mia)
-    (channel engLocked) := by decide
-
-/-! ### Rule 22: Who deletes and who renames a channel are settings of role types (Derived value)
-
-By default owners and admins, across the public channels of their
-workspace, and anyone whose box is ticked in the channels they are in. A
-private channel is deleted or renamed only by someone in it: an owner or
-admin who is not in it does not read it either (rule 15).
-
-"Their workspace" is a list the channel holds: the workspaces it lies in.
-The message names the workspace acted under, and the application derives
-whether the channel lies in it (`%in_workspace`).
--/
-
-example : (policyOf (.person [adam])).AllowsOperation (ask "remove" "channel")
-    (personActor adam) (.remove (channel eng)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "remove" "channel")
-    (personActor ben) (.remove (channel eng)) := by decide
-example : (policyOf (.person [ben])).AllowsOperation (ask "remove" "channel")
-    (personActor ben) (.remove (channel eng [("@workspace.delete_channel_member", true)])) := by
-  decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "rename" "channel") (personActor adam)
-    (channel design) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "rename" "channel") (personActor ben)
-    (channel eng) := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "rename" "channel") (personActor ben)
-    (channel eng [("@workspace.rename_member", true)]) := by decide
--- Adam, an admin, is not in the private `c-plans`: he neither deletes nor renames it.
--- Olga, an owner who is in it, does both.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "channel")
-    (personActor adam) (.remove (channel plans)) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "rename" "channel") (personActor adam)
-    (channel plans) := by decide
-example : (policyOf (.person [olga])).AllowsOperation (ask "remove" "channel")
-    (personActor olga) (.remove (channel plans)) := by decide
-example : (policyOf (.person [olga])).AllowsEntity (ask "rename" "channel") (personActor olga)
-    (channel plans) := by decide
--- An admin of another organisation deletes or renames no channel of `acme`.
-example : ¬ (policyOf (.person [gus])).AllowsOperation (ask "remove" "channel" [] "w-globex")
-    (personActor gus) (.remove (channel deal (workspace := "w-globex"))) := by decide
-example : ¬ (policyOf (.person [gus])).AllowsOperation (ask "remove" "channel" [] "w-globex")
-    (personActor gus) (.remove (channel design (workspace := "w-globex"))) := by decide
-example : ¬ (policyOf (.person [gus])).AllowsEntity (ask "rename" "channel" [] "w-globex")
-    (personActor gus) (channel deal (workspace := "w-globex")) := by decide
--- Adam, an admin of `w-acme` and a member of `w-two`, renames no channel that lies only
--- in `w-two`, under either account.
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity (ask "rename" "channel")
-    (personActor adam) (channel cx) := by decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity
-    (ask "rename" "channel" [] "w-two") (personActor adam) (channel cx (workspace := "w-two")) := by
-  decide
--- Where `c-x` lay in `w-acme` too, his admin role would reach it.
-example : (policyOf (.person [adam, adamInTwo])).AllowsEntity (ask "rename" "channel")
-    (personActor adam) (channel { cx with workspaces := ["w-acme", "w-two"] }) := by decide
--- With the value left out, an admin's grant across the workspace gives nothing.
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "rename" "channel") (personActor adam)
-    (facts design.fields) := by decide
-
-/-! ### Rule 23: A Channel Manager archives and renames the channels assigned to them (Covered)
-
-Whatever the settings tick.
--/
-
-example : (policyOf (.person [mia])).AllowsEntity (ask "archive" "channel") (personActor mia)
-    (channel eng [("@workspace.archive_member", false)]) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "rename" "channel") (personActor mia)
-    (channel eng) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "rename" "channel") (personActor mia)
-    (channel plans) := by decide
-
-/-! ### Rule 24: Managers make a channel private if their role may create one (Covered)
-
-Who else converts a public channel to private is a setting of role types, by
-default owners and admins. The manager's grant is put with the role's by
-`Permission.both`.
--/
-
-example : (policyOf (.person [mia])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor mia) (channel eng) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor mia) (channel eng [("@workspace.create_private_member", false)]) := by decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor adam) (channel design) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor ben) (channel eng) := by decide
-
-/-! ### Rule 25: Who converts a private channel to public is a setting of role types (Derived value)
-
-By default Workspace Owners, in the channels they are in, and Org Owners
-and Org Admins, across their organisation. The box read is that of the
-workspace the message names. For the organisation's roles the grant asks
-that the channel lies in that workspace (`%in_workspace`), and the account
-acted under is of that workspace, so the sender does not choose whose
-setting applies.
--/
+/-! ### Rules 25–27: Converting to public, the general channel, and assigning managers -/
 
 /-- `oscar`, an Org Owner, with an account in `w-two` as well. -/
 def oscarOfTwo : Account := { oscar with workspace := "w-two" }
@@ -2517,97 +2169,52 @@ def privateOfTwo : Channel := { plans with id := "c-p2", workspaces := ["w-two"]
 /-- `adam` in the private channel. -/
 def adamInPlans : Account := { adam with channels := ["c-plans"] }
 
-example : (policyOf (.person [olga])).AllowsEntity (ask "convertToPublic" "channel")
-    (personActor olga) (channel plans) := by decide
-example : ¬ (policyOf (.person [adamInPlans])).AllowsEntity (ask "convertToPublic" "channel")
-    (personActor adam) (channel plans) := by decide
-example : (policyOf (.person [oscar])).AllowsEntity (ask "convertToPublic" "channel")
-    (personActor oscar) (channel plans) := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity (ask "convertToPublic" "channel")
-    (personActor oscar) (channel plans [("@workspace.convert_to_public_org_admin", false)]) := by
-  decide
--- Under `w-two`, whose box of the organisation's roles is not ticked: refused.
-example : ¬ (policyOf (.person [oscar, oscarOfTwo])).AllowsEntity
-    (ask "convertToPublic" "channel" [] "w-two") (personActor oscar)
-    (channel privateOfTwo [("@workspace.convert_to_public_org_admin", false)] "w-two") := by
-  decide
--- Naming `w-acme`, whose box is ticked, for the channel of `w-two`: refused, with an
--- account in `w-two` or without one.
-example : ¬ (policyOf (.person [oscar, oscarOfTwo])).AllowsEntity
-    (ask "convertToPublic" "channel") (personActor oscar) (channel privateOfTwo) := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity
-    (ask "convertToPublic" "channel") (personActor oscar) (channel privateOfTwo) := by decide
--- Under `w-two` with its box ticked, and an account there: allowed.
-example : (policyOf (.person [oscar, oscarOfTwo])).AllowsEntity
-    (ask "convertToPublic" "channel" [] "w-two") (personActor oscar)
-    (channel privateOfTwo [("@workspace.convert_to_public_org_admin", true)] "w-two") := by
-  decide
+example :
+    mayP olga (ask "convertToPublic" "channel") (channel plans) ∧
+    ¬ mayP adamInPlans (ask "convertToPublic" "channel") (channel plans) ∧
+    mayP oscar (ask "convertToPublic" "channel") (channel plans) ∧
+    ¬ mayP oscar (ask "convertToPublic" "channel")
+      (channel plans [("@workspace.convert_to_public_org_admin", false)]) ∧
+    ¬ may (.person [oscar, oscarOfTwo]) (ask "convertToPublic" "channel" [] "w-two")
+      (personActor oscar)
+      (channel privateOfTwo [("@workspace.convert_to_public_org_admin", false)] "w-two") ∧
+    ¬ may (.person [oscar, oscarOfTwo]) (ask "convertToPublic" "channel") (personActor oscar)
+      (channel privateOfTwo) ∧
+    ¬ mayP oscar (ask "convertToPublic" "channel") (channel privateOfTwo) ∧
+    may (.person [oscar, oscarOfTwo]) (ask "convertToPublic" "channel" [] "w-two")
+      (personActor oscar)
+      (channel privateOfTwo [("@workspace.convert_to_public_org_admin", true)] "w-two") := by
+  decide +kernel
 
-/-! ### Rule 26: The general channel is kept whole, whoever asks (Covered)
+example :
+    mayPOp paula (ask "remove" "channel") (.remove (channel eng)) ∧
+    ¬ mayPOp paula (ask "remove" "channel") (.remove (channel general)) ∧
+    mayP ben (ask "leave" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "leave" "channel") (channel general) ∧
+    ¬ mayPOp adam (ask "remove" "membership") (.remove (membership general "member")) ∧
+    ¬ mayP ben (ask "connectInvite" "channel") (channel general) ∧
+    ¬ mayP paula (ask "archive" "channel")
+      (facts (general.fields.erase ("@general", true) ++ general.derived "w-acme")) ∧
+    ¬ mayP ben (ask "leave" "channel")
+      (facts (general.fields.erase ("@general", true) ++ general.derived "w-acme")) ∧
+    ¬ mayPOp adam (ask "remove" "membership")
+      (.remove (facts (([("@channel", "c-general")] : List (Key × Value)) ++
+        general.record.erase ("@channel.general", true) ++
+        ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
+          List (Key × Value)) ++ general.derived "w-acme"))) := by decide +kernel
 
-It is not archived, deleted, made private or left, no one is removed from it,
-and no external people are invited to it. An exclusion around the whole
-policy. `general_never_archived` proves the first for every holder.
--/
+example :
+    mayP adam (ask "assignManager" "channel") (channel eng) ∧
+    ¬ mayP adam (ask "assignManager" "channel") (channel plans) ∧
+    mayP mia (ask "assignManager" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "assignManager" "channel") (channel eng) ∧
+    ¬ mayP { ben with managed := ["c-board"] } (ask "assignManager" "channel") (channel board) ∧
+    mayP { ben with managed := ["c-board"] } (ask "rename" "channel") (channel board) ∧
+    mayP { oscar with channels := ["c-eng"] } (ask "assignManager" "channel") (channel eng) ∧
+    mayP { oona with channels := ["c-eng"] } (ask "assignManager" "channel") (channel eng) ∧
+    ¬ mayP oscar (ask "assignManager" "channel") (channel eng) := by decide +kernel
 
-example : (policyOf (.person [paula])).AllowsOperation (ask "remove" "channel")
-    (personActor paula) (.remove (channel eng)) := by decide
-example : ¬ (policyOf (.person [paula])).AllowsOperation (ask "remove" "channel")
-    (personActor paula) (.remove (channel general)) := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "leave" "channel") (personActor ben)
-    (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "leave" "channel") (personActor ben)
-    (channel general) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "membership")
-    (personActor adam) (.remove (membership general "member")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor ben) (channel general) := by decide
--- Facts as the application must never pass them: the general channel without `@general`,
--- and a membership of it whose record `channel` is passed without `general`. Each field is
--- absent, not left out, so the exclusion does not apply. Every grant of these actions asks
--- that the field has a value, so each is refused.
-example : ¬ (policyOf (.person [paula])).AllowsEntity (ask "archive" "channel")
-    (personActor paula) (facts (general.fields.erase ("@general", true) ++
-      general.derived "w-acme")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "leave" "channel") (personActor ben)
-    (facts (general.fields.erase ("@general", true) ++ general.derived "w-acme")) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "membership")
-    (personActor adam)
-    (.remove (facts (([("@channel", "c-general")] : List (Key × Value)) ++
-      general.record.erase ("@channel.general", true) ++
-      ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
-        List (Key × Value)) ++ general.derived "w-acme"))) := by decide
-
-/-! ### Rule 27: Owners, admins and managers assign managers in their channels (Covered) -/
-
-example : (policyOf (.person [adam])).AllowsEntity (ask "assignManager" "channel")
-    (personActor adam) (channel eng) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "assignManager" "channel")
-    (personActor adam) (channel plans) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "assignManager" "channel")
-    (personActor mia) (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "assignManager" "channel")
-    (personActor ben) (channel eng) := by decide
--- A Channel Manager of `c-board` who is not in it assigns no manager there, and still
--- renames it.
-example : ¬ (policyOf (.person [{ ben with managed := ["c-board"] }])).AllowsEntity
-    (ask "assignManager" "channel") (personActor ben) (channel board) := by decide
-example : (policyOf (.person [{ ben with managed := ["c-board"] }])).AllowsEntity
-    (ask "rename" "channel") (personActor ben) (channel board) := by decide
--- An Org Owner or Org Admin assigns managers in a channel they are in, and in no other.
-example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).AllowsEntity
-    (ask "assignManager" "channel") (personActor oscar) (channel eng) := by decide
-example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).AllowsEntity
-    (ask "assignManager" "channel") (personActor oona) (channel eng) := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity
-    (ask "assignManager" "channel") (personActor oscar) (channel eng) := by decide
-
-/-! ### Rule 28: A member of a channel posts in it, under the channel's posting permission (Covered)
-
-The permission is `everyone`, `admins` (owners and admins), or `listed`
-(the people named, each a posting grant of the person, which holds only in a
-channel they are in). A message is posted in the person's own name.
--/
+/-! ### Rules 28–30: Posting permissions and archived channels (Covered) -/
 
 /-- `ben` in the channels where posting is limited. -/
 def benInNotices : Account := { ben with channels := ["c-notices", "c-news"] }
@@ -2621,293 +2228,117 @@ def miaInNews : Account := { mia with channels := ["c-news"] }
 /-- `mia`, listed in a private channel she is not in. -/
 def miaListedSecret : Account := { mia with posting := ["c-snews"] }
 
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
-    (.create (message eng "ben")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message")
-    (personActor ben) (.create (message eng "mia")) := by decide
-example : ¬ (policyOf (.person [benInNotices])).AllowsOperation (ask "create" "message")
-    (personActor ben) (.create (message notices "ben")) := by decide
-example : (policyOf (.person [adamInNotices])).AllowsOperation (ask "create" "message")
-    (personActor adam) (.create (message notices "adam")) := by decide
-example : (policyOf (.person [miaInNews])).AllowsOperation (ask "create" "message")
-    (personActor mia) (.create (message news "mia")) := by decide
-example : ¬ (policyOf (.person [benInNotices])).AllowsOperation (ask "create" "message")
-    (personActor ben) (.create (message news "ben")) := by decide
--- Listed, but not in the channel.
-example : ¬ (policyOf (.person [mia])).AllowsOperation (ask "create" "message")
-    (personActor mia) (.create (message news "mia")) := by decide
-example : ¬ (policyOf (.person [miaListedSecret])).AllowsOperation (ask "create" "message")
-    (personActor mia) (.create (message secretNews "mia")) := by decide
-
-/-! ### Rule 29: Who sets a channel's posting permission (Covered)
-
-A setting of role types, by default owners, admins and members, in a
-channel they are in, and the channel's managers. In a Slack Connect channel
-only people of the organisation that owns it.
--/
-
-example : (policyOf (.person [ben])).AllowsEntity (ask "setPosting" "channel")
-    (personActor ben) (channel eng) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "setPosting" "channel")
-    (personActor ben) (channel eng [("@workspace.set_posting_member", false)]) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "setPosting" "channel")
-    (personActor mia) (channel eng [("@workspace.set_posting_member", false)]) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "setPosting" "channel")
-    (personActor mia) (channel deal) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsEntity (ask "setPosting" "channel" [] "w-globex")
-    (personActor xena) (channel deal (workspace := "w-globex")) := by decide
-
-/-! ### Rule 30: An archived channel is closed to new activity (Covered)
-
-No one posts in it, edits or deletes its messages, mentions, adds, removes,
-joins or leaves, renames, converts, sets its posting permission, restricts,
-invites, or adds or removes an app, whoever asks. An exclusion around the
-whole policy. It is still read, unarchived by those who may (rule 20), and
-deleted by those who may (rule 22). `archived_never_posted` proves the
-first for every holder.
--/
-
 /-- `paula` in the archived channel. -/
 def paulaInOld : Account := { paula with channels := ["c-old", "c-eng"] }
 
 /-- `adam` in the archived channel. -/
 def adamInOld : Account := { adam with channels := ["c-old"] }
 
-example : (policyOf (.person [paulaInOld])).AllowsOperation (ask "create" "message")
-    (personActor paula) (.create (message eng "paula")) := by decide
-example : ¬ (policyOf (.person [paulaInOld])).AllowsOperation (ask "create" "message")
-    (personActor paula) (.create (message old "paula")) := by decide
-example : (policyOf (.person [paulaInOld])).AllowsEntity (ask "load" "message")
-    (personActor paula) (message old "ben") := by decide
-example : ¬ (policyOf (.person [benInOld])).AllowsOperation (ask "create" "membership")
-    (personActor ben) (.create (membership old "member")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "join" "channel") (personActor ben)
-    (channel old) := by decide
-example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "setPosting" "channel")
-    (personActor ben) (channel old) := by decide
-example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor ben) (channel old) := by decide
-example : ¬ (policyOf (.person [adamInOld])).AllowsEntity (ask "rename" "channel")
-    (personActor adam) (channel old) := by decide
-example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "addApp" "channel" [("app", "a1")])
-    (personActor ben) (channel old [("@app.where", "all")]) := by decide
-example : (policyOf (.person [adamInOld])).AllowsOperation (ask "remove" "channel")
-    (personActor adam) (.remove (channel old)) := by decide
--- Facts as the application must never pass them: the archived channel without
--- `@archived`, and a post in it whose record `channel` is passed without `archived`. Each
--- field is absent, not left out, so the exclusion does not apply. Every grant of these
--- actions asks that the field has a value, so each is refused.
-example : ¬ (policyOf (.person [benInOld])).AllowsEntity (ask "setPosting" "channel")
-    (personActor ben) (facts (old.fields.erase ("@archived", true) ++ old.derived "w-acme")) := by
-  decide
-example : ¬ (policyOf (.person [paulaInOld])).AllowsOperation (ask "create" "message")
-    (personActor paula)
-    (.create (facts (([("@author", "paula"), ("@author_kind", "person"), ("@channel", "c-old")] :
-      List (Key × Value)) ++ old.record.erase ("@channel.archived", true) ++
-      old.derived "w-acme"))) := by decide
-example : leftOut (gather (ask "create" "message") (personActor paula)
-    (facts (([("@author", "paula"), ("@author_kind", "person"), ("@channel", "c-old")] :
-      List (Key × Value)) ++ old.record.erase ("@channel.archived", true) ++
-      old.derived "w-acme"))) "@channel.archived" = false := by decide
--- No plain update of a channel is granted: archiving, renaming, converting and the
--- posting permission are each made by their own message.
-example : ¬ (policyOf (.person [paula])).AllowsOperation (ask "update" "channel")
-    (personActor paula) (.update (channel eng) (channel eng [("@archived", true)])) := by decide
+example :
+    mayPOp ben (ask "create" "message") (.create (message eng "ben")) ∧
+    ¬ mayPOp ben (ask "create" "message") (.create (message eng "mia")) ∧
+    ¬ mayPOp benInNotices (ask "create" "message") (.create (message notices "ben")) ∧
+    mayPOp adamInNotices (ask "create" "message") (.create (message notices "adam")) ∧
+    mayPOp miaInNews (ask "create" "message") (.create (message news "mia")) ∧
+    ¬ mayPOp benInNotices (ask "create" "message") (.create (message news "ben")) ∧
+    ¬ mayPOp mia (ask "create" "message") (.create (message news "mia")) ∧
+    ¬ mayPOp miaListedSecret (ask "create" "message") (.create (message secretNews "mia")) ∧
+    mayP ben (ask "setPosting" "channel") (channel eng) ∧
+    ¬ mayP ben (ask "setPosting" "channel")
+      (channel eng [("@workspace.set_posting_member", false)]) ∧
+    mayP mia (ask "setPosting" "channel")
+      (channel eng [("@workspace.set_posting_member", false)]) ∧
+    mayP mia (ask "setPosting" "channel") (channel deal) ∧
+    ¬ mayP xena (ask "setPosting" "channel" [] "w-globex")
+      (channel deal (workspace := "w-globex")) := by decide +kernel
 
-/-! ### Rule 31: `@channel` and `@here` follow a setting of role types (Derived value)
+example :
+    mayPOp paulaInOld (ask "create" "message") (.create (message eng "paula")) ∧
+    ¬ mayPOp paulaInOld (ask "create" "message") (.create (message old "paula")) ∧
+    mayP paulaInOld (ask "load" "message") (message old "ben") ∧
+    ¬ mayPOp benInOld (ask "create" "membership") (.create (membership old "member")) ∧
+    ¬ mayP ben (ask "join" "channel") (channel old) ∧
+    ¬ mayP benInOld (ask "setPosting" "channel") (channel old) ∧
+    ¬ mayP benInOld (ask "connectInvite" "channel") (channel old) ∧
+    ¬ mayP adamInOld (ask "rename" "channel") (channel old) ∧
+    ¬ mayP benInOld (ask "addApp" "channel" [("app", "a1")])
+      (channel old [("@app.where", "all")]) ∧
+    mayPOp adamInOld (ask "remove" "channel") (.remove (channel old)) ∧
+    ¬ mayP benInOld (ask "setPosting" "channel")
+      (facts (old.fields.erase ("@archived", true) ++ old.derived "w-acme")) ∧
+    ¬ mayPOp paulaInOld (ask "create" "message")
+      (.create (facts (([("@author", "paula"), ("@author_kind", "person"),
+        ("@channel", "c-old")] : List (Key × Value)) ++
+        old.record.erase ("@channel.archived", true) ++ old.derived "w-acme"))) ∧
+    leftOut (gather (ask "create" "message") (personActor paula)
+      (facts (([("@author", "paula"), ("@author_kind", "person"), ("@channel", "c-old")] :
+        List (Key × Value)) ++ old.record.erase ("@channel.archived", true) ++
+        old.derived "w-acme"))) "@channel.archived" = false ∧
+    ¬ mayPOp paula (ask "update" "channel")
+      (.update (channel eng) (channel eng [("@archived", true)])) := by decide +kernel
 
-By default owners, admins and members, and not guests. A bot or a token with
-`chat:write` uses them where it may post. The role is the one the person
-holds in the channel's workspace, or in their own for a Slack Connect
-channel they are in. "The channel's workspace" is a list the channel holds,
-met by `%in_workspace`. A message with a mention is two checks, the post and
-the mention: the mention check alone does not ask that the person is in the
-channel.
--/
+/-! ### Rules 31–34: Channel mentions (`@channel`, `@here`, `@everyone`) -/
 
 /-- The message of `@channel` or `@here`, under the workspace named. -/
 def mentioning (workspace : Value := "w-acme") : Query :=
   ask "mention" "message" [("mention", "channel")] workspace
 
-example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben" (changes := [("@workspace.mention_channel_member", false)])) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity mentioning (personActor gina)
-    (message eng "gina") := by decide
-example : (policyOf (.person [gina])).AllowsEntity mentioning (personActor gina)
-    (message eng "gina" (changes := [("@workspace.mention_channel_multi_guest", true)])) := by
-  decide
-example : (policyOf (.bot herald)).AllowsEntity mentioning noActor (message design "herald") := by
-  decide
-example : (policyOf (.bot helper)).AllowsEntity mentioning noActor (message eng "helper") := by
-  decide
-example : ¬ (policyOf (.bot helper)).AllowsEntity mentioning noActor
-    (message design "helper") := by decide
-example : (policyOf (.userToken ben [.chatWrite])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben") := by decide
-example : ¬ (policyOf (.userToken ben [.channelsHistory])).AllowsEntity mentioning
-    (personActor ben) (message eng "ben") := by decide
--- The two checks: the mention alone passes in a channel ben is not in; the post does not.
-example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message plans "ben") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message")
-    (personActor ben) (.create (message plans "ben")) := by decide
--- Ben's role holds in no channel that lies outside his workspace and that he is not in.
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message cx "ben") := by decide
--- With `%in_workspace` left out, his role holds only in the channels he is in.
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-design")] :
-      List (Key × Value)) ++
-      design.record ++ ([("%large_channel", false)] : List (Key × Value)))) := by decide
-
-/-! ### Rule 32: A channel's posting permission may turn its mentions off (Covered)
-
-`@channel` and `@here` in any channel, `@everyone` in the general channel.
--/
-
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message engQuiet "ben") := by decide
-example : ¬ (policyOf (.bot helper)).AllowsEntity mentioning noActor
-    (message engQuiet "helper") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity
-    (ask "mention" "message" [("mention", "everyone")]) (personActor ben)
-    (message generalQuiet "ben") := by decide
-example : (policyOf (.person [ben])).AllowsEntity
-    (ask "mention" "message" [("mention", "everyone")]) (personActor ben)
-    (message general "ben") := by decide
-
-/-! ### Rule 33: In channels of 10,000 or more only admins use `@channel` (Derived value)
-
-In an Enterprise organisation, in a channel of 10,000 members or more, only
-owners and admins use `@channel` and `@here`, each where their role holds
-(rule 31). The application counts the channel's members and passes
-`%large_channel`: a count against a threshold, and no policy puts two
-numbers in order (`Policy.no_policy_orders_two_numbers`).
--/
-
-example : (policyOf (.person [adam])).AllowsEntity mentioning (personActor adam)
-    (message engLarge "adam") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message engLarge "ben") := by decide
--- Where the workspace is not part of an Enterprise organisation, a member uses it in a
--- large channel too.
-example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message engLarge "ben" (changes := [("@workspace.enterprise", false)])) := by decide
--- A role holds in its own workspace. Adam is an admin in `w-acme` and a member in `w-two`:
--- in a large channel of `w-two` he may post, and may not use `@channel`, under either
--- account.
-example : (policyOf (.person [adam, adamInTwo])).AllowsOperation (ask "create" "message" [] "w-two")
-    (personActor adam) (.create (message cxLarge "adam" (workspace := "w-two"))) := by decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity (mentioning "w-two")
-    (personActor adam) (message cxLarge "adam" (workspace := "w-two")) := by decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsEntity mentioning
-    (personActor adam) (message cxLarge "adam") := by decide
-example : (policyOf (.person [adam, adamInTwo])).AllowsEntity mentioning
-    (personActor adam) (message engLarge "adam") := by decide
--- With the count left out, a member's grant in an Enterprise organisation gives nothing.
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
-      List (Key × Value)) ++
-      eng.record ++ ([("%in_workspace", true)] : List (Key × Value)))) := by decide
-
-/-! ### Rule 34: `@everyone` is only for the general channel, by a setting (Covered)
-
-The setting ticks role types; by default owners, admins and members. The
-grant holds where the person's role holds (`messageReach`): in a channel
-they are in, or one that lies in the workspace named. In the general
-channel, which they are in, the first decides.
--/
-
 /-- The message of `@everyone`. -/
 def everyoneMention : Query := ask "mention" "message" [("mention", "everyone")]
 
-example : (policyOf (.person [ben])).AllowsEntity everyoneMention (personActor ben)
-    (message general "ben") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity everyoneMention (personActor ben)
-    (message eng "ben") := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity everyoneMention (personActor gina)
-    (message general "gina") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity everyoneMention (personActor ben)
-    (message general "ben" (changes := [("@workspace.mention_everyone_member", false)])) := by
-  decide
+example :
+    mayP ben mentioning (message eng "ben") ∧
+    ¬ mayP ben mentioning
+      (message eng "ben" (changes := [("@workspace.mention_channel_member", false)])) ∧
+    ¬ mayP gina mentioning (message eng "gina") ∧
+    mayP gina mentioning
+      (message eng "gina" (changes := [("@workspace.mention_channel_multi_guest", true)])) ∧
+    may (.bot herald) mentioning noActor (message design "herald") ∧
+    may (.bot helper) mentioning noActor (message eng "helper") ∧
+    ¬ may (.bot helper) mentioning noActor (message design "helper") ∧
+    may (.userToken ben [.chatWrite]) mentioning (personActor ben) (message eng "ben") ∧
+    ¬ may (.userToken ben [.channelsHistory]) mentioning (personActor ben) (message eng "ben") ∧
+    mayP ben mentioning (message plans "ben") ∧
+    ¬ mayPOp ben (ask "create" "message") (.create (message plans "ben")) ∧
+    ¬ mayP ben mentioning (message cx "ben") ∧
+    ¬ mayP ben mentioning
+      (facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-design")] :
+        List (Key × Value)) ++
+        design.record ++ ([("%large_channel", false)] : List (Key × Value)))) := by decide +kernel
 
-/-! ### Rule 35: A person edits their own message within the window a setting sets (Derived value)
+example :
+    ¬ mayP ben mentioning (message engQuiet "ben") ∧
+    ¬ may (.bot helper) mentioning noActor (message engQuiet "helper") ∧
+    ¬ mayP ben everyoneMention (message generalQuiet "ben") ∧
+    mayP ben everyoneMention (message general "ben") ∧
+    mayP adam mentioning (message engLarge "adam") ∧
+    ¬ mayP ben mentioning (message engLarge "ben") ∧
+    mayP ben mentioning (message engLarge "ben" (changes := [("@workspace.enterprise", false)])) ∧
+    mayOp (.person [adam, adamInTwo]) (ask "create" "message" [] "w-two") (personActor adam)
+      (.create (message cxLarge "adam" (workspace := "w-two"))) ∧
+    ¬ may (.person [adam, adamInTwo]) (mentioning "w-two") (personActor adam)
+      (message cxLarge "adam" (workspace := "w-two")) ∧
+    ¬ may (.person [adam, adamInTwo]) mentioning (personActor adam) (message cxLarge "adam") ∧
+    may (.person [adam, adamInTwo]) mentioning (personActor adam) (message engLarge "adam") := by
+  decide +kernel
 
-The setting is any time, never, or up to a time. The application works out
-`%edit_window_open` from the setting, the time the message was sent, and the
-clock (`no_policy_sees_deadline`). Which fields an edit changes is not
-checked: the update is two checks (`Policy.AllowsOperation.update_mix`).
--/
+example :
+    ¬ mayP ben mentioning
+      (facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
+        List (Key × Value)) ++
+        eng.record ++ ([("%in_workspace", true)] : List (Key × Value)))) ∧
+    ¬ mayP ben everyoneMention (message eng "ben") ∧
+    ¬ mayP gina everyoneMention (message general "gina") ∧
+    ¬ mayP ben everyoneMention
+      (message general "ben" (changes := [("@workspace.mention_everyone_member", false)])) := by
+  decide +kernel
+
+/-! ### Rules 35–38: Editing and deleting messages -/
 
 /-- A message of `ben`'s in a channel, with whether its edit window is open. -/
 def benEdit (c : Channel) (author : Value := "ben") (open_ : Bool := true)
     (workspace : Value := "w-acme") : Query :=
   message c author (changes := [("%edit_window_open", .boolean open_)]) (workspace := workspace)
-
-example : (policyOf (.person [ben])).AllowsOperation (ask "update" "message") (personActor ben)
-    (.update (benEdit eng) (benEdit eng)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "message")
-    (personActor ben) (.update (benEdit eng (open_ := false)) (benEdit eng (open_ := false))) := by
-  decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "message")
-    (personActor ben) (.update (benEdit eng "mia") (benEdit eng "mia")) := by decide
--- With the value left out, the grant gives nothing.
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "message")
-    (personActor ben) (.update (message eng "ben") (message eng "ben")) := by decide
--- The grant asks for `@author_kind: person` on both sides: an edit that marks the message
--- a bot's, which rule 38 lets any member delete, is refused.
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "message")
-    (personActor ben)
-    (.update (benEdit eng) (message eng "ben" "bot" [("%edit_window_open", true)])) := by
-  decide
--- The failing: an edit that moves ben's message into a private channel he is not in passes.
-example : (policyOf (.person [ben])).AllowsOperation (ask "update" "message") (personActor ben)
-    (.update (benEdit eng) (benEdit plans)) := by decide
--- Ben holds no account in `w-two`, and edits no message there, even one that names him.
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "message" [] "w-two")
-    (personActor ben) (.update (benEdit cx (workspace := "w-two"))
-      (benEdit cx (workspace := "w-two"))) := by decide
-
-/-! ### Rule 36: A person deletes their own message by a setting (Derived value)
-
-The role is the one the person holds in the channel's workspace, met by
-`%in_workspace`, or in their own for a Slack Connect channel they are in.
--/
-
-example : (policyOf (.person [gina])).AllowsOperation (ask "remove" "message")
-    (personActor gina) (.remove (message eng "gina")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "remove" "message")
-    (personActor gina)
-    (.remove (message eng "gina" (changes := [("@workspace.delete_own_multi_guest", false)]))) := by
-  decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "remove" "message")
-    (personActor gina) (.remove (message eng "ben")) := by decide
--- A role holds in its own workspace. With the members' box unticked, Adam, an admin in
--- `w-acme` and a member in `w-two`, deletes his own message in `c-eng` and not in `c-x`.
-example : (policyOf (.person [adam, adamInTwo])).AllowsOperation (ask "remove" "message")
-    (personActor adam)
-    (.remove (message eng "adam" (changes := [("@workspace.delete_own_member", false)]))) := by
-  decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsOperation
-    (ask "remove" "message" [] "w-two") (personActor adam)
-    (.remove (message cx "adam" (changes := [("@workspace.delete_own_member", false)])
-      (workspace := "w-two"))) := by decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsOperation (ask "remove" "message")
-    (personActor adam)
-    (.remove (message cx "adam" (changes := [("@workspace.delete_own_member", false)]))) := by
-  decide
--- Xena, of another organisation, deletes her own message in the shared channel she is in.
-example : (policyOf (.person [xena])).AllowsOperation (ask "remove" "message" [] "w-globex")
-    (personActor xena) (.remove (message deal "xena" (workspace := "w-globex"))) := by decide
-
-/-! ### Rule 37: Owners and admins delete others' messages, but not in a DM (Covered)
-
-They do so in public and private channels and group direct messages they
-are in, of their own organisation, and only in a workspace where they hold
-that role: a person holds one account record for each workspace.
--/
 
 /-- `adam` in a direct message. -/
 def adamInDm : Account := { adam with channels := ["c-eng", "g-mbg", "d-mb"] }
@@ -2915,131 +2346,54 @@ def adamInDm : Account := { adam with channels := ["c-eng", "g-mbg", "d-mb"] }
 /-- `adam`, admin of `w-acme`, as if one record held his channel in `w-two`. -/
 def adamOneRecord : Account := { adam with channels := ["c-eng", "c-x"] }
 
-example : (policyOf (.person [adam])).AllowsOperation (ask "remove" "message")
-    (personActor adam) (.remove (message groupDm "ben")) := by decide
-example : ¬ (policyOf (.person [adamInDm])).AllowsOperation (ask "remove" "message")
-    (personActor adam) (.remove (message dmMiaBen "ben")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "remove" "message")
-    (personActor ben) (.remove (message groupDm "mia")) := by decide
-example : ¬ (policyOf (.person [gus])).AllowsOperation (ask "remove" "message" [] "w-globex")
-    (personActor gus) (.remove (message deal "mia" (workspace := "w-globex"))) := by decide
--- One record for both workspaces would carry the admin role into `w-two`.
-example : (policyOf (.person [adamOneRecord])).AllowsOperation (ask "remove" "message")
-    (personActor adam) (.remove (message cx "ben")) := by decide
--- One record for each workspace does not, under either.
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsOperation (ask "remove" "message")
-    (personActor adam) (.remove (message cx "ben")) := by decide
-example : ¬ (policyOf (.person [adam, adamInTwo])).AllowsOperation
-    (ask "remove" "message" [] "w-two") (personActor adam)
-    (.remove (message cx "ben" (workspace := "w-two"))) := by decide
-example : (policyOf (.person [adam, adamInTwo])).AllowsOperation (ask "remove" "message")
-    (personActor adam) (.remove (message groupDm "ben")) := by decide
+example :
+    mayPOp ben (ask "update" "message") (.update (benEdit eng) (benEdit eng)) ∧
+    ¬ mayPOp ben (ask "update" "message")
+      (.update (benEdit eng (open_ := false)) (benEdit eng (open_ := false))) ∧
+    ¬ mayPOp ben (ask "update" "message") (.update (benEdit eng "mia") (benEdit eng "mia")) ∧
+    ¬ mayPOp ben (ask "update" "message") (.update (message eng "ben") (message eng "ben")) ∧
+    ¬ mayPOp ben (ask "update" "message")
+      (.update (benEdit eng) (message eng "ben" "bot" [("%edit_window_open", true)])) ∧
+    mayPOp ben (ask "update" "message") (.update (benEdit eng) (benEdit plans)) ∧
+    ¬ mayPOp ben (ask "update" "message" [] "w-two")
+      (.update (benEdit cx (workspace := "w-two")) (benEdit cx (workspace := "w-two"))) ∧
+    mayPOp gina (ask "remove" "message") (.remove (message eng "gina")) ∧
+    ¬ mayPOp gina (ask "remove" "message")
+      (.remove (message eng "gina" (changes := [("@workspace.delete_own_multi_guest", false)]))) ∧
+    ¬ mayPOp gina (ask "remove" "message") (.remove (message eng "ben")) := by decide +kernel
 
-/-! ### Rule 38: Members delete bot messages in the channels they are in; guests do not (Covered) -/
+example :
+    mayOp (.person [adam, adamInTwo]) (ask "remove" "message") (personActor adam)
+      (.remove (message eng "adam" (changes := [("@workspace.delete_own_member", false)]))) ∧
+    ¬ mayOp (.person [adam, adamInTwo]) (ask "remove" "message" [] "w-two") (personActor adam)
+      (.remove (message cx "adam" (changes := [("@workspace.delete_own_member", false)])
+        (workspace := "w-two"))) ∧
+    ¬ mayOp (.person [adam, adamInTwo]) (ask "remove" "message") (personActor adam)
+      (.remove (message cx "adam" (changes := [("@workspace.delete_own_member", false)]))) ∧
+    mayPOp xena (ask "remove" "message" [] "w-globex")
+      (.remove (message deal "xena" (workspace := "w-globex"))) ∧
+    mayPOp adam (ask "remove" "message") (.remove (message groupDm "ben")) ∧
+    ¬ mayPOp adamInDm (ask "remove" "message") (.remove (message dmMiaBen "ben")) ∧
+    ¬ mayPOp ben (ask "remove" "message") (.remove (message groupDm "mia")) ∧
+    ¬ mayPOp gus (ask "remove" "message" [] "w-globex")
+      (.remove (message deal "mia" (workspace := "w-globex"))) ∧
+    mayPOp adamOneRecord (ask "remove" "message") (.remove (message cx "ben")) ∧
+    ¬ mayOp (.person [adam, adamInTwo]) (ask "remove" "message") (personActor adam)
+      (.remove (message cx "ben")) ∧
+    ¬ mayOp (.person [adam, adamInTwo]) (ask "remove" "message" [] "w-two") (personActor adam)
+      (.remove (message cx "ben" (workspace := "w-two"))) ∧
+    mayOp (.person [adam, adamInTwo]) (ask "remove" "message") (personActor adam)
+      (.remove (message groupDm "ben")) := by decide +kernel
 
-example : (policyOf (.person [ben])).AllowsOperation (ask "remove" "message")
-    (personActor ben) (.remove (message eng "helper" "bot")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "remove" "message")
-    (personActor ben) (.remove (message eng "mia")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "remove" "message")
-    (personActor gina) (.remove (message eng "helper" "bot")) := by decide
+example :
+    mayPOp ben (ask "remove" "message") (.remove (message eng "helper" "bot")) ∧
+    ¬ mayPOp ben (ask "remove" "message") (.remove (message eng "mia")) ∧
+    ¬ mayPOp gina (ask "remove" "message") (.remove (message eng "helper" "bot")) := by decide +kernel
 
-/-! ### Rule 39: A guest starts a DM only with someone who shares a channel (Derived value)
-
-The channels of the person written to are a list. The message names the
-channel the two share (`shared_channel`), and the application derives
-whether the person written to is in it (`%peer_in_channel`). Each
-membership of the guest gives a pattern that names its channel in the
-message.
--/
-
-example : (policyOf (.person [gina])).AllowsOperation (writing "c-eng") (personActor gina)
-    (.create (dmWith "dm" ben "c-eng")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (writing "c-eng") (personActor gina)
-    (.create (dmWith "dm" paula "c-eng")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (writing none) (personActor gina)
-    (.create (dmWith "dm" ben)) := by decide
-example : ¬ (policyOf (.person [sam])).AllowsOperation (writing "c-eng") (personActor sam)
-    (.create (dmWith "dm" olga "c-eng")) := by decide
-example : (policyOf (.person [sam])).AllowsOperation (writing "c-eng") (personActor sam)
-    (.create (dmWith "dm" ben "c-eng")) := by decide
--- Naming a channel the guest is not in gives nothing, whoever is in it.
-example : ¬ (policyOf (.person [gina])).AllowsOperation (writing "c-general")
-    (personActor gina) (.create (dmWith "dm" ben "c-general")) := by decide
--- With the value left out, the grant gives nothing.
-example : ¬ (policyOf (.person [gina])).AllowsOperation (writing "c-eng") (personActor gina)
-    (.create (dmWith "dm" ben)) := by decide
-
-/-! ### Rule 40: A member writes to a guest only in a shared workspace (Derived value)
-
-A member starts a direct or group direct message with anyone of their
-organisation, a guest included, even with no channel in common. In an
-Enterprise organisation, with a guest only if they share a workspace: the
-guest's workspaces are a list, and the application derives whether the guest
-has an account in the workspace the message names (`%peer_in_workspace`).
-The group direct message is held to the same condition, one question for each
-person.
--/
-
-example : (policyOf (.person [ben])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" gina)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" gail)) := by decide
-example : (policyOf (.person [ben])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" gail (changes := [("@workspace.enterprise", false)]))) := by decide
-example : startsGroup ben [gina, olga] = true := by decide
-example : startsGroup ben [gail] = false := by decide
-
-/-! ### Rule 41: Who starts a group DM, and with whom (Derived value)
-
-Members start group DMs with anyone of their organisation (rule 40); a
-Multi-Channel Guest only with people who each share a channel with them,
-met by `%peer_in_channel` as in rule 39. A Single-Channel Guest starts none.
-Starting one is asked once for each other person, and once for the group
-(rule 43), and goes ahead only when every answer is yes.
--/
-
-example : startsGroup ben [paula, gina] = true := by decide
-example : startsGroup gina [ben, olga] = true := by decide
-example : startsGroup gina [ben, paula] = false := by decide
-example : startsGroup sam [ben] = false := by decide
-
-/-! ### Rule 42: A DM with another organisation needs a shared channel or an invitation (Covered)
-
-A person starts a direct message with someone of another organisation when
-the two organisations are in a Slack Connect channel together, followed by
-the stored connections of the person's organisation, or when one of the two
-accepted the other's invitation, a record the person holds. A group direct
-message with someone of another organisation needs the shared channel.
--/
+/-! ### Rules 39–43: Direct messages and group direct messages -/
 
 /-- `ben`, who accepted a direct message invitation from `zed`. -/
 def benWithZed : Account := { ben with contacts := ["zed"] }
-
-example : (policyOf (.person [ben])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" xena)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" zed)) := by decide
-example : (policyOf (.person [benWithZed])).AllowsOperation (writing none) (personActor ben)
-    (.create (dmWith "dm" zed)) := by decide
-example : startsGroup ben [zed] = false := by decide
-example : startsGroup benWithZed [zed] = false := by decide
-
-/-! ### Rule 43: In a group DM across organisations, all must share one channel (Derived value)
-
-Everyone in the conversation must be in at least one channel together. The
-people of the group are a list, and each one's channels a list. The message
-names the channel the group shares (`shared_channel`), and the application
-derives whether every other person is in it (`%all_in_channel`), or whether
-every other person is of the organisation (`%all_in_org`). The rule cannot
-be said over the list itself: a pattern asks only for the facts it names,
-and a further person is a further fact (`Permission.no_exception`).
-
-One question for each other person does not decide the rule: here three
-people of three organisations share a channel two by two, and then all
-three share one. Every such question gets the same answer in both worlds,
-and Slack's do not.
--/
 
 /-- `mia` in two channels, one shared with `globex`, one with `initech`. -/
 def miaPairs : Account := { mia with channels := ["c-ag", "c-ai"] }
@@ -3052,16 +2406,6 @@ def ivanPairs : Account := { ivan with channels := ["c-ai", "c-gi"] }
 
 /-- `ivan`, also in the channel of `acme` and `globex`. -/
 def ivanAll : Account := { ivan with channels := ["c-ag", "c-ai", "c-gi"] }
-
-example : startsGroup miaPairs [xenaPairs, ivanPairs] = false := by decide
-example : startsGroup miaPairs [xenaPairs, ivanAll] = true := by decide
-example : startsGroup ivanAll [miaPairs, xenaPairs] = true := by decide
-example : startsGroup ivanPairs [miaPairs, xenaPairs] = false := by decide
--- Within one organisation, no channel in common is needed.
-example : startsGroup mia [ben, olga, paula] = true := by decide
--- With the values left out, the grants on the group give nothing.
-example : ¬ (policyOf (.person [mia])).AllowsOperation (writing "c-general") (personActor mia)
-    (.create (facts ({ id := "g-new", visibility := "groupDm" } : Channel).fields)) := by decide
 
 /-- Every question one person can ask about another, one at a time. -/
 def answers : List Account → List Bool
@@ -3078,98 +2422,56 @@ def commonChannel : List Account → Bool
   | first :: rest => first.channels.any fun channel =>
     rest.all fun person => person.channels.contains channel
 
-example : answers [miaPairs, xenaPairs, ivanPairs] = answers [miaPairs, xenaPairs, ivanAll] ∧
+example :
+    mayPOp gina (writing "c-eng") (.create (dmWith "dm" ben "c-eng")) ∧
+    ¬ mayPOp gina (writing "c-eng") (.create (dmWith "dm" paula "c-eng")) ∧
+    ¬ mayPOp gina (writing none) (.create (dmWith "dm" ben)) ∧
+    ¬ mayPOp sam (writing "c-eng") (.create (dmWith "dm" olga "c-eng")) ∧
+    mayPOp sam (writing "c-eng") (.create (dmWith "dm" ben "c-eng")) ∧
+    ¬ mayPOp gina (writing "c-general") (.create (dmWith "dm" ben "c-general")) ∧
+    ¬ mayPOp gina (writing "c-eng") (.create (dmWith "dm" ben)) ∧
+    mayPOp ben (writing none) (.create (dmWith "dm" gina)) ∧
+    ¬ mayPOp ben (writing none) (.create (dmWith "dm" gail)) ∧
+    mayPOp ben (writing none)
+      (.create (dmWith "dm" gail (changes := [("@workspace.enterprise", false)]))) := by decide +kernel
+
+example :
+    startsGroup ben [gina, olga] = true ∧
+    startsGroup ben [gail] = false ∧
+    startsGroup ben [paula, gina] = true ∧
+    startsGroup gina [ben, olga] = true ∧
+    startsGroup gina [ben, paula] = false ∧
+    startsGroup sam [ben] = false ∧
+    mayPOp ben (writing none) (.create (dmWith "dm" xena)) ∧
+    ¬ mayPOp ben (writing none) (.create (dmWith "dm" zed)) ∧
+    mayPOp benWithZed (writing none) (.create (dmWith "dm" zed)) ∧
+    startsGroup ben [zed] = false ∧
+    startsGroup benWithZed [zed] = false := by decide +kernel
+
+example :
+    startsGroup miaPairs [xenaPairs, ivanPairs] = false ∧
+    startsGroup miaPairs [xenaPairs, ivanAll] = true ∧
+    startsGroup ivanAll [miaPairs, xenaPairs] = true ∧
+    startsGroup ivanPairs [miaPairs, xenaPairs] = false ∧
+    startsGroup mia [ben, olga, paula] = true ∧
+    ¬ mayPOp mia (writing "c-general")
+      (.create (facts ({ id := "g-new", visibility := "groupDm" } : Channel).fields)) ∧
+    answers [miaPairs, xenaPairs, ivanPairs] = answers [miaPairs, xenaPairs, ivanAll] ∧
     commonChannel [miaPairs, xenaPairs, ivanPairs] = false ∧
-    commonChannel [miaPairs, xenaPairs, ivanAll] = true := by decide
+    commonChannel [miaPairs, xenaPairs, ivanAll] = true := by decide +kernel
 
-/-! ### Rule 44: Only the owning organisation removes others from a channel (Covered)
-
-Those who manage Slack Connect for it do so (rule 45).
--/
+/-! ### Rules 44–50: Slack Connect channels, invitations, and shared-channel apps (Covered) -/
 
 /-- The connection of an organisation to `c-deal`, under the settings given. -/
 def connection (organisation : Value) (changes : List (Key × Value) := []) : Query :=
   facts [("@channel", "c-deal"), ("@owner_org", "acme"), ("@connected_org", organisation)]
     changes
 
-example : (policyOf (.person [oona])).AllowsOperation (ask "remove" "connection")
-    (personActor oona) (.remove (connection "globex")) := by decide
-example : (policyOf (.person [adam])).AllowsOperation (ask "remove" "connection")
-    (personActor adam) (.remove (connection "globex" standalone)) := by decide
-example : ¬ (policyOf (.person [gus])).AllowsOperation (ask "remove" "connection" [] "w-globex")
-    (personActor gus) (.remove (connection "initech" standalone)) := by decide
-
-/-! ### Rule 45: Who manages Slack Connect for an organisation, by its plan (Covered)
-
-A workspace's owners and admins, where the workspace is not part of an
-Enterprise organisation; Org Owners and Org Admins in one; and in both the
-people they name. They remove their own organisation from a shared channel,
-and other organisations under rule 44.
--/
-
-example : (policyOf (.person [gus])).AllowsOperation (ask "remove" "connection" [] "w-globex")
-    (personActor gus) (.remove (connection "globex" standalone)) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsOperation (ask "remove" "connection" [] "w-globex")
-    (personActor xena) (.remove (connection "globex" standalone)) := by decide
--- In an Enterprise organisation a workspace's admin does not, and an Org Admin does.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "connection")
-    (personActor adam) (.remove (connection "globex")) := by decide
-example : ¬ (policyOf (.person [olga])).AllowsOperation (ask "remove" "connection")
-    (personActor olga) (.remove (connection "globex")) := by decide
-example : (policyOf (.person [oscar])).AllowsOperation (ask "remove" "connection")
-    (personActor oscar) (.remove (connection "initech")) := by decide
--- Someone named to manage Slack Connect does, in either.
-example : (policyOf (.person [benApprover])).AllowsOperation (ask "remove" "connection")
-    (personActor ben) (.remove (connection "globex")) := by decide
-example : (policyOf (.person [benApprover])).AllowsOperation (ask "remove" "connection")
-    (personActor ben) (.remove (connection "globex" standalone)) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "remove" "connection")
-    (personActor ben) (.remove (connection "globex" standalone)) := by decide
--- Slack names members: a guest holds no such duty, even with the record.
-example : ¬ (policyOf (.person [{ gina with delegations := [.connectApprover] }])).AllowsOperation
-    (ask "remove" "connection") (personActor gina)
-    (.remove (connection "globex" standalone)) := by decide
-
-/-! ### Rule 46: A member invites another organisation, if a setting ticks their role type (Covered)
-
-Only to a channel of their own organisation that they are in.
--/
-
-example : (policyOf (.person [mia])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor mia) (channel deal) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor mia) (channel deal [("@workspace.connect_invite_member", false)]) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor gina) (channel eng) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsEntity (ask "connectInvite" "channel" [] "w-globex")
-    (personActor xena) (channel deal (workspace := "w-globex")) := by decide
-
-/-! ### Rule 47: A channel may keep its members from inviting external people (Covered)
-
-Owners, admins and Channel Managers set it, and still invite.
--/
-
 /-- `adam` in the shared channel. -/
 def adamInDeal : Account := { adam with channels := ["c-deal"] }
 
 /-- `ben`, managing the shared channel. -/
 def benManagesDeal : Account := { ben with channels := ["c-deal"], managed := ["c-deal"] }
-
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor mia) (channel dealLocked) := by decide
-example : (policyOf (.person [adamInDeal])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor adam) (channel dealLocked) := by decide
-example : (policyOf (.person [benManagesDeal])).AllowsEntity (ask "connectInvite" "channel")
-    (personActor ben) (channel dealLocked) := by decide
-example : (policyOf (.person [adamInDeal])).AllowsEntity
-    (ask "restrictExternalInvites" "channel") (personActor adam) (channel deal) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "restrictExternalInvites" "channel")
-    (personActor mia) (channel deal) := by decide
-
-/-! ### Rule 48: Those who manage Slack Connect approve its invitation requests (Covered)
-
-The people of rule 45, and only requests sent from their own organisation.
--/
 
 /-- An invitation request sent from an organisation, under the settings given. -/
 def request (id organisation : Value) (changes : List (Key × Value) := []) : Query :=
@@ -3178,73 +2480,65 @@ def request (id organisation : Value) (changes : List (Key × Value) := []) : Qu
 /-- The message of approving a request. -/
 def approving : Query := ask "approve" "connectInvitation"
 
-example : (policyOf (.person [benApprover])).AllowsEntity approving (personActor ben)
-    (request "r1" "acme") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity approving (personActor ben)
-    (request "r1" "acme") := by decide
-example : (policyOf (.person [adam])).AllowsEntity approving (personActor adam)
-    (request "r1" "acme" standalone) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity approving (personActor adam)
-    (request "r2" "globex" standalone) := by decide
--- In an Enterprise organisation its roles approve, and a workspace's admin does not.
-example : (policyOf (.person [oona])).AllowsEntity approving (personActor oona)
-    (request "r1" "acme") := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity approving (personActor adam)
-    (request "r1" "acme") := by decide
-example : ¬ (policyOf (.person [oona])).AllowsEntity approving (personActor oona)
-    (request "r2" "globex") := by decide
-
-/-! ### Rule 49: An external organisation invites teammates only if it may invite (Covered)
-
-The connection gives this to the accounts of the organisation that are not
-guests, each in a channel it is in: "people can only access the channels
-they've been invited to join". A guest adds people only as the guest table
-allows.
--/
-
 /-- The message of inviting a teammate, under a workspace of `globex` or `initech`. -/
 def invitingTeammate (workspace : Value) : Query := ask "inviteTeammate" "channel" [] workspace
-
-example : (policyOf (.person [xena])).AllowsEntity (invitingTeammate "w-globex")
-    (personActor xena) (channel deal (workspace := "w-globex")) := by decide
-example : ¬ (policyOf (.person [ivan])).AllowsEntity (invitingTeammate "w-initech")
-    (personActor ivan) (channel deal (workspace := "w-initech")) := by decide
--- Xena's teammate who is not in `c-deal` invites no one to it.
-example : ¬ (policyOf (.person [{ xena with channels := [] }])).AllowsEntity
-    (invitingTeammate "w-globex") (personActor xena)
-    (channel deal (workspace := "w-globex")) := by decide
--- Gwen is a guest of `globex`, which may post and invite: she invites no teammate.
-example : ¬ (policyOf (.person [gwen])).AllowsEntity (invitingTeammate "w-globex")
-    (personActor gwen) (channel deal (workspace := "w-globex")) := by decide
-
-/-! ### Rule 50: Only the organisation that added an app removes it from a shared channel (Covered)
-
-The app's placement in a channel stores the organisation that added it
-(`@added_by`), and each membership names the account's organisation.
--/
 
 /-- An app's placement in `c-deal`, added by an organisation, under the workspace named. -/
 def placement (organisation : Value) (workspace : Value := "w-acme") : Query :=
   facts (([("@id", "a2"), ("@channel", "c-deal"), ("@added_by", organisation)] :
-    List (Key × Value)) ++ deal.record ++
-    deal.derived workspace)
+    List (Key × Value)) ++ deal.record ++ deal.derived workspace)
 
-example : (policyOf (.person [xena])).AllowsOperation (ask "remove" "channelApp" [] "w-globex")
-    (personActor xena) (.remove (placement "globex" "w-globex")) := by decide
-example : ¬ (policyOf (.person [xena])).AllowsOperation (ask "remove" "channelApp" [] "w-globex")
-    (personActor xena) (.remove (placement "acme" "w-globex")) := by decide
-example : (policyOf (.person [mia])).AllowsOperation (ask "remove" "channelApp")
-    (personActor mia) (.remove (placement "acme")) := by decide
+example :
+    mayPOp oona (ask "remove" "connection") (.remove (connection "globex")) ∧
+    mayPOp adam (ask "remove" "connection") (.remove (connection "globex" standalone)) ∧
+    ¬ mayPOp gus (ask "remove" "connection" [] "w-globex")
+      (.remove (connection "initech" standalone)) ∧
+    mayPOp gus (ask "remove" "connection" [] "w-globex")
+      (.remove (connection "globex" standalone)) ∧
+    ¬ mayPOp xena (ask "remove" "connection" [] "w-globex")
+      (.remove (connection "globex" standalone)) ∧
+    ¬ mayPOp adam (ask "remove" "connection") (.remove (connection "globex")) ∧
+    ¬ mayPOp olga (ask "remove" "connection") (.remove (connection "globex")) ∧
+    mayPOp oscar (ask "remove" "connection") (.remove (connection "initech")) ∧
+    mayPOp benApprover (ask "remove" "connection") (.remove (connection "globex")) ∧
+    mayPOp benApprover (ask "remove" "connection") (.remove (connection "globex" standalone)) ∧
+    ¬ mayPOp ben (ask "remove" "connection") (.remove (connection "globex" standalone)) ∧
+    ¬ mayPOp { gina with delegations := [.connectApprover] } (ask "remove" "connection")
+      (.remove (connection "globex" standalone)) := by decide +kernel
 
-/-! ### Rule 51: Who installs an app depends on approval and the app (Covered)
+example :
+    mayP mia (ask "connectInvite" "channel") (channel deal) ∧
+    ¬ mayP mia (ask "connectInvite" "channel")
+      (channel deal [("@workspace.connect_invite_member", false)]) ∧
+    ¬ mayP gina (ask "connectInvite" "channel") (channel eng) ∧
+    ¬ mayP xena (ask "connectInvite" "channel" [] "w-globex")
+      (channel deal (workspace := "w-globex")) ∧
+    ¬ mayP mia (ask "connectInvite" "channel") (channel dealLocked) ∧
+    mayP adamInDeal (ask "connectInvite" "channel") (channel dealLocked) ∧
+    mayP benManagesDeal (ask "connectInvite" "channel") (channel dealLocked) ∧
+    mayP adamInDeal (ask "restrictExternalInvites" "channel") (channel deal) ∧
+    ¬ mayP mia (ask "restrictExternalInvites" "channel") (channel deal) := by decide +kernel
 
-Members install any app while app approval is off. With it on, members
-install approved apps, and owners, admins and app managers also apps not yet
-reviewed. No one installs an app restricted in the workspace or by the
-organisation (`org_restricted_never_installed`), and guests install none.
-Whether approval is on is a field of the workspace's record
-(`@workspace.app_approval`).
--/
+example :
+    mayP benApprover approving (request "r1" "acme") ∧
+    ¬ mayP ben approving (request "r1" "acme") ∧
+    mayP adam approving (request "r1" "acme" standalone) ∧
+    ¬ mayP adam approving (request "r2" "globex" standalone) ∧
+    mayP oona approving (request "r1" "acme") ∧
+    ¬ mayP adam approving (request "r1" "acme") ∧
+    ¬ mayP oona approving (request "r2" "globex") ∧
+    mayP xena (invitingTeammate "w-globex") (channel deal (workspace := "w-globex")) ∧
+    ¬ mayP ivan (invitingTeammate "w-initech") (channel deal (workspace := "w-initech")) ∧
+    ¬ mayP { xena with channels := [] } (invitingTeammate "w-globex")
+      (channel deal (workspace := "w-globex")) ∧
+    ¬ mayP gwen (invitingTeammate "w-globex") (channel deal (workspace := "w-globex")) ∧
+    mayPOp xena (ask "remove" "channelApp" [] "w-globex")
+      (.remove (placement "globex" "w-globex")) ∧
+    ¬ mayPOp xena (ask "remove" "channelApp" [] "w-globex")
+      (.remove (placement "acme" "w-globex")) ∧
+    mayPOp mia (ask "remove" "channelApp") (.remove (placement "acme")) := by decide +kernel
+
+/-! ### Rules 51–54: Installing, resolving, and using apps (Covered) -/
 
 /-- The settings of a workspace with app approval on. -/
 def approvalOfApps : List (Key × Value) := [("@workspace.app_approval", true)]
@@ -3253,111 +2547,53 @@ def approvalOfApps : List (Key × Value) := [("@workspace.app_approval", true)]
 def orgRestricted (changes : List (Key × Value) := []) : Query :=
   app "none" "restricted" (changes := changes)
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (app "none") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (app "none" (changes := approvalOfApps)) := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (app "approved" (changes := approvalOfApps)) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "install" "app") (personActor mia)
-    (app "none" (changes := approvalOfApps)) := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "install" "app") (personActor olga)
-    (app "restricted" (changes := approvalOfApps)) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "install" "app") (personActor gina)
-    (app "none") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "install" "app") (personActor olga)
-    (orgRestricted approvalOfApps) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "install" "app") (personActor mia)
-    (orgRestricted approvalOfApps) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (orgRestricted) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (app "restricted") := by decide
--- Facts as the application must never pass them: an app without `@org_resolution`, and
--- one without `@approval`. Every grant asks for a safe value of each (`none` or
--- `approved`), so each is refused.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@owner_org", "acme"),
-      ("@approval", "none"), ("@use", "everyone")]) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@owner_org", "acme"),
-      ("@org_resolution", "none"), ("@use", "everyone")]) := by decide
--- The organisation's approval lets it be installed as `none` does.
-example : (policyOf (.person [ben])).AllowsEntity (ask "install" "app") (personActor ben)
-    (app "none" "approved") := by decide
-
-/-! ### Rule 52: Owners and app managers resolve an app the organisation has not (Covered)
-
-The grant asks for `@org_resolution: none`, so an app passed without its
-organisation's resolution is not resolved.
--/
-
 /-- An app the organisation has approved. -/
 def orgApproved : Query := app "approved" "approved"
-
-example : (policyOf (.person [mia])).AllowsEntity (ask "approve" "app") (personActor mia)
-    (app "none") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "approve" "app") (personActor ben)
-    (app "none") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "restrict" "app") (personActor olga)
-    orgApproved := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "restrict" "app") (personActor olga)
-    (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@approval", "none")]) := by decide
--- App managers are members: a guest holds no such duty, even with the record.
-example : ¬ (policyOf (.person [{ gina with delegations := [.appManager] }])).AllowsEntity
-    (ask "approve" "app") (personActor gina) (app "none") := by decide
-
-/-! ### Rule 53: Org Owners and Org Admins resolve an app for the organisation (Covered) -/
-
-example : (policyOf (.person [oona])).AllowsEntity (ask "orgRestrict" "app") (personActor oona)
-    (app "none") := by decide
-example : (policyOf (.person [oscar])).AllowsEntity (ask "orgApprove" "app")
-    (personActor oscar) (app "none") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "orgApprove" "app")
-    (personActor olga) (app "none") := by decide
-
-/-! ### Rule 54: An app is used in its workspace, by those the organisation chooses (Covered)
-
-Everyone, no one, or the people listed. A listing that names a person is a
-record the person holds, as a posting grant is (rule 28): `mia` is listed to
-use `a1` (`appsToUse`), and her listing gives one pattern that names the app.
-The app is one installed in the person's workspace.
--/
 
 /-- An approved app used by those its setting names. -/
 def usedApp (use : Value) (id : Value := "a1") : Query := app "approved" (use := use) (id := id)
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "use" "app") (personActor ben)
-    (usedApp "everyone") := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "use" "app") (personActor mia)
-    (usedApp "listed") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "use" "app") (personActor ben)
-    (usedApp "listed") := by decide
--- Mia is listed for `a1` and not for `a2`; and while `a1` is open to no one, her listing
--- gives nothing.
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "use" "app") (personActor mia)
-    (usedApp "listed" "a2") := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "use" "app") (personActor mia)
-    (usedApp "none") := by decide
--- The app is installed in `w-acme`: a guest of it uses it, and no one of another workspace
--- or organisation does.
-example : (policyOf (.person [gina])).AllowsEntity (ask "use" "app") (personActor gina)
-    (usedApp "everyone") := by decide
-example : ¬ (policyOf (.person [adamInTwo])).AllowsEntity (ask "use" "app" [] "w-two")
-    (personActor adam) (usedApp "everyone") := by decide
-example : ¬ (policyOf (.person [xena])).AllowsEntity (ask "use" "app" [] "w-globex")
-    (personActor xena) (usedApp "everyone") := by decide
+example :
+    mayP ben (ask "install" "app") (app "none") ∧
+    ¬ mayP ben (ask "install" "app") (app "none" (changes := approvalOfApps)) ∧
+    mayP ben (ask "install" "app") (app "approved" (changes := approvalOfApps)) ∧
+    mayP mia (ask "install" "app") (app "none" (changes := approvalOfApps)) ∧
+    ¬ mayP olga (ask "install" "app") (app "restricted" (changes := approvalOfApps)) ∧
+    ¬ mayP gina (ask "install" "app") (app "none") ∧
+    ¬ mayP olga (ask "install" "app") (orgRestricted approvalOfApps) ∧
+    ¬ mayP mia (ask "install" "app") (orgRestricted approvalOfApps) ∧
+    ¬ mayP ben (ask "install" "app") orgRestricted ∧
+    ¬ mayP ben (ask "install" "app") (app "restricted") ∧
+    ¬ mayP ben (ask "install" "app")
+      (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@owner_org", "acme"),
+        ("@approval", "none"), ("@use", "everyone")]) ∧
+    ¬ mayP ben (ask "install" "app")
+      (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@owner_org", "acme"),
+        ("@org_resolution", "none"), ("@use", "everyone")]) ∧
+    mayP ben (ask "install" "app") (app "none" "approved") := by decide +kernel
 
-/-! ### Rule 55: The organisation chooses where an app is added (Derived value)
+example :
+    mayP mia (ask "approve" "app") (app "none") ∧
+    ¬ mayP ben (ask "approve" "app") (app "none") ∧
+    ¬ mayP olga (ask "restrict" "app") orgApproved ∧
+    ¬ mayP olga (ask "restrict" "app")
+      (facts [("@id", "a1"), ("@workspace", "w-acme"), ("@approval", "none")]) ∧
+    ¬ mayP { gina with delegations := [.appManager] } (ask "approve" "app") (app "none") ∧
+    mayP oona (ask "orgRestrict" "app") (app "none") ∧
+    mayP oscar (ask "orgApprove" "app") (app "none") ∧
+    ¬ mayP olga (ask "orgApprove" "app") (app "none") := by decide +kernel
 
-All channels, only some, or all but some: the channels are a list the app
-holds. A person adds an app to a channel they are in: the channel is the
-entity, the message names the app, and the app's record is passed with the
-channel under the name `app`. The application derives whether the channel
-is among those the app lists (`%app_listed`). An exclusion refuses an app for
-all but the channels listed where the channel is listed, and where that
-value is left out.
--/
+example :
+    mayP ben (ask "use" "app") (usedApp "everyone") ∧
+    mayP mia (ask "use" "app") (usedApp "listed") ∧
+    ¬ mayP ben (ask "use" "app") (usedApp "listed") ∧
+    ¬ mayP mia (ask "use" "app") (usedApp "listed" "a2") ∧
+    ¬ mayP mia (ask "use" "app") (usedApp "none") ∧
+    mayP gina (ask "use" "app") (usedApp "everyone") ∧
+    ¬ mayP adamInTwo (ask "use" "app" [] "w-two") (usedApp "everyone") ∧
+    ¬ mayP xena (ask "use" "app" [] "w-globex") (usedApp "everyone") := by decide +kernel
+
+/-! ### Rules 55–58: Adding apps, bots, and user tokens -/
 
 /-- Adding app `a1`. -/
 def addingApp : Query := ask "addApp" "channel" [("app", "a1")]
@@ -3366,86 +2602,49 @@ def addingApp : Query := ask "addApp" "channel" [("app", "a1")]
 def appIn (c : Channel) (where_ : Value) (listed : Bool) : Query :=
   channel c [("@app.where", where_), ("%app_listed", .boolean listed)]
 
-example : (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (appIn eng "except" false) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (appIn plans "except" true) := by decide
-example : (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (appIn eng "only" true) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (appIn plans "only" false) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity addingApp (personActor ben)
-    (appIn design "all" false) := by decide
--- With the value left out, the exclusion still refuses, and the grant for the channels
--- listed gives nothing.
-example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (channel eng [("@app.where", "except")]) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (channel eng [("@app.where", "only")]) := by decide
-example : (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (channel eng [("@app.where", "all")]) := by decide
+example :
+    mayP mia addingApp (appIn eng "except" false) ∧
+    ¬ mayP mia addingApp (appIn plans "except" true) ∧
+    mayP mia addingApp (appIn eng "only" true) ∧
+    ¬ mayP mia addingApp (appIn plans "only" false) ∧
+    ¬ mayP ben addingApp (appIn design "all" false) ∧
+    ¬ mayP mia addingApp (channel eng [("@app.where", "except")]) ∧
+    ¬ mayP mia addingApp (channel eng [("@app.where", "only")]) ∧
+    mayP mia addingApp (channel eng [("@app.where", "all")]) := by decide +kernel
 
-/-! ### Rule 56: A bot reads and posts within its scopes and its channels (Derived value)
+example :
+    may (.bot helper) (ask "load" "message") noActor (message eng "ben") ∧
+    ¬ may (.bot helper) (ask "load" "message") noActor (message design "ben") ∧
+    mayOp (.bot helper) (ask "create" "message") noActor (.create (message eng "helper" "bot")) ∧
+    ¬ mayOp (.bot helper) (ask "create" "message") noActor
+      (.create (message design "helper" "bot")) ∧
+    mayOp (.bot herald) (ask "create" "message") noActor (.create (message design "herald" "bot")) ∧
+    ¬ mayOp (.bot herald) (ask "create" "message") noActor
+      (.create (message plans "herald" "bot")) ∧
+    ¬ may (.bot herald) (ask "load" "message") noActor (message design "ben") ∧
+    ¬ mayOp (.bot herald) (ask "create" "message") noActor
+      (.create (message notices "herald" "bot")) ∧
+    ¬ mayOp (.bot herald) (ask "create" "message") noActor
+      (.create (message news "herald" "bot")) ∧
+    ¬ mayOp (.bot herald) (ask "create" "message") noActor
+      (.create (message theirs "herald" "bot")) ∧
+    ¬ mayOp (.bot herald) (ask "create" "message") noActor (.create (message cx "herald" "bot")) ∧
+    ¬ may (.bot herald) (ask "mention" "message" [("mention", "channel")]) noActor
+      (message theirs "herald") := by decide +kernel
 
-It reaches the channels it is in, and with `chat:write.public` it posts in
-any public channel of the workspace its app is installed in: the channel's
-workspaces are a list, met by `%in_workspace`. It posts only where anyone may
-post.
--/
+example :
+    mayOp (.bot helper) (ask "remove" "message") noActor (.remove (message eng "helper" "bot")) ∧
+    ¬ mayOp (.bot helper) (ask "remove" "message") noActor (.remove (message eng "ben")) ∧
+    may (.userToken ben [.channelsHistory]) (ask "load" "message") (personActor ben)
+      (message design "mia") ∧
+    ¬ may (.userToken ben [.channelsHistory]) (ask "load" "message") (personActor ben)
+      (message plans "mia") ∧
+    ¬ may (.userToken mia [.channelsHistory]) (ask "load" "message") (personActor mia)
+      (message plans "olga") ∧
+    ¬ mayOp (.userToken ben [.channelsHistory]) (ask "create" "message") (personActor ben)
+      (.create (message eng "ben")) := by decide +kernel
 
-example : (policyOf (.bot helper)).AllowsEntity (ask "load" "message") noActor
-    (message eng "ben") := by decide
-example : ¬ (policyOf (.bot helper)).AllowsEntity (ask "load" "message") noActor
-    (message design "ben") := by decide
-example : (policyOf (.bot helper)).AllowsOperation (ask "create" "message") noActor
-    (.create (message eng "helper" "bot")) := by decide
-example : ¬ (policyOf (.bot helper)).AllowsOperation (ask "create" "message") noActor
-    (.create (message design "helper" "bot")) := by decide
-example : (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message design "herald" "bot")) := by decide
-example : ¬ (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message plans "herald" "bot")) := by decide
-example : ¬ (policyOf (.bot herald)).AllowsEntity (ask "load" "message") noActor
-    (message design "ben") := by decide
-example : ¬ (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message notices "herald" "bot")) := by decide
-example : ¬ (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message news "herald" "bot")) := by decide
--- Not in another workspace or another organisation's.
-example : ¬ (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message theirs "herald" "bot")) := by decide
-example : ¬ (policyOf (.bot herald)).AllowsOperation (ask "create" "message") noActor
-    (.create (message cx "herald" "bot")) := by decide
-example : ¬ (policyOf (.bot herald)).AllowsEntity
-    (ask "mention" "message" [("mention", "channel")]) noActor (message theirs "herald") := by
-  decide
-
-/-! ### Rule 57: A bot deletes only the messages it posted (Covered) -/
-
-example : (policyOf (.bot helper)).AllowsOperation (ask "remove" "message") noActor
-    (.remove (message eng "helper" "bot")) := by decide
-example : ¬ (policyOf (.bot helper)).AllowsOperation (ask "remove" "message") noActor
-    (.remove (message eng "ben")) := by decide
-
-/-! ### Rule 58: A user token does what both its person and its scopes allow (Covered)
-
-`Policy.both` of the person's policy and the scopes.
--/
-
-example : (policyOf (.userToken ben [.channelsHistory])).AllowsEntity (ask "load" "message")
-    (personActor ben) (message design "mia") := by decide
-example : ¬ (policyOf (.userToken ben [.channelsHistory])).AllowsEntity (ask "load" "message")
-    (personActor ben) (message plans "mia") := by decide
-example : ¬ (policyOf (.userToken mia [.channelsHistory])).AllowsEntity (ask "load" "message")
-    (personActor mia) (message plans "olga") := by decide
-example : ¬ (policyOf (.userToken ben [.channelsHistory])).AllowsOperation
-    (ask "create" "message") (personActor ben) (.create (message eng "ben")) := by decide
-
-/-! ### Rule 59: A workflow token works for 15 minutes after it is issued (Derived value)
-
-The application works out `%token_live` from when the token was issued,
-whether its step has ended, and the clock (`no_policy_sees_deadline`).
--/
+/-! ### Rules 59–65: Workflow tokens and workflows -/
 
 /-- The workflow token of `relay`, run by `mia` from `c-plans`. -/
 def workflow : Holder := .workflowToken relay mia ["c-plans"]
@@ -3456,103 +2655,18 @@ def tokenRead (c : Channel) (author : Value) (live : Bool := true) (expired : Bo
     Query :=
   message c author (changes := [("%token_live", .boolean live), ("%expired", .boolean expired)])
 
-example : (policyOf workflow).AllowsEntity (ask "load" "message") noActor
-    (tokenRead eng "ben") := by decide
-example : ¬ (policyOf workflow).AllowsEntity (ask "load" "message") noActor
-    (tokenRead eng "ben" false) := by decide
--- With the value left out, the token does nothing.
-example : ¬ (policyOf workflow).AllowsEntity (ask "load" "message") noActor
-    (message eng "ben") := by decide
-
-/-! ### Rule 60: A workflow token borrows the channel of the person who ran it (Derived value)
-
-It reads a private channel its bot is not in, as though the bot were in it,
-when the person who ran it is in the channel and ran it from there. The
-bot's scopes still apply, and the borrowing gives reading only. A guest who
-ran it lends nothing once their account has expired: the application passes
-`%expired` about the runner with the entity's facts.
--/
-
-example : (policyOf workflow).AllowsEntity (ask "load" "message") noActor
-    (tokenRead plans "olga") := by decide
-example : ¬ (policyOf (.workflowToken relay ben ["c-plans"])).AllowsEntity
-    (ask "load" "message") noActor (tokenRead plans "olga") := by decide
-example : ¬ (policyOf (.workflowToken relay mia ["c-eng"])).AllowsEntity
-    (ask "load" "message") noActor (tokenRead plans "olga") := by decide
-example : ¬ (policyOf (.workflowToken helper mia ["c-plans"])).AllowsEntity
-    (ask "load" "message") noActor (tokenRead plans "olga") := by decide
-example : ¬ (policyOf workflow).AllowsOperation (ask "create" "message") noActor
-    (.create (message plans "relay" "bot" [("%token_live", true)])) := by decide
-example : (policyOf (.workflowToken relay gina ["c-plans"])).AllowsEntity
-    (ask "load" "message") noActor (tokenRead plans "olga") := by decide
-example : ¬ (policyOf (.workflowToken relay gina ["c-plans"])).AllowsEntity
-    (ask "load" "message") noActor (tokenRead plans "olga" (expired := true)) := by decide
--- With `%expired` left out, a guest runner lends nothing.
-example : ¬ (policyOf (.workflowToken relay gina ["c-plans"])).AllowsEntity
-    (ask "load" "message") noActor
-    (queryOf (([("%token_live", true), ("@author", "olga"), ("@author_kind", "person"),
-      ("@channel", "c-plans")] : List (Key × Value)) ++ plans.record ++
-      plans.derived "w-acme" ++ testedMarks)) := by decide
-
-/-! ### Rule 61: A workflow token also borrows a channel picked in its form (Covered)
-
-A channel chosen in the workflow's OpenForm channel picker is a source of
-borrowed visibility as the channel it was run from is, when the person who
-ran it is in it. The token holds both.
--/
-
 /-- `relay`, run by `mia` from `c-eng`, with `c-plans` picked in its form. -/
 def picked : Holder := .workflowToken relay mia ["c-eng", "c-plans"]
 
 /-- The same, with `c-board`, which `mia` is not in, picked. -/
 def pickedBoard : Holder := .workflowToken relay mia ["c-eng", "c-board"]
 
-example : (policyOf picked).AllowsEntity (ask "load" "message") noActor
-    (tokenRead plans "olga") := by decide
-example : ¬ (policyOf pickedBoard).AllowsEntity (ask "load" "message") noActor
-    (tokenRead board "olga") := by decide
-
-/-! ### Rule 62: Full members build workflows; guests do not (Covered) -/
-
 /-- A new workflow. The actor is not part of it. -/
 def newWorkflow (_actor : Value) : Query := workflowEntity "wf-9" "everyone" "everyone"
-
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "workflow")
-    (personActor ben) (.create (newWorkflow "ben")) := by decide
-example : ¬ (policyOf (.person [gina])).AllowsOperation (ask "create" "workflow")
-    (personActor gina) (.create (newWorkflow "gina")) := by decide
-
-/-! ### Rule 63: The workflow managers edit a workflow and its permissions (Covered)
-
-The creator of a workflow is one of its managers. The grant names the
-workflow and asks for the account's organisation (`@owner_org`) on both
-sides of an update.
--/
 
 /-- The workflow `mia` manages, which lists `ben` to use it (rule 64). The actor is
 not part of it: the listing is a record of the person listed. -/
 def wfOne (_actor : Value) : Query := workflowEntity "wf-1" "listed" "everyone"
-
-example : (policyOf (.person [mia])).AllowsOperation (ask "update" "workflow")
-    (personActor mia) (.update (wfOne "mia") (wfOne "mia")) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "update" "workflow")
-    (personActor ben) (.update (wfOne "ben") (wfOne "ben")) := by decide
-example : (policyOf (.person [mia])).AllowsEntity (ask "changePermissions" "workflow")
-    (personActor mia) (wfOne "mia") := by decide
--- An update that moves the workflow to another organisation is refused.
-example : ¬ (policyOf (.person [mia])).AllowsOperation (ask "update" "workflow")
-    (personActor mia)
-    (.update (wfOne "mia") (facts [("@id", "wf-1"), ("@owner_org", "globex"),
-      ("@use", "everyone"), ("@copy", "everyone")])) := by decide
-
-/-! ### Rule 64: Who uses and who copies a workflow, each by its own permission (Covered)
-
-Everyone, or the people listed. Each listing that names a person is a record
-the person holds, as a posting grant is (rule 28), one for using and one for
-copying, so the same person may be in both: `ben` is listed to use `wf-1`
-and `wf-4`, and to copy `wf-2` and `wf-4`. The workflow is one of the
-person's organisation.
--/
 
 /-- A workflow that lists `ben` both to use and to copy. The actor is not part of it. -/
 def wfBoth (_actor : Value) : Query := workflowEntity "wf-4" "listed" "listed"
@@ -3563,276 +2677,154 @@ def wfOpen (_actor : Value) : Query := workflowEntity "wf-5" "everyone" "everyon
 /-- `gina`, a guest, listed to copy `wf-4`. -/
 def ginaCopier : Account := { gina with workflowsToCopy := ["wf-4"] }
 
-example : (policyOf (.person [ben])).AllowsEntity (ask "run" "workflow") (personActor ben)
-    (wfOne "ben") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "run" "workflow") (personActor olga)
-    (wfOne "olga") := by decide
-example : (policyOf (.person [olga])).AllowsEntity (ask "copy" "workflow") (personActor olga)
-    (wfOne "olga") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "copy" "workflow")
-    (personActor olga) (workflowEntity "wf-2" "everyone" "listed") := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "copy" "workflow") (personActor ben)
-    (workflowEntity "wf-2" "everyone" "listed") := by decide
--- Ben is listed to use `wf-1` and not to copy it, nor anything for `wf-6`.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "copy" "workflow") (personActor ben)
-    (workflowEntity "wf-1" "listed" "listed") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "run" "workflow") (personActor ben)
-    (workflowEntity "wf-6" "listed" "listed") := by decide
--- A guest listed to copy copies none: a copy is a new workflow.
-example : ¬ (policyOf (.person [ginaCopier])).AllowsEntity (ask "copy" "workflow")
-    (personActor gina) (wfBoth "gina") := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "copy" "workflow") (personActor ben)
-    (wfBoth "ben") := by decide
-example : (policyOf (.person [ben])).AllowsEntity (ask "run" "workflow") (personActor ben)
-    (wfBoth "ben") := by decide
--- A member of another workspace of the organisation runs it. With Slack's setting on
--- other organisations left out, a member of another organisation neither runs nor copies it.
-example : (policyOf (.person [adamInTwo])).AllowsEntity (ask "run" "workflow" [] "w-two")
-    (personActor adam) (wfOpen "adam") := by decide
-example : ¬ (policyOf (.person [xena])).AllowsEntity (ask "run" "workflow" [] "w-globex")
-    (personActor xena) (wfOpen "xena") := by decide
-example : ¬ (policyOf (.person [xena])).AllowsEntity (ask "copy" "workflow" [] "w-globex")
-    (personActor xena) (wfOpen "xena") := by decide
--- A guest runs it and does not copy it: a copy is a new workflow.
-example : (policyOf (.person [gina])).AllowsEntity (ask "run" "workflow") (personActor gina)
-    (wfOpen "gina") := by decide
-example : ¬ (policyOf (.person [gina])).AllowsEntity (ask "copy" "workflow")
-    (personActor gina) (wfOpen "gina") := by decide
-
-/-! ### Rule 65: A guest runs a workflow only if they may do each of its steps (Covered)
-
-Running is asked once for the workflow and once for each step, as the
-step's own question, and goes ahead only when every answer is yes.
--/
-
 /-- The steps of a workflow with a step that creates a public channel, as the questions
 they ask. -/
 def channelMakerSteps : List (Query × Query) := [(ask "create" "channel", channel newPublic)]
 
-example : runs (.person [ben]) (personActor ben) (wfOpen "ben") channelMakerSteps = true := by
-  decide
-example : runs (.person [gina]) (personActor gina) (wfOpen "gina") channelMakerSteps = false := by
-  decide
-example : runs (.person [gina]) (personActor gina) (wfOpen "gina") [] = true := by decide
+example :
+    may workflow (ask "load" "message") noActor (tokenRead eng "ben") ∧
+    ¬ may workflow (ask "load" "message") noActor (tokenRead eng "ben" false) ∧
+    ¬ may workflow (ask "load" "message") noActor (message eng "ben") ∧
+    may workflow (ask "load" "message") noActor (tokenRead plans "olga") ∧
+    ¬ may (.workflowToken relay ben ["c-plans"]) (ask "load" "message") noActor
+      (tokenRead plans "olga") ∧
+    ¬ may (.workflowToken relay mia ["c-eng"]) (ask "load" "message") noActor
+      (tokenRead plans "olga") ∧
+    ¬ may (.workflowToken helper mia ["c-plans"]) (ask "load" "message") noActor
+      (tokenRead plans "olga") ∧
+    ¬ mayOp workflow (ask "create" "message") noActor
+      (.create (message plans "relay" "bot" [("%token_live", true)])) ∧
+    may (.workflowToken relay gina ["c-plans"]) (ask "load" "message") noActor
+      (tokenRead plans "olga") ∧
+    ¬ may (.workflowToken relay gina ["c-plans"]) (ask "load" "message") noActor
+      (tokenRead plans "olga" (expired := true)) ∧
+    ¬ may (.workflowToken relay gina ["c-plans"]) (ask "load" "message") noActor
+      (queryOf (([("%token_live", true), ("@author", "olga"), ("@author_kind", "person"),
+        ("@channel", "c-plans")] : List (Key × Value)) ++ plans.record ++
+        plans.derived "w-acme" ++ testedMarks)) ∧
+    may picked (ask "load" "message") noActor (tokenRead plans "olga") ∧
+    ¬ may pickedBoard (ask "load" "message") noActor (tokenRead board "olga") := by decide +kernel
 
-/-! ### Rule 66: A locked organisation policy overrides the workspace setting (Covered)
+example :
+    mayPOp ben (ask "create" "workflow") (.create (newWorkflow "ben")) ∧
+    ¬ mayPOp gina (ask "create" "workflow") (.create (newWorkflow "gina")) ∧
+    mayPOp mia (ask "update" "workflow") (.update (wfOne "mia") (wfOne "mia")) ∧
+    ¬ mayPOp ben (ask "update" "workflow") (.update (wfOne "ben") (wfOne "ben")) ∧
+    mayP mia (ask "changePermissions" "workflow") (wfOne "mia") ∧
+    ¬ mayPOp mia (ask "update" "workflow")
+      (.update (wfOne "mia") (facts [("@id", "wf-1"), ("@owner_org", "globex"),
+        ("@use", "everyone"), ("@copy", "everyone")])) ∧
+    mayP ben (ask "run" "workflow") (wfOne "ben") ∧
+    ¬ mayP olga (ask "run" "workflow") (wfOne "olga") ∧
+    mayP olga (ask "copy" "workflow") (wfOne "olga") ∧
+    ¬ mayP olga (ask "copy" "workflow") (workflowEntity "wf-2" "everyone" "listed") ∧
+    mayP ben (ask "copy" "workflow") (workflowEntity "wf-2" "everyone" "listed") := by decide +kernel
 
-The setting of `@channel` is the example. When the organisation lets
-workspaces edit it, the workspace's setting holds; when it does not, the
-organisation's does. The stored field `@org.mention_channel_locked` says
-which, and each grant asks for its value, so an entity without it gets
-neither. Org Owners set the policy.
--/
+example :
+    ¬ mayP ben (ask "copy" "workflow") (workflowEntity "wf-1" "listed" "listed") ∧
+    ¬ mayP ben (ask "run" "workflow") (workflowEntity "wf-6" "listed" "listed") ∧
+    ¬ mayP ginaCopier (ask "copy" "workflow") (wfBoth "gina") ∧
+    mayP ben (ask "copy" "workflow") (wfBoth "ben") ∧
+    mayP ben (ask "run" "workflow") (wfBoth "ben") ∧
+    mayP adamInTwo (ask "run" "workflow" [] "w-two") (wfOpen "adam") ∧
+    ¬ mayP xena (ask "run" "workflow" [] "w-globex") (wfOpen "xena") ∧
+    ¬ mayP xena (ask "copy" "workflow" [] "w-globex") (wfOpen "xena") ∧
+    mayP gina (ask "run" "workflow") (wfOpen "gina") ∧
+    ¬ mayP gina (ask "copy" "workflow") (wfOpen "gina") ∧
+    runs (.person [ben]) (personActor ben) (wfOpen "ben") channelMakerSteps = true ∧
+    runs (.person [gina]) (personActor gina) (wfOpen "gina") channelMakerSteps = false ∧
+    runs (.person [gina]) (personActor gina) (wfOpen "gina") [] = true := by decide +kernel
+
+/-! ### Rules 66–69: Organisation policy locks, org deactivation, and org roles (Covered) -/
 
 /-- The organisation's setting of `@channel`. -/
 def orgMentionSetting : Query := facts [("@id", "orgMentionChannel"), ("@owner_org", "acme")]
-
-example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben" (changes := [("@org.mention_channel_locked", true),
-      ("@org.mention_channel_member", true), ("@workspace.mention_channel_member", false)])) := by
-  decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben" (changes := [("@org.mention_channel_locked", true),
-      ("@workspace.mention_channel_member", true)])) := by decide
-example : (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (message eng "ben" (changes := [("@org.mention_channel_locked", false),
-      ("@workspace.mention_channel_member", true)])) := by decide
-example : (policyOf (.person [oscar])).AllowsEntity (ask "changeSetting" "setting")
-    (personActor oscar) orgMentionSetting := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "changeSetting" "setting")
-    (personActor olga) orgMentionSetting := by decide
--- Without the organisation's record, neither setting is used: each grant asks for
--- `@org.mention_channel_locked`, and gives nothing when it has no value. No exclusion
--- tests the record `org`.
-example : ¬ (policyOf (.person [ben])).AllowsEntity mentioning (personActor ben)
-    (queryOf (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
-      List (Key × Value)) ++ eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++
-      ([("@workspace.", true)] : List (Key × Value)) ++ testedMarks)) := by decide
-
-/-! ### Rule 67: A Workspace Owner changes the setting unless it is locked (Covered) -/
 
 /-- The workspace's setting of `@channel`, under the settings given. -/
 def mentionSetting (changes : List (Key × Value) := []) : Query :=
   facts [("@id", "mentionChannel"), ("@workspace", "w-acme")] changes
 
-example : (policyOf (.person [olga])).AllowsEntity (ask "changeSetting" "setting")
-    (personActor olga) mentionSetting := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "changeSetting" "setting")
-    (personActor olga) (mentionSetting [("@org.mention_channel_locked", true)]) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "changeSetting" "setting")
-    (personActor ben) mentionSetting := by decide
+example :
+    mayP ben mentioning (message eng "ben" (changes := [("@org.mention_channel_locked", true),
+      ("@org.mention_channel_member", true), ("@workspace.mention_channel_member", false)])) ∧
+    ¬ mayP ben mentioning (message eng "ben" (changes := [("@org.mention_channel_locked", true),
+      ("@workspace.mention_channel_member", true)])) ∧
+    mayP ben mentioning (message eng "ben" (changes := [("@org.mention_channel_locked", false),
+      ("@workspace.mention_channel_member", true)])) ∧
+    mayP oscar (ask "changeSetting" "setting") orgMentionSetting ∧
+    ¬ mayP olga (ask "changeSetting" "setting") orgMentionSetting ∧
+    ¬ mayP ben mentioning
+      (queryOf (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
+        List (Key × Value)) ++ eng.record ++ eng.derived "w-acme" ++ workspaceDefaults ++
+        ([("@workspace.", true)] : List (Key × Value)) ++ testedMarks)) ∧
+    mayP olga (ask "changeSetting" "setting") mentionSetting ∧
+    ¬ mayP olga (ask "changeSetting" "setting")
+      (mentionSetting [("@org.mention_channel_locked", true)]) ∧
+    ¬ mayP ben (ask "changeSetting" "setting") mentionSetting := by decide +kernel
 
-/-! ### Rule 68: Org owners and admins deactivate by the account's org role (Covered)
+example :
+    mayP oscar (ask "deactivate" "account") (account "owner") ∧
+    ¬ mayP oscar (ask "deactivate" "account") (account "member" "orgAdmin") ∧
+    mayP opal (ask "deactivate" "account") (account "member" "orgAdmin") ∧
+    ¬ mayP olga (ask "deactivate" "account") (account "member") ∧
+    ¬ mayP opal (ask "deactivate" "account") (account "primaryOwner") ∧
+    ¬ mayP paula (ask "deactivate" "account")
+      (facts [("@id", "x"), ("@role", "member"), ("@workspace", "w-acme")] standalone) := by decide +kernel
 
-In an Enterprise organisation, Org Admins and Org Owners deactivate accounts
-of their organisation up to Workspace Owners. Only the Org Primary Owner
-deactivates Org Owners and Org Admins.
--/
+example :
+    mayP oona (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (account "member") ∧
+    ¬ mayP oona (ask "changeOrgRole" "account" [("new_org_role", "orgOwner")]) (account "member") ∧
+    mayP oscar (ask "changeOrgRole" "account" [("new_org_role", "none")])
+      (account "member" "orgAdmin") ∧
+    ¬ mayP oscar (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")])
+      (account "member" "orgOwner") ∧
+    mayP opal (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")])
+      (account "member" "orgOwner") ∧
+    mayP oona (ask "changeRole" "account" [("new_role", "admin")]) (account "member") ∧
+    mayP oona (ask "changeRole" "account" [("new_role", "member")]) (account "owner") ∧
+    ¬ mayP oona (ask "changeRole" "account" [("new_role", "admin")]) (account "primaryOwner") ∧
+    ¬ mayP ben (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (account "member") :=
+  by decide +kernel
 
-example : (policyOf (.person [oscar])).AllowsEntity (ask "deactivate" "account")
-    (personActor oscar) (account "owner") := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity (ask "deactivate" "account")
-    (personActor oscar) (account "member" "orgAdmin") := by decide
-example : (policyOf (.person [opal])).AllowsEntity (ask "deactivate" "account")
-    (personActor opal) (account "member" "orgAdmin") := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "deactivate" "account")
-    (personActor olga) (account "member") := by decide
-example : ¬ (policyOf (.person [opal])).AllowsEntity (ask "deactivate" "account")
-    (personActor opal) (account "primaryOwner") := by decide
--- Facts as the application must never pass them: an account without `@org_role`. The
--- exclusion of the Org Primary Owner tests it, and every grant asks that it has a
--- value, so Paula deactivates no one by `@role` alone outside an Enterprise organisation.
-example : ¬ (policyOf (.person [paula])).AllowsEntity (ask "deactivate" "account")
-    (personActor paula)
-    (facts [("@id", "x"), ("@role", "member"), ("@workspace", "w-acme")] standalone) := by
-  decide
-
-/-! ### Rule 69: Who changes an organisation role depends on their own (Covered)
-
-Org Admins promote people to Org Admin; Org Owners also promote to Org
-Owner and demote Org Admins; the Org Primary Owner also demotes Org
-Owners. Org Owners and Org Admins also change the administrative roles of
-a workspace, owner, admin and member, in every workspace of the
-organisation, and demote no Workspace Primary Owner. The role asked for is
-a key of the message (`new_org_role`, `new_role`).
--/
-
-example : (policyOf (.person [oona])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (personActor oona)
-    (account "member") := by decide
-example : ¬ (policyOf (.person [oona])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "orgOwner")]) (personActor oona)
-    (account "member") := by decide
-example : (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "none")]) (personActor oscar)
-    (account "member" "orgAdmin") := by decide
-example : ¬ (policyOf (.person [oscar])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (personActor oscar)
-    (account "member" "orgOwner") := by decide
-example : (policyOf (.person [opal])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (personActor opal)
-    (account "member" "orgOwner") := by decide
-example : (policyOf (.person [oona])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor oona)
-    (account "member") := by decide
-example : (policyOf (.person [oona])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "member")]) (personActor oona)
-    (account "owner") := by decide
-example : ¬ (policyOf (.person [oona])).AllowsEntity
-    (ask "changeRole" "account" [("new_role", "admin")]) (personActor oona)
-    (account "primaryOwner") := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity
-    (ask "changeOrgRole" "account" [("new_org_role", "orgAdmin")]) (personActor ben)
-    (account "member") := by decide
-
-/-! ### Rule 70: A direct message is outside channels (Covered)
-
-It belongs with rules 39 to 43. A direct message and a group direct message
-are conversations outside channels. One is not archived, deleted or managed,
-it has no posting permission, and no one is removed from it
-(`direct_message_outside_channels`). Adding people makes "a new group DM
-that includes the new members", so it is asked as starting that group
-direct message (rules 40 to 43), and never as adding to this one. Anyone in
-a group direct message names it, guests included. A direct message has no
-name.
--/
+/-! ### Rules 70–71: Direct messages outside channels and converting group DMs (Covered) -/
 
 /-- `gina` in a group direct message. -/
 def ginaInGroup : Account := { gina with channels := ["c-eng", "g-mbg"] }
 
--- Adam, an admin in the group direct message `g-mbg`, does to it none of what he does to
--- a channel he is in.
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "remove" "channel")
-    (personActor adam) (.remove (channel groupDm)) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel")
-    (personActor adam) (channel groupDm) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "setPosting" "channel")
-    (personActor adam) (channel groupDm) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "assignManager" "channel")
-    (personActor adam) (channel groupDm) := by decide
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam) (.create (membership groupDm "member")) := by decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel")
-    (personActor adam) (channel eng) := by decide
--- Facts as the application must never pass them: the group direct message without
--- `@visibility`, and a membership of it whose record `channel` is passed without
--- `visibility`. Each field is absent, not left out, so the exclusion does not apply.
--- Every grant of these actions asks that the field has a value, so each is refused.
-example : ¬ (policyOf (.person [adam])).AllowsEntity (ask "archive" "channel")
-    (personActor adam)
-    (facts (groupDm.fields.erase ("@visibility", "groupDm") ++ groupDm.derived "w-acme")) := by
-  decide
-example : ¬ (policyOf (.person [adam])).AllowsOperation (ask "create" "membership")
-    (personActor adam)
-    (.create (facts (([("@channel", "g-mbg")] : List (Key × Value)) ++
-      groupDm.record.erase ("@channel.visibility", "groupDm") ++
-      ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
-        List (Key × Value)) ++ groupDm.derived "w-acme"))) := by decide
--- Mia archives no direct message she is in, and adds no one to it.
-example : ¬ (policyOf (.person [mia])).AllowsEntity (ask "archive" "channel") (personActor mia)
-    (channel dmMiaBen) := by decide
-example : ¬ (policyOf (.person [mia])).AllowsOperation (ask "create" "membership")
-    (personActor mia) (.create (membership dmMiaBen "member")) := by decide
--- Ben, a member in `g-mbg`, names it, whatever the setting for renaming channels says.
--- Olga, an owner who is not in it, does not. No one names a direct message.
-example : (policyOf (.person [ben])).AllowsEntity (ask "rename" "channel") (personActor ben)
-    (channel groupDm) := by decide
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "rename" "channel") (personActor olga)
-    (channel groupDm) := by decide
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "rename" "channel") (personActor ben)
-    (channel dmMiaBen) := by decide
--- A guest in a group direct message names it too.
-example : (policyOf (.person [ginaInGroup])).AllowsEntity (ask "rename" "channel")
-    (personActor gina) (channel groupDm) := by decide
+example :
+    ¬ mayPOp adam (ask "remove" "channel") (.remove (channel groupDm)) ∧
+    ¬ mayP adam (ask "archive" "channel") (channel groupDm) ∧
+    ¬ mayP adam (ask "setPosting" "channel") (channel groupDm) ∧
+    ¬ mayP adam (ask "assignManager" "channel") (channel groupDm) ∧
+    ¬ mayPOp adam (ask "create" "membership") (.create (membership groupDm "member")) ∧
+    mayP adam (ask "archive" "channel") (channel eng) ∧
+    ¬ mayP adam (ask "archive" "channel")
+      (facts (groupDm.fields.erase ("@visibility", "groupDm") ++ groupDm.derived "w-acme")) ∧
+    ¬ mayPOp adam (ask "create" "membership")
+      (.create (facts (([("@channel", "g-mbg")] : List (Key × Value)) ++
+        groupDm.record.erase ("@channel.visibility", "groupDm") ++
+        ([("@member.", true), ("@member.role", "member"), ("@member.guest_channel", "none")] :
+          List (Key × Value)) ++ groupDm.derived "w-acme"))) ∧
+    ¬ mayP mia (ask "archive" "channel") (channel dmMiaBen) ∧
+    ¬ mayPOp mia (ask "create" "membership") (.create (membership dmMiaBen "member")) := by decide +kernel
 
-/-! ### Rule 71: Who makes a group direct message a private channel is a setting (Covered)
+example :
+    mayP ben (ask "rename" "channel") (channel groupDm) ∧
+    ¬ mayP olga (ask "rename" "channel") (channel groupDm) ∧
+    ¬ mayP ben (ask "rename" "channel") (channel dmMiaBen) ∧
+    mayP ginaInGroup (ask "rename" "channel") (channel groupDm) ∧
+    mayP ben (ask "convertToPrivate" "channel") (channel groupDm) ∧
+    ¬ mayP olga (ask "convertToPrivate" "channel") (channel groupDm) ∧
+    mayP ginaInGroup (ask "convertToPrivate" "channel") (channel groupDm) ∧
+    ¬ mayP { sam with channels := ["c-eng", "g-mbg"] } (ask "convertToPrivate" "channel")
+      (channel groupDm) ∧
+    ¬ mayP ben (ask "convertToPrivate" "channel")
+      (channel groupDm [("@workspace.convert_group_dm_member", false)]) ∧
+    mayP adam (ask "convertToPrivate" "channel")
+      (channel groupDm [("@workspace.convert_group_dm_member", false)]) ∧
+    ¬ mayP ben (ask "convertToPrivate" "channel") (channel dmMiaBen) := by decide +kernel
 
-It belongs with rules 39 to 43 and 70. A setting ticks the role types that
-may make a group direct message a private channel: by default owners,
-admins, members and Multi-Channel Guests. It takes being in the group
-direct message. A direct message of two is not made a channel.
--/
-
-example : (policyOf (.person [ben])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor ben) (channel groupDm) := by decide
--- Olga, an owner who is not in it, does not.
-example : ¬ (policyOf (.person [olga])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor olga) (channel groupDm) := by decide
--- A Multi-Channel Guest in it does by default, and a Single-Channel Guest does not.
-example : (policyOf (.person [ginaInGroup])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor gina) (channel groupDm) := by decide
-example : ¬ (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).AllowsEntity
-    (ask "convertToPrivate" "channel") (personActor sam) (channel groupDm) := by decide
--- With the box for members unticked, Ben does not, and Adam, an admin in it, still does.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor ben) (channel groupDm [("@workspace.convert_group_dm_member", false)]) := by
-  decide
-example : (policyOf (.person [adam])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor adam) (channel groupDm [("@workspace.convert_group_dm_member", false)]) := by
-  decide
--- No one makes a direct message of two a channel.
-example : ¬ (policyOf (.person [ben])).AllowsEntity (ask "convertToPrivate" "channel")
-    (personActor ben) (channel dmMiaBen) := by decide
-
-/-! ## Records left out
-
-A record that is not passed counts as left out. In an exclusion, a pair that
-tests one of its fields counts as met, so the exclusion applies wherever the
-rest of its pattern matches. A record passed with no fields is passed: a
-field it lacks is absent, and a pair that tests it is not met. So every
-check passes the records of `testedRecords`, with no fields where the
-entity has none.
-
-A post of `ben`'s in `c-eng` is allowed with the record `channel` passed
-whole (rule 28). With the record not passed, `@channel.archived` is left
-out, so the exclusion of a post in an archived channel counts it as met and
-applies. With the record passed with no fields, the exclusion does not
-apply. His own policy refuses the post in both cases, since every grant of
-a post asks that `@channel.archived` and `@channel.posting_by` each have a
-value. So the cases also put a grant of everything under the same
-exclusions, where the exclusion decides alone: the post is refused with the
-record not passed, and allowed with it passed with no fields.
--/
+/-! ## Records left out -/
 
 /-- Whether an exclusion around the whole policy applies to a check, with a
 pair whose fact was left out counted as met (`answerable`). -/
@@ -3851,89 +2843,52 @@ def benPostEmpty : Query :=
   facts (([("@author", "ben"), ("@author_kind", "person"), ("@channel", "c-eng")] :
     List (Key × Value)) ++ eng.derived "w-acme")
 
--- Passed whole, the record lets the post through.
-example : (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
-    (.create (message eng "ben")) := by decide
+example :
+    mayPOp ben (ask "create" "message") (.create (message eng "ben")) ∧
+    leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+      "@channel.archived" = true ∧
+    excludedAround (ask "create" "message") (personActor ben) benPostUnpassed ∧
+    ¬ mayPOp ben (ask "create" "message") (.create benPostUnpassed) ∧
+    leftOut (gather (ask "create" "message") (personActor ben) benPostEmpty)
+      "@channel.archived" = false ∧
+    ¬ excludedAround (ask "create" "message") (personActor ben) benPostEmpty ∧
+    ¬ mayPOp ben (ask "create" "message") (.create benPostEmpty) ∧
+    ¬ ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
+      (ask "create" "message") (personActor ben) benPostUnpassed ∧
+    ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
+      (ask "create" "message") (personActor ben) benPostEmpty := by decide +kernel
 
--- Not passed, the record is left out, the exclusion applies, and the post is refused.
-example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
-    "@channel.archived" = true := by decide
-example : excludedAround (ask "create" "message") (personActor ben) benPostUnpassed := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
-    (.create benPostUnpassed) := by decide
+example :
+    leftOut (gather addingApp (personActor mia)
+      (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app."))) "@app.where" =
+        true ∧
+    ¬ mayP mia addingApp
+      (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) ∧
+    mayP mia addingApp (channel eng [("@app.where", "all")]) ∧
+    ¬ ((Policy.grant [[]]).excluding
+      [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
+      addingApp (personActor mia)
+      (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) ∧
+    ((Policy.grant [[]]).excluding
+      [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
+      addingApp (personActor mia) (queryOf (eng.fields ++ eng.derived "w-acme" ++ standing)) ∧
+    leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+      "@author" = false ∧
+    leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
+      "@actor.id" = false := by decide +kernel
 
--- Passed with no fields, the record is not left out and the exclusion does not apply. The
--- grant asks for the channel's fields, so the post is refused.
-example : leftOut (gather (ask "create" "message") (personActor ben) benPostEmpty)
-    "@channel.archived" = false := by decide
-example : ¬ excludedAround (ask "create" "message") (personActor ben) benPostEmpty := by decide
-example : ¬ (policyOf (.person [ben])).AllowsOperation (ask "create" "message") (personActor ben)
-    (.create benPostEmpty) := by decide
-
--- The exclusion decides on its own under a grant of everything: the post is refused with
--- the record not passed, and allowed with it passed with no fields.
-example : ¬ ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
-    (ask "create" "message") (personActor ben) benPostUnpassed := by decide
-example : ((Policy.grant [[]]).excluding globalExclusions).AllowsEntity
-    (ask "create" "message") (personActor ben) benPostEmpty := by decide
-
--- The record `app` is tested by the exclusion of rule 55. Not passed, with `%app_listed`
--- left out too, both pairs count as met: the exclusion applies to adding any app to the
--- channel, and Mia adds none. Passed with `where` of `all`, the same app is added.
-example : leftOut (gather addingApp (personActor mia)
-    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app."))) "@app.where" =
-      true := by decide
-example : ¬ (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) := by decide
-example : (policyOf (.person [mia])).AllowsEntity addingApp (personActor mia)
-    (channel eng [("@app.where", "all")]) := by decide
-
--- Her grants ask for `@app.where` too, so the exclusion of rule 55 is also put alone,
--- under a grant of everything. It refuses with the record not passed, and lets the app
--- through with the record passed with no fields.
-example : ¬ ((Policy.grant [[]]).excluding
-    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
-    addingApp (personActor mia)
-    (queryOf (eng.fields ++ eng.derived "w-acme" ++ standingWithout "@app.")) := by decide
-example : ((Policy.grant [[]]).excluding
-    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).AllowsEntity
-    addingApp (personActor mia) (queryOf (eng.fields ++ eng.derived "w-acme" ++ standing)) := by
-  decide
-
--- The two policies written for these cases can be defined, as those the analysis builds
--- can.
-example : ((Policy.grant [[]]).excluding globalExclusions).Definable := by decide +kernel
-example : ((Policy.grant [[]]).excluding
-    [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).Definable := by
+example : ((Policy.grant [[]]).excluding globalExclusions).Definable ∧
+    ((Policy.grant [[]]).excluding
+      [[("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]]).Definable := by
   decide +kernel
 
--- A field of the entity is never left out, nor is a field of the actor's record.
-example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
-    "@author" = false := by decide
-example : leftOut (gather (ask "create" "message") (personActor ben) benPostUnpassed)
-    "@actor.id" = false := by decide
+/-! ## The names -/
 
-/-! ## The names
-
-The check tests every name the analysis passes, on seven conditions
-(`WellNamed`), and the names meet them: each field of the actor's record,
-of an entity and of each record has a field name, each record has a field
-name for its name, no record is passed twice, none passed with the entity
-is named `actor`, and each derived value's name is a name. The check is
-made on those names before the facts are gathered. Where one breaks a
-condition, it gives an error that names it, and no answer (`Policy.check`,
-`NameError`). The check does not test the names of the system values,
-which the core fills.
--/
-
-/-- Names, each with a value, for a check of the names alone: the values are not
-read. -/
+/-- Names, each with a value, for a check of the names alone: the values are not read. -/
 def named (names : List String) : List (String × Value) :=
   names.map fun name => (name, .boolean true)
 
--- The seven conditions hold of every name the analysis passes, taken together: the
--- fields of the actor's record, the fields of an entity, each record with its fields,
--- and the derived values.
+-- The seven `WellNamed` conditions hold of every name the analysis passes, taken together.
 example : WellNamed (named ["id"])
     (named ["added_by", "allow_channel_mentions", "allow_everyone_mentions", "approval",
       "archive_restricted", "archived", "author", "author_kind", "channel", "connected_org",
@@ -3988,33 +2943,24 @@ example : WellNamed (named ["id"])
       ("peer", named ["id", "org", "role"])]
     (named ["all_in_channel", "all_in_org", "app_listed", "edit_window_open", "expired",
       "in_workspace", "invitation_live", "large_channel", "multi_workspace", "one_workspace",
-      "peer_in_channel", "peer_in_workspace", "token_live"]) := by decide
+      "peer_in_channel", "peer_in_workspace", "token_live"]) := by decide +kernel
 
-example : checkNames [("id", "ben")]
-    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
-    ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
-      fun record => (record, ([] : List (String × Value)))) [] = .ok () := by decide
+example :
+    checkNames [("id", "ben")]
+      [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+      ((["workspace", "org", "channel", "app", "member", "peer"] : List String).map
+        fun record => (record, ([] : List (String × Value)))) [] = .ok () ∧
+    (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
+      [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+      [("workspace", []), ("org", []),
+        ("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
+        ("app", [])] [] = .ok true ∧
+    (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
+      [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
+      [("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
+        ("actor", [("id", "mia")])] [] = .error .actor := by decide +kernel
 
--- Ben reads a message of `c-eng`, from what the application passes. The settings of the
--- workspace and of the organisation are passed here with no fields, as the read tests none.
-example : (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
-    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
-    [("workspace", []), ("org", []),
-      ("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
-      ("app", [])] [] = .ok true := by decide
-
--- A record passed with the message under the name `actor` gives an error, and no answer.
-example : (policyOf (.person [ben])).check (ask "load" "message") [] [("id", "ben")]
-    [("author", "mia"), ("author_kind", "person"), ("channel", "c-eng")]
-    [("channel", [("visibility", "public"), ("general", false), ("archived", false)]),
-      ("actor", [("id", "mia")])] [] = .error .actor := by decide
-
-/-! ## The records every check passes
-
-`testedRecords` is all of them. For the policy of every holder of the world,
-and of each holder the rules build from them, each record that an exclusion
-tests (`Policy.excludedRecords`) is in it. The kernel checks each.
--/
+/-! ## The records every check passes and definable policies -/
 
 /-- Every holder whose policy the analysis builds: each member, role, guest,
 bot and token of the world, and each the rules build from them. -/
@@ -4041,97 +2987,585 @@ def holders : List Holder :=
     .workflowToken relay ben ["c-plans"], .workflowToken helper mia ["c-plans"],
     .workflowToken relay mia ["c-eng"]]
 
+private theorem mem_exclusions_of_mem_clauses {policy : Policy} {clause : Permission × Permission}
+    {pattern : Pattern} (hc : clause ∈ policy.clauses) (hp : pattern ∈ clause.2) :
+    pattern ∈ policy.exclusions := by
+  induction policy generalizing clause with
+  | grant _ =>
+    simp [Policy.clauses] at hc
+    rcases hc with rfl
+    exact nomatch hp
+  | union first second ih1 ih2 =>
+    simp only [Policy.clauses, List.mem_append] at hc
+    simp only [Policy.exclusions, List.mem_append]
+    rcases hc with h | h
+    · exact .inl (ih1 h hp)
+    · exact .inr (ih2 h hp)
+  | excluding base excluded ih =>
+    simp only [Policy.clauses, List.mem_map] at hc
+    obtain ⟨c, hc, rfl⟩ := hc
+    simp only [List.mem_append] at hp
+    simp only [Policy.exclusions, List.mem_append]
+    rcases hp with h | h
+    · exact .inl (ih hc h)
+    · exact .inr h
+
+private theorem mem_exclusions_merge {policies : List Policy} {pattern : Pattern}
+    (hp : pattern ∈ (Policy.merge policies).exclusions) :
+    ∃ p ∈ policies, pattern ∈ p.exclusions := by
+  induction policies with
+  | nil => simp [Policy.merge, Policy.exclusions] at hp
+  | cons head tail ih =>
+    simp only [Policy.merge, List.foldr_cons, Policy.exclusions, List.mem_append] at hp
+    rcases hp with h | h
+    · exact ⟨head, List.mem_cons_self, h⟩
+    · obtain ⟨p, hp, hex⟩ := ih h
+      exact ⟨p, List.mem_cons_of_mem _ hp, hex⟩
+
+private theorem mem_exclusions_both {first second : Policy} {pattern : Pattern}
+    (hp : pattern ∈ (Policy.both first second).exclusions) :
+    pattern ∈ first.exclusions ∨ pattern ∈ second.exclusions := by
+  obtain ⟨part, hpart, hex⟩ := mem_exclusions_merge hp
+  obtain ⟨left, hleft, hmem⟩ := List.mem_flatMap.mp hpart
+  obtain ⟨right, hright, hsome⟩ := List.mem_filterMap.mp hmem
+  obtain ⟨_, rfl⟩ := Policy.bothClause_eq_some_iff.mp hsome
+  simp only [Policy.exclusions, List.nil_append, List.mem_append] at hex
+  rcases hex with h | h
+  · exact .inl (mem_exclusions_of_mem_clauses hleft h)
+  · exact .inr (mem_exclusions_of_mem_clauses hright h)
+
+private abbrev appExceptPattern : Pattern :=
+  [("cmd", "addApp"), ("@app.where", "except"), ("%app_listed", true)]
+
+private theorem mem_exclusions_accountPolicy {a : Account} {pattern : Pattern}
+    (hp : pattern ∈ (accountPolicy a).exclusions) :
+    pattern = appExceptPattern := by
+  unfold accountPolicy at hp
+  have hbase : ∀ pat ∈ (match a.status with
+      | .deactivated => Policy.grant []
+      | .invited => Policy.grant (a.invitations.map fun invitation =>
+          acting a.workspace "accept" "invitation"
+            [("@id", invitation), ("%invitation_live", true)])
+      | .active => activePolicy a).exclusions,
+      pat = appExceptPattern := by
+    intro pat hpat
+    cases hst : a.status <;> simp [hst, Policy.exclusions] at hpat
+    unfold activePolicy at hpat
+    dsimp only at hpat
+    obtain ⟨p, hp, hex⟩ := mem_exclusions_merge hpat
+    rcases List.mem_cons.mp hp with rfl | hp
+    · simp [Policy.exclusions] at hex
+    · rcases List.mem_cons.mp hp with rfl | hp
+      · simp [mentionPolicy, Policy.exclusions] at hex
+      · rcases List.mem_singleton.mp hp with rfl
+        simp [appPlacementPolicy, Policy.exclusions] at hex
+        exact hex
+  dsimp only at hp
+  split at hp
+  · rcases mem_exclusions_both hp with h | h
+    · exact hbase _ h
+    · simp [Policy.exclusions] at h
+  · exact hbase _ hp
+
+private theorem mem_exclusions_corePolicy {holder : Holder} {pattern : Pattern}
+    (hp : pattern ∈ (corePolicy holder).exclusions) :
+    pattern = appExceptPattern := by
+  cases holder with
+  | person accounts =>
+    unfold corePolicy Policy.ofRoles at hp
+    obtain ⟨p, hp, hex⟩ := mem_exclusions_merge hp
+    obtain ⟨a, _, rfl⟩ := List.mem_map.mp hp
+    exact mem_exclusions_accountPolicy hex
+  | bot _ => simp [corePolicy, botPolicy, Policy.exclusions] at hp
+  | userToken a scopes =>
+    unfold corePolicy at hp
+    rcases mem_exclusions_both hp with h | h
+    · exact mem_exclusions_accountPolicy h
+    · simp [Policy.exclusions] at h
+  | workflowToken _ _ _ =>
+    unfold corePolicy at hp
+    rcases mem_exclusions_both hp with h | h <;> simp [Policy.exclusions] at h
+
+/-- **Every check passes every record an exclusion tests**, for every holder. -/
+theorem excludedRecords_mem_testedRecords_all (holder : Holder) :
+    ∀ record ∈ (policyOf holder).excludedRecords, record ∈ testedRecords := by
+  have hglobal : ∀ record ∈ ((Policy.grant []).excluding globalExclusions).excludedRecords,
+      record ∈ testedRecords := by
+    decide +kernel
+  have hcmd : recordOf "cmd" = none := by decide
+  have happ : recordOf "@app.where" = some "app" := by decide
+  have hder : recordOf "%app_listed" = none := by decide
+  intro record hrec
+  simp only [Policy.excludedRecords, List.mem_filter, List.mem_flatMap, List.mem_filterMap,
+    bne_iff_ne, ne_eq] at hrec
+  obtain ⟨⟨pattern, hpat, pair, hpair, hro⟩, hne⟩ := hrec
+  simp only [policyOf, Policy.exclusions, List.mem_append] at hpat
+  rcases hpat with hcore | hglob
+  · have hpat := mem_exclusions_corePolicy hcore
+    subst hpat
+    simp only [appExceptPattern, List.mem_cons, List.not_mem_nil, or_false] at hpair
+    rcases hpair with rfl | rfl | rfl
+    · rw [hcmd] at hro; cases hro
+    · rw [happ] at hro; cases hro; decide
+    · rw [hder] at hro; cases hro
+  · apply hglobal record
+    simp only [Policy.excludedRecords, Policy.exclusions, List.nil_append, List.mem_filter,
+      List.mem_flatMap, List.mem_filterMap, bne_iff_ne, ne_eq]
+    exact ⟨⟨pattern, hglob, pair, hpair, hro⟩, hne⟩
+
 /-- **Every check passes every record an exclusion tests.** For each holder
 the analysis builds, each record of `Policy.excludedRecords` of its policy is
 one of `testedRecords`. -/
 theorem excludedRecords_mem_testedRecords :
     ∀ holder ∈ holders, ∀ record ∈ (policyOf holder).excludedRecords,
-      record ∈ testedRecords := by
-  decide +kernel
+      record ∈ testedRecords :=
+  fun holder _ => excludedRecords_mem_testedRecords_all holder
 
-/-! ## Policies that can be defined
+private def KeysOk (ks : List Key) : Prop :=
+  (∀ k ∈ ks, isPolicyKey k = true) ∧ ks.Nodup
 
-Each actor's policy can be defined (`Policy.Definable`). It is well formed
-(`Policy.WellFormed`): every key it names, in its grants and in its
-exclusions, is one a policy may name (`isPolicyKey`). And each pattern of
-it gives each key once (`Policy.KeyedOnce`). So an implementation is given
-it back when it defines it (`Policy.define`). The kernel checks each
-policy, by `decide +kernel`. The holders are those of the world and those
-the rules build from them.
--/
+private instance (ks : List Key) : Decidable (KeysOk ks) :=
+  inferInstanceAs (Decidable ((∀ k ∈ ks, isPolicyKey k = true) ∧ ks.Nodup))
 
-example : (policyOf (.person [paula])).Definable := by decide +kernel
-example : (policyOf (.person [olga])).Definable := by decide +kernel
-example : (policyOf (.person [adam])).Definable := by decide +kernel
-example : (policyOf (.person [adam, adamInTwo])).Definable := by decide +kernel
-example : (policyOf (.person [mia])).Definable := by decide +kernel
-example : (policyOf (.person [ben])).Definable := by decide +kernel
-example : (policyOf (.person [benApprover])).Definable := by decide +kernel
-example : (policyOf (.person [gina])).Definable := by decide +kernel
-example : (policyOf (.person [sam])).Definable := by decide +kernel
-example : (policyOf (.person [gail])).Definable := by decide +kernel
-example : (policyOf (.person [dora])).Definable := by decide +kernel
-example : (policyOf (.person [nina])).Definable := by decide +kernel
-example : (policyOf (.person [oscar])).Definable := by decide +kernel
-example : (policyOf (.person [oona])).Definable := by decide +kernel
-example : (policyOf (.person [opal])).Definable := by decide +kernel
-example : (policyOf (.person [xena])).Definable := by decide +kernel
-example : (policyOf (.person [gus])).Definable := by decide +kernel
-example : (policyOf (.person [ivan])).Definable := by decide +kernel
-example : (policyOf (.person [gwen])).Definable := by decide +kernel
-example : (policyOf (.person [zed])).Definable := by decide +kernel
-example : (policyOf (.person [wes])).Definable := by decide +kernel
-example : (policyOf (.bot helper)).Definable := by decide +kernel
-example : (policyOf (.bot herald)).Definable := by decide +kernel
-example : (policyOf (.bot relay)).Definable := by decide +kernel
-example : (policyOf (.userToken ben [.chatWrite])).Definable := by decide +kernel
-example : (policyOf (.userToken ben [.channelsHistory])).Definable := by decide +kernel
-example : (policyOf (.userToken mia [.channelsHistory])).Definable := by decide +kernel
-example : (policyOf workflow).Definable := by decide +kernel
-example : (policyOf picked).Definable := by decide +kernel
-example : (policyOf pickedBoard).Definable := by decide +kernel
-example : (policyOf (.workflowToken relay gina ["c-plans"])).Definable := by decide +kernel
-example : (policyOf (.workflowToken relay ben ["c-plans"])).Definable := by decide +kernel
-example : (policyOf (.workflowToken helper mia ["c-plans"])).Definable := by decide +kernel
-example : (policyOf (.person [miaOnBoard])).Definable := by decide +kernel
-example : (policyOf (.person [benOnBoard])).Definable := by decide +kernel
-example : (policyOf (.person [benInOld])).Definable := by decide +kernel
-example : (policyOf (.person [adamInPlans])).Definable := by decide +kernel
-example : (policyOf (.person [benInNotices])).Definable := by decide +kernel
-example : (policyOf (.person [adamInNotices])).Definable := by decide +kernel
-example : (policyOf (.person [miaInNews])).Definable := by decide +kernel
-example : (policyOf (.person [miaListedSecret])).Definable := by decide +kernel
-example : (policyOf (.person [paulaInOld])).Definable := by decide +kernel
-example : (policyOf (.person [adamInOld])).Definable := by decide +kernel
-example : (policyOf (.person [adamInDm])).Definable := by decide +kernel
-example : (policyOf (.person [adamOneRecord])).Definable := by decide +kernel
-example : (policyOf (.person [benWithZed])).Definable := by decide +kernel
-example : (policyOf (.person [miaPairs])).Definable := by decide +kernel
-example : (policyOf (.person [xenaPairs])).Definable := by decide +kernel
-example : (policyOf (.person [ivanPairs])).Definable := by decide +kernel
-example : (policyOf (.person [ivanAll])).Definable := by decide +kernel
-example : (policyOf (.person [adamInDeal])).Definable := by decide +kernel
-example : (policyOf (.person [benManagesDeal])).Definable := by decide +kernel
-example : (policyOf (.person [ginaInGroup])).Definable := by decide +kernel
-example : (policyOf (.person [adamInTwo])).Definable := by decide +kernel
-example : (policyOf (.person [ginaCopier])).Definable := by decide +kernel
-example : (policyOf (.person [oscar, oscarOfTwo])).Definable := by decide +kernel
+private def PermOk (perm : Permission) : Prop :=
+  ∀ p ∈ perm, KeysOk (Pattern.keys p)
 
--- The holders that a section writes in place, each varying one record of the world, and
--- the last workflow token of `holders`.
-example : (policyOf (.person [{ ben with managed := ["c-board"] }])).Definable := by
-  decide +kernel
-example : (policyOf (.person [{ oscar with channels := ["c-eng"] }])).Definable := by
-  decide +kernel
-example : (policyOf (.person [{ oona with channels := ["c-eng"] }])).Definable := by
-  decide +kernel
-example : (policyOf (.person [{ gina with delegations := [.connectApprover] }])).Definable := by
-  decide +kernel
-example : (policyOf (.person [{ gina with delegations := [.appManager] }])).Definable := by
-  decide +kernel
-example : (policyOf (.person [{ xena with channels := [] }])).Definable := by decide +kernel
-example : (policyOf (.person [{ sam with channels := ["c-eng", "g-mbg"] }])).Definable := by
-  decide +kernel
-example : (policyOf (.workflowToken relay mia ["c-eng"])).Definable := by decide +kernel
+private theorem keys_acting (ws cmd name : Value) (rest : Pattern) :
+    Pattern.keys (acting ws cmd name rest) =
+      "cmd" :: "name" :: "workspace" :: rest.map Prod.fst ++
+        ((guardKeys cmd name).filter fun key => !(rest.map Prod.fst).any (· == key)) := by
+  simp [acting, Pattern.keys, List.any_map, Function.comp_def]
+
+local macro "ok_keys" : tactic =>
+  `(tactic| (
+    try simp only [keys_acting]
+    simp only [Pattern.keys, List.map_cons, List.map_nil, List.map_append,
+      List.append_assoc, List.cons_append, List.nil_append]
+    decide +kernel))
+
+private theorem definable_grant_iff {perm : Permission} :
+    (Policy.grant perm).Definable ↔ PermOk perm := by
+  constructor
+  · intro ⟨hwf, hnd⟩ p hp
+    exact ⟨fun k hk => hwf k (List.mem_flatMap.mpr ⟨p, hp, hk⟩), hnd p hp⟩
+  · intro h
+    refine ⟨fun k hk => ?_, fun p hp => (h p hp).2⟩
+    obtain ⟨p, hp, hk⟩ := List.mem_flatMap.mp hk
+    exact (h p hp).1 k hk
+
+private theorem definable_union {a b : Policy} (ha : a.Definable) (hb : b.Definable) :
+    (a.union b).Definable := by
+  refine ⟨fun k hk => ?_, fun p hp => ?_⟩
+  · obtain ⟨p, hp, hk⟩ := List.mem_flatMap.mp hk
+    rcases List.mem_append.mp hp with hp | hp
+    · exact ha.1 k (List.mem_flatMap.mpr ⟨p, hp, hk⟩)
+    · exact hb.1 k (List.mem_flatMap.mpr ⟨p, hp, hk⟩)
+  · rcases List.mem_append.mp hp with hp | hp
+    · exact ha.2 p hp
+    · exact hb.2 p hp
+
+private theorem definable_excluding {base : Policy} {excl : Permission}
+    (hb : base.Definable) (he : PermOk excl) : (base.excluding excl).Definable := by
+  refine ⟨fun k hk => ?_, fun p hp => ?_⟩
+  · obtain ⟨p, hp, hk⟩ := List.mem_flatMap.mp hk
+    rcases List.mem_append.mp hp with hp | hp
+    · exact hb.1 k (List.mem_flatMap.mpr ⟨p, hp, hk⟩)
+    · exact (he p hp).1 k hk
+  · rcases List.mem_append.mp hp with hp | hp
+    · exact hb.2 p hp
+    · exact (he p hp).2
+
+private theorem permOk_nil : PermOk [] := fun _ h => nomatch h
+
+private theorem permOk_cons {p : Pattern} {ps : Permission}
+    (hp : KeysOk (Pattern.keys p)) (hps : PermOk ps) : PermOk (p :: ps) := by
+  intro q hq
+  rcases List.mem_cons.mp hq with rfl | hq
+  · exact hp
+  · exact hps q hq
+
+private theorem permOk_append {a b : Permission} (ha : PermOk a) (hb : PermOk b) :
+    PermOk (a ++ b) := by
+  intro p hp
+  rcases List.mem_append.mp hp with hp | hp
+  · exact ha p hp
+  · exact hb p hp
+
+private theorem permOk_map {α : Type} {xs : List α} {f : α → Pattern}
+    (h : ∀ x ∈ xs, KeysOk (Pattern.keys (f x))) : PermOk (xs.map f) := by
+  intro p hp
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp
+  exact h x hx
+
+private theorem permOk_flatMap {α : Type} {xs : List α} {f : α → Permission}
+    (h : ∀ x ∈ xs, PermOk (f x)) : PermOk (xs.flatMap f) := by
+  intro p hp
+  obtain ⟨x, hx, hp⟩ := List.mem_flatMap.mp hp
+  exact h x hx p hp
+
+private theorem permOk_both {a b : Permission} (ha : PermOk a) (hb : PermOk b) :
+    PermOk (Permission.both a b) := by
+  intro p hp
+  refine ⟨fun k hk => ?_, Permission.nodup_keys_both (fun q hq => (ha q hq).2) p hp⟩
+  rcases Permission.keys_both_subset (List.mem_flatMap.mpr ⟨p, hp, hk⟩) with hin | hin
+  · obtain ⟨q, hq, hk⟩ := List.mem_flatMap.mp hin
+    exact (ha q hq).1 k hk
+  · obtain ⟨q, hq, hk⟩ := List.mem_flatMap.mp hin
+    exact (hb q hq).1 k hk
+
+private theorem permOk_ite {c : Prop} [Decidable c] {a b : Permission}
+    (ha : c → PermOk a) (hb : ¬ c → PermOk b) : PermOk (if c then a else b) := by
+  by_cases hc : c
+  · simp [hc, ha hc]
+  · simp [hc, hb hc]
+
+private theorem isPolicyKey_settingKey (s : Setting) (rt : RoleType) :
+    isPolicyKey (settingKey s rt) = true := by
+  cases s <;> cases rt <;> decide +kernel
+
+private theorem recordOf_settingKey (s : Setting) (rt : RoleType) :
+    recordOf (settingKey s rt) = some "workspace" ∨ recordOf (settingKey s rt) = some "org" := by
+  cases s <;> cases rt <;> decide +kernel
+
+private theorem settingKey_not_mem_of_forall {s : Setting} {rt : RoleType} {ks : List Key}
+    (h : ∀ k ∈ ks, recordOf k ≠ some "workspace" ∧ recordOf k ≠ some "org") :
+    settingKey s rt ∉ ks := by
+  intro hmem
+  have ⟨h1, h2⟩ := h _ hmem
+  rcases recordOf_settingKey s rt with hr | hr
+  · exact h1 hr
+  · exact h2 hr
+
+private theorem permOk_bySetting {s : Setting} {types : List RoleType} {p : Pattern}
+    (hp : KeysOk (Pattern.keys p))
+    (hno : ∀ k ∈ Pattern.keys p, recordOf k ≠ some "workspace" ∧ recordOf k ≠ some "org") :
+    PermOk (bySetting s types p) := by
+  apply permOk_map
+  intro rt _
+  simp only [Pattern.keys, List.map_append, List.map_cons, List.map_nil]
+  refine ⟨fun k hkm => ?_,
+    List.nodup_append.mpr ⟨hp.2, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩,
+      fun k hkm k' hkm' heq => ?_⟩⟩
+  · rcases List.mem_append.mp hkm with hkm | hkm
+    · exact hp.1 k hkm
+    · rcases List.mem_singleton.mp hkm with rfl
+      exact isPolicyKey_settingKey s rt
+  · rcases List.mem_singleton.mp hkm' with rfl
+    subst heq
+    exact settingKey_not_mem_of_forall hno hkm
+
+private theorem permOk_installing (ws : Value) (approval : List (Key × Value))
+    (h : ∀ res : Value, KeysOk (Pattern.keys (acting ws "install" "app"
+          ([("@workspace", ws)] ++ approval ++ [("@org_resolution", res)])))) :
+    PermOk (installing ws approval) :=
+  permOk_map fun res _ => h res
+
+private theorem permOk_connectManagement (ws org : Value) (more : List (Key × Value))
+    (h1 : KeysOk (Pattern.keys (acting ws "remove" "connection" (("@owner_org", org) :: more))))
+    (h2 : KeysOk (Pattern.keys (acting ws "remove" "connection" (("@connected_org", org) :: more))))
+    (h3 : KeysOk (Pattern.keys (acting ws "approve" "connectInvitation" (("@from_org", org) :: more)))) :
+    PermOk (connectManagement ws org more) :=
+  permOk_cons h1 (permOk_cons h2 (permOk_cons h3 permOk_nil))
+
+private theorem permOk_channelsAsEntity (cs : List Value) : PermOk (channelsAsEntity cs) :=
+  permOk_map fun _ _ => by ok_keys
+
+private theorem permOk_channelsAsLink (cs : List Value) : PermOk (channelsAsLink cs) :=
+  permOk_map fun _ _ => by ok_keys
+
+private theorem permOk_messageReach (a : Account) : PermOk (messageReach a) :=
+  permOk_cons (by ok_keys) (permOk_channelsAsLink _)
+
+private theorem permOk_rolePatterns (a : Account) : PermOk (rolePatterns a) := by
+  unfold rolePatterns
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_installing _ _ fun _ => by ok_keys) fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ =>
+    permOk_append (permOk_append (permOk_installing _ _ fun _ => by ok_keys)
+      (permOk_installing _ _ fun _ => by ok_keys)) (permOk_installing _ _ fun _ => by ok_keys))
+  refine permOk_append ?_ (permOk_ite
+    (fun _ => permOk_connectManagement _ _ _ (by ok_keys) (by ok_keys) (by ok_keys))
+    fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_flatMap fun _ _ =>
+    permOk_append (permOk_append (permOk_append
+      (permOk_cons (by ok_keys) permOk_nil)
+      (permOk_map fun _ _ => by ok_keys))
+      (permOk_map fun _ _ => by ok_keys))
+      (permOk_map fun _ _ => by ok_keys))
+  refine permOk_append ?_ (permOk_both (permOk_append (permOk_append
+      (permOk_bySetting (by ok_keys) (by ok_keys))
+      (permOk_cons (by ok_keys) permOk_nil))
+      (permOk_bySetting (by ok_keys) (by ok_keys)))
+    (permOk_messageReach a))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ =>
+    permOk_flatMap fun _ _ => permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ =>
+    permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)))
+  refine permOk_append ?_ (permOk_ite
+    (fun _ => permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)))
+    fun _ => permOk_ite (fun _ => permOk_cons (by ok_keys) permOk_nil) fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_map fun added hadded => by
+      simp [addable, fullRoles] at hadded
+      rcases hadded with rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals ok_keys)
+    fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_flatMap fun _ _ =>
+    permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+  refine permOk_append ?_ (permOk_map fun c hc => by
+    cases hrole : a.role <;> simp [roleChanges, roleChanges.primaryChanges,
+      roleChanges.ownerChanges, roleChanges.adminChanges, hrole] at hc
+    all_goals rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals ok_keys)
+  exact permOk_ite (fun _ => permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+    fun _ => permOk_nil
+
+private theorem permOk_membershipPatterns (a : Account) (c : Value) :
+    PermOk (membershipPatterns a c) := by
+  unfold membershipPatterns
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_ite
+    (fun _ => permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+    fun _ => permOk_ite (fun _ => permOk_cons (by ok_keys) permOk_nil) fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ =>
+    permOk_append (permOk_map fun _ _ => by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+  refine permOk_append ?_ (permOk_map fun _ _ => by ok_keys)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_append
+      (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)))
+      (permOk_map fun _ _ => by ok_keys))
+    fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_map fun added hadded => by
+      simp [addable, fullRoles] at hadded
+      rcases hadded with rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals ok_keys)
+    fun _ => permOk_ite (fun _ => permOk_append (permOk_map fun _ _ => by ok_keys)
+      (permOk_cons (by ok_keys) permOk_nil))
+      fun _ => permOk_ite (fun _ => permOk_map fun _ _ => by ok_keys) fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_ite
+    (fun _ => permOk_ite (fun _ => permOk_cons (by ok_keys) permOk_nil) fun _ => permOk_nil)
+    fun _ => permOk_cons (by ok_keys) permOk_nil)
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_cons (by ok_keys) permOk_nil) fun _ => permOk_nil)
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys)
+    (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)))
+
+private theorem permOk_managerPatterns (a : Account) (c : Value) :
+    PermOk (managerPatterns a c) := by
+  unfold managerPatterns
+  refine permOk_append ?_ (permOk_bySetting (by ok_keys) (by ok_keys))
+  refine permOk_append ?_ (permOk_both (permOk_cons (by ok_keys) permOk_nil)
+    (permOk_bySetting (by ok_keys) (by ok_keys)))
+  refine permOk_append ?_ (permOk_map fun _ _ => by ok_keys)
+  exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys)
+    (permOk_cons (by ok_keys) (permOk_cons (by ok_keys)
+      (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))))))
+
+private theorem permOk_listingPatterns (a : Account) : PermOk (listingPatterns a) := by
+  unfold listingPatterns
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ => permOk_map fun _ _ => by ok_keys)
+  exact permOk_append (permOk_map fun _ _ => by ok_keys) (permOk_map fun _ _ => by ok_keys)
+
+private theorem permOk_orgRolePatterns (ws org : Value) (r : OrgRole) :
+    PermOk (orgRolePatterns ws org r) := by
+  have horg : PermOk (orgRolePatterns.orgPatterns ws r ("@owner_org", org)) := by
+    unfold orgRolePatterns.orgPatterns
+    refine permOk_append ?_ (permOk_flatMap fun _ _ => permOk_bySetting (by ok_keys) (by ok_keys))
+    refine permOk_append ?_ (permOk_connectManagement _ _ _ (by ok_keys) (by ok_keys) (by ok_keys))
+    refine permOk_append ?_ (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+    refine permOk_append ?_ (permOk_map fun c hc => by
+      cases r <;> simp [orgRoleChanges, orgRoleChanges.ownerChanges,
+        orgRoleChanges.adminChanges] at hc
+      all_goals rcases hc with rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals ok_keys)
+    refine permOk_append ?_ (permOk_map fun c hc => by
+      simp [administrativeChanges] at hc
+      rcases hc with rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals ok_keys)
+    exact permOk_append (permOk_map fun _ _ => by ok_keys) (permOk_map fun _ _ => by ok_keys)
+  have hset : PermOk (orgRolePatterns.setting ws ("@owner_org", org)) :=
+    permOk_cons (by ok_keys) permOk_nil
+  cases r with
+  | none => exact permOk_nil
+  | orgAdmin => exact horg
+  | orgOwner => exact permOk_append horg hset
+  | orgPrimaryOwner =>
+    exact permOk_append (permOk_append horg hset)
+      (permOk_flatMap fun _ _ => permOk_map fun _ _ => by ok_keys)
+
+private theorem definable_mentionPolicy (a : Account) : (mentionPolicy a).Definable := by
+  unfold mentionPolicy
+  apply definable_grant_iff.mpr
+  refine permOk_append ?_ (permOk_ite (fun _ => permOk_cons (by ok_keys) permOk_nil) fun _ => permOk_nil)
+  apply permOk_both _ (permOk_messageReach a)
+  apply permOk_append
+  · apply permOk_flatMap; intro rt _
+    apply permOk_map; intro sz hsz
+    cases rt <;> simp [RoleType.isAdmin] at hsz
+    all_goals (first | subst hsz | rcases hsz with rfl | rfl)
+    all_goals ok_keys
+  · apply permOk_flatMap; intro rt _
+    apply permOk_map; intro sz hsz
+    cases rt <;> simp [RoleType.isAdmin] at hsz
+    all_goals (first | subst hsz | rcases hsz with rfl | rfl)
+    all_goals ok_keys
+
+private theorem definable_appPlacementPolicy (a : Account) : (appPlacementPolicy a).Definable := by
+  unfold appPlacementPolicy
+  apply definable_excluding
+  · apply definable_grant_iff.mpr
+    apply permOk_flatMap; intro _ _
+    exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+  · exact permOk_cons (by ok_keys) permOk_nil
+
+private theorem definable_activePolicy (a : Account) : (activePolicy a).Definable := by
+  unfold activePolicy
+  apply Policy.Definable.merge
+  intro p hp
+  rcases List.mem_cons.mp hp with rfl | hp
+  · apply definable_grant_iff.mpr
+    refine permOk_append ?_ (permOk_orgRolePatterns _ _ _)
+    refine permOk_append ?_ (by
+      unfold appApprovalPatterns
+      have hres : PermOk [acting a.workspace "approve" "app"
+          [("@workspace", a.workspace), ("@org_resolution", "none")],
+        acting a.workspace "restrict" "app"
+          [("@workspace", a.workspace), ("@org_resolution", "none")]] :=
+        permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)
+      exact permOk_append (permOk_ite (fun _ => hres) fun _ => permOk_nil)
+        (permOk_flatMap fun d _ => by cases d; exact hres; exact permOk_nil))
+    refine permOk_append ?_ (permOk_flatMap fun _ _ => permOk_cons (by ok_keys) permOk_nil)
+    refine permOk_append ?_ (permOk_listingPatterns a)
+    refine permOk_append ?_ (permOk_flatMap fun _ _ =>
+      permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+    refine permOk_append ?_ (permOk_ite (fun _ => permOk_nil) fun _ =>
+      permOk_both (permOk_flatMap fun conn _ => by
+        unfold connectionPatterns
+        cases conn.level
+        · exact permOk_nil
+        · exact permOk_nil
+        · exact permOk_cons (by ok_keys) permOk_nil)
+      (permOk_channelsAsEntity _))
+    refine permOk_append ?_ (permOk_flatMap fun d _ => by
+      cases d
+      · exact permOk_installing _ _ fun _ => by ok_keys
+      · exact permOk_connectManagement _ _ _ (by ok_keys) (by ok_keys) (by ok_keys))
+    refine permOk_append ?_ (permOk_both
+      (permOk_flatMap fun _ _ => permOk_cons (by ok_keys) permOk_nil) (permOk_channelsAsLink _))
+    refine permOk_append ?_ (permOk_both
+      (permOk_flatMap fun _ _ => permOk_cons (by ok_keys) permOk_nil) (permOk_channelsAsEntity _))
+    refine permOk_append ?_ (permOk_flatMap fun c _ => permOk_managerPatterns a c)
+    refine permOk_append ?_ (permOk_flatMap fun c _ => permOk_membershipPatterns a c)
+    exact permOk_rolePatterns a
+  · rcases List.mem_cons.mp hp with rfl | hp
+    · exact definable_mentionPolicy a
+    · rcases List.mem_singleton.mp hp with rfl
+      exact definable_appPlacementPolicy a
+
+private theorem definable_accountPolicy (a : Account) : (accountPolicy a).Definable := by
+  unfold accountPolicy
+  have hbase : (match a.status with
+      | .deactivated => Policy.grant []
+      | .invited => Policy.grant (a.invitations.map fun invitation =>
+          acting a.workspace "accept" "invitation"
+            [("@id", invitation), ("%invitation_live", true)])
+      | .active => activePolicy a).Definable := by
+    cases a.status with
+    | deactivated => exact definable_grant_iff.mpr permOk_nil
+    | invited => exact definable_grant_iff.mpr (permOk_map fun _ _ => by ok_keys)
+    | active => exact definable_activePolicy a
+  dsimp only
+  split
+  · exact Policy.Definable.both hbase (definable_grant_iff.mpr (permOk_cons (by ok_keys) permOk_nil))
+  · exact hbase
+
+private theorem permOk_scopePatterns (ws bot : Value) (s : Scope) :
+    PermOk (scopePatterns ws bot s) := by
+  cases s with
+  | chatWrite => exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil))
+  | chatWritePublic => exact permOk_nil
+  | channelsHistory => exact permOk_cons (by ok_keys) permOk_nil
+  | groupsHistory => exact permOk_cons (by ok_keys) permOk_nil
+
+private theorem permOk_botReach (bot : Bot) : PermOk (botReach bot) := by
+  apply permOk_append (permOk_channelsAsLink _)
+  apply permOk_flatMap; intro s _
+  cases s
+  · exact permOk_nil
+  · exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)
+  · exact permOk_nil
+  · exact permOk_nil
+
+private theorem permOk_globalExclusions : PermOk globalExclusions :=
+  definable_grant_iff.mp (by decide +kernel)
+
+/-- **Every holder's policy can be defined** (`Policy.Definable`). -/
+theorem definable_policyOf (holder : Holder) : (policyOf holder).Definable := by
+  unfold policyOf
+  apply definable_excluding _ permOk_globalExclusions
+  cases holder with
+  | person accounts =>
+    unfold corePolicy Policy.ofRoles
+    exact Policy.Definable.merge fun p hp => by
+      obtain ⟨a, _, rfl⟩ := List.mem_map.mp hp
+      exact definable_accountPolicy a
+  | bot b =>
+    unfold corePolicy botPolicy
+    apply definable_union
+    · exact definable_grant_iff.mpr
+        (permOk_both (permOk_flatMap fun s _ => permOk_scopePatterns _ _ s) (permOk_botReach b))
+    · exact definable_grant_iff.mpr (permOk_flatMap fun s _ => by
+        cases s
+        · exact permOk_cons (by ok_keys) permOk_nil
+        · exact permOk_nil
+        · exact permOk_nil
+        · exact permOk_nil)
+  | userToken a scopes =>
+    unfold corePolicy
+    apply Policy.Definable.both (definable_accountPolicy a)
+    exact definable_grant_iff.mpr (permOk_flatMap fun s _ => by
+      cases s
+      · exact permOk_cons (by ok_keys) (permOk_cons (by ok_keys)
+          (permOk_cons (by ok_keys) (permOk_cons (by ok_keys) permOk_nil)))
+      · exact permOk_nil
+      · exact permOk_cons (by ok_keys) permOk_nil
+      · exact permOk_cons (by ok_keys) permOk_nil)
+  | workflowToken b runner sources =>
+    unfold corePolicy
+    apply Policy.Definable.both _ (definable_grant_iff.mpr (permOk_cons (by ok_keys) permOk_nil))
+    apply definable_grant_iff.mpr
+    apply permOk_both (permOk_flatMap fun s _ => permOk_scopePatterns _ _ s)
+    apply permOk_append (permOk_botReach b)
+    unfold borrowed
+    have hreach : PermOk (Permission.both (channelsAsLink (activeChannels runner))
+        (sources.map fun source => [("cmd", "load"), ("@channel", source)])) :=
+      permOk_both (permOk_channelsAsLink _) (permOk_map fun _ _ => by ok_keys)
+    dsimp only
+    split
+    · exact permOk_both hreach (permOk_cons (by ok_keys) permOk_nil)
+    · exact hreach
+
+example : ∀ holder ∈ holders, (policyOf holder).Definable :=
+  fun holder _ => definable_policyOf holder
 
 end SenecaAccess.Coverage.Slack

@@ -127,12 +127,8 @@ def ofActors (owned : Actor → Policy) (actors : List Actor) : Policy :=
 when the policy of one of the actors has it. -/
 theorem exists_mem_map_owned {holds : Policy → Prop} :
     (∃ policy ∈ actors.map owned, holds policy) ↔ ∃ actor ∈ actors, holds (owned actor) := by
-  constructor
-  · rintro ⟨policy, hmem, hholds⟩
-    obtain ⟨actor, hactor, rfl⟩ := List.mem_map.mp hmem
-    exact ⟨actor, hactor, hholds⟩
-  · rintro ⟨actor, hactor, hholds⟩
-    exact ⟨owned actor, List.mem_map.mpr ⟨actor, hactor, rfl⟩, hholds⟩
+  simp only [List.mem_map]
+  exact ⟨fun ⟨_, ⟨a, ha, rfl⟩, h⟩ => ⟨a, ha, h⟩, fun ⟨a, ha, h⟩ => ⟨owned a, ⟨a, ha, rfl⟩, h⟩⟩
 
 /-- **The policy of a list of actors allows what the policy of one of them
 allows.** The answer depends on which actors are listed, and not on their
@@ -330,8 +326,7 @@ theorem definable_appliesStored {stored : Actor → Option StoredPolicy} :
     (dir.appliesStored stored user).Definable :=
   definable_applies fun _ => Policy.definable_ownedBy
 
-/-- **No policy is asked for a user whose id is the text `*`** (statement
-56 of `sketch/access-resolution/plan.md`, section 1), in a directory with
+/-- **No policy is asked for a user whose id is the text `*`**, in a directory with
 no actor of that id. The reach of such a user holds no actor, so the policy
 that applies to it is the policy that grants nothing, whatever each actor
 owns. -/

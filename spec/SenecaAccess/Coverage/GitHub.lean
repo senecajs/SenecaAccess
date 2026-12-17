@@ -1908,22 +1908,12 @@ def reviews (approvals lastPush codeOwners : Bool) : List (Key × Value) :=
     ("%code_owners", .boolean codeOwners) ]
 
 /-- Whether a person may take an action on an entity. -/
-def may (person : Person) (message : Query) (entity : List (Key × Value)) : Prop :=
+abbrev may (person : Person) (message : Query) (entity : List (Key × Value)) : Prop :=
   (policyOf (.person person)).AllowsEntity message (personQuery person) (facts entity)
 
-/-- `may` can be computed. -/
-instance (person : Person) (message : Query) (entity : List (Key × Value)) :
-    Decidable (may person message entity) :=
-  inferInstanceAs (Decidable (Policy.AllowsEntity _ _ _ _))
-
 /-- Whether an actor may take an action on an entity. -/
-def actorMay (actor : Actor) (message : Query) (entity : List (Key × Value)) : Prop :=
+abbrev actorMay (actor : Actor) (message : Query) (entity : List (Key × Value)) : Prop :=
   (policyOf actor).AllowsEntity message (actorQuery actor) (facts entity)
-
-/-- `actorMay` can be computed. -/
-instance (actor : Actor) (message : Query) (entity : List (Key × Value)) :
-    Decidable (actorMay actor message entity) :=
-  inferInstanceAs (Decidable (Policy.AllowsEntity _ _ _ _))
 
 /-- Whether an actor may take an action on a branch: one question for each
 record the application passes, each as the record `protection` with its
@@ -1931,181 +1921,49 @@ own derived values, `%applies` among them, beside the repository's facts,
 and the action goes ahead only when every answer is yes. The records are
 every branch protection rule and every ruleset of the repository, or
 `unprotected` alone where it has none; there is always at least one. -/
-def eachSays (actor : Actor) (message : Query) (sets : List (List (Key × Value)))
+abbrev eachSays (actor : Actor) (message : Query) (sets : List (List (Key × Value)))
     (repo : List (Key × Value)) : Prop :=
   sets ≠ [] ∧ ∀ rules ∈ sets, actorMay actor message (rules ++ repo)
-
-/-- `eachSays` can be computed. -/
-instance (actor : Actor) (message : Query) (sets : List (List (Key × Value)))
-    (repo : List (Key × Value)) : Decidable (eachSays actor message sets repo) :=
-  inferInstanceAs (Decidable (_ ∧ ∀ rules ∈ sets, _))
 
 /-- Whether an actor may force push to a branch. A force push is a push
 too, and allowing force pushes overrides no other rule: the application
 asks about it as a push and as a force push, of every record, and it
 goes ahead only when every answer is yes. -/
-def forcePushSays (actor : Actor) (branch : Value) (sets : List (List (Key × Value)))
+abbrev forcePushSays (actor : Actor) (branch : Value) (sets : List (List (Key × Value)))
     (repo : List (Key × Value)) : Prop :=
   eachSays actor (onBranch "push" branch) sets repo ∧
     eachSays actor (onBranch "forcePush" branch) sets repo
 
-/-- `forcePushSays` can be computed. -/
-instance (actor : Actor) (branch : Value) (sets : List (List (Key × Value)))
-    (repo : List (Key × Value)) : Decidable (forcePushSays actor branch sets repo) :=
-  inferInstanceAs (Decidable (_ ∧ _))
-
 /-- Whether a person may read a repository: the load check, with the
 message that asks to load one repository. A list checks each repository it
 returns with this same message (rule 9). -/
-def mayRead (person : Person) (entity : List (Key × Value)) : Prop :=
+abbrev mayRead (person : Person) (entity : List (Key × Value)) : Prop :=
   (policyOf (.person person)).AllowsOperation (onRepo "read") (personQuery person)
     (.load (facts entity))
 
-/-- `mayRead` can be computed. -/
-instance (person : Person) (entity : List (Key × Value)) :
-    Decidable (mayRead person entity) :=
-  inferInstanceAs (Decidable (Policy.AllowsOperation _ _ _ _))
+/-! ## Every policy can be defined and every excluded record is passed -/
 
-/-! ## Every policy can be defined
-
-Every key that the policy of each actor of the world names is one a policy
-may name: after its mark, lower-case letters, digits, `_` and `.`, and an
-`@` key is `@field` or `@record.field`. And each pattern of it gives each
-key once. So each policy can be defined (`Policy.Definable`), and an
-implementation is given it back when it defines it (`Policy.define`). The
-kernel checks each policy: each proof is `decide +kernel`. -/
-
-example : (policyOf (.person olivia)).Definable := by decide +kernel
-example : (policyOf (.person nico)).Definable := by decide +kernel
-example : (policyOf (.person mia)).Definable := by decide +kernel
-example : (policyOf (.person eli)).Definable := by decide +kernel
-example : (policyOf (.person tara)).Definable := by decide +kernel
-example : (policyOf (.person kim)).Definable := by decide +kernel
-example : (policyOf (.person ray)).Definable := by decide +kernel
-example : (policyOf (.person tia)).Definable := by decide +kernel
-example : (policyOf (.person mona)).Definable := by decide +kernel
-example : (policyOf (.person oscar)).Definable := by decide +kernel
-example : (policyOf (.person owen)).Definable := by decide +kernel
-example : (policyOf (.person osa)).Definable := by decide +kernel
-example : (policyOf (.person ben)).Definable := by decide +kernel
-example : (policyOf (.person sam)).Definable := by decide +kernel
-example : (policyOf (.person mo)).Definable := by decide +kernel
-example : (policyOf (.person ada)).Definable := by decide +kernel
-example : (policyOf (.person nick)).Definable := by decide +kernel
-example : (policyOf (.person nate)).Definable := by decide +kernel
-example : (policyOf (.person zed)).Definable := by decide +kernel
-example : (policyOf (.person una)).Definable := by decide +kernel
-example : (policyOf (.person ivy)).Definable := by decide +kernel
-example : (policyOf (.person tom)).Definable := by decide +kernel
-example : (policyOf (.person tod)).Definable := by decide +kernel
-example : (policyOf (.person bo)).Definable := by decide +kernel
-example : (policyOf (.person bea)).Definable := by decide +kernel
-example : (policyOf (.person wes)).Definable := by decide +kernel
-example : (policyOf (.person wesForceOnly)).Definable := by decide +kernel
-example : (policyOf (.person moe)).Definable := by decide +kernel
-example : (policyOf (.person cid)).Definable := by decide +kernel
-example : (policyOf (.person dan)).Definable := by decide +kernel
-example : (policyOf (.person paul)).Definable := by decide +kernel
-example : (policyOf (.person cara)).Definable := by decide +kernel
-example : (policyOf (.person zoe)).Definable := by decide +kernel
-example : (policyOf (.fineToken miaReadToken)).Definable := by decide +kernel
-example : (policyOf (.fineToken miaPendingToken)).Definable := by decide +kernel
-example : (policyOf (.fineToken miaDeniedToken)).Definable := by decide +kernel
-example : (policyOf (.fineToken oscarToken)).Definable := by decide +kernel
-example : (policyOf (.classicToken miaClassic)).Definable := by decide +kernel
-example : (policyOf (.classicToken miaUnauthorised)).Definable := by decide +kernel
-example : (policyOf (.classicToken zedClassic)).Definable := by decide +kernel
-example : (policyOf (.classicToken zoeClassic)).Definable := by decide +kernel
-example : (policyOf (.classicToken oliviaClassic)).Definable := by decide +kernel
-example : (policyOf (.installation ciApp)).Definable := by decide +kernel
-example : (policyOf (.installation shipApp)).Definable := by decide +kernel
-example : (policyOf (.installation strayApp)).Definable := by decide +kernel
-example : (policyOf (.appUser ciApp oscar)).Definable := by decide +kernel
-example : (policyOf (.deployKey (.readOnly "acme/api"))).Definable := by decide +kernel
-example : (policyOf (.deployKey (.readOnly "zeta/vault"))).Definable := by decide +kernel
-example : (policyOf (.deployKey (.readWrite "acme/api"))).Definable := by decide +kernel
-example : (policyOf (.workflow apiWorkflow)).Definable := by decide +kernel
-example : (policyOf (.workflow apiForkWorkflow)).Definable := by decide +kernel
-example : (policyOf (.workflow hrForkWorkflow)).Definable := by decide +kernel
-example : (policyOf (.workflow siteForkWorkflow)).Definable := by decide +kernel
-
-/-! ## Every record an exclusion tests is passed
-
-A record that an exclusion tests and that a check is not passed counts as
-left out, and the exclusion then applies wherever the rest of its pattern
-matches. So each check is passed every record of `Policy.excludedRecords`.
-For every policy the analysis builds, each of those records is one that
-`passed` names: `org` or `pull_request`. With `facts`, then, nothing an
-exclusion tests is a field of a record left out
-(`Policy.allowsEntity_iff_allows_of_passed`). -/
-
-/-- Every record that an exclusion of a policy tests is one of
-`passedRecords`. -/
-def TestsPassed (policy : Policy) : Prop :=
+/-- Every record that an exclusion of a policy tests is one of `passedRecords`. -/
+abbrev TestsPassed (policy : Policy) : Prop :=
   ∀ record ∈ policy.excludedRecords, record ∈ passedRecords
 
-/-- `TestsPassed` can be computed. -/
-instance (policy : Policy) : Decidable (TestsPassed policy) :=
-  inferInstanceAs (Decidable (∀ record ∈ policy.excludedRecords, record ∈ passedRecords))
+private def actors : List Actor :=
+  ([olivia, nico, mia, eli, tara, kim, ray, tia, mona, oscar, owen, osa, ben, sam, mo, ada,
+    nick, nate, zed, una, ivy, tom, tod, bo, bea, wes, wesForceOnly, moe, cid, dan, paul,
+    cara, zoe].map .person) ++
+  [miaReadToken, miaPendingToken, miaDeniedToken, oscarToken].map .fineToken ++
+  [miaClassic, miaUnauthorised, zedClassic, zoeClassic, oliviaClassic].map .classicToken ++
+  [ciApp, shipApp, strayApp].map .installation ++
+  [.appUser ciApp oscar] ++
+  [.readOnly "acme/api", .readOnly "zeta/vault", .readWrite "acme/api"].map .deployKey ++
+  [apiWorkflow, apiForkWorkflow, hrForkWorkflow, siteForkWorkflow].map .workflow
 
-example : TestsPassed (policyOf (.person olivia)) := by decide +kernel
-example : TestsPassed (policyOf (.person nico)) := by decide +kernel
-example : TestsPassed (policyOf (.person mia)) := by decide +kernel
-example : TestsPassed (policyOf (.person eli)) := by decide +kernel
-example : TestsPassed (policyOf (.person tara)) := by decide +kernel
-example : TestsPassed (policyOf (.person kim)) := by decide +kernel
-example : TestsPassed (policyOf (.person ray)) := by decide +kernel
-example : TestsPassed (policyOf (.person tia)) := by decide +kernel
-example : TestsPassed (policyOf (.person mona)) := by decide +kernel
-example : TestsPassed (policyOf (.person oscar)) := by decide +kernel
-example : TestsPassed (policyOf (.person owen)) := by decide +kernel
-example : TestsPassed (policyOf (.person osa)) := by decide +kernel
-example : TestsPassed (policyOf (.person ben)) := by decide +kernel
-example : TestsPassed (policyOf (.person sam)) := by decide +kernel
-example : TestsPassed (policyOf (.person mo)) := by decide +kernel
-example : TestsPassed (policyOf (.person ada)) := by decide +kernel
-example : TestsPassed (policyOf (.person nick)) := by decide +kernel
-example : TestsPassed (policyOf (.person nate)) := by decide +kernel
-example : TestsPassed (policyOf (.person zed)) := by decide +kernel
-example : TestsPassed (policyOf (.person una)) := by decide +kernel
-example : TestsPassed (policyOf (.person ivy)) := by decide +kernel
-example : TestsPassed (policyOf (.person tom)) := by decide +kernel
-example : TestsPassed (policyOf (.person tod)) := by decide +kernel
-example : TestsPassed (policyOf (.person bo)) := by decide +kernel
-example : TestsPassed (policyOf (.person bea)) := by decide +kernel
-example : TestsPassed (policyOf (.person wes)) := by decide +kernel
-example : TestsPassed (policyOf (.person wesForceOnly)) := by decide +kernel
-example : TestsPassed (policyOf (.person moe)) := by decide +kernel
-example : TestsPassed (policyOf (.person cid)) := by decide +kernel
-example : TestsPassed (policyOf (.person dan)) := by decide +kernel
-example : TestsPassed (policyOf (.person paul)) := by decide +kernel
-example : TestsPassed (policyOf (.person cara)) := by decide +kernel
-example : TestsPassed (policyOf (.person zoe)) := by decide +kernel
-example : TestsPassed (policyOf (.fineToken miaReadToken)) := by decide +kernel
-example : TestsPassed (policyOf (.fineToken miaPendingToken)) := by decide +kernel
-example : TestsPassed (policyOf (.fineToken miaDeniedToken)) := by decide +kernel
-example : TestsPassed (policyOf (.fineToken oscarToken)) := by decide +kernel
-example : TestsPassed (policyOf (.classicToken miaClassic)) := by decide +kernel
-example : TestsPassed (policyOf (.classicToken miaUnauthorised)) := by decide +kernel
-example : TestsPassed (policyOf (.classicToken zedClassic)) := by decide +kernel
-example : TestsPassed (policyOf (.classicToken zoeClassic)) := by decide +kernel
-example : TestsPassed (policyOf (.classicToken oliviaClassic)) := by decide +kernel
-example : TestsPassed (policyOf (.installation ciApp)) := by decide +kernel
-example : TestsPassed (policyOf (.installation shipApp)) := by decide +kernel
-example : TestsPassed (policyOf (.installation strayApp)) := by decide +kernel
-example : TestsPassed (policyOf (.appUser ciApp oscar)) := by decide +kernel
-example : TestsPassed (policyOf (.deployKey (.readOnly "acme/api"))) := by decide +kernel
-example : TestsPassed (policyOf (.deployKey (.readOnly "zeta/vault"))) := by decide +kernel
-example : TestsPassed (policyOf (.deployKey (.readWrite "acme/api"))) := by decide +kernel
-example : TestsPassed (policyOf (.workflow apiWorkflow)) := by decide +kernel
-example : TestsPassed (policyOf (.workflow apiForkWorkflow)) := by decide +kernel
-example : TestsPassed (policyOf (.workflow hrForkWorkflow)) := by decide +kernel
-example : TestsPassed (policyOf (.workflow siteForkWorkflow)) := by decide +kernel
+example : ∀ actor ∈ actors, (policyOf actor).Definable := by decide +kernel
+example : ∀ actor ∈ actors, TestsPassed (policyOf actor) := by decide +kernel
 
 -- Both records are tested: a person's policy tests each, and a deploy key's tests `org`.
-example : (policyOf (.person olivia)).excludedRecords.eraseDups = ["org", "pull_request"] := by
-  decide +kernel
-example : (policyOf (.deployKey (.readOnly "acme/api"))).excludedRecords.eraseDups = ["org"] := by
+example : (policyOf (.person olivia)).excludedRecords.eraseDups = ["org", "pull_request"] ∧
+    (policyOf (.deployKey (.readOnly "acme/api"))).excludedRecords.eraseDups = ["org"] := by
   decide +kernel
 
 /-! ## The names each check is passed
@@ -2193,49 +2051,30 @@ example : sourceOf "%org_member" = .derived ∧ sourceOf "%ip_allowed" = .derive
 
 /-! ## Personal accounts -/
 
-/-! ### Rule 1: A personal repository's owner may do everything to it (Covered) -/
+/-! ### Rules 1–3: Personal accounts and organisation owners (Covered) -/
 
--- The account's own record names the account. Paul may change the visibility of `notes`,
--- and delete it.
-example : may paul (onRepo "setVisibility") notes := by decide
-example : (policyOf (.person paul)).AllowsOperation (onRepo "delete") (personQuery paul)
-    (.remove (facts notes)) := by decide
--- Cara, a collaborator, may not.
-example : ¬ may cara (onRepo "setVisibility") notes := by decide
-example : ¬ (policyOf (.person cara)).AllowsOperation (onRepo "delete") (personQuery cara)
-    (.remove (facts notes)) := by decide
-
-/-! ### Rule 2: A personal repository's collaborator may read and write, no more (Covered) -/
-
-example : may cara (onBranch "push" "main") (unprotected ++ notes) := by decide
-example : mayRead cara notes := by decide
--- Not an owner's action.
-example : ¬ may cara (onRepo "inviteCollaborator") notes := by decide
--- Someone who is not a collaborator may not read it.
-example : ¬ mayRead zed notes := by decide
+example :
+    may paul (onRepo "setVisibility") notes ∧
+    (policyOf (.person paul)).AllowsOperation (onRepo "delete") (personQuery paul)
+      (.remove (facts notes)) ∧
+    ¬ may cara (onRepo "setVisibility") notes ∧
+    ¬ (policyOf (.person cara)).AllowsOperation (onRepo "delete") (personQuery cara)
+      (.remove (facts notes)) ∧
+    may cara (onBranch "push" "main") (unprotected ++ notes) ∧
+    mayRead cara notes ∧
+    ¬ may cara (onRepo "inviteCollaborator") notes ∧
+    ¬ mayRead zed notes ∧
+    may olivia (onRepo "manageAccess") api ∧
+    may olivia (onOrg "inviteMember") acmeOrg ∧
+    ¬ may mia (onRepo "manageAccess") api ∧
+    ¬ may mia (onOrg "inviteMember") acmeOrg ∧
+    ¬ may olivia (onRepo "manageAccess") zetaApi := by decide
 
 /-! ## Organisation roles -/
 
-/-! ### Rule 3: An organisation owner administers it and all its repositories (Covered) -/
+/-! ### Rules 4–6: Creating repositories and teams (Covered) -/
 
-example : may olivia (onRepo "manageAccess") api := by decide
-example : may olivia (onOrg "inviteMember") acmeOrg := by decide
--- A member may do neither.
-example : ¬ may mia (onRepo "manageAccess") api := by decide
-example : ¬ may mia (onOrg "inviteMember") acmeOrg := by decide
--- Owning `acme` reaches nothing of `zeta`'s repository of the same short name.
-example : ¬ may olivia (onRepo "manageAccess") zetaApi := by decide
-
-/-! ### Rule 4: A member creates private or public repositories where allowed (Covered)
-
-The repository to be created is the entity, as the sender writes it. The
-organisation's settings are stored on the organisation, and the
-application passes them as the record `org` of the account the new
-repository names, so the sender cannot forge them or leave them out.
--/
-
-/-- A new repository of `acme`, with a visibility, as the sender writes
-it. -/
+/-- A new repository of `acme`, with a visibility, as the sender writes it. -/
 def newRepo (visibility : Value) : List (Key × Value) :=
   [ ("@repo", "acme/new"), ("@account", "acme"), ("@visibility", visibility),
     ("@archived", false) ]
@@ -2245,213 +2084,117 @@ def creating : Query := act "create" "repository" []
 
 /-- Whether a person may create a repository: the create check on the new
 repository, passed with the record `org` of its organisation. -/
-def mayCreate (person : Person) (entity : List (Key × Value)) : Prop :=
+abbrev mayCreate (person : Person) (entity : List (Key × Value)) : Prop :=
   (policyOf (.person person)).AllowsOperation creating (personQuery person)
     (.create (facts entity))
 
-/-- `mayCreate` can be computed. -/
-instance (person : Person) (entity : List (Key × Value)) :
-    Decidable (mayCreate person entity) :=
-  inferInstanceAs (Decidable (Policy.AllowsOperation _ _ _ _))
+example :
+    mayCreate mia (newRepo "private" ++ acmeOrg) ∧
+    ¬ mayCreate mia (newRepo "public" ++ acmeOrg) ∧
+    mayCreate olivia (newRepo "public" ++ acmeOrg) ∧
+    ¬ mayCreate mia (("@create_public", true) :: (newRepo "public" ++ acmeOrg)) ∧
+    ¬ (policyOf (.person mia)).AllowsOperation
+      (act "create" "repository" [("@org.create_public", true)]) (personQuery mia)
+      (.create (facts (newRepo "public" ++ acmeOrg))) ∧
+    ¬ mayCreate nick (newRepo "private" ++ acmeOrg) ∧
+    ¬ mayCreate mia
+      (("%sso_active", false) :: ("%ip_allowed", false) :: (newRepo "private" ++ acmeOrg)) ∧
+    mayCreate mia (newRepo "internal" ++ acmeOrg) ∧
+    ¬ mayCreate zed
+      (("@repo", "zeta/new") :: ("@account", "zeta") :: ("@visibility", "internal") ::
+        ("@archived", false) :: zetaOrg) ∧
+    may mia (onOrg "createTeam") acmeOrg ∧
+    ¬ may zed (onOrg "createTeam") zetaOrg ∧
+    may zoe (onOrg "createTeam") zetaOrg := by decide
 
--- `acme` lets members create private repositories, and keeps public ones to owners.
-example : mayCreate mia (newRepo "private" ++ acmeOrg) := by decide
-example : ¬ mayCreate mia (newRepo "public" ++ acmeOrg) := by decide
-example : mayCreate olivia (newRepo "public" ++ acmeOrg) := by decide
--- A field the sender writes into the entity is the entity's own, `@create_public`, and
--- is never read for the organisation's `@org.create_public`.
-example : ¬ mayCreate mia
-    (("@create_public", true) :: (newRepo "public" ++ acmeOrg)) := by decide
--- Nor can the message state the setting.
-example : ¬ (policyOf (.person mia)).AllowsOperation
-    (act "create" "repository" [("@org.create_public", true)]) (personQuery mia)
-    (.create (facts (newRepo "public" ++ acmeOrg))) := by decide
--- Nick, without two-factor authentication, may not create.
-example : ¬ mayCreate nick (newRepo "private" ++ acmeOrg) := by decide
--- Nor mia, without a single sign-on session, or from outside the IP allow list.
-example : ¬ mayCreate mia
-    (("%sso_active", false) :: ("%ip_allowed", false) :: (newRepo "private" ++ acmeOrg)) := by
-  decide
+/-! ### Rule 7: Each other predefined organisation role allows what its column lists (Covered) -/
 
-/-! ### Rule 5: A member creates internal repositories only where allowed (Covered) -/
+example :
+    may ben (onOrg "manageBilling") acmeOrg ∧
+    ¬ mayRead ben hr ∧
+    mayRead sam hr ∧
+    ¬ may sam (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    may ada (onOrg "manageApps") acmeOrg ∧
+    ¬ may ada (onOrg "installApp") acmeOrg ∧
+    may cid (onOrg "manageActions") acmeOrg ∧
+    ¬ may ada (onOrg "manageActions") acmeOrg ∧
+    may olivia (onOrg "manageActions") acmeOrg ∧
+    may olivia (onOrg "manageSecurity") acmeOrg := by decide
 
-example : mayCreate mia (newRepo "internal" ++ acmeOrg) := by decide
--- `zeta` keeps internal repositories to owners.
-example : ¬ mayCreate zed
-    (("@repo", "zeta/new") :: ("@account", "zeta") :: ("@visibility", "internal") ::
-      ("@archived", false) :: zetaOrg) := by decide
+example :
+    may mo (onRepo "hideComment") api ∧
+    may sam (onRepo "hideComment") api ∧
+    may olivia (onRepo "hideComment") api ∧
+    ¬ may ben (onRepo "hideComment") site ∧
+    ¬ may zed (onRepo "hideComment") site ∧
+    may mo (onOrg "limitInteractions") acmeOrg ∧
+    may olivia (onOrg "limitInteractions") acmeOrg ∧
+    ¬ may mia (onOrg "limitInteractions") acmeOrg := by decide
 
-/-! ### Rule 6: A member creates a team only where the organisation allows it (Covered) -/
-
--- `acme` lets members create teams, and `zeta` does not.
-example : may mia (onOrg "createTeam") acmeOrg := by decide
-example : ¬ may zed (onOrg "createTeam") zetaOrg := by decide
--- An owner may, whatever the setting.
-example : may zoe (onOrg "createTeam") zetaOrg := by decide
-
-/-! ### Rule 7: Each other predefined organisation role allows what its column lists (Covered)
-
-Billing manager, security manager, app manager, moderator and CI/CD admin.
-Moderators and security managers hide comments in every repository, as
-the table of predefined roles says; owners and moderators set interaction
-limits.
--/
-
--- A billing manager may manage billing, and may not read a private repository.
-example : may ben (onOrg "manageBilling") acmeOrg := by decide
-example : ¬ mayRead ben hr := by decide
--- A security manager may read every repository, and may not push.
-example : mayRead sam hr := by decide
-example : ¬ may sam (onBranch "push" "feature/x") (unprotected ++ hr) := by decide
--- An app manager may manage app registrations, and may not install an app.
-example : may ada (onOrg "manageApps") acmeOrg := by decide
-example : ¬ may ada (onOrg "installApp") acmeOrg := by decide
--- A CI/CD admin manages Actions, and an app manager may not.
-example : may cid (onOrg "manageActions") acmeOrg := by decide
-example : ¬ may ada (onOrg "manageActions") acmeOrg := by decide
--- An owner has what each of these roles has.
-example : may olivia (onOrg "manageActions") acmeOrg := by decide
-example : may olivia (onOrg "manageSecurity") acmeOrg := by decide
--- Hiding comments, in a private repository too.
-example : may mo (onRepo "hideComment") api := by decide
-example : may sam (onRepo "hideComment") api := by decide
-example : may olivia (onRepo "hideComment") api := by decide
-example : ¬ may ben (onRepo "hideComment") site := by decide
-example : ¬ may zed (onRepo "hideComment") site := by decide
--- Interaction limits.
-example : may mo (onOrg "limitInteractions") acmeOrg := by decide
-example : may olivia (onOrg "limitInteractions") acmeOrg := by decide
-example : ¬ may mia (onOrg "limitInteractions") acmeOrg := by decide
-
-/-! ### Rule 8: Owners and moderators block only people who are not members (Derived value)
-
-The message names the organisation the block is for (`org`). The person to
-be blocked is the entity, passed with that organisation as the record
-`org`. The application works out `%org_member`: whether the person is a
-member of the organisation the message names. That is whether a value is
-in a list reached from the entity, the organisation's members. The
-membership that lets its holder block gives an exclusion on
-`%org_member: true` for its own organisation. A person's organisation and
-the organisation acted in are two values the rule cannot compare
-(`no_policy_compares_person_and_team_org`).
--/
-
--- Zed is not a member of `acme`: mo and olivia may block him, and unblock him.
-example : may mo (userAction "blockUser" "acme") (personEntity zed "acme" ++ acmeOrg) := by
-  decide
-example : may olivia (userAction "unblockUser" "acme") (personEntity zed "acme" ++ acmeOrg) := by
-  decide
--- Eli is a member: neither may block him.
-example : ¬ may mo (userAction "blockUser" "acme") (personEntity eli "acme" ++ acmeOrg) := by
-  decide
-example : ¬ may olivia (userAction "blockUser" "acme") (personEntity eli "acme" ++ acmeOrg) := by
-  decide
--- With `%org_member` left out, the exclusion still applies: a missing derived value
--- counts as met. So leaving it out does not let a member be blocked.
-example : ¬ may mo (userAction "blockUser" "acme") (("@person", "zed") :: acmeOrg) := by decide
-example : ¬ may olivia (userAction "blockUser" "acme") (("@person", "eli") :: acmeOrg) := by
-  decide
--- Mo acts for `acme`. Naming `zeta` gives her nothing.
-example : ¬ may mo (userAction "blockUser" "zeta") (personEntity eli "zeta" ++ zetaOrg) := by
-  decide
--- A member who is not a moderator may not block anyone.
-example : ¬ may mia (userAction "blockUser" "acme") (personEntity zed "acme" ++ acmeOrg) := by
-  decide
-
-/-! ### Rule 9: An outside collaborator reaches only the repositories given (Covered) -/
-
-example : mayRead oscar api := by decide
--- Base permission does not reach them: a member reads `hr`, oscar does not.
-example : mayRead mo hr := by decide
-example : ¬ mayRead oscar hr := by decide
--- Nor does internal visibility.
-example : ¬ mayRead oscar tools := by decide
--- An admin who is an outside collaborator does not get what the settings give members.
-example : may osa (onRepo "manageAccess") vault := by decide
-example : ¬ (policyOf (.person osa)).AllowsOperation (onRepo "delete") (personQuery osa)
-    (.remove (facts vault)) := by decide
+/-! ### Rules 8–9: Blocking non-members (Derived value) and outside collaborators (Covered) -/
 
 /-- The names of a list of repositories. -/
 def ids (entities : List Query) : List (Option Value) := entities.map (· "@repo")
 
--- A list shows oscar the repository he is added to, and the public one. Each repository
--- it returns is checked as the load of that repository: with `onRepo "read"`, the
--- message that asks to load one repository, as `mayRead` is, and not with the message
--- that asked for the list.
-example : ids ((policyOf (.person oscar)).visible (onRepo "read") (personQuery oscar)
-      [facts api, facts hr, facts site, facts tools]) =
-    ids [facts api, facts site] := by decide
+example :
+    may mo (userAction "blockUser" "acme") (personEntity zed "acme" ++ acmeOrg) ∧
+    may olivia (userAction "unblockUser" "acme") (personEntity zed "acme" ++ acmeOrg) ∧
+    ¬ may mo (userAction "blockUser" "acme") (personEntity eli "acme" ++ acmeOrg) ∧
+    ¬ may olivia (userAction "blockUser" "acme") (personEntity eli "acme" ++ acmeOrg) ∧
+    ¬ may mo (userAction "blockUser" "acme") (("@person", "zed") :: acmeOrg) ∧
+    ¬ may olivia (userAction "blockUser" "acme") (("@person", "eli") :: acmeOrg) ∧
+    ¬ may mo (userAction "blockUser" "zeta") (personEntity eli "zeta" ++ zetaOrg) ∧
+    ¬ may mia (userAction "blockUser" "acme") (personEntity zed "acme" ++ acmeOrg) := by decide
+
+example :
+    mayRead oscar api ∧
+    mayRead mo hr ∧
+    ¬ mayRead oscar hr ∧
+    ¬ mayRead oscar tools ∧
+    may osa (onRepo "manageAccess") vault ∧
+    ¬ (policyOf (.person osa)).AllowsOperation (onRepo "delete") (personQuery osa)
+      (.remove (facts vault)) ∧
+    ids ((policyOf (.person oscar)).visible (onRepo "read") (personQuery oscar)
+        [facts api, facts hr, facts site, facts tools]) =
+      ids [facts api, facts site] := by decide
 
 /-! ## Repository roles and teams -/
 
-/-! ### Rule 10: The base permission applies to every member on every repository (Covered) -/
+/-! ### Rules 10–14: Base permission, repository roles, team inheritance, and maintainers (Covered) -/
 
--- `acme`'s base is read: a member with no other role reads `hr`, and may not push to it.
-example : mayRead mo hr := by decide
-example : ¬ may mo (onBranch "push" "feature/x") (unprotected ++ hr) := by decide
+example :
+    mayRead mo hr ∧
+    ¬ may mo (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    may tia (onRepo "moveDiscussion") api ∧
+    ¬ may mona (onRepo "moveDiscussion") api ∧
+    may mona (onRepo "editIssue") api ∧
+    ¬ may tia (onRepo "editIssue") api ∧
+    may mia (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    ¬ may mia (onBranch "push" "feature/x") (unprotected ++ zetaApi) ∧
+    ¬ mayRead mia zetaApi ∧
+    may eli (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    ¬ may mo (onBranch "push" "feature/x") (unprotected ++ api) := by decide
 
-/-! ### Rule 11: Each repository role allows its column, and the roles are no chain (Covered) -/
+example :
+    may eli (onRepo "manageTopics") tools ∧
+    ¬ may eli (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    ¬ may eli (onBranch "push" "feature/x") (unprotected ++ zetaApi) ∧
+    may tara (onTeam "editTeam") (teamOf "acme/identity" acmeOrg) ∧
+    ¬ may tara (onTeam "editTeam") (teamOf "acme/engineering" acmeOrg) ∧
+    ¬ may tara (onTeam "editTeam") (teamOf "zeta/identity" zetaOrg) ∧
+    ¬ may eli (onTeam "editTeam") (teamOf "acme/identity" acmeOrg) := by decide
 
--- Triage may move a discussion, and moderate may not.
-example : may tia (onRepo "moveDiscussion") api := by decide
-example : ¬ may mona (onRepo "moveDiscussion") api := by decide
--- Moderate may edit anyone's issue, and triage may not.
-example : may mona (onRepo "editIssue") api := by decide
-example : ¬ may tia (onRepo "editIssue") api := by decide
--- A grant on `acme/api` reaches nothing of `zeta/api`.
-example : may mia (onBranch "push" "feature/x") (unprotected ++ api) := by decide
-example : ¬ may mia (onBranch "push" "feature/x") (unprotected ++ zetaApi) := by decide
-example : ¬ mayRead mia zetaApi := by decide
+/-! ### Rules 15–16: Adding team members (Derived value) and custom roles (Covered) -/
 
-/-! ### Rule 12: Roles from several routes add up (Covered) -/
-
--- Eli has read on `api` from the base permission, and write through a team: he may push.
-example : may eli (onBranch "push" "feature/x") (unprotected ++ api) := by decide
--- Mo has only the base permission, and may not.
-example : ¬ may mo (onBranch "push" "feature/x") (unprotected ++ api) := by decide
-
-/-! ### Rule 13: A team's access reaches its child teams, at every level (Covered) -/
-
--- `engineering` has write on `api`, two levels above `identity`, eli's team.
-example : may eli (onBranch "push" "feature/x") (unprotected ++ api) := by decide
--- `identity`'s own maintain on `tools`.
-example : may eli (onRepo "manageTopics") tools := by decide
--- No team of his reaches `hr`, nor `zeta/api`.
-example : ¬ may eli (onBranch "push" "feature/x") (unprotected ++ hr) := by decide
-example : ¬ may eli (onBranch "push" "feature/x") (unprotected ++ zetaApi) := by decide
-
-/-! ### Rule 14: A team maintainer manages their own team (Covered) -/
-
-example : may tara (onTeam "editTeam") (teamOf "acme/identity" acmeOrg) := by decide
--- Not another team, nor a team of `zeta` with the same short name.
-example : ¬ may tara (onTeam "editTeam") (teamOf "acme/engineering" acmeOrg) := by decide
-example : ¬ may tara (onTeam "editTeam") (teamOf "zeta/identity" zetaOrg) := by decide
--- A member of the team who is not its maintainer may not.
-example : ¬ may eli (onTeam "editTeam") (teamOf "acme/identity" acmeOrg) := by decide
-
-/-! ### Rule 15: A maintainer adds only members of the organisation; owners anyone (Derived value)
-
-The message names the team (`team`). The person to be added is the
-entity, passed with the team's organisation as the record `org`. The
-application works out `%org_member`: whether the person is a member of the
-organisation of the team the message names, a value in a list reached
-from the entity. The maintainer's grant asks for `%org_member: true`, so
-with the value left out it gives nothing. The two organisations cannot be
-compared by the rule (`no_policy_compares_person_and_team_org`). An owner
-may also invite someone who is not a member, who joins the organisation
-and the team.
--/
-
--- Eli is a member of `acme`; zed is a member of `zeta` only.
-example : may tara (addTo "acme/identity") (personEntity eli "acme" ++ acmeOrg) := by decide
-example : ¬ may tara (addTo "acme/identity") (personEntity zed "acme" ++ acmeOrg) := by decide
--- With `%org_member` left out, the maintainer's grant gives nothing.
-example : ¬ may tara (addTo "acme/identity") (("@person", "eli") :: acmeOrg) := by decide
--- Not to a team tara does not maintain.
-example : ¬ may tara (addTo "acme/engineering") (personEntity eli "acme" ++ acmeOrg) := by
-  decide
--- The owner may add zed, who is not a member.
-example : may olivia (addTo "acme/identity") (personEntity zed "acme" ++ acmeOrg) := by decide
+example :
+    may tara (addTo "acme/identity") (personEntity eli "acme" ++ acmeOrg) ∧
+    ¬ may tara (addTo "acme/identity") (personEntity zed "acme" ++ acmeOrg) ∧
+    ¬ may tara (addTo "acme/identity") (("@person", "eli") :: acmeOrg) ∧
+    ¬ may tara (addTo "acme/engineering") (personEntity eli "acme" ++ acmeOrg) ∧
+    may olivia (addTo "acme/identity") (personEntity zed "acme" ++ acmeOrg) ∧
+    may kim (onRepo "manageTopics") api ∧
+    may kim (onRepo "createRelease") api ∧
+    ¬ may kim (onRepo "manageAccess") api := by decide
 
 /-- **A person's organisation and a team's cannot be compared.** No policy
 allows exactly the queries in which the organisation of the person to be
@@ -2463,125 +2206,58 @@ theorem no_policy_compares_person_and_team_org :
           ∃ value, query "@person.org" = some value ∧ query "@org.account" = some value :=
   Policy.no_policy_relates_two_keys (by decide)
 
-/-! ### Rule 16: A custom role allows its inherited role and its added permissions (Covered) -/
-
--- Kim's `releaser` is write and managing topics.
-example : may kim (onRepo "manageTopics") api := by decide
-example : may kim (onRepo "createRelease") api := by decide
-example : ¬ may kim (onRepo "manageAccess") api := by decide
-
 /-! ## Visibility, forks and archiving -/
 
-/-! ### Rule 17: Anyone may read and fork a public repository, none a private one (Covered) -/
+/-! ### Rules 17–21: Visibility, internal repos, forking, fork inheritance, and archiving (Covered) -/
 
-example : mayRead zed site := by decide
-example : may zed (onRepo "fork") site := by decide
-example : ¬ mayRead zed api := by decide
-example : ¬ may zed (onRepo "fork") api := by decide
+example :
+    mayRead zed site ∧
+    may zed (onRepo "fork") site ∧
+    ¬ mayRead zed api ∧
+    ¬ may zed (onRepo "fork") api ∧
+    mayRead zed tools ∧
+    ¬ mayRead oscar tools ∧
+    ¬ mayRead una tools ∧
+    may olivia (onRepo "fork") vault ∧
+    may olivia (onRepo "fork") core ∧
+    ¬ may olivia (onRepo "fork") api ∧
+    ¬ may olivia (onRepo "fork") tools ∧
+    ¬ may zed (onRepo "fork") tools := by decide
 
-/-! ### Rule 18: Every enterprise member may read every internal repository (Covered)
-
-The enterprise is a field of the record `org` of the repository's
-organisation. A membership follows the stored link from its organisation
-to the enterprise, and names it.
--/
-
--- Zed is a member of `zeta`, not of `acme`, and reads `acme/tools`.
-example : mayRead zed tools := by decide
--- An outside collaborator is not an enterprise member, nor is a member of `omega`.
-example : ¬ mayRead oscar tools := by decide
-example : ¬ mayRead una tools := by decide
-
-/-! ### Rule 19: A private or internal repository is forked only where allowed (Covered) -/
-
--- `zeta` allows forking of private and internal repositories, and `acme` does not, even
--- for its owner.
-example : may olivia (onRepo "fork") vault := by decide
-example : may olivia (onRepo "fork") core := by decide
-example : ¬ may olivia (onRepo "fork") api := by decide
-example : ¬ may olivia (onRepo "fork") tools := by decide
-example : ¬ may zed (onRepo "fork") tools := by decide
-
-/-! ### Rule 20: A private fork inherits its upstream's team access only (Covered) -/
-
--- Eli writes to `api` through a team, and so to tara's private fork of it.
-example : may eli (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
--- Mia writes to `api` by a grant of her own, which the fork does not inherit.
-example : may mia (onBranch "push" "feature/x") (unprotected ++ api) := by decide
-example : ¬ may mia (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
--- The fork is in tara's personal account, so the record `org` is passed with no fields: the
--- sources say a private fork inherits the upstream's team access, and say nothing of
--- whether the upstream organisation's two-factor rule, single sign-on or IP allow list
--- reach that access. Here they do not: the empty record has none of their fields, each is
--- absent, and an exclusion that tests it is not met. Nate, without two-factor
--- authentication, is refused on `api` and pushes to the fork; eli, with no session and
--- outside the list, likewise. Were the record `org` not passed at all, each of those
--- fields would be left out and the exclusions would apply: see the last section.
-example : ¬ may nate (onBranch "push" "feature/x") (unprotected ++ api) := by decide
-example : may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
-example : ¬ may eli (onBranch "push" "feature/x")
-    (("%sso_active", false) :: ("%ip_allowed", false) :: (unprotected ++ api)) := by decide
-example : may eli (onBranch "push" "feature/x")
-    (("%sso_active", false) :: ("%ip_allowed", false) :: (unprotected ++ apiFork)) := by decide
-
-/-! ### Rule 21: An archived repository is read-only for everyone (Covered) -/
-
-example : mayRead olivia legacy := by decide
-example : may olivia (onRepo "unarchive") legacy := by decide
-example : ¬ may olivia (onBranch "push" "feature/x") (unprotected ++ legacy) := by decide
-example : ¬ may olivia (onRepo "openIssue") legacy := by decide
--- Its comments are read-only: no comment is hidden.
-example : may olivia (onRepo "hideComment") api := by decide
-example : ¬ may olivia (onRepo "hideComment") legacy := by decide
+example :
+    may eli (onBranch "push" "feature/x") (unprotected ++ apiFork) ∧
+    may mia (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    ¬ may mia (onBranch "push" "feature/x") (unprotected ++ apiFork) ∧
+    ¬ may nate (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) ∧
+    ¬ may eli (onBranch "push" "feature/x")
+      (("%sso_active", false) :: ("%ip_allowed", false) :: (unprotected ++ api)) ∧
+    may eli (onBranch "push" "feature/x")
+      (("%sso_active", false) :: ("%ip_allowed", false) :: (unprotected ++ apiFork)) ∧
+    mayRead olivia legacy ∧
+    may olivia (onRepo "unarchive") legacy ∧
+    ¬ may olivia (onBranch "push" "feature/x") (unprotected ++ legacy) ∧
+    ¬ may olivia (onRepo "openIssue") legacy ∧
+    may olivia (onRepo "hideComment") api ∧
+    ¬ may olivia (onRepo "hideComment") legacy := by decide
 
 /-! ## Moderation -/
 
-/-! ### Rule 22: A blocked person may not fork, open issues or comment there (Covered)
+/-! ### Rules 22–24: Blocks, timed blocks, and interaction limits (Covered / Derived value) -/
 
-The block is a record naming the person, and it gives an exclusion for
-the organisation's repositories, public ones included, by their field
-`@account`.
--/
-
--- Bo, blocked by `acme`, may still read `acme/site`, and may not fork it or comment.
-example : mayRead bo site := by decide
-example : ¬ may bo (onRepo "fork") site := by decide
-example : ¬ may bo (onRepo "comment") site := by decide
-example : ¬ may bo (onRepo "openIssue") site := by decide
--- Zed, not blocked, may.
-example : may zed (onRepo "comment") site := by decide
-
-/-! ### Rule 23: A block for a time ends when the time runs out (Derived value)
-
-The application works out `%block_live`: whether the time now is before
-the end of the actor's block by the repository's organisation. That
-compares times (`no_policy_reads_expiry`). The block's exclusion asks for
-`%block_live: true`, so with the value left out it still applies.
--/
-
-example : ¬ may bea (onRepo "fork") (("%block_live", true) :: site) := by decide
-example : may bea (onRepo "fork") (("%block_live", false) :: site) := by decide
--- Left out, the block holds.
-example : ¬ may bea (onRepo "fork") site := by decide
-
-/-! ### Rule 24: An interaction limit refuses those it covers (Derived value)
-
-The application works out `%interaction_limited`: whether a limit is in
-force on the public repository, and the actor falls under its type, and
-`false` where no limit is in force. That reads the limit's duration, the
-account's age and the actor's prior contributions (`no_policy_reads_expiry`,
-`no_policy_checks_account_age`). Members of the organisation are never
-covered, which the application's answer includes. The exclusion around
-every policy asks for `%interaction_limited: true`, so with the value left
-out it still applies.
--/
-
-example : may zed (onRepo "comment") (("%interaction_limited", false) :: site) := by decide
-example : ¬ may zed (onRepo "comment") (("%interaction_limited", true) :: site) := by decide
--- Left out, the limit holds.
-example : ¬ (policyOf (.person zed)).AllowsEntity (onRepo "comment") (personQuery zed)
-    (queryOf (("%ip_allowed", true) :: ("%sso_active", true) :: (site ++ passed))) := by
-  decide
+example :
+    mayRead bo site ∧
+    ¬ may bo (onRepo "fork") site ∧
+    ¬ may bo (onRepo "comment") site ∧
+    ¬ may bo (onRepo "openIssue") site ∧
+    may zed (onRepo "comment") site ∧
+    ¬ may bea (onRepo "fork") (("%block_live", true) :: site) ∧
+    may bea (onRepo "fork") (("%block_live", false) :: site) ∧
+    ¬ may bea (onRepo "fork") site ∧
+    may zed (onRepo "comment") (("%interaction_limited", false) :: site) ∧
+    ¬ may zed (onRepo "comment") (("%interaction_limited", true) :: site) ∧
+    ¬ (policyOf (.person zed)).AllowsEntity (onRepo "comment") (personQuery zed)
+      (queryOf (("%ip_allowed", true) :: ("%sso_active", true) :: (site ++ passed))) := by decide
 
 /-- **An account's age against a limit is not a fact a policy can see.** No
 policy allows exactly the queries in which an account's age is below the
@@ -2594,38 +2270,12 @@ theorem no_policy_checks_account_age :
 
 /-! ## Organisation settings -/
 
-/-! ### Rule 25: An admin deletes, changes visibility or invites only with leave (Covered) -/
+/-! ### Rules 25–26: Admin deletion/visibility/invites and repository transfers (Covered) -/
 
 /-- Whether a person may delete a repository. -/
-def mayDelete (person : Person) (entity : List (Key × Value)) : Prop :=
+abbrev mayDelete (person : Person) (entity : List (Key × Value)) : Prop :=
   (policyOf (.person person)).AllowsOperation (onRepo "delete") (personQuery person)
     (.remove (facts entity))
-
-/-- `mayDelete` can be computed. -/
-instance (person : Person) (entity : List (Key × Value)) :
-    Decidable (mayDelete person entity) :=
-  inferInstanceAs (Decidable (Policy.AllowsOperation _ _ _ _))
-
--- `acme` keeps deletion to owners, and lets admins change visibility and invite.
-example : ¬ mayDelete ray api := by decide
-example : mayDelete olivia api := by decide
-example : may ray (onRepo "setVisibility") api := by decide
-example : may ray (onRepo "inviteCollaborator") api := by decide
--- `zeta` lets admins delete: tom is an admin of `vault` through a team.
-example : mayDelete tom vault := by decide
--- Dan is an admin of `delta/x` through the base permission.
-example : mayDelete dan deltaRepo := by decide
-example : may dan (onRepo "setVisibility") deltaRepo := by decide
-
-/-! ### Rule 26: A transfer needs leave from the source and from the target (Covered)
-
-The message names the account the transfer is to (`target_account`). The
-application passes that account's settings for members creating private,
-public and internal repositories as the record `target`, as they are
-stored. The policy asks for both sides with `Policy.both`, under the same
-two-factor and single sign-on exclusions as the rest of the person's
-records.
--/
 
 /-- A transfer to an account, which the message names. -/
 def transferTo (account : Value) : Query :=
@@ -2637,75 +2287,69 @@ def target (createPrivate createPublic : Bool) : List (Key × Value) :=
   [("@target.create_private", .boolean createPrivate),
     ("@target.create_public", .boolean createPublic)]
 
--- Olivia owns `acme` and is a member of `zeta`, whose members may create repositories.
-example : may olivia (transferTo "zeta") (target true true ++ api) := by decide
--- She is not a member of `omega`.
-example : ¬ may olivia (transferTo "omega") (target true true ++ api) := by decide
--- A private repository needs the target's setting for private ones.
-example : ¬ may olivia (transferTo "zeta") (target false true ++ api) := by decide
--- Ray is an admin of `api`, but `acme` keeps transfers to owners, and he is not in `zeta`.
-example : ¬ may ray (transferTo "zeta") (target true true ++ api) := by decide
--- An admin through a team or through the base permission transfers as one given admin
--- directly.
-example : may tom (transferTo "omega") (target true true ++ vault) := by decide
-example : may tod (transferTo "omega") (target true true ++ vault) := by decide
-example : may dan (transferTo "omega") (target true true ++ deltaRepo) := by decide
--- Nico owns `acme` without two-factor authentication: no transfer.
-example : ¬ may nico (transferTo "zeta") (target true true ++ api) := by decide
--- Without a single sign-on session, olivia may not transfer.
-example : ¬ may olivia (transferTo "zeta")
-    (("%sso_active", false) :: (target true true ++ api)) := by decide
+example :
+    ¬ mayDelete ray api ∧
+    mayDelete olivia api ∧
+    may ray (onRepo "setVisibility") api ∧
+    may ray (onRepo "inviteCollaborator") api ∧
+    mayDelete tom vault ∧
+    mayDelete dan deltaRepo ∧
+    may dan (onRepo "setVisibility") deltaRepo := by decide
 
-/-! ### Rule 27: Under required two-factor, a person without it reaches nothing (Covered) -/
+example :
+    may olivia (transferTo "zeta") (target true true ++ api) ∧
+    ¬ may olivia (transferTo "omega") (target true true ++ api) ∧
+    ¬ may olivia (transferTo "zeta") (target false true ++ api) ∧
+    ¬ may ray (transferTo "zeta") (target true true ++ api) ∧
+    may tom (transferTo "omega") (target true true ++ vault) ∧
+    may tod (transferTo "omega") (target true true ++ vault) ∧
+    may dan (transferTo "omega") (target true true ++ deltaRepo) ∧
+    ¬ may nico (transferTo "zeta") (target true true ++ api) ∧
+    ¬ may olivia (transferTo "zeta") (("%sso_active", false) :: (target true true ++ api)) := by
+  decide
 
-example : ¬ mayRead nick hr := by decide
-example : mayRead mo hr := by decide
--- A public repository is still open to him.
-example : mayRead nick site := by decide
--- An owner without it reaches nothing of the organisation either.
-example : ¬ mayRead nico api := by decide
--- Whether a person uses two-factor authentication is stored on their account, and is a
--- field of the actor's record. It is not how this request was signed in, so it is not a
--- system value. A message that writes it is not read: nick is still refused.
-example : ¬ (policyOf (.person nick)).AllowsOperation
-    (act "read" "repository" [("two_factor", true), ("@actor.two_factor", true)])
-    (personQuery nick) (.load (facts hr)) := by decide
+/-! ### Rules 27–31: 2FA, SSO, IP allow lists, enterprise base permissions, and deploy keys -/
 
-/-! ### Rule 28: Under enforced single sign-on, a member needs a live session (Derived value)
+example :
+    ¬ mayRead nick hr ∧
+    mayRead mo hr ∧
+    mayRead nick site ∧
+    ¬ mayRead nico api ∧
+    ¬ (policyOf (.person nick)).AllowsOperation
+      (act "read" "repository" [("two_factor", true), ("@actor.two_factor", true)])
+      (personQuery nick) (.load (facts hr)) ∧
+    may mia (onRepo "read") (("%sso_active", true) :: api) ∧
+    ¬ may mia (onRepo "read") (("%sso_active", false) :: api) ∧
+    ¬ may olivia (onRepo "read") (("%sso_active", false) :: api) ∧
+    may oscar (onRepo "read") (("%sso_active", false) :: api) ∧
+    ¬ (policyOf (.person mia)).AllowsEntity (onRepo "read") (personQuery mia)
+      (queryOf (("%ip_allowed", true) :: (api ++ passed))) ∧
+    (policyOf (.person oscar)).AllowsEntity (onRepo "read") (personQuery oscar)
+      (queryOf (("%ip_allowed", true) :: (api ++ passed))) := by decide
 
-The application works out `%sso_active`: whether the person has a single
-sign-on session for the organisation of the entity that began less than
-24 hours ago, or the identity provider's own period. That compares times
-(`no_policy_reads_expiry`). On a public repository of the organisation, a
-member without a session may still read and fork. The exclusion asks for
-`%sso_active: false`, so with the value left out it still applies.
--/
+example :
+    may mia (onRepo "read") (("%sso_active", false) :: site) ∧
+    ¬ may mia (onRepo "comment") (("%sso_active", false) :: site) ∧
+    may zed (onRepo "comment") (("%sso_active", false) :: site) ∧
+    may owen (onBranch "push" "stable") (("%sso_active", false) :: (stableRule ++ api)) ∧
+    ¬ may wes (onBranch "push" "other") (("%sso_active", false) :: (starRule ++ api)) ∧
+    ¬ may mia (act "read" "repository" [("sso_active", true), ("%sso_active", true)])
+      (("%sso_active", false) :: api) ∧
+    may olivia (onRepo "read") (("%ip_allowed", true) :: api) ∧
+    ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: api) ∧
+    ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: site) ∧
+    ¬ (policyOf (.person olivia)).AllowsEntity (onRepo "read") (personQuery olivia)
+      (queryOf (("%sso_active", true) :: (api ++ passed))) ∧
+    (policyOf (.person zed)).AllowsEntity (onRepo "read") (personQuery zed)
+      (queryOf (vault ++ passed)) := by decide
 
-example : may mia (onRepo "read") (("%sso_active", true) :: api) := by decide
-example : ¬ may mia (onRepo "read") (("%sso_active", false) :: api) := by decide
-example : ¬ may olivia (onRepo "read") (("%sso_active", false) :: api) := by decide
-example : may oscar (onRepo "read") (("%sso_active", false) :: api) := by decide
--- Left out, mia is refused as without a session. Oscar, an outside collaborator, is not
--- asked.
-example : ¬ (policyOf (.person mia)).AllowsEntity (onRepo "read") (personQuery mia)
-    (queryOf (("%ip_allowed", true) :: (api ++ passed))) := by decide
-example : (policyOf (.person oscar)).AllowsEntity (onRepo "read") (personQuery oscar)
-    (queryOf (("%ip_allowed", true) :: (api ++ passed))) := by decide
--- A public repository: mia reads it without a session, and may not comment.
-example : may mia (onRepo "read") (("%sso_active", false) :: site) := by decide
-example : ¬ may mia (onRepo "comment") (("%sso_active", false) :: site) := by decide
-example : may zed (onRepo "comment") (("%sso_active", false) :: site) := by decide
--- An outside collaborator is not asked for a session, on a branch they are named to
--- push to either: owen pushes to `stable` without one. Wes, a member, is refused on
--- the branch he is named for.
-example : may owen (onBranch "push" "stable")
-    (("%sso_active", false) :: (stableRule ++ api)) := by decide
-example : ¬ may wes (onBranch "push" "other")
-    (("%sso_active", false) :: (starRule ++ api)) := by decide
--- The session is worked out by the application, never written by the sender. A message
--- that claims one is not read: mia is still refused.
-example : ¬ may mia (act "read" "repository" [("sso_active", true), ("%sso_active", true)])
-    (("%sso_active", false) :: api) := by decide
+example :
+    mayRead zed vault ∧
+    ¬ may zed (onBranch "push" "feature/x") (unprotected ++ vault) ∧
+    ¬ mayRead ivy box ∧
+    may una (onBranch "push" "feature/x") (unprotected ++ lab) ∧
+    actorMay (.deployKey (.readOnly "acme/api")) (onRepo "read") api ∧
+    ¬ actorMay (.deployKey (.readOnly "zeta/vault")) (onRepo "read") vault := by decide
 
 /-- **Expiry is not a fact a policy can see.** No policy allows exactly the
 queries in which the time now is before an expiry, each a number: a token's
@@ -2717,27 +2361,6 @@ theorem no_policy_reads_expiry :
           now < expiresAt :=
   Policy.no_policy_orders_two_numbers (by decide)
 
-/-! ### Rule 29: Under an IP allow list, an address outside it is refused (Derived value)
-
-The application works out `%ip_allowed`: whether the request's address is
-in one of the ranges of the list of the entity's organisation. That
-matches part of an address (`no_policy_matches_address_range`). The
-exclusion asks for `@org.ip_list: true` and `%ip_allowed: false`, so with
-the value left out it still applies. Then no actor passes
-(`ip_list_refuses_everyone`).
--/
-
-example : may olivia (onRepo "read") (("%ip_allowed", true) :: api) := by decide
-example : ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: api) := by decide
--- A public repository too, for someone signed in.
-example : ¬ may olivia (onRepo "read") (("%ip_allowed", false) :: site) := by decide
--- Left out, the list holds.
-example : ¬ (policyOf (.person olivia)).AllowsEntity (onRepo "read") (personQuery olivia)
-    (queryOf (("%sso_active", true) :: (api ++ passed))) := by decide
--- `zeta` has no list, and the value is not asked for.
-example : (policyOf (.person zed)).AllowsEntity (onRepo "read") (personQuery zed)
-    (queryOf (vault ++ passed)) := by decide
-
 /-- **An IP range is not something a policy can ask for.** No policy allows
 exactly the addresses, written as text, that start with `10.1.`, as those
 of the range `10.1.0.0/16` do (rule 29). -/
@@ -2747,97 +2370,47 @@ theorem no_policy_matches_address_range :
           "10.1.".toList <+: address.toList :=
   Policy.no_policy_tests_prefix "address" (by decide)
 
-/-! ### Rule 30: An enterprise's enforced base permission overrides the organisation's (Covered)
-
-The builder follows the link from an organisation to its enterprise, and
-takes the base permission the enterprise enforces: none, read, write or
-admin. `zeta` sets write for itself, and `globex` enforces read. `ion`
-sets read, and `umbrella` enforces none.
--/
-
-example : mayRead zed vault := by decide
-example : ¬ may zed (onBranch "push" "feature/x") (unprotected ++ vault) := by decide
-example : ¬ mayRead ivy box := by decide
--- `omega` belongs to no enterprise, and its own write holds.
-example : may una (onBranch "push" "feature/x") (unprotected ++ lab) := by decide
-
-/-! ### Rule 31: Where an organisation disables deploy keys, none works (Covered) -/
-
--- `acme` enables deploy keys, and `zeta` disables them.
-example : actorMay (.deployKey (.readOnly "acme/api")) (onRepo "read") api := by decide
-example : ¬ actorMay (.deployKey (.readOnly "zeta/vault")) (onRepo "read") vault := by decide
-
 /-! ## Branch protection and rulesets -/
 
-/-! ### Rule 32: A protected branch takes no force push or deletion, unless allowed (Covered) -/
+/-! ### Rules 32–34: Protected branches, locked branches, and push restrictions (Covered) -/
 
-example : may mia (onBranch "forcePush" "dev") (devRule ++ api) := by decide
-example : ¬ may mia (onBranch "forcePush" "main") (mainRule ++ api) := by decide
-example : may mia (onBranch "deleteBranch" "dev") (devRule ++ api) := by decide
-example : ¬ may mia (onBranch "deleteBranch" "main") (mainRule ++ api) := by decide
--- On `hotfix` force pushes are for named people: mia is named, eli is not.
-example : may mia (onBranch "forcePush" "hotfix") (hotfixRule ++ api) := by decide
-example : ¬ may eli (onBranch "forcePush" "hotfix") (hotfixRule ++ api) := by decide
--- An allowance is held to write access: moe, with read only, is named and refused.
-example : ¬ may moe (onBranch "forcePush" "hotfix") (hotfixRule ++ api) := by decide
--- A rule is named by its id: wes is named on rule 19, whose pattern is `*`, and not on
--- `hotfix`'s.
-example : ¬ may wes (onBranch "forcePush" "hotfix") (hotfixRule ++ api) := by decide
-example : may wes (onBranch "forcePush" "other") (starRule ++ api) := by decide
--- A force push is a push too, and is asked about as both (`forcePushSays`): allowing
--- force pushes overrides no other rule. Mia force pushes to `dev`. She is refused where
--- the rule also restricts pushes or requires reviews, and by a ruleset that restricts
--- updates or requires a pull request.
-example : forcePushSays (.person mia) "dev" [devRule] api := by decide
-example : ¬ forcePushSays (.person mia) "x" [forceRestricted] api := by decide
-example : ¬ forcePushSays (.person mia) "x" [forceReviewed] api := by decide
-example : forcePushSays (.person mia) "x" [rsOpen] api := by decide
-example : ¬ forcePushSays (.person mia) "x" [rsForceOnly] api := by decide
-example : ¬ forcePushSays (.person mia) "x" [rsReview] api := by decide
--- Ray, an admin, is among those a restriction on pushes lets push, and is held to
--- required reviews where he may not bypass them.
-example : forcePushSays (.person ray) "x" [forceRestricted] api := by decide
-example : ¬ forcePushSays (.person ray) "x" [forceReviewed] api := by decide
--- Wes is named to push and to force push on rule 19. Named to force push alone, he is
--- refused: the rule restricts pushes.
-example : forcePushSays (.person wes) "other" [starRule] api := by decide
-example : ¬ forcePushSays (.person wesForceOnly) "other" [starRule] api := by decide
+example :
+    may mia (onBranch "forcePush" "dev") (devRule ++ api) ∧
+    ¬ may mia (onBranch "forcePush" "main") (mainRule ++ api) ∧
+    may mia (onBranch "deleteBranch" "dev") (devRule ++ api) ∧
+    ¬ may mia (onBranch "deleteBranch" "main") (mainRule ++ api) ∧
+    may mia (onBranch "forcePush" "hotfix") (hotfixRule ++ api) ∧
+    ¬ may eli (onBranch "forcePush" "hotfix") (hotfixRule ++ api) ∧
+    ¬ may moe (onBranch "forcePush" "hotfix") (hotfixRule ++ api) ∧
+    ¬ may wes (onBranch "forcePush" "hotfix") (hotfixRule ++ api) ∧
+    may wes (onBranch "forcePush" "other") (starRule ++ api) := by decide
 
-/-! ### Rule 33: A locked branch takes no push, force push or deletion (Covered)
+example :
+    forcePushSays (.person mia) "dev" [devRule] api ∧
+    ¬ forcePushSays (.person mia) "x" [forceRestricted] api ∧
+    ¬ forcePushSays (.person mia) "x" [forceReviewed] api ∧
+    forcePushSays (.person mia) "x" [rsOpen] api ∧
+    ¬ forcePushSays (.person mia) "x" [rsForceOnly] api ∧
+    ¬ forcePushSays (.person mia) "x" [rsReview] api ∧
+    forcePushSays (.person ray) "x" [forceRestricted] api ∧
+    ¬ forcePushSays (.person ray) "x" [forceReviewed] api ∧
+    forcePushSays (.person wes) "other" [starRule] api ∧
+    ¬ forcePushSays (.person wesForceOnly) "other" [starRule] api := by decide
 
-The setting that stops admins bypassing a rule comes after the lock among
-the rule's settings, and the page says the rule's restrictions do not
-apply to admins unless it is set. So an admin pushes to a locked branch
-whose rule lets admins bypass it.
--/
-
-example : may mia (onBranch "push" "dev") (devRule ++ api) := by decide
-example : ¬ may mia (onBranch "push" "frozen") (frozenRule ++ api) := by decide
-example : ¬ may mia (onBranch "deleteBranch" "frozen") (frozenRule ++ api) := by decide
-example : ¬ may mia (onBranch "forcePush" "frozen") (frozenRule ++ api) := by decide
-example : may ray (onBranch "push" "frozen") (frozenRule ++ api) := by decide
-
-/-! ### Rule 34: A rule restricting pushes lets only those it names, and admins, push (Covered)
-
-Admins are always able to push to a branch whose rule restricts pushes,
-under the rule's other conditions. Maintain is not named: the protected
-branches page names admins and the bypass permission only. An allowance
-names the rule by its id, `@protection.rule`, and is held to write access,
-and for an app to its repositories with contents write and a live token.
--/
-
-example : may mia (onBranch "push" "stable") (stableRule ++ api) := by decide
-example : ¬ may eli (onBranch "push" "stable") (stableRule ++ api) := by decide
--- Eli has maintain on `tools`, and is refused there too.
-example : ¬ may eli (onBranch "push" "stable") (stableRule ++ tools) := by decide
--- Ray is an admin, and pushes to `pinned`, which admins may not bypass.
-example : may ray (onBranch "push" "pinned") (pinnedRule ++ api) := by decide
--- Moe holds an allowance with read only, and is refused.
-example : ¬ may moe (onBranch "push" "stable") (stableRule ++ api) := by decide
--- Wes is named on rule 19 only: he pushes there, and not to `stable` or `pinned`.
-example : may wes (onBranch "push" "other") (starRule ++ api) := by decide
-example : ¬ may wes (onBranch "push" "stable") (stableRule ++ api) := by decide
-example : ¬ may wes (onBranch "push" "pinned") (pinnedRule ++ api) := by decide
+example :
+    may mia (onBranch "push" "dev") (devRule ++ api) ∧
+    ¬ may mia (onBranch "push" "frozen") (frozenRule ++ api) ∧
+    ¬ may mia (onBranch "deleteBranch" "frozen") (frozenRule ++ api) ∧
+    ¬ may mia (onBranch "forcePush" "frozen") (frozenRule ++ api) ∧
+    may ray (onBranch "push" "frozen") (frozenRule ++ api) ∧
+    may mia (onBranch "push" "stable") (stableRule ++ api) ∧
+    ¬ may eli (onBranch "push" "stable") (stableRule ++ api) ∧
+    ¬ may eli (onBranch "push" "stable") (stableRule ++ tools) ∧
+    may ray (onBranch "push" "pinned") (pinnedRule ++ api) ∧
+    ¬ may moe (onBranch "push" "stable") (stableRule ++ api) ∧
+    may wes (onBranch "push" "other") (starRule ++ api) ∧
+    ¬ may wes (onBranch "push" "stable") (stableRule ++ api) ∧
+    ¬ may wes (onBranch "push" "pinned") (pinnedRule ++ api) := by decide
 
 /-- **A rule's pattern `*` is not something a pattern can ask for.** No
 policy allows exactly the queries whose `@protection.rule` is the text
@@ -2847,23 +2420,37 @@ theorem no_policy_asks_for_rule_star :
         policy.Allows (queryOf [("@protection.rule", value)]) ↔ value = star :=
   Policy.no_policy_asks_for_star "@protection.rule"
 
-/-! ### Rule 35: With required reviews, changes come by an approved pull request (Derived value)
+/-! ### Rules 35–40: Required reviews, self-approval, code owners, and admin bypass -/
 
-The application works out `%approvals`: whether the approving reviews from
-people with write access, not dismissed as stale, are at least the number
-the rule requires. That counts and compares (`no_policy_counts_approvals`).
-The grant for a merge asks for `%approvals: true`, so with the value left
-out it gives nothing.
--/
+example :
+    ¬ may eli (onBranch "push" "main") (mainRule ++ api) ∧
+    may eli (onBranch "merge" "main") (reviews true true true ++ mainRule ++ api) ∧
+    ¬ may eli (onBranch "merge" "main") (reviews false true true ++ mainRule ++ api) ∧
+    ¬ may eli (onBranch "merge" "main")
+      (("%last_push", true) :: ("%code_owners", true) :: (mainRule ++ api)) ∧
+    ¬ may mia (onRepo "approve") miaPullRequest ∧
+    may eli (onRepo "approve") miaPullRequest ∧
+    may oscar (onReview "approve") miaPullRequest ∧
+    ¬ may oscar (onRepo "approve") miaPullRequest ∧
+    may oscar (onReview "comment") oscarPullRequest ∧
+    ¬ may oscar (onReview "approve") oscarPullRequest ∧
+    may mia (onReview "comment") miaPullRequest ∧
+    ¬ may mia (onReview "approve") miaPullRequest := by decide
 
-example : ¬ may eli (onBranch "push" "main") (mainRule ++ api) := by decide
-example : may eli (onBranch "merge" "main") (reviews true true true ++ mainRule ++ api) := by
-  decide
-example : ¬ may eli (onBranch "merge" "main") (reviews false true true ++ mainRule ++ api) := by
-  decide
--- Left out, the merge is refused.
-example : ¬ may eli (onBranch "merge" "main")
-    (("%last_push", true) :: ("%code_owners", true) :: (mainRule ++ api)) := by decide
+example :
+    ¬ may mia (onRepo "review") miaPullRequest ∧
+    ¬ may mia (onRepo "approve") (mainRule ++ api) ∧
+    ¬ may mia (onReview "approve") (mainRule ++ api) ∧
+    ¬ may eli (onRepo "approve") (mainRule ++ api) ∧
+    ¬ may eli (onBranch "merge" "main") (reviews true false true ++ mainRule ++ api) ∧
+    ¬ may eli (onBranch "merge" "main") (reviews true true false ++ mainRule ++ api) ∧
+    may eli (onBranch "merge" "main")
+      (("%admin_changes", true) :: (reviews true true true ++ mainRule ++ api)) ∧
+    ¬ may eli (onBranch "merge" "main")
+      (("%admin_changes", false) :: (reviews true true true ++ mainRule ++ api)) ∧
+    may ray (onBranch "merge" "main") (reviews false false false ++ mainRule ++ api) ∧
+    ¬ may ray (onBranch "merge" "strict") (reviews false true true ++ strictRule ++ api) ∧
+    ¬ may ray (onBranch "push" "strict") (strictRule ++ api) := by decide
 
 /-- **Too few approvals is not a fact a policy can see.** No policy allows
 exactly the queries in which the approvals given are fewer than the
@@ -2873,64 +2460,6 @@ theorem no_policy_counts_approvals :
         policy.Allows (queryOf [("@pull_request.approvals", .number given),
           ("@protection.approvals_required", .number required)]) ↔ given < required :=
   Policy.no_policy_orders_two_numbers (by decide)
-
-/-! ### Rule 36: The author of a pull request may not approve it (Covered)
-
-Each person's policy excludes approving a pull request whose author is that
-person (`author_never_approves`), and submitting a review of it that
-approves (`author_never_reviews_approving`). The author is a field of the
-record `pull_request`. The grant of an approval, and of a review that
-approves, asks for it (`@pull_request.author: *`). So a check whose record
-`pull_request` is passed with no author is refused: there the author is
-absent, and the exclusion has nothing to test. A check that is not passed
-the record at all is refused too, by the grant, and by the exclusion, as
-the author is then left out and the pair that tests it counts as met.
-
-`approve` is the approval that counts toward a merge, which the roles table
-gives to write and above. Submitting a review is `review`, which read has,
-with what the review decides in `decision`. An approval submitted with read
-access alone is recorded and does not count.
--/
-
-example : ¬ may mia (onRepo "approve") miaPullRequest := by decide
-example : may eli (onRepo "approve") miaPullRequest := by decide
--- Oscar has read only. His review that approves is taken, and is no approval that
--- counts.
-example : may oscar (onReview "approve") miaPullRequest := by decide
-example : ¬ may oscar (onRepo "approve") miaPullRequest := by decide
--- On a pull request he wrote, oscar comments in a review, and may not approve in one.
-example : may oscar (onReview "comment") oscarPullRequest := by decide
-example : ¬ may oscar (onReview "approve") oscarPullRequest := by decide
--- Mia, who has write, comments on her own, and may not submit an approval of it.
-example : may mia (onReview "comment") miaPullRequest := by decide
-example : ¬ may mia (onReview "approve") miaPullRequest := by decide
--- A review that names no decision is given nothing.
-example : ¬ may mia (onRepo "review") miaPullRequest := by decide
--- The record `pull_request` passed with no fields, as for a check about no pull request:
--- an approval asks for its author (`@pull_request.author: *`), so mia's approval is
--- refused, and so is anyone's. The record not passed at all is in the last section.
-example : ¬ may mia (onRepo "approve") (mainRule ++ api) := by decide
-example : ¬ may mia (onReview "approve") (mainRule ++ api) := by decide
-example : ¬ may eli (onRepo "approve") (mainRule ++ api) := by decide
-
-/-! ### Rule 37: The last push needs approval from someone else, if asked (Derived value)
-
-The application works out `%last_push`: whether someone other than the
-person who pushed last has approved since that push. The check is made at
-the merge, whose actor is neither the pusher nor the approver. It needs
-some approval, after the last push, by someone other than the pusher: an
-"or" over other records, where the method joins answers only with "and",
-and an order of two times. An exclusion at the approval on the last
-pusher would refuse an approval GitHub allows: the pusher may approve, and
-the approval does not count (`no_policy_compares_pusher_and_approver`).
-The grant asks for `%last_push: true`, so with the value left out it gives
-nothing.
--/
-
-example : may eli (onBranch "merge" "main") (reviews true true true ++ mainRule ++ api) := by
-  decide
-example : ¬ may eli (onBranch "merge" "main") (reviews true false true ++ mainRule ++ api) := by
-  decide
 
 /-- **The last pusher and the approver cannot be compared.** No policy
 allows exactly the queries in which the person who approved is the person
@@ -2942,19 +2471,6 @@ theorem no_policy_compares_pusher_and_approver :
             query "@review.approver" = some value :=
   Policy.no_policy_relates_two_keys (by decide)
 
-/-! ### Rule 38: A code owner must approve a change to their files, if asked (Derived value)
-
-The application works out `%code_owners`: whether each changed file whose
-path matches a line of the `CODEOWNERS` file of the base branch, the last
-matching line winning, has an approval from one of that line's owners.
-That matches paths against patterns (`no_policy_matches_code_owner_path`).
--/
-
-example : may eli (onBranch "merge" "main") (reviews true true true ++ mainRule ++ api) := by
-  decide
-example : ¬ may eli (onBranch "merge" "main") (reviews true true false ++ mainRule ++ api) := by
-  decide
-
 /-- **A code owners path is not something a policy can ask for.** No policy
 allows exactly the changed paths under `docs/` (rule 38). -/
 theorem no_policy_matches_code_owner_path :
@@ -2962,67 +2478,23 @@ theorem no_policy_matches_code_owner_path :
         policy.Allows (queryOf [("path", .text path)]) ↔ "docs/".toList <+: path.toList :=
   Policy.no_policy_tests_prefix "path" (by decide)
 
-/-! ### Rule 39: An admin who requests changes must approve before a merge (Derived value)
+/-! ### Rules 41–46: Pattern matching, rule priority, and rulesets -/
 
-The application works out `%admin_changes`: whether every person with
-admin permissions whose latest review requests changes has since
-approved. That relates each review to the later ones by time
-(`no_policy_reads_expiry` for the order of two times).
--/
-
-example : may eli (onBranch "merge" "main")
-    (("%admin_changes", true) :: (reviews true true true ++ mainRule ++ api)) := by decide
-example : ¬ may eli (onBranch "merge" "main")
-    (("%admin_changes", false) :: (reviews true true true ++ mainRule ++ api)) := by decide
-
-/-! ### Rule 40: An admin bypasses a branch rule unless the rule forbids it (Covered) -/
-
--- Ray, an admin, merges into `main` without approvals.
-example : may ray (onBranch "merge" "main") (reviews false false false ++ mainRule ++ api) := by
-  decide
--- `strict` does not let admins bypass it.
-example : ¬ may ray (onBranch "merge" "strict")
-    (reviews false true true ++ strictRule ++ api) := by decide
-example : ¬ may ray (onBranch "push" "strict") (strictRule ++ api) := by decide
--- A writer has no bypass on `main`.
-example : ¬ may eli (onBranch "merge" "main") (reviews false true true ++ mainRule ++ api) := by
-  decide
-
-/-! ### Rule 41: A rule or ruleset applies to each branch its pattern matches (Derived value)
-
-The action is asked once for each branch protection rule and each ruleset
-of the repository, each passed as the record `protection` in a question of
-its own (`eachSays`). The application works out `%applies` for each: `true`
-when the record's `fnmatch` pattern fits the branch the message names and,
-for a protection rule, it is the one of highest priority among those that
-fit (rule 42). It is about the data, and is not the answer about access.
-A record that does not apply restricts nothing: the write grant takes any
-move with `%applies: false`. Every pattern that reads a record asks for
-`%applies: true`, so a question whose `%applies` is left out is refused.
-Matching part of a name is not something a policy can do
-(`no_policy_matches_branch_pattern`). A repository with no rule and no
-ruleset is asked about once, as `unprotected`.
--/
-
--- `release/1.0` fits rule 18's pattern `release/*`, which restricts pushes: eli is
--- refused. The same push with `%applies: false`, as the application would work it out for
--- a branch the pattern does not fit, goes ahead.
-example : ¬ may eli (onBranch "push" "release/1.0") (releaseRule ++ api) := by decide
-example : may eli (onBranch "push" "release/1.0") (misses releaseRecord ++ api) := by decide
--- Left out, the push is refused.
-example : ¬ may eli (onBranch "push" "release/1.0") (releaseRecord ++ api) := by decide
--- A ruleset likewise: `rs1` restricts updates to `deploy`, and mia is not on its bypass
--- list.
-example : ¬ may mia (onBranch "push" "deploy") (rulesetOne ++ api) := by decide
-example : may mia (onBranch "push" "deploy") (misses rulesetOneRecord ++ api) := by decide
-example : ¬ may mia (onBranch "push" "deploy") (rulesetOneRecord ++ api) := by decide
--- Every record of the repository is asked about: neither applies to `feature/x`.
-example : eachSays (.person eli) (onBranch "push" "feature/x")
-    [misses releaseRecord, misses rulesetOneRecord] api := by decide
-example : ¬ eachSays (.person eli) (onBranch "push" "release/1.0")
-    [releaseRule, misses rulesetOneRecord] api := by decide
--- A repository with no rule and no ruleset.
-example : may eli (onBranch "push" "feature/x") (unprotected ++ api) := by decide
+example :
+    ¬ may eli (onBranch "push" "release/1.0") (releaseRule ++ api) ∧
+    may eli (onBranch "push" "release/1.0") (misses releaseRecord ++ api) ∧
+    ¬ may eli (onBranch "push" "release/1.0") (releaseRecord ++ api) ∧
+    ¬ may mia (onBranch "push" "deploy") (rulesetOne ++ api) ∧
+    may mia (onBranch "push" "deploy") (misses rulesetOneRecord ++ api) ∧
+    ¬ may mia (onBranch "push" "deploy") (rulesetOneRecord ++ api) ∧
+    eachSays (.person eli) (onBranch "push" "feature/x")
+      [misses releaseRecord, misses rulesetOneRecord] api ∧
+    ¬ eachSays (.person eli) (onBranch "push" "release/1.0")
+      [releaseRule, misses rulesetOneRecord] api ∧
+    may eli (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    eachSays (.person mia) (onBranch "push" "dev") [devRule, misses starRecord] api ∧
+    ¬ eachSays (.person mia) (onBranch "push" "dev") [misses devRecord, starRule] api ∧
+    ¬ eachSays (.person mia) (onBranch "push" "dev") [devRule, starRecord] api := by decide
 
 /-- **A branch name pattern is not something a policy can ask for.** No
 policy allows exactly the branches whose name starts with `release/`
@@ -3033,27 +2505,6 @@ theorem no_policy_matches_branch_pattern :
           "release/".toList <+: branch.toList :=
   Policy.no_policy_tests_prefix "branch" (by decide)
 
-/-! ### Rule 42: Of the protection rules on a branch, only the one of highest priority applies
-(Derived value)
-
-A rule that names the branch exactly comes first; among rules with special
-characters, the one created first. The application works this into
-`%applies`: of the protection rules whose pattern fits the branch, only
-that one has `true`. That compares names and orders creation times
-(`no_policy_orders_rules`).
--/
-
--- `dev` fits rule 12, for `dev`, and rule 19, for `*`, which restricts pushes. Rule 12
--- names the branch exactly and comes first: mia pushes.
-example : eachSays (.person mia) (onBranch "push" "dev") [devRule, misses starRecord] api := by
-  decide
--- The same push, with rule 19 the one that applies: mia is refused.
-example : ¬ eachSays (.person mia) (onBranch "push" "dev") [misses devRecord, starRule] api := by
-  decide
--- Left out for rule 19, the push is refused.
-example : ¬ eachSays (.person mia) (onBranch "push" "dev") [devRule, starRecord] api := by
-  decide
-
 /-- **The order rules were made in is not a fact a policy can see.** No
 policy allows exactly the queries in which one rule was created before
 another, each time a number (rule 42). -/
@@ -3063,182 +2514,88 @@ theorem no_policy_orders_rules :
           ("@other.created", .number second)]) ↔ first < second :=
   Policy.no_policy_orders_two_numbers (by decide)
 
-/-! ### Rule 43: A ruleset lets only its bypass list make the moves it restricts (Covered)
+example :
+    may kim (onBranch "push" "deploy") (rulesetOne ++ api) ∧
+    may kim (onBranch "merge" "deploy") (rulesetOne ++ api) ∧
+    may ray (onBranch "push" "deploy") (rulesetOne ++ api) ∧
+    ¬ may mia (onBranch "push" "deploy") (rulesetOne ++ api) ∧
+    ¬ may mia (onBranch "merge" "deploy") (rulesetOne ++ api) ∧
+    ¬ may kim (onBranch "push" "deploy") (rulesetOne ++ hr) ∧
+    may mia (onBranch "merge" "x") (rsOpen ++ api) ∧
+    may mia (onBranch "push" "x") (rsOpen ++ api) ∧
+    may ray (onBranch "deleteBranch" "deploy") (rulesetOne ++ api) ∧
+    may kim (onBranch "forcePush" "deploy") (rulesetOne ++ api) ∧
+    ¬ may mia (onBranch "deleteBranch" "deploy") (rulesetOne ++ api) ∧
+    ¬ may mia (onBranch "forcePush" "deploy") (rulesetOne ++ api) ∧
+    may mia (onBranch "deleteBranch" "x") (rsOpen ++ api) := by decide
 
-Updates (push and merge), force pushes and deletions. A team on the bypass
-list gives its members a bypass held to the repositories they may write
-to. A ruleset is named by its repository and name.
--/
+example :
+    ¬ may mia (onBranch "push" "x") (rsReview ++ api) ∧
+    may mia (onBranch "merge" "x") (("%approvals", true) :: (rsReview ++ api)) ∧
+    ¬ may mia (onBranch "merge" "x") (("%approvals", false) :: (rsReview ++ api)) ∧
+    ¬ may mia (onBranch "merge" "x") (rsReview ++ api) ∧
+    ¬ eachSays (.person kim) (onBranch "push" "deploy") [rulesetOne, rulesetTwo] api ∧
+    ¬ eachSays (.person kim) (onBranch "push" "deploy") [rulesetTwo, rulesetOne] api ∧
+    eachSays (.person kim) (onBranch "push" "deploy") [rulesetOne] api ∧
+    eachSays (.person ray) (onBranch "push" "deploy") [rulesetOne, rulesetTwoAdmin] api ∧
+    ¬ eachSays (.person ray) (onBranch "push" "deploy") [rulesetOne, rulesetTwo] api ∧
+    eachSays (.person mia) (onBranch "push" "deploy") [devRule, rsOpen] api ∧
+    ¬ eachSays (.person mia) (onBranch "push" "deploy") [mainRule, rsOpen] api := by decide
 
--- Kim's team is on `rs1`'s bypass list, and so is the admin role.
-example : may kim (onBranch "push" "deploy") (rulesetOne ++ api) := by decide
-example : may kim (onBranch "merge" "deploy") (rulesetOne ++ api) := by decide
-example : may ray (onBranch "push" "deploy") (rulesetOne ++ api) := by decide
--- The write role is not.
-example : ¬ may mia (onBranch "push" "deploy") (rulesetOne ++ api) := by decide
-example : ¬ may mia (onBranch "merge" "deploy") (rulesetOne ++ api) := by decide
--- Kim has read only on `hr`: the bypass gives no push there.
-example : ¬ may kim (onBranch "push" "deploy") (rulesetOne ++ hr) := by decide
--- A ruleset that restricts nothing lets a writer push and merge.
-example : may mia (onBranch "merge" "x") (rsOpen ++ api) := by decide
-example : may mia (onBranch "push" "x") (rsOpen ++ api) := by decide
--- Force pushes and deletions.
-example : may ray (onBranch "deleteBranch" "deploy") (rulesetOne ++ api) := by decide
-example : may kim (onBranch "forcePush" "deploy") (rulesetOne ++ api) := by decide
-example : ¬ may mia (onBranch "deleteBranch" "deploy") (rulesetOne ++ api) := by decide
-example : ¬ may mia (onBranch "forcePush" "deploy") (rulesetOne ++ api) := by decide
-example : may mia (onBranch "deleteBranch" "x") (rsOpen ++ api) := by decide
-
-/-! ### Rule 44: A ruleset requiring a pull request refuses a direct push (Covered) -/
-
-example : ¬ may mia (onBranch "push" "x") (rsReview ++ api) := by decide
-example : may mia (onBranch "push" "x") (rsOpen ++ api) := by decide
-
-/-! ### Rule 45: A ruleset requiring a pull request asks for its approvals (Derived value)
-
-As rule 35: the application works out `%approvals` for the ruleset's
-number (`no_policy_counts_approvals`). Each ruleset asked about has its
-own value, in its own question.
--/
-
-example : may mia (onBranch "merge" "x") (("%approvals", true) :: (rsReview ++ api)) := by decide
-example : ¬ may mia (onBranch "merge" "x") (("%approvals", false) :: (rsReview ++ api)) := by
-  decide
--- Left out, the merge is refused.
-example : ¬ may mia (onBranch "merge" "x") (rsReview ++ api) := by decide
-
-/-! ### Rule 46: Every ruleset that targets a branch applies, each asked alone (Covered)
-
-`deploy` is targeted by `rs1`, whose bypass list names kim's team, and by
-`rs2`, whose bypass list is empty. Each is asked about on its own, with
-the repository's protection rules, and the push goes ahead only when every
-answer is yes. A repository with no rule and no ruleset is asked about
-once, as `unprotected`.
--/
-
--- Kim is refused, in either order: `rs2` binds her.
-example : ¬ eachSays (.person kim) (onBranch "push" "deploy") [rulesetOne, rulesetTwo] api := by
-  decide
-example : ¬ eachSays (.person kim) (onBranch "push" "deploy") [rulesetTwo, rulesetOne] api := by
-  decide
-example : eachSays (.person kim) (onBranch "push" "deploy") [rulesetOne] api := by decide
--- Ray passes when both lists have the admin role.
-example : eachSays (.person ray) (onBranch "push" "deploy") [rulesetOne, rulesetTwoAdmin] api := by
-  decide
-example : ¬ eachSays (.person ray) (onBranch "push" "deploy") [rulesetOne, rulesetTwo] api := by
-  decide
--- A ruleset with a protection rule: `dev` and an open ruleset pass, `main` does not.
-example : eachSays (.person mia) (onBranch "push" "deploy") [devRule, rsOpen] api := by decide
-example : ¬ eachSays (.person mia) (onBranch "push" "deploy") [mainRule, rsOpen] api := by decide
--- Each question carries its own derived values: a merge where `rs4`'s approvals are met
--- and `main`'s are not is refused.
-example : ¬ eachSays (.person eli) (onBranch "merge" "main")
-    [("%approvals", true) :: rsReview, reviews false true true ++ mainRule] api := by decide
-example : eachSays (.person eli) (onBranch "merge" "main")
-    [("%approvals", true) :: rsReview, reviews true true true ++ mainRule] api := by decide
--- No questions at all is a refusal: a repository with no record is `unprotected`.
-example : ¬ eachSays (.person zed) (onBranch "push" "x") [] api := by decide
-example : ¬ eachSays (.person zed) (onBranch "push" "x") [unprotected] api := by decide
-example : eachSays (.person mia) (onBranch "push" "x") [unprotected] api := by decide
+example :
+    ¬ eachSays (.person eli) (onBranch "merge" "main")
+      [("%approvals", true) :: rsReview, reviews false true true ++ mainRule] api ∧
+    eachSays (.person eli) (onBranch "merge" "main")
+      [("%approvals", true) :: rsReview, reviews true true true ++ mainRule] api ∧
+    ¬ eachSays (.person zed) (onBranch "push" "x") [] api ∧
+    ¬ eachSays (.person zed) (onBranch "push" "x") [unprotected] api ∧
+    eachSays (.person mia) (onBranch "push" "x") [unprotected] api := by decide
 
 /-! ## Tokens, keys and apps -/
 
-/-! ### Rule 47: A token acting for a person is held to both it and the person (Covered) -/
+/-! ### Rules 47–49: Token bounds, fine-grained tokens, and organisation token policies (Covered) -/
 
--- Mia's classic token has `repo`, and mia may push to `api`.
-example : actorMay (.classicToken miaClassic) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
--- The scope covers managing access, but mia may not manage access.
-example : ¬ actorMay (.classicToken miaClassic) (onRepo "manageAccess") api := by decide
--- The app `ci` may write to `api`. Acting for oscar, who may only read, it may only read.
-example : actorMay (.appUser ciApp oscar) (onRepo "read") api := by decide
-example : ¬ actorMay (.appUser ciApp oscar) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
+example :
+    actorMay (.classicToken miaClassic) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    ¬ actorMay (.classicToken miaClassic) (onRepo "manageAccess") api ∧
+    actorMay (.appUser ciApp oscar) (onRepo "read") api ∧
+    ¬ actorMay (.appUser ciApp oscar) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    actorMay (.fineToken miaReadToken) (onRepo "read") api ∧
+    actorMay (.fineToken miaReadToken) (onRepo "read") site ∧
+    ¬ actorMay (.fineToken miaReadToken) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    mayRead mia tools ∧
+    ¬ actorMay (.fineToken miaReadToken) (onRepo "read") tools ∧
+    ¬ actorMay (.fineToken oscarToken) (onRepo "read") api := by decide
 
-/-! ### Rule 48: A fine-grained token reaches its chosen repositories, and public ones (Covered) -/
-
-example : actorMay (.fineToken miaReadToken) (onRepo "read") api := by decide
-example : actorMay (.fineToken miaReadToken) (onRepo "read") site := by decide
--- Not a permission it lacks.
-example : ¬ actorMay (.fineToken miaReadToken) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
--- Not a repository it was not given, though mia may read it.
-example : mayRead mia tools := by decide
-example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read") tools := by decide
--- Not through an outside collaboration: oscar reads `api`, his token does not.
-example : ¬ actorMay (.fineToken oscarToken) (onRepo "read") api := by decide
-
-/-! ### Rule 49: An organisation may block tokens or require their approval (Covered)
-
-The approval is stored on the token's record, and passed as a field of the
-actor's record, `@actor.token_approval`. It is not a system value. It is a
-positive condition of the token's grant: only an approved token, or
-one of an organisation that needs no approval, passes.
--/
-
--- `acme` requires approval: mia's pending token may not read `api`, and may read `site`.
 set_option maxRecDepth 16384 in
-example : ¬ actorMay (.fineToken miaPendingToken) (onRepo "read") api := by decide
-example : actorMay (.fineToken miaPendingToken) (onRepo "read") site := by decide
--- A denied request passes no more than a pending one.
-example : ¬ actorMay (.fineToken miaDeniedToken) (onRepo "read") api := by decide
--- `zeta` blocks classic tokens: zed reads `vault`, his classic token does not.
-example : mayRead zed vault := by decide
-example : ¬ actorMay (.classicToken zedClassic) (onRepo "read") vault := by decide
--- The block reaches the organisation and its teams too. Zoe, an owner of `zeta`, invites
--- a member, and her classic token with `admin:org` does not. Olivia's does in `acme`,
--- which allows classic tokens.
-example : may zoe (onOrg "inviteMember") zetaOrg := by decide
-example : ¬ actorMay (.classicToken zoeClassic) (onOrg "inviteMember") zetaOrg := by decide
-example : ¬ actorMay (.classicToken zoeClassic) (onTeam "editTeam")
-    (teamOf "zeta/vaultAdmins" zetaOrg) := by decide
-example : actorMay (.classicToken oliviaClassic) (onOrg "inviteMember") acmeOrg := by decide
--- Olivia's token with `admin:org` neither deletes `api` nor pushes to it. `kind` is the
--- kind of entity the store loads or writes, so a message that names `organisation` is
--- never checked against a repository: that is the one thing about the message the
--- analysis rests on.
-example : ¬ actorMay (.classicToken oliviaClassic) (onRepo "delete") api := by decide
-example : ¬ actorMay (.classicToken oliviaClassic) (onBranch "push" "x") (unprotected ++ api) :=
-  by decide
+example :
+    ¬ actorMay (.fineToken miaPendingToken) (onRepo "read") api ∧
+    actorMay (.fineToken miaPendingToken) (onRepo "read") site ∧
+    ¬ actorMay (.fineToken miaDeniedToken) (onRepo "read") api ∧
+    mayRead zed vault ∧
+    ¬ actorMay (.classicToken zedClassic) (onRepo "read") vault ∧
+    may zoe (onOrg "inviteMember") zetaOrg ∧
+    ¬ actorMay (.classicToken zoeClassic) (onOrg "inviteMember") zetaOrg ∧
+    ¬ actorMay (.classicToken zoeClassic) (onTeam "editTeam") (teamOf "zeta/vaultAdmins" zetaOrg) ∧
+    actorMay (.classicToken oliviaClassic) (onOrg "inviteMember") acmeOrg ∧
+    ¬ actorMay (.classicToken oliviaClassic) (onRepo "delete") api ∧
+    ¬ actorMay (.classicToken oliviaClassic) (onBranch "push" "x") (unprotected ++ api) := by decide
 
-/-! ### Rule 50: A token past its expiry is no longer used (Derived value)
+/-! ### Rules 50–52: Token expiry, maximum lifetime, and classic SSO authorisation -/
 
-The application works out `%token_live`: whether the time now is before
-the token's expiry date. For a `GITHUB_TOKEN` that is the end of its job,
-or its maximum lifetime. That compares times (`no_policy_reads_expiry`).
-The token's grants ask for `%token_live: true`, so with the value left out
-they give nothing.
--/
-
-example : actorMay (.fineToken miaReadToken) (onRepo "read") (("%token_live", true) :: api) := by
-  decide
-example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read")
-    (("%token_live", false) :: api) := by decide
-example : ¬ actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x")
-    (("%token_live", false) :: (unprotected ++ api)) := by decide
--- Left out, the token reads nothing.
-example : ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
-    (actorQuery (.fineToken miaReadToken))
-    (queryOf (("%ip_allowed", true) :: ("%lifetime_ok", true) :: (api ++ passed))) := by
-  decide
-
-/-! ### Rule 51: A token whose lifetime breaks the maximum is blocked (Derived value)
-
-The application works out `%lifetime_ok`: whether the token's lifetime is
-within the maximum the entity's organisation sets, and `true` for a token
-whose owner is not a member of it. That compares numbers
-(`no_policy_checks_lifetime`). The token's grants ask for `true`.
--/
-
-example : actorMay (.fineToken miaReadToken) (onRepo "read") (("%lifetime_ok", true) :: api) :=
-  by decide
-example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read")
-    (("%lifetime_ok", false) :: api) := by decide
--- Left out, the grant does not match.
-example : ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
-    (actorQuery (.fineToken miaReadToken))
-    (queryOf (("%ip_allowed", true) :: ("%token_live", true) :: (api ++ passed))) := by
-  decide
+example :
+    actorMay (.fineToken miaReadToken) (onRepo "read") (("%token_live", true) :: api) ∧
+    ¬ actorMay (.fineToken miaReadToken) (onRepo "read") (("%token_live", false) :: api) ∧
+    ¬ actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x")
+      (("%token_live", false) :: (unprotected ++ api)) ∧
+    ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
+      (actorQuery (.fineToken miaReadToken))
+      (queryOf (("%ip_allowed", true) :: ("%lifetime_ok", true) :: (api ++ passed))) ∧
+    actorMay (.fineToken miaReadToken) (onRepo "read") (("%lifetime_ok", true) :: api) ∧
+    ¬ actorMay (.fineToken miaReadToken) (onRepo "read") (("%lifetime_ok", false) :: api) ∧
+    ¬ (policyOf (.fineToken miaReadToken)).AllowsEntity (onRepo "read")
+      (actorQuery (.fineToken miaReadToken))
+      (queryOf (("%ip_allowed", true) :: ("%token_live", true) :: (api ++ passed))) := by decide
 
 /-- **A lifetime within a limit is not a fact a policy can see.** No policy
 allows exactly the queries in which the organisation's maximum lifetime is
@@ -3249,181 +2606,56 @@ theorem no_policy_checks_lifetime :
           ("@actor.lifetime", .number lifetime)]) ↔ maximum < lifetime :=
   Policy.no_policy_orders_two_numbers (by decide)
 
-/-! ### Rule 52: A classic token reaches a single sign-on organisation once authorised (Covered)
+example :
+    actorMay (.classicToken miaClassic) (onRepo "read") api ∧
+    actorMay (.classicToken miaClassic) (onRepo "read") (("%sso_active", false) :: api) ∧
+    ¬ actorMay (.classicToken miaUnauthorised) (onRepo "read") api ∧
+    actorMay (.classicToken miaUnauthorised) (onRepo "read") site ∧
+    actorMay (.classicToken miaClassic) (onRepo "comment") site ∧
+    ¬ actorMay (.classicToken miaUnauthorised) (onRepo "comment") site := by decide
 
-The authorisation stays until it is revoked, so the token needs no web
-session: its owner's policy is built without the single sign-on
-exclusion. Without it, the token may only read and fork the
-organisation's public repositories.
--/
+/-! ### Rules 53–57: Installation tokens, branch rules, deploy keys, and `GITHUB_TOKEN` (Covered) -/
 
-example : actorMay (.classicToken miaClassic) (onRepo "read") api := by decide
-example : actorMay (.classicToken miaClassic) (onRepo "read") (("%sso_active", false) :: api) :=
-  by decide
-example : ¬ actorMay (.classicToken miaUnauthorised) (onRepo "read") api := by decide
-example : actorMay (.classicToken miaUnauthorised) (onRepo "read") site := by decide
--- Mia comments on `site` with her authorised token, and not with the other.
-example : actorMay (.classicToken miaClassic) (onRepo "comment") site := by decide
-example : ¬ actorMay (.classicToken miaUnauthorised) (onRepo "comment") site := by decide
+example :
+    actorMay (.installation ciApp) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    actorMay (.installation ciApp) (onRepo "openIssue") api ∧
+    ¬ actorMay (.installation ciApp) (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    actorMay (.installation ciApp) (onBranch "push" "dev") (devRule ++ api) ∧
+    actorMay (.workflow apiWorkflow) (onBranch "push" "dev") (devRule ++ api) ∧
+    actorMay (.deployKey (.readWrite "acme/api")) (onBranch "push" "dev") (devRule ++ api) ∧
+    actorMay (.installation shipApp) (onBranch "push" "stable") (stableRule ++ api) ∧
+    ¬ actorMay (.installation ciApp) (onBranch "push" "stable") (stableRule ++ api) ∧
+    ¬ actorMay (.installation shipApp) (onBranch "push" "stable")
+      (("%token_live", false) :: (stableRule ++ api)) ∧
+    ¬ actorMay (.installation strayApp) (onBranch "push" "stable") (stableRule ++ hr) ∧
+    actorMay (.installation shipApp) (onBranch "push" "deploy") (rulesetOne ++ api) ∧
+    ¬ actorMay (.installation ciApp) (onBranch "push" "deploy") (rulesetOne ++ api) := by decide
 
-/-! ### Rule 53: An installation token does what the app may, on its repositories (Covered) -/
+example :
+    actorMay (.deployKey (.readOnly "acme/api")) (onRepo "read") api ∧
+    ¬ actorMay (.deployKey (.readOnly "acme/api")) (onBranch "push" "feature/x")
+      (unprotected ++ api) ∧
+    actorMay (.deployKey (.readWrite "acme/api")) (onBranch "forcePush" "feature/x")
+      (unprotected ++ api) ∧
+    actorMay (.deployKey (.readWrite "acme/api")) (onBranch "push" "main") (mainRule ++ api) ∧
+    ¬ actorMay (.deployKey (.readWrite "acme/api")) (onRepo "read") hr ∧
+    ¬ actorMay (.deployKey (.readWrite "acme/api")) (onRepo "read") zetaApi ∧
+    actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    ¬ actorMay (.workflow apiWorkflow) (onRepo "openIssue") api ∧
+    ¬ actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    ¬ actorMay (.workflow apiForkWorkflow) (onBranch "push" "feature/x") (unprotected ++ api) ∧
+    actorMay (.workflow apiForkWorkflow) (onRepo "read") api ∧
+    actorMay (.workflow hrForkWorkflow) (onBranch "push" "feature/x") (unprotected ++ hr) ∧
+    ¬ actorMay (.workflow siteForkWorkflow) (onBranch "push" "feature/x") (unprotected ++ site) ∧
+    ¬ actorMay (.workflow apiForkWorkflow)
+      (act "push" "repository" [("branch", "feature/x"), ("trigger", "push")])
+      (unprotected ++ api) := by decide
 
-example : actorMay (.installation ciApp) (onBranch "push" "feature/x") (unprotected ++ api) := by
-  decide
-example : actorMay (.installation ciApp) (onRepo "openIssue") api := by decide
-example : ¬ actorMay (.installation ciApp) (onBranch "push" "feature/x") (unprotected ++ hr) := by
-  decide
-
-/-! ### Rule 54: A credential meets branch rules and rulesets as a person with write does (Covered)
-
-Contents write makes the moves write access makes. An app can be named in
-a rule's push allowance, held to its repositories with contents write and
-to a live token, and on a ruleset's bypass list.
--/
-
--- `dev` lets anyone with write push: the app, the workflow and the key may.
-example : actorMay (.installation ciApp) (onBranch "push" "dev") (devRule ++ api) := by decide
-example : actorMay (.workflow apiWorkflow) (onBranch "push" "dev") (devRule ++ api) := by decide
-example : actorMay (.deployKey (.readWrite "acme/api")) (onBranch "push" "dev")
-    (devRule ++ api) := by decide
--- `stable` restricts pushes: `ship` is named and `ci` is not.
-example : actorMay (.installation shipApp) (onBranch "push" "stable") (stableRule ++ api) := by
-  decide
-example : ¬ actorMay (.installation ciApp) (onBranch "push" "stable") (stableRule ++ api) := by
-  decide
--- Not once `ship`'s token has expired.
-example : ¬ actorMay (.installation shipApp) (onBranch "push" "stable")
-    (("%token_live", false) :: (stableRule ++ api)) := by decide
--- `stray` is named on `hr`'s `stable`, but has no contents write and is not installed there.
-example : ¬ actorMay (.installation strayApp) (onBranch "push" "stable") (stableRule ++ hr) := by
-  decide
--- `rs1` names `ship` on its bypass list, and not `ci`.
-example : actorMay (.installation shipApp) (onBranch "push" "deploy") (rulesetOne ++ api) := by
-  decide
-example : ¬ actorMay (.installation ciApp) (onBranch "push" "deploy") (rulesetOne ++ api) := by
-  decide
-
-/-! ### Rule 55: A deploy key reads one repository, and with write acts as its admin (Covered) -/
-
-example : actorMay (.deployKey (.readOnly "acme/api")) (onRepo "read") api := by decide
-example : ¬ actorMay (.deployKey (.readOnly "acme/api")) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
-example : actorMay (.deployKey (.readWrite "acme/api")) (onBranch "forcePush" "feature/x")
-    (unprotected ++ api) := by decide
-example : actorMay (.deployKey (.readWrite "acme/api")) (onBranch "push" "main")
-    (mainRule ++ api) := by decide
-example : ¬ actorMay (.deployKey (.readWrite "acme/api")) (onRepo "read") hr := by decide
-example : ¬ actorMay (.deployKey (.readWrite "acme/api")) (onRepo "read") zetaApi := by decide
-
-/-! ### Rule 56: A `GITHUB_TOKEN` reaches its own repository, with listed permissions (Covered) -/
-
-example : actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x") (unprotected ++ api) := by
-  decide
--- Issues are not listed, so they are none.
-example : ¬ actorMay (.workflow apiWorkflow) (onRepo "openIssue") api := by decide
--- Another repository.
-example : ¬ actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x")
-    (unprotected ++ hr) := by decide
-
-/-! ### Rule 57: A workflow from a fork's pull request gets no write, unless allowed (Covered)
-
-Whether a pull request from a fork started the run is stored on the run
-the token is made for, and the builder reads it from the token's record.
-The setting that sends write tokens to such workflows is the repository's
-field `@fork_write_tokens`, available to private repositories only.
--/
-
--- The same workflow in `acme/api`: from a push it may push, from a fork's pull request
--- it may not, and it may still read.
-example : actorMay (.workflow apiWorkflow) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
-example : ¬ actorMay (.workflow apiForkWorkflow) (onBranch "push" "feature/x")
-    (unprotected ++ api) := by decide
-example : actorMay (.workflow apiForkWorkflow) (onRepo "read") api := by decide
--- `hr`, private, sends write tokens to workflows from forks.
-example : actorMay (.workflow hrForkWorkflow) (onBranch "push" "feature/x")
-    (unprotected ++ hr) := by decide
--- `site` is public, and its workflows from forks get no write.
-example : ¬ actorMay (.workflow siteForkWorkflow) (onBranch "push" "feature/x")
-    (unprotected ++ site) := by decide
--- The message cannot say otherwise: a `trigger` the sender writes is read by no policy.
-example : ¬ actorMay (.workflow apiForkWorkflow)
-    (act "push" "repository" [("branch", "feature/x"), ("trigger", "push")])
-    (unprotected ++ api) := by decide
-
-/-! ## A missing field, and a record left out
-
-A field that a record which was passed does not have is absent. It is not
-left out: a pair of an exclusion that tests it is not met, so the
-exclusion keeps nothing out. The same holds of a field of the entity
-itself and of a field of the actor's record, which are never left out. So
-the application passes each record with a value for each field an
-exclusion tests. Each example below takes one such field out of a check
-that is refused, with the record still passed (`passed` says so), and the
-request goes through.
-
-A record that is not passed at all is left out. A pair of an exclusion
-that tests one of its fields counts as met, and the exclusion applies
-wherever the rest of its pattern matches. So leaving out a record never
-lets a request through (`Policy.AllowsEntity.supply_record`). The second
-part of this section shows it for `org` and for `pull_request`, beside the
-same entity passed the record with no fields.
-
-Two grants also ask for a field with a value. An approval asks for
-`@pull_request.author` (rule 36), and the grants of a membership or a team
-ask for `@org.account`. Where that field is missing, those grants give
-nothing.
--/
+/-! ## A missing field, and a record left out -/
 
 /-- An entity's facts with one field taken out. -/
 def without (key : Key) (entity : List (Key × Value)) : List (Key × Value) :=
   entity.filter fun pair => pair.1 != key
-
-/-! ### A field missing from a record that is passed -/
-
--- `@org.ip_list`: olivia, outside the list, reads `api`.
-example : may olivia (onRepo "read") (("%ip_allowed", false) :: without "@org.ip_list" api) := by
-  decide
--- The field is absent, and not left out: the record `org` was passed.
-example : leftOut (gather (onRepo "read") (personQuery olivia)
-    (facts (("%ip_allowed", false) :: without "@org.ip_list" api))) "@org.ip_list" = false := by
-  decide
--- `@org.private_forking`: olivia forks `api`.
-example : may olivia (onRepo "fork") (without "@org.private_forking" api) := by decide
--- `@visibility`, a field of the repository itself: likewise.
-example : may olivia (onRepo "fork") (without "@visibility" api) := by decide
--- `@archived`: olivia pushes to `legacy`.
-example : may olivia (onBranch "push" "feature/x") (unprotected ++ without "@archived" legacy) :=
-  by decide
--- `@org.sso`: mia, with no session, reads `api`.
-example : may mia (onRepo "read") (("%sso_active", false) :: without "@org.sso" api) := by decide
--- `@org.two_factor_rule`: nick, without two-factor authentication, reads `hr`.
-example : mayRead nick (without "@org.two_factor_rule" hr) := by decide
--- `@actor.two_factor`, missing from the actor's record, which is never left out: likewise.
-example : (policyOf (.person nick)).AllowsOperation (onRepo "read")
-    (queryOf [("@actor.user", "nick")]) (.load (facts hr)) := by decide
--- `@org.deploy_keys`: a key reads `vault`, where `zeta` disables deploy keys.
-example : actorMay (.deployKey (.readOnly "zeta/vault")) (onRepo "read")
-    (without "@org.deploy_keys" vault) := by decide
--- `@org.classic_tokens`: zed's classic token reads `vault`.
-example : actorMay (.classicToken zedClassic) (onRepo "read")
-    (without "@org.classic_tokens" vault) := by decide
--- `@org.fine_tokens`: were `acme` to block fine-grained tokens, mia's would not read
--- `api`; with the field missing, it does.
-example : ¬ actorMay (.fineToken miaReadToken) (onRepo "read")
-    (("@org.fine_tokens", false) :: api) := by decide
-example : actorMay (.fineToken miaReadToken) (onRepo "read")
-    (without "@org.fine_tokens" api) := by decide
--- `@account`, a field of the repository itself: bo, blocked by `acme`, forks `site`.
-example : may bo (onRepo "fork") (without "@account" site) := by decide
-
--- `@org.account` missing where a membership or a team gives the grant: refused, as the
--- grant asks for it.
-example : ¬ may olivia (onRepo "read") (without "@org.account" api) := by decide
-example : ¬ may eli (onBranch "push" "feature/x") (unprotected ++ without "@org.account" tools) :=
-  by decide
-
-/-! ### A record that is not passed -/
 
 /-- The facts of an entity for a check that is not passed the record
 `record`, one of those of `passed`. They hold neither the key that would
@@ -3433,56 +2665,63 @@ def unpassed (record : String) (entity : List (Key × Value)) : Query :=
   queryOf ((entity.filter fun pair => recordOf pair.1 != some record) ++ passing ++
     passed.filter fun mark => recordOf mark.1 != some record)
 
--- `oscarPullRequest` names its author. With the record not passed, the author goes with
--- the key that says the record was passed, and the other record is still passed.
-example : unpassed "pull_request" oscarPullRequest "@pull_request.author" = none ∧
-    unpassed "pull_request" oscarPullRequest "@pull_request." = none ∧
-    unpassed "pull_request" oscarPullRequest "@org." = some (.boolean true) := by decide
+/-! ### A field missing from a record that is passed -/
 
--- Cara reads `paul/notes`, a repository of a personal account, from an address outside
--- an IP allow list. With the record `org` passed with no fields, as the application
--- passes it, `@org.ip_list` is absent, the exclusion is not met, and she reads it.
-example : mayRead cara (("%ip_allowed", false) :: notes) := by decide
--- With the record not passed, `@org.ip_list` is left out, the pair counts as met, and the
--- exclusion applies on `%ip_allowed: false`: she is refused.
-example : leftOut (gather (onRepo "read") (personQuery cara)
-    (unpassed "org" (("%ip_allowed", false) :: notes))) "@org.ip_list" = true := by decide
-example : ¬ (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
-    (.load (unpassed "org" (("%ip_allowed", false) :: notes))) := by decide
--- The exclusion applies only where the rest of its pattern matches: from an address the
--- application allows, she reads it with the record not passed.
-example : (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
-    (.load (unpassed "org" notes)) := by decide
+example :
+    may olivia (onRepo "read") (("%ip_allowed", false) :: without "@org.ip_list" api) ∧
+    leftOut (gather (onRepo "read") (personQuery olivia)
+      (facts (("%ip_allowed", false) :: without "@org.ip_list" api))) "@org.ip_list" = false ∧
+    may olivia (onRepo "fork") (without "@org.private_forking" api) ∧
+    may olivia (onRepo "fork") (without "@visibility" api) ∧
+    may olivia (onBranch "push" "feature/x") (unprotected ++ without "@archived" legacy) ∧
+    may mia (onRepo "read") (("%sso_active", false) :: without "@org.sso" api) ∧
+    mayRead nick (without "@org.two_factor_rule" hr) ∧
+    (policyOf (.person nick)).AllowsOperation (onRepo "read")
+      (queryOf [("@actor.user", "nick")]) (.load (facts hr)) := by decide
 
--- The fork of rule 20. Passed the record `org` with no fields, nate pushes to it. Not
--- passed the record, `@org.two_factor_rule` is left out, the two-factor exclusion
--- applies, and he is refused.
-example : leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
-    (facts (unprotected ++ apiFork))) "@org.two_factor_rule" = false := by decide
-example : may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) := by decide
-example : leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
-    (unpassed "org" (unprotected ++ apiFork))) "@org.two_factor_rule" = true := by decide
-example : ¬ (policyOf (.person nate)).AllowsEntity (onBranch "push" "feature/x")
-    (personQuery nate) (unpassed "org" (unprotected ++ apiFork)) := by decide
--- The same, as an implementation checks it from what is passed: no record `org`.
-example : (policyOf (.person nate)).check (onBranch "push" "feature/x") []
-    [("user", "nate"), ("two_factor", false)] forkFields
-    [("pull_request", []), ("protection", [("protected", "no")])] passingValues =
-    .ok false := by decide
-
--- The record `pull_request` not passed: eli's approval is refused. The author is left
--- out, so the pair of each person's exclusion that tests it counts as met.
-example : leftOut (gather (onRepo "approve") (personQuery eli)
-    (unpassed "pull_request" (mainRule ++ api))) "@pull_request.author" = true := by decide
-example : ¬ (policyOf (.person eli)).AllowsEntity (onRepo "approve") (personQuery eli)
-    (unpassed "pull_request" (mainRule ++ api)) := by decide
--- The exclusion refuses it on its own. A grant of every approval, under eli's own
--- exclusions, allows his approval when the record is passed with no fields, and refuses
--- it when the record is not passed.
-example : ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
-    (onRepo "approve") (personQuery eli) (facts (mainRule ++ api)) := by decide
-example : ¬ ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
-    (onRepo "approve") (personQuery eli) (unpassed "pull_request" (mainRule ++ api)) := by
+example :
+    actorMay (.deployKey (.readOnly "zeta/vault")) (onRepo "read")
+      (without "@org.deploy_keys" vault) ∧
+    actorMay (.classicToken zedClassic) (onRepo "read") (without "@org.classic_tokens" vault) ∧
+    ¬ actorMay (.fineToken miaReadToken) (onRepo "read") (("@org.fine_tokens", false) :: api) ∧
+    actorMay (.fineToken miaReadToken) (onRepo "read") (without "@org.fine_tokens" api) ∧
+    may bo (onRepo "fork") (without "@account" site) ∧
+    ¬ may olivia (onRepo "read") (without "@org.account" api) ∧
+    ¬ may eli (onBranch "push" "feature/x") (unprotected ++ without "@org.account" tools) := by
   decide
+
+/-! ### A record that is not passed -/
+
+example :
+    unpassed "pull_request" oscarPullRequest "@pull_request.author" = none ∧
+    unpassed "pull_request" oscarPullRequest "@pull_request." = none ∧
+    unpassed "pull_request" oscarPullRequest "@org." = some (.boolean true) ∧
+    mayRead cara (("%ip_allowed", false) :: notes) ∧
+    leftOut (gather (onRepo "read") (personQuery cara)
+      (unpassed "org" (("%ip_allowed", false) :: notes))) "@org.ip_list" = true ∧
+    ¬ (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
+      (.load (unpassed "org" (("%ip_allowed", false) :: notes))) ∧
+    (policyOf (.person cara)).AllowsOperation (onRepo "read") (personQuery cara)
+      (.load (unpassed "org" notes)) := by decide
+
+example :
+    leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
+      (facts (unprotected ++ apiFork))) "@org.two_factor_rule" = false ∧
+    may nate (onBranch "push" "feature/x") (unprotected ++ apiFork) ∧
+    leftOut (gather (onBranch "push" "feature/x") (personQuery nate)
+      (unpassed "org" (unprotected ++ apiFork))) "@org.two_factor_rule" = true ∧
+    ¬ (policyOf (.person nate)).AllowsEntity (onBranch "push" "feature/x")
+      (personQuery nate) (unpassed "org" (unprotected ++ apiFork)) ∧
+    (policyOf (.person nate)).check (onBranch "push" "feature/x") []
+      [("user", "nate"), ("two_factor", false)] forkFields
+      [("pull_request", []), ("protection", [("protected", "no")])] passingValues = .ok false ∧
+    leftOut (gather (onRepo "approve") (personQuery eli)
+      (unpassed "pull_request" (mainRule ++ api))) "@pull_request.author" = true ∧
+    ¬ (policyOf (.person eli)).AllowsEntity (onRepo "approve") (personQuery eli)
+      (unpassed "pull_request" (mainRule ++ api)) ∧
+    ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
+      (onRepo "approve") (personQuery eli) (facts (mainRule ++ api)) ∧
+    ¬ ((Policy.grant [[("cmd", "approve")]]).excluding (personExclusions eli)).AllowsEntity
+      (onRepo "approve") (personQuery eli) (unpassed "pull_request" (mainRule ++ api)) := by decide
 
 end SenecaAccess.Coverage.GitHub

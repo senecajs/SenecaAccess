@@ -156,22 +156,11 @@ theorem OneEach.of_subset {scope wider : Scope} (h : OneEach wider)
     h first (hsub first hfirst) second (hsub second hsecond) hkind
 
 /-- A pair that a lookup finds is a pair of the list. -/
-theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α] :
-    ∀ {list : List (α × β)} {key : α} {value : β}, list.lookup key = some value →
-      (key, value) ∈ list
-  | head :: tail, key, value, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i heq
-      have hhead : head = (key, value) := by
-        cases head with
-        | mk first second =>
-          simp only [beq_iff_eq] at heq
-          simp only [Option.some.injEq] at h
-          rw [heq, h]
-      rw [hhead]
-      exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (mem_of_lookup_eq_some h)
+theorem mem_of_lookup_eq_some {α β : Type} [BEq α] [LawfulBEq α]
+    {list : List (α × β)} {key : α} {value : β} (h : list.lookup key = some value) :
+    (key, value) ∈ list := by
+  obtain ⟨_, _, rfl, _⟩ := List.lookup_eq_some_iff.mp h
+  exact List.mem_append_right _ List.mem_cons_self
 
 /-- The pair that a context names for the kind `user`, where it names one:
 the first, should it name two. -/
@@ -264,8 +253,7 @@ theorem GivesItself.isSome (h : dir.GivesItself actor) : (dir.scope actor).isSom
 /--
 **A context is consistent** when every actor that it names has a record
 which gives the actor itself, and the context and those records together
-give each kind one id at most. The first condition also states statement 58
-of `sketch/access-resolution/plan.md`, section 1. By
+give each kind one id at most. By
 `not_consistent_ofRecords_of_plain`, among the scopes that records give, a
 context that names a kind is not consistent where every kind of that name
 in the configuration is plain.
@@ -586,10 +574,8 @@ instance decidableRepeatsKind (sent : Scope) (message : Query) (kind : Kind) :
 message that the configuration names as an ownership field holds the id
 that the context names for the kind of that field. A key for a kind that
 the context does not name does not repeat it, and neither does a key that
-holds another id. Statement 55 of `sketch/access-resolution/plan.md`,
-section 1, has both. A key for a kind that the context names with two ids
-does not repeat it either, whichever of the two it holds. That is this
-specification's own reading: the statement does not word that case.
+holds another id. A key for a kind that the context names with two ids
+does not repeat it either, whichever of the two it holds.
 -/
 def Repeats (kinds : Kinds) (sent : Scope) (message : Query) : Prop :=
   ∀ kind ∈ kinds, RepeatsKind sent message kind
@@ -711,25 +697,29 @@ theorem inForce_of_heldIn_nil (hheld : HeldIn dir user actor []) :
     dir.InForce kinds user context entityKind entity actor :=
   ⟨[], hheld, Kinds.liesIn_nil⟩
 
+/-- The actors of a user's reach held in a scope satisfying a predicate. -/
+def reachWhere (dir : Directory) (user : Actor) (p : Scope → Prop) [DecidablePred p] :
+    List Actor :=
+  ((dir.reach user).filter fun pair => decide (p pair.2)).map (·.1)
+
+/-- An actor is in `reachWhere` iff held in some scope satisfying `p`. -/
+theorem mem_reachWhere {p : Scope → Prop} [DecidablePred p] :
+    actor ∈ dir.reachWhere user p ↔ ∃ scope, HeldIn dir user actor scope ∧ p scope := by
+  simp only [reachWhere, List.mem_map, List.mem_filter, decide_eq_true_eq, Prod.exists,
+    mem_reach]
+  exact ⟨fun ⟨_, scope, h, rfl⟩ => ⟨scope, h⟩, fun ⟨scope, h⟩ => ⟨actor, scope, h, rfl⟩⟩
+
 /-- The actors whose policies are in force for an entity, as a list. An
 actor that is held in two scopes which the entity lies in is listed twice. -/
 def inForce (dir : Directory) (kinds : Kinds) (user : Actor) (context : Scope)
     (entityKind : EntityKind) (entity : Query) : List Actor :=
-  ((dir.reach user).filter fun pair =>
-    decide (kinds.LiesIn (dir.completed context) entityKind entity pair.2)).map (·.1)
+  dir.reachWhere user (kinds.LiesIn (dir.completed context) entityKind entity)
 
 /-- **The list holds exactly the actors whose policies are in force.** -/
 theorem mem_inForce :
     actor ∈ dir.inForce kinds user context entityKind entity ↔
-      dir.InForce kinds user context entityKind entity actor := by
-  unfold inForce InForce
-  rw [List.mem_map]
-  constructor
-  · rintro ⟨pair, hpair, rfl⟩
-    rw [List.mem_filter] at hpair
-    exact ⟨pair.2, mem_reach.mp hpair.1, of_decide_eq_true hpair.2⟩
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨(actor, scope), List.mem_filter.mpr ⟨mem_reach.mpr hheld, decide_eq_true hlies⟩, rfl⟩
+      dir.InForce kinds user context entityKind entity actor :=
+  mem_reachWhere
 
 /-- Whether the policy of an actor is in force for an entity can be
 computed. -/
@@ -810,15 +800,9 @@ force for it, and the updated entity with the policies in force for it, and
 both are within the context.
 -/
 def AllowsOperationIn (dir : Directory) (kinds : Kinds) (owned : Actor → Policy) (user : Actor)
-    (context : Scope) (entityKind : EntityKind) (message acting : Query) :
-    EntityOperation → Prop
-  | .load stored => dir.AllowsEntityIn kinds owned user context entityKind message acting stored
-  | .remove stored => dir.AllowsEntityIn kinds owned user context entityKind message acting stored
-  | .create created =>
-    dir.AllowsEntityIn kinds owned user context entityKind message acting created
-  | .update stored updated =>
-    dir.AllowsEntityIn kinds owned user context entityKind message acting stored ∧
-      dir.AllowsEntityIn kinds owned user context entityKind message acting updated
+    (context : Scope) (entityKind : EntityKind) (message acting : Query)
+    (operation : EntityOperation) : Prop :=
+  operation.Forall (dir.AllowsEntityIn kinds owned user context entityKind message acting)
 
 /-- Whether an operation is allowed in a context can be computed. -/
 instance decidableAllowsOperationIn (dir : Directory) (kinds : Kinds) (owned : Actor → Policy)
@@ -826,18 +810,14 @@ instance decidableAllowsOperationIn (dir : Directory) (kinds : Kinds) (owned : A
     (operation : EntityOperation) :
     Decidable (dir.AllowsOperationIn kinds owned user context entityKind message acting
       operation) := by
-  cases operation <;> unfold AllowsOperationIn <;> infer_instance
+  unfold AllowsOperationIn; infer_instance
 
 /-- **Ownership never grants an operation.** An operation that is allowed
 in a context is allowed by the policy that applies to the user. -/
 theorem AllowsOperationIn.applies
     (h : dir.AllowsOperationIn kinds owned user context entityKind message acting operation) :
-    (dir.applies owned user).AllowsOperation message acting operation := by
-  cases operation with
-  | load stored => exact AllowsEntityIn.applies h
-  | remove stored => exact AllowsEntityIn.applies h
-  | create created => exact AllowsEntityIn.applies h
-  | update stored updated => exact ⟨AllowsEntityIn.applies h.1, AllowsEntityIn.applies h.2⟩
+    (dir.applies owned user).AllowsOperation message acting operation :=
+  EntityOperation.Forall.mono (fun _ => AllowsEntityIn.applies) h
 
 /--
 **A list, in a context.** Each entity is checked as a load, with the
@@ -916,21 +896,13 @@ theorem inForceMessage_of_heldIn_nil (hheld : HeldIn dir user actor []) :
 
 /-- The actors whose policies are in force for a message, as a list. -/
 def inForceMessage (dir : Directory) (user : Actor) (context : Scope) : List Actor :=
-  ((dir.reach user).filter fun pair =>
-    decide (MessageLiesIn (dir.completedFor user context) pair.2)).map (·.1)
+  dir.reachWhere user (MessageLiesIn (dir.completedFor user context))
 
 /-- **The list holds exactly the actors whose policies are in force for a
 message.** -/
 theorem mem_inForceMessage :
-    actor ∈ dir.inForceMessage user context ↔ dir.InForceMessage user context actor := by
-  unfold inForceMessage InForceMessage
-  rw [List.mem_map]
-  constructor
-  · rintro ⟨pair, hpair, rfl⟩
-    rw [List.mem_filter] at hpair
-    exact ⟨pair.2, mem_reach.mp hpair.1, of_decide_eq_true hpair.2⟩
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨(actor, scope), List.mem_filter.mpr ⟨mem_reach.mpr hheld, decide_eq_true hlies⟩, rfl⟩
+    actor ∈ dir.inForceMessage user context ↔ dir.InForceMessage user context actor :=
+  mem_reachWhere
 
 /-- Whether the policy of an actor is in force for a message can be
 computed. -/
@@ -1100,13 +1072,8 @@ theorem AllowsEntityIn.mono (hscope : wider.scope = dir.scope)
 theorem AllowsOperationIn.mono (hscope : wider.scope = dir.scope)
     (hmore : ∀ pair ∈ dir.memberships, pair ∈ wider.memberships)
     (h : dir.AllowsOperationIn kinds owned user context entityKind message acting operation) :
-    wider.AllowsOperationIn kinds owned user context entityKind message acting operation := by
-  cases operation with
-  | load stored => exact AllowsEntityIn.mono hscope hmore h
-  | remove stored => exact AllowsEntityIn.mono hscope hmore h
-  | create created => exact AllowsEntityIn.mono hscope hmore h
-  | update stored updated =>
-    exact ⟨AllowsEntityIn.mono hscope hmore h.1, AllowsEntityIn.mono hscope hmore h.2⟩
+    wider.AllowsOperationIn kinds owned user context entityKind message acting operation :=
+  EntityOperation.Forall.mono (fun _ => AllowsEntityIn.mono hscope hmore) h
 
 /-- A new membership never takes an entity out of a list, in a context. -/
 theorem mem_visibleIn_mono (hscope : wider.scope = dir.scope)
@@ -1138,13 +1105,8 @@ theorem AllowsMessageIn.mono (hscope : wider.scope = dir.scope)
 that were in force for it. -/
 theorem inForce_withMemberships (hcovers : Covers dir user copy) :
     (dir.withMemberships copy).InForce kinds user context entityKind entity actor ↔
-      dir.InForce kinds user context entityKind entity actor := by
-  unfold InForce
-  constructor
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨scope, (heldIn_withMemberships hcovers).mp hheld, hlies⟩
-  · rintro ⟨scope, hheld, hlies⟩
-    exact ⟨scope, (heldIn_withMemberships hcovers).mpr hheld, hlies⟩
+      dir.InForce kinds user context entityKind entity actor :=
+  exists_congr fun _ => and_congr_left fun _ => heldIn_withMemberships hcovers
 
 /--
 **A copy that covers the reach changes no answer for an entity, in a
@@ -1155,27 +1117,17 @@ memberships.
 theorem allowsEntityIn_withMemberships (hcovers : Covers dir user copy) :
     (dir.withMemberships copy).AllowsEntityIn kinds owned user context entityKind message
         acting entity ↔
-      dir.AllowsEntityIn kinds owned user context entityKind message acting entity := by
-  unfold AllowsEntityIn
-  constructor
-  · rintro ⟨hwithin, actor, hforce, hallows⟩
-    exact ⟨hwithin, actor, (inForce_withMemberships hcovers).mp hforce, hallows⟩
-  · rintro ⟨hwithin, actor, hforce, hallows⟩
-    exact ⟨hwithin, actor, (inForce_withMemberships hcovers).mpr hforce, hallows⟩
+      dir.AllowsEntityIn kinds owned user context entityKind message acting entity :=
+  and_congr Iff.rfl <| exists_congr fun _ => and_congr_left fun _ =>
+    inForce_withMemberships hcovers
 
 /-- A copy that covers the reach changes no answer for an operation, in a
 context. -/
 theorem allowsOperationIn_withMemberships (hcovers : Covers dir user copy) :
     (dir.withMemberships copy).AllowsOperationIn kinds owned user context entityKind message
         acting operation ↔
-      dir.AllowsOperationIn kinds owned user context entityKind message acting operation := by
-  cases operation with
-  | load stored => exact allowsEntityIn_withMemberships hcovers
-  | remove stored => exact allowsEntityIn_withMemberships hcovers
-  | create created => exact allowsEntityIn_withMemberships hcovers
-  | update stored updated =>
-    exact and_congr (allowsEntityIn_withMemberships hcovers)
-      (allowsEntityIn_withMemberships hcovers)
+      dir.AllowsOperationIn kinds owned user context entityKind message acting operation :=
+  EntityOperation.Forall.iff fun _ => allowsEntityIn_withMemberships hcovers
 
 /-- A copy that covers the reach changes no list, in a context. -/
 theorem visibleIn_withMemberships (hcovers : Covers dir user copy) :
@@ -1362,8 +1314,7 @@ theorem not_allowsMessageIn_of_no_record (hnone : dir.scope user = none) :
 /-! ## A user whose id is the text `*` -/
 
 /-- **A user whose id is the text `*` is allowed no entity, in any
-context** (statement 56 of `sketch/access-resolution/plan.md`, section 1),
-in a directory with no actor of that id. -/
+context**, in a directory with no actor of that id. -/
 theorem StarFree.not_allowsEntityIn_of_user_star (hfree : dir.StarFree)
     (hid : user.id = star) :
     ¬ dir.AllowsEntityIn kinds owned user context entityKind message acting entity :=
@@ -1372,12 +1323,8 @@ theorem StarFree.not_allowsEntityIn_of_user_star (hfree : dir.StarFree)
 /-- **Such a user is allowed no operation**, in such a directory. -/
 theorem StarFree.not_allowsOperationIn_of_user_star (hfree : dir.StarFree)
     (hid : user.id = star) :
-    ¬ dir.AllowsOperationIn kinds owned user context entityKind message acting operation := by
-  cases operation with
-  | load stored => exact hfree.not_allowsEntityIn_of_user_star hid
-  | remove stored => exact hfree.not_allowsEntityIn_of_user_star hid
-  | create created => exact hfree.not_allowsEntityIn_of_user_star hid
-  | update stored updated => exact fun h => hfree.not_allowsEntityIn_of_user_star hid h.1
+    ¬ dir.AllowsOperationIn kinds owned user context entityKind message acting operation :=
+  EntityOperation.Forall.not_of_not fun _ => hfree.not_allowsEntityIn_of_user_star hid
 
 /-- **A list is empty for such a user**, in such a directory. -/
 theorem StarFree.visibleIn_eq_nil_of_user_star (hfree : dir.StarFree) (hid : user.id = star) :
@@ -1449,8 +1396,7 @@ theorem givesItself_ofRecords_iff {own : Scope}
     · exact fun hmem => ⟨own, hscope, hmem⟩
 
 /--
-**A context that names a plain kind is not consistent** (statement 58 of
-`sketch/access-resolution/plan.md`, section 1), among the scopes that
+**A context that names a plain kind is not consistent**, among the scopes that
 records give. The context names an actor of a kind, and every kind of that
 name in the configuration is plain.
 -/
