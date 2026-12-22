@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 1264 620" width="1264" height="620" role="img" aria-label="Node-link graph: 13 nodes, 13 edges">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<rect x="4" y="6" width="204" height="60" class="av-cell"/>
+<text x="12" y="24" class="av-m">$.kinds.credential (1)</text>
+<rect x="4" y="70" width="204" height="92" class="av-cell"/>
+<text x="12" y="88" class="av-m">$.kinds.org (2)</text>
+<rect x="4" y="166" width="204" height="124" class="av-cell"/>
+<text x="12" y="184" class="av-m">$.kinds.project (3)</text>
+<rect x="4" y="294" width="204" height="124" class="av-cell"/>
+<text x="12" y="312" class="av-m">$.kinds.role (3)</text>
+<rect x="4" y="422" width="204" height="60" class="av-cell"/>
+<text x="12" y="440" class="av-m">$.kinds.team (1)</text>
+<rect x="4" y="486" width="204" height="124" class="av-cell"/>
+<text x="12" y="504" class="av-m">$.kinds.user (3)</text>
+<rect x="12" y="40" width="188" height="24" class="av-box"/>
+<text x="18" y="56" class="av-t">carolRoToken</text>
+<rect x="12" y="104" width="188" height="24" class="av-box"/>
+<text x="18" y="120" class="av-t">acme</text>
+<rect x="12" y="136" width="188" height="24" class="av-box"/>
+<text x="18" y="152" class="av-t">initech</text>
+<rect x="12" y="200" width="188" height="24" class="av-box"/>
+<text x="18" y="216" class="av-t">frozen</text>
+<rect x="12" y="232" width="188" height="24" class="av-box"/>
+<text x="18" y="248" class="av-t">p1</text>
+<rect x="12" y="264" width="188" height="24" class="av-box"/>
+<text x="18" y="280" class="av-t">p2</text>
+<rect x="12" y="328" width="188" height="24" class="av-box"/>
+<text x="18" y="344" class="av-t">acmeEditor</text>
+<rect x="12" y="360" width="188" height="24" class="av-box"/>
+<text x="18" y="376" class="av-t">initechViewer</text>
+<rect x="12" y="392" width="188" height="24" class="av-box"/>
+<text x="18" y="408" class="av-t">notesAdmin</text>
+<rect x="12" y="456" width="188" height="24" class="av-box"/>
+<text x="18" y="472" class="av-t">eng</text>
+<rect x="12" y="520" width="188" height="24" class="av-box"/>
+<text x="18" y="536" class="av-t">alice</text>
+<rect x="12" y="552" width="188" height="24" class="av-box"/>
+<text x="18" y="568" class="av-t">bob</text>
+<rect x="12" y="584" width="188" height="24" class="av-box"/>
+<text x="18" y="600" class="av-t">carol</text>
+<defs><marker id="av-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-alert,#d1242f)"/></marker><marker id="av-tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-rule,#8c959f)"/></marker></defs>
+<path d="M200 527H216V473H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 527H736V217H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 527H632V249H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 559H944V153H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 559H424V377H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 591H1048V121H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 591H1152V57H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 591H528V409H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 463H840V121H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 463H320V345H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 207H216V121H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 239H320V121H200" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M200 271H424V121H200" class="av-line" marker-end="url(#av-tip)"/>
+<text x="222" y="489" class="av-m">memberships</text>
+<text x="742" y="233" class="av-m">memberships</text>
+<text x="638" y="265" class="av-m">memberships</text>
+<text x="950" y="169" class="av-m">memberships</text>
+<text x="430" y="393" class="av-m">memberships</text>
+<text x="1054" y="137" class="av-m">memberships</text>
+<text x="1158" y="73" class="av-m">memberships</text>
+<text x="534" y="425" class="av-m">memberships</text>
+<text x="846" y="137" class="av-m">memberships</text>
+<text x="326" y="361" class="av-m">memberships</text>
+<text x="222" y="137" class="av-m">memberships</text>
+<text x="326" y="137" class="av-m">memberships</text>
+<text x="430" y="137" class="av-m">memberships</text>
+</svg>

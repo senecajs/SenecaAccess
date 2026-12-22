@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 1000 268" width="1000" height="268" role="img" aria-label="Node-link graph: 8 nodes, 8 edges">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<rect x="4" y="8" width="132" height="24" class="av-box"/>
+<text x="10" y="24" class="av-t">keyed</text>
+<rect x="4" y="40" width="132" height="24" class="av-box"/>
+<text x="10" y="56" class="av-t">oneOf</text>
+<rect x="4" y="72" width="132" height="24" class="av-box"/>
+<text x="10" y="88" class="av-t">task</text>
+<rect x="4" y="104" width="132" height="24" class="av-box"/>
+<text x="10" y="120" class="av-t">taskNotArchived</text>
+<rect x="4" y="136" width="132" height="24" class="av-box"/>
+<text x="10" y="152" class="av-t">taskOrgPlan</text>
+<rect x="4" y="168" width="132" height="24" class="av-box"/>
+<text x="10" y="184" class="av-t">taskOrgProject</text>
+<rect x="4" y="200" width="132" height="24" class="av-box"/>
+<text x="10" y="216" class="av-t">taskScopeTokens</text>
+<rect x="4" y="232" width="132" height="24" class="av-box"/>
+<text x="10" y="248" class="av-t">tokens</text>
+<defs><marker id="av-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-alert,#d1242f)"/></marker><marker id="av-tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-rule,#8c959f)"/></marker></defs>
+<path d="M136 89H152V111H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 89H272V143H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 89H392V175H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 89H752V207H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 111H512V25H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 143H632V57H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 175H872V25H136" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M136 217H152V239H136" class="av-line" marker-end="url(#av-tip)"/>
+<text x="158" y="105" class="av-m">specialFields</text>
+<text x="278" y="105" class="av-m">specialFields</text>
+<text x="398" y="105" class="av-m">specialFields</text>
+<text x="758" y="105" class="av-m">specialFields</text>
+<text x="518" y="41" class="av-m">servesAbility</text>
+<text x="638" y="73" class="av-m">servesAbility</text>
+<text x="878" y="41" class="av-m">servesAbility</text>
+<text x="158" y="233" class="av-m">servesAbility</text>
+</svg>

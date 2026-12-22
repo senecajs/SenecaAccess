@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 404 312" width="404" height="312" role="img" aria-label="Dependency matrix over memberships: 13 rows, 0 direct cells above the diagonal">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<text x="146" y="14" class="av-m" text-anchor="middle">1</text>
+<text x="166" y="14" class="av-m" text-anchor="middle">2</text>
+<text x="186" y="14" class="av-m" text-anchor="middle">3</text>
+<text x="206" y="14" class="av-m" text-anchor="middle">4</text>
+<text x="226" y="14" class="av-m" text-anchor="middle">5</text>
+<text x="246" y="14" class="av-m" text-anchor="middle">6</text>
+<text x="266" y="14" class="av-m" text-anchor="middle">7</text>
+<text x="286" y="14" class="av-m" text-anchor="middle">8</text>
+<text x="306" y="14" class="av-m" text-anchor="middle">9</text>
+<text x="326" y="14" class="av-m" text-anchor="middle">10</text>
+<text x="346" y="14" class="av-m" text-anchor="middle">11</text>
+<text x="366" y="14" class="av-m" text-anchor="middle">12</text>
+<text x="386" y="14" class="av-m" text-anchor="middle">13</text>
+<text x="4" y="38" class="av-t">acme</text>
+<text x="128" y="38" class="av-m" text-anchor="end">1</text>
+<rect x="136" y="24" width="20" height="20" class="av-cell"/>
+<path d="M136 24L156 44" class="av-line"/>
+<rect x="156" y="24" width="20" height="20" class="av-cell"/>
+<rect x="176" y="24" width="20" height="20" class="av-cell"/>
+<rect x="196" y="24" width="20" height="20" class="av-cell"/>
+<rect x="216" y="24" width="20" height="20" class="av-cell"/>
+<rect x="236" y="24" width="20" height="20" class="av-cell"/>
+<rect x="256" y="24" width="20" height="20" class="av-cell"/>
+<rect x="276" y="24" width="20" height="20" class="av-cell"/>
+<rect x="296" y="24" width="20" height="20" class="av-cell"/>
+<rect x="316" y="24" width="20" height="20" class="av-cell"/>
+<rect x="336" y="24" width="20" height="20" class="av-cell"/>
+<rect x="356" y="24" width="20" height="20" class="av-cell"/>
+<rect x="376" y="24" width="20" height="20" class="av-cell"/>
+<text x="4" y="58" class="av-t">acmeEditor</text>
+<text x="128" y="58" class="av-m" text-anchor="end">2</text>
+<rect x="136" y="44" width="20" height="20" class="av-cell"/>
+<rect x="156" y="44" width="20" height="20" class="av-cell"/>
+<path d="M156 44L176 64" class="av-line"/>
+<rect x="176" y="44" width="20" height="20" class="av-cell"/>
+<rect x="196" y="44" width="20" height="20" class="av-cell"/>
+<rect x="216" y="44" width="20" height="20" class="av-cell"/>
+<rect x="236" y="44" width="20" height="20" class="av-cell"/>
+<rect x="256" y="44" width="20" height="20" class="av-cell"/>
+<rect x="276" y="44" width="20" height="20" class="av-cell"/>
+<rect x="296" y="44" width="20" height="20" class="av-cell"/>
+<rect x="316" y="44" width="20" height="20" class="av-cell"/>
+<rect x="336" y="44" width="20" height="20" class="av-cell"/>
+<rect x="356" y="44" width="20" height="20" class="av-cell"/>
+<rect x="376" y="44" width="20" height="20" class="av-cell"/>
+<text x="4" y="78" class="av-t">carolRoToken</text>
+<text x="128" y="78" class="av-m" text-anchor="end">3</text>
+<rect x="136" y="64" width="20" height="20" class="av-cell"/>
+<rect x="156" y="64" width="20" height="20" class="av-cell"/>
+<rect x="176" y="64" width="20" height="20" class="av-cell"/>
+<path d="M176 64L196 84" class="av-line"/>
+<rect x="196" y="64" width="20" height="20" class="av-cell"/>
+<rect x="216" y="64" width="20" height="20" class="av-cell"/>
+<rect x="236" y="64" width="20" height="20" class="av-cell"/>
+<rect x="256" y="64" width="20" height="20" class="av-cell"/>
+<rect x="276" y="64" width="20" height="20" class="av-cell"/>
+<rect x="296" y="64" width="20" height="20" class="av-cell"/>
+<rect x="316" y="64" width="20" height="20" class="av-cell"/>
+<rect x="336" y="64" width="20" height="20" class="av-cell"/>
+<rect x="356" y="64" width="20" height="20" class="av-cell"/>
+<rect x="376" y="64" width="20" height="20" class="av-cell"/>
+<text x="4" y="98" class="av-t">initech</text>
+<text x="128" y="98" class="av-m" text-anchor="end">4</text>
+<rect x="136" y="84" width="20" height="20" class="av-cell"/>
+<rect x="156" y="84" width="20" height="20" class="av-cell"/>
+<rect x="176" y="84" width="20" height="20" class="av-cell"/>
+<rect x="196" y="84" width="20" height="20" class="av-cell"/>
+<path d="M196 84L216 104" class="av-line"/>
+<rect x="216" y="84" width="20" height="20" class="av-cell"/>
+<rect x="236" y="84" width="20" height="20" class="av-cell"/>
+<rect x="256" y="84" width="20" height="20" class="av-cell"/>
+<rect x="276" y="84" width="20" height="20" class="av-cell"/>
+<rect x="296" y="84" width="20" height="20" class="av-cell"/>
+<rect x="316" y="84" width="20" height="20" class="av-cell"/>
+<rect x="336" y="84" width="20" height="20" class="av-cell"/>
+<rect x="356" y="84" width="20" height="20" class="av-cell"/>
+<rect x="376" y="84" width="20" height="20" class="av-cell"/>
+<text x="4" y="118" class="av-t">initechViewer</text>
+<text x="128" y="118" class="av-m" text-anchor="end">5</text>
+<rect x="136" y="104" width="20" height="20" class="av-cell"/>
+<rect x="156" y="104" width="20" height="20" class="av-cell"/>
+<rect x="176" y="104" width="20" height="20" class="av-cell"/>
+<rect x="196" y="104" width="20" height="20" class="av-cell"/>
+<rect x="216" y="104" width="20" height="20" class="av-cell"/>
+<path d="M216 104L236 124" class="av-line"/>
+<rect x="236" y="104" width="20" height="20" class="av-cell"/>
+<rect x="256" y="104" width="20" height="20" class="av-cell"/>
+<rect x="276" y="104" width="20" height="20" class="av-cell"/>
+<rect x="296" y="104" width="20" height="20" class="av-cell"/>
+<rect x="316" y="104" width="20" height="20" class="av-cell"/>
+<rect x="336" y="104" width="20" height="20" class="av-cell"/>
+<rect x="356" y="104" width="20" height="20" class="av-cell"/>
+<rect x="376" y="104" width="20" height="20" class="av-cell"/>
+<text x="4" y="138" class="av-t">notesAdmin</text>
+<text x="128" y="138" class="av-m" text-anchor="end">6</text>
+<rect x="136" y="124" width="20" height="20" class="av-cell"/>
+<rect x="156" y="124" width="20" height="20" class="av-cell"/>
+<rect x="176" y="124" width="20" height="20" class="av-cell"/>
+<rect x="196" y="124" width="20" height="20" class="av-cell"/>
+<rect x="216" y="124" width="20" height="20" class="av-cell"/>
+<rect x="236" y="124" width="20" height="20" class="av-cell"/>
+<path d="M236 124L256 144" class="av-line"/>
+<rect x="256" y="124" width="20" height="20" class="av-cell"/>
+<rect x="276" y="124" width="20" height="20" class="av-cell"/>
+<rect x="296" y="124" width="20" height="20" class="av-cell"/>
+<rect x="316" y="124" width="20" height="20" class="av-cell"/>
+<rect x="336" y="124" width="20" height="20" class="av-cell"/>
+<rect x="356" y="124" width="20" height="20" class="av-cell"/>
+<rect x="376" y="124" width="20" height="20" class="av-cell"/>
+<text x="4" y="158" class="av-t">bob</text>
+<text x="128" y="158" class="av-m" text-anchor="end">7</text>
+<rect x="136" y="144" width="20" height="20" class="av-cell"/>
+<rect x="156" y="144" width="20" height="20" class="av-cell"/>
+<rect x="176" y="144" width="20" height="20" class="av-cell"/>
+<rect x="196" y="144" width="20" height="20" class="av-direct"/>
+<rect x="216" y="144" width="20" height="20" class="av-direct"/>
+<rect x="236" y="144" width="20" height="20" class="av-cell"/>
+<rect x="256" y="144" width="20" height="20" class="av-cell"/>
+<path d="M256 144L276 164" class="av-line"/>
+<rect x="276" y="144" width="20" height="20" class="av-cell"/>
+<rect x="296" y="144" width="20" height="20" class="av-cell"/>
+<rect x="316" y="144" width="20" height="20" class="av-cell"/>
+<rect x="336" y="144" width="20" height="20" class="av-cell"/>
+<rect x="356" y="144" width="20" height="20" class="av-cell"/>
+<rect x="376" y="144" width="20" height="20" class="av-cell"/>
+<text x="4" y="178" class="av-t">carol</text>
+<text x="128" y="178" class="av-m" text-anchor="end">8</text>
+<rect x="136" y="164" width="20" height="20" class="av-direct"/>
+<rect x="156" y="164" width="20" height="20" class="av-cell"/>
+<rect x="176" y="164" width="20" height="20" class="av-direct"/>
+<rect x="196" y="164" width="20" height="20" class="av-cell"/>
+<rect x="216" y="164" width="20" height="20" class="av-cell"/>
+<rect x="236" y="164" width="20" height="20" class="av-direct"/>
+<rect x="256" y="164" width="20" height="20" class="av-cell"/>
+<rect x="276" y="164" width="20" height="20" class="av-cell"/>
+<path d="M276 164L296 184" class="av-line"/>
+<rect x="296" y="164" width="20" height="20" class="av-cell"/>
+<rect x="316" y="164" width="20" height="20" class="av-cell"/>
+<rect x="336" y="164" width="20" height="20" class="av-cell"/>
+<rect x="356" y="164" width="20" height="20" class="av-cell"/>
+<rect x="376" y="164" width="20" height="20" class="av-cell"/>
+<text x="4" y="198" class="av-t">eng</text>
+<text x="128" y="198" class="av-m" text-anchor="end">9</text>
+<rect x="136" y="184" width="20" height="20" class="av-direct"/>
+<rect x="156" y="184" width="20" height="20" class="av-direct"/>
+<rect x="176" y="184" width="20" height="20" class="av-cell"/>
+<rect x="196" y="184" width="20" height="20" class="av-cell"/>
+<rect x="216" y="184" width="20" height="20" class="av-cell"/>
+<rect x="236" y="184" width="20" height="20" class="av-cell"/>
+<rect x="256" y="184" width="20" height="20" class="av-cell"/>
+<rect x="276" y="184" width="20" height="20" class="av-cell"/>
+<rect x="296" y="184" width="20" height="20" class="av-cell"/>
+<path d="M296 184L316 204" class="av-line"/>
+<rect x="316" y="184" width="20" height="20" class="av-cell"/>
+<rect x="336" y="184" width="20" height="20" class="av-cell"/>
+<rect x="356" y="184" width="20" height="20" class="av-cell"/>
+<rect x="376" y="184" width="20" height="20" class="av-cell"/>
+<text x="4" y="218" class="av-t">frozen</text>
+<text x="128" y="218" class="av-m" text-anchor="end">10</text>
+<rect x="136" y="204" width="20" height="20" class="av-direct"/>
+<rect x="156" y="204" width="20" height="20" class="av-cell"/>
+<rect x="176" y="204" width="20" height="20" class="av-cell"/>
+<rect x="196" y="204" width="20" height="20" class="av-cell"/>
+<rect x="216" y="204" width="20" height="20" class="av-cell"/>
+<rect x="236" y="204" width="20" height="20" class="av-cell"/>
+<rect x="256" y="204" width="20" height="20" class="av-cell"/>
+<rect x="276" y="204" width="20" height="20" class="av-cell"/>
+<rect x="296" y="204" width="20" height="20" class="av-cell"/>
+<rect x="316" y="204" width="20" height="20" class="av-cell"/>
+<path d="M316 204L336 224" class="av-line"/>
+<rect x="336" y="204" width="20" height="20" class="av-cell"/>
+<rect x="356" y="204" width="20" height="20" class="av-cell"/>
+<rect x="376" y="204" width="20" height="20" class="av-cell"/>
+<text x="4" y="238" class="av-t">p1</text>
+<text x="128" y="238" class="av-m" text-anchor="end">11</text>
+<rect x="136" y="224" width="20" height="20" class="av-direct"/>
+<rect x="156" y="224" width="20" height="20" class="av-cell"/>
+<rect x="176" y="224" width="20" height="20" class="av-cell"/>
+<rect x="196" y="224" width="20" height="20" class="av-cell"/>
+<rect x="216" y="224" width="20" height="20" class="av-cell"/>
+<rect x="236" y="224" width="20" height="20" class="av-cell"/>
+<rect x="256" y="224" width="20" height="20" class="av-cell"/>
+<rect x="276" y="224" width="20" height="20" class="av-cell"/>
+<rect x="296" y="224" width="20" height="20" class="av-cell"/>
+<rect x="316" y="224" width="20" height="20" class="av-cell"/>
+<rect x="336" y="224" width="20" height="20" class="av-cell"/>
+<path d="M336 224L356 244" class="av-line"/>
+<rect x="356" y="224" width="20" height="20" class="av-cell"/>
+<rect x="376" y="224" width="20" height="20" class="av-cell"/>
+<text x="4" y="258" class="av-t">p2</text>
+<text x="128" y="258" class="av-m" text-anchor="end">12</text>
+<rect x="136" y="244" width="20" height="20" class="av-direct"/>
+<rect x="156" y="244" width="20" height="20" class="av-cell"/>
+<rect x="176" y="244" width="20" height="20" class="av-cell"/>
+<rect x="196" y="244" width="20" height="20" class="av-cell"/>
+<rect x="216" y="244" width="20" height="20" class="av-cell"/>
+<rect x="236" y="244" width="20" height="20" class="av-cell"/>
+<rect x="256" y="244" width="20" height="20" class="av-cell"/>
+<rect x="276" y="244" width="20" height="20" class="av-cell"/>
+<rect x="296" y="244" width="20" height="20" class="av-cell"/>
+<rect x="316" y="244" width="20" height="20" class="av-cell"/>
+<rect x="336" y="244" width="20" height="20" class="av-cell"/>
+<rect x="356" y="244" width="20" height="20" class="av-cell"/>
+<path d="M356 244L376 264" class="av-line"/>
+<rect x="376" y="244" width="20" height="20" class="av-cell"/>
+<text x="4" y="278" class="av-t">alice</text>
+<text x="128" y="278" class="av-m" text-anchor="end">13</text>
+<rect x="136" y="264" width="20" height="20" class="av-closure"/>
+<rect x="156" y="264" width="20" height="20" class="av-closure"/>
+<rect x="176" y="264" width="20" height="20" class="av-cell"/>
+<rect x="196" y="264" width="20" height="20" class="av-cell"/>
+<rect x="216" y="264" width="20" height="20" class="av-cell"/>
+<rect x="236" y="264" width="20" height="20" class="av-cell"/>
+<rect x="256" y="264" width="20" height="20" class="av-cell"/>
+<rect x="276" y="264" width="20" height="20" class="av-cell"/>
+<rect x="296" y="264" width="20" height="20" class="av-direct"/>
+<rect x="316" y="264" width="20" height="20" class="av-direct"/>
+<rect x="336" y="264" width="20" height="20" class="av-direct"/>
+<rect x="356" y="264" width="20" height="20" class="av-cell"/>
+<rect x="376" y="264" width="20" height="20" class="av-cell"/>
+<path d="M376 264L396 284" class="av-line"/>
+<text x="4" y="300" class="av-m"># above-diagonal direct cells: 0</text>
+</svg>

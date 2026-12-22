@@ -1,0 +1,6 @@
+{
+  "placement": "plain",
+  "fillsUser": true,
+  "ownsEntities": true,
+  "desc": "Illegal plain kind claiming to own entities and fill user."
+}

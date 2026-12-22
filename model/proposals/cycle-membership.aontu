@@ -1,0 +1,17 @@
+# cycle-membership.aontu — Proposes a circular membership (eng -> p1 -> eng).
+# Must be refused by `acyclic()` on `memberships` ([aontu/relation_cycle]).
+
+@"../system.aontu"
+
+actors: {
+  eng: {
+    memberships: [
+      path($.actors.acme)
+      path($.actors.acmeEditor)
+      path($.actors.p1)
+    ]
+    members: [path($.actors.alice) path($.actors.p1)]
+  }
+  p1: memberships: [path($.actors.acme) path($.actors.eng)]
+  p1: members: [path($.actors.alice) path($.actors.eng)]
+}

@@ -1,0 +1,143 @@
+# views.aontu — Declarative design-review diagram suite for SenecaAccess.
+#
+# Every figure under `model/diagrams/` is generated from `system.aontu` in one
+# atomic evaluation and verified against drift by `model/check.sh`:
+#   aontu view --views '$.views' model/views.aontu
+#   aontu view --views '$.views' --check model/views.aontu
+
+@"aontu:view"
+@"./system.aontu"
+
+%PipelineLayers = ["inward" "resolve" "compile" "store" "verify" "save"]
+%MembershipRel = ["memberships"]
+%StageRel = ["stage"]
+%SpecialFieldRels = ["specialFields" "servesAbility"]
+%PolicyBoundRels = ["policy" "bound" "sort"]
+
+views: { &: $.aontu.View.Figure } & {
+  # 1. Runtime evaluation & prior-layered save pipeline grouped by architectural phase.
+  pipelineLayersSvg: {
+    kind: layer
+    relation: next
+    groupBy: phase
+    layers: %PipelineLayers
+    edges: all
+    as: svg
+    out: "diagrams/pipeline-layers.svg"
+  }
+  pipelineLayersMmd: {
+    kind: layer
+    relation: next
+    groupBy: phase
+    layers: %PipelineLayers
+    edges: all
+    as: mermaid
+    out: "diagrams/pipeline-layers.mmd"
+  }
+
+  # 2. Multi-tenant actor reachability graph grouped by actor kind.
+  actorReachGraphSvg: {
+    kind: graph
+    relations: %MembershipRel
+    groupBy: kind
+    counts: true
+    as: svg
+    out: "diagrams/actor-reach-graph.svg"
+  }
+  actorReachGraphMmd: {
+    kind: graph
+    relations: %MembershipRel
+    groupBy: kind
+    counts: true
+    as: mermaid
+    out: "diagrams/actor-reach-graph.mmd"
+  }
+
+  # 3. Partitioned transitive reachability matrix (proves DAG & tenant isolation).
+  actorReachMatrixSvg: {
+    kind: matrix
+    relation: memberships
+    order: partition
+    closure: true
+    as: svg
+    out: "diagrams/actor-reach-matrix.svg"
+  }
+  actorReachMatrixTxt: {
+    kind: matrix
+    relation: memberships
+    order: partition
+    closure: true
+    out: "diagrams/actor-reach-matrix.txt"
+  }
+
+  # 4. Derived-root actor reach trees (what each user reaches).
+  actorReachTreeSvg: {
+    kind: tree
+    relation: memberships
+    as: svg
+    out: "diagrams/actor-reach-tree.svg"
+  }
+
+  # 5. Policy and bound attachment graph (actors -> policies & bounds -> bound sorts).
+  policyBoundGraphSvg: {
+    kind: graph
+    relations: %PolicyBoundRels
+    as: svg
+    out: "diagrams/policy-bound-graph.svg"
+  }
+  policyBoundGraphMmd: {
+    kind: graph
+    relations: %PolicyBoundRels
+    as: mermaid
+    out: "diagrams/policy-bound-graph.mmd"
+  }
+
+  # 6. Store abilities UpSet matrix across memStore, postgresStore, and dynamoStore.
+  storeAbilitiesSetsSvg: {
+    kind: sets
+    sets: "$.stores"
+    member: abilities
+    universe: "$.abilities"
+    as: svg
+    out: "diagrams/store-abilities-sets.svg"
+  }
+  storeAbilitiesSetsTxt: {
+    kind: sets
+    sets: "$.stores"
+    member: abilities
+    universe: "$.abilities"
+    out: "diagrams/store-abilities-sets.txt"
+  }
+
+  # 7. Verified fast-path optimisation layers mapped onto runtime pipeline stages.
+  optimisationStagesSvg: {
+    kind: graph
+    relations: %StageRel
+    groupBy: preserves
+    counts: true
+    as: svg
+    out: "diagrams/optimisation-stages.svg"
+  }
+  optimisationStagesMmd: {
+    kind: graph
+    relations: %StageRel
+    groupBy: preserves
+    counts: true
+    as: mermaid
+    out: "diagrams/optimisation-stages.mmd"
+  }
+
+  # 8. Special-purpose entity fields mapped from entities to unlocked store abilities.
+  specialFieldsGraphSvg: {
+    kind: graph
+    relations: %SpecialFieldRels
+    as: svg
+    out: "diagrams/special-fields-graph.svg"
+  }
+  specialFieldsGraphMmd: {
+    kind: graph
+    relations: %SpecialFieldRels
+    as: mermaid
+    out: "diagrams/special-fields-graph.mmd"
+  }
+}

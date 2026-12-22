@@ -1,0 +1,400 @@
+# tracker.aontu — Worked multi-tenant issue-tracker scenario unified against
+# the SenecaAccess ontology and architecture map.
+#
+# Models two isolated tenants (`acme` and `initech`), three projects (`p1`, `p2`,
+# `frozen`), teams, roles, users (`alice`, `bob`, `carol`), policies, bounds,
+# special-purpose entity fields, and concrete authorization scenarios.
+
+@"./architecture.aontu"
+
+# Reusable operation and source list aliases (clean canon, no repetition).
+%ReadOps = [path($.operations.load) path($.operations.list)]
+
+%MutateOps = [
+  path($.operations.create)
+  path($.operations.update)
+  path($.operations.remove)
+]
+
+%MessageAndStored = [path($.sources.message) path($.sources.stored)]
+%OrgAndProjectKinds = [path($.kinds.org) path($.kinds.project)]
+%InAcme = [path($.actors.acme)]
+%OnlyAlice = [path($.actors.alice)]
+
+# Actor and scope kinds for the issue tracker.
+kinds: {
+  &: $.spec.Kind
+  org: placement: "carried"
+  org: ownsEntities: true
+  org: namesBound: true
+  org: desc: "Tenant organisation carried on every entity."
+  project: {
+    placement: "carried"
+    ownsEntities: true
+    namesBound: true
+    recordOf: path($.kinds.org)
+    desc: "Project belonging to an organisation and carried on tasks and notes."
+  }
+  team: placement: "chosen"
+  team: desc: "Team chosen in request context for grouping users inside an org."
+  user: {
+    placement: "carried"
+    fillsUser: true
+    closed: true
+    ownsEntities: true
+    namesBound: true
+    desc: "Authenticated user; closed kind barred from delegated credential widening."
+  }
+  role: placement: "plain"
+  role: namesPolicy: true
+  role: desc: "Named role holding a permission policy."
+  credential: placement: "plain"
+  credential: namesBound: true
+  credential: desc: "Delegated API key or session carrying a restricting bound."
+}
+
+kinds: { &: $.spec.KindLinks }
+
+# Governed entity kinds.
+entities: {
+  &: $.spec.EntityKind
+  task: {
+    entityCanon: "app/tracker/task"
+    carriedKinds: %OrgAndProjectKinds
+    ownershipFields: ["org" "project"]
+    specialFields: [
+      path($.specialFields.taskOrgProject)
+      path($.specialFields.taskNotArchived)
+      path($.specialFields.taskOrgPlan)
+      path($.specialFields.taskScopeTokens)
+    ]
+    desc: "Issue tracker task scoped to an org and project."
+  }
+  note: {
+    entityCanon: "app/tracker/note"
+    carriedKinds: [path($.kinds.org) path($.kinds.project) path($.kinds.user)]
+    ownershipFields: ["org" "project" "user"]
+    desc: "Private or team note scoped to an org, project, and authoring user."
+  }
+}
+
+entities: { &: $.spec.EntityKindLinks }
+
+# Special-purpose entity fields maintained on save for DynamoDB and SQL pushdown.
+specialFields: {
+  &: $.spec.SpecialField
+  taskOrgProject: {
+    role: "helper"
+    fieldName: "_sa_org_project"
+    entity: path($.entities.task)
+    sourceFields: ["org" "project"]
+    injective: true
+    overwriteOnSave: true
+    ignoresClient: true
+    servesAbility: path($.abilities.keyed)
+    theorem: "Helper.holds_oneOf_iff_exact"
+    desc: "Composite partition key (org#project) for DynamoDB GSI keyed queries."
+  }
+  taskNotArchived: {
+    role: "flag_helper"
+    fieldName: "_sa_not_archived"
+    entity: path($.entities.task)
+    replacesExclusionKey: "@archived"
+    overwriteOnSave: true
+    ignoresClient: true
+    servesAbility: path($.abilities.keyed)
+    theorem: "FlagHelper.canServe_rewrite"
+    desc: "Boolean flag making the '@archived: true' exclusion partition-key-servable."
+  }
+  taskOrgPlan: {
+    role: "mirror"
+    fieldName: "_sa_org_plan"
+    entity: path($.entities.task)
+    sourceRecord: "org"
+    sourceField: "plan"
+    freshness: "kept_history_stamp"
+    overwriteOnSave: true
+    ignoresClient: true
+    servesAbility: path($.abilities.oneOf)
+    theorem: "Directory.visibleBounded_read_mirroredConditionBounded"
+    desc: "Mirrors @org.plan onto task rows with stamp freshness so cross-record policies push down."
+  }
+  taskScopeTokens: {
+    role: "token_field"
+    fieldName: "_sa_scope_tokens"
+    entity: path($.entities.task)
+    denormalizesKinds: %OrgAndProjectKinds
+    overwriteOnSave: true
+    ignoresClient: true
+    servesAbility: path($.abilities.tokens)
+    theorem: "Directory.visibleBounded_readTokens_scopeTokens"
+    desc: "Multi-valued scope token attribute narrowing multi-tenant list reads."
+  }
+}
+
+specialFields: { &: $.spec.SpecialFieldLinks }
+
+# Named permission policies (grants and exclusions as addressable named maps).
+policies: {
+  &: $.spec.Policy
+  acmeEditorPolicy: {
+    desc: "Read and edit active Acme tasks; archived tasks excluded from edits."
+    grants: {
+      readAcmeTasks: operations: %ReadOps
+      readAcmeTasks: entity: path($.entities.task)
+      readAcmeTasks: sourcesRead: %MessageAndStored
+      readAcmeTasks: matchKeys: ["cmd" "name" "@org" "@project"]
+      readAcmeTasks: desc: "Load and list tasks belonging to Acme projects."
+      writeAcmeTasks: {
+        operations: [path($.operations.create) path($.operations.update)]
+        entity: path($.entities.task)
+        sourcesRead: [
+          path($.sources.message)
+          path($.sources.stored)
+          path($.sources.system)
+        ]
+        matchKeys: ["cmd" "name" "@org" "@project" "$origin"]
+        desc: "Create and update tasks inside Acme projects."
+      }
+    }
+    exclusions: noEditArchived: {
+      operations: [path($.operations.update) path($.operations.remove)]
+      entity: path($.entities.task)
+      sourcesRead: [path($.sources.stored)]
+      matchKeys: ["@archived"]
+      desc: "Disallow mutating archived tasks; missing @archived fails closed in Policy.asked."
+    }
+  }
+  initechViewerPolicy: {
+    desc: "Read-only task access inside Initech."
+    grants: readInitechTasks: operations: %ReadOps
+    grants: readInitechTasks: entity: path($.entities.task)
+    grants: readInitechTasks: sourcesRead: %MessageAndStored
+    grants: readInitechTasks: matchKeys: ["cmd" "name" "@org"]
+    grants: readInitechTasks: desc: "Load and list tasks belonging to Initech."
+  }
+  notesAdminPolicy: {
+    desc: "Full management of notes inside Acme."
+    grants: manageAcmeNotes: {
+      operations: [
+        path($.operations.load)
+        path($.operations.list)
+        path($.operations.create)
+        path($.operations.update)
+        path($.operations.remove)
+      ]
+      entity: path($.entities.note)
+      sourcesRead: %MessageAndStored
+      matchKeys: ["cmd" "name" "@org"]
+      desc: "All entity operations on Acme notes."
+    }
+  }
+  personalNotesStored: {
+    storedTemplate: true
+    openUserPlaceholder: true
+    desc: "Stored policy template filled with the requesting user's ID for private notes."
+    grants: ownNotes: {
+      operations: [
+        path($.operations.load)
+        path($.operations.list)
+        path($.operations.create)
+        path($.operations.update)
+      ]
+      entity: path($.entities.note)
+      sourcesRead: [
+        path($.sources.message)
+        path($.sources.stored)
+        path($.sources.derived)
+      ]
+      matchKeys: ["cmd" "name" "@user" "%user_id"]
+      desc: "Access notes whose @user matches the bound user placeholder."
+    }
+  }
+}
+
+policies: { &: $.spec.PolicyLinks }
+
+# Named restricting bounds (always restrictsOnly: true).
+bounds: {
+  &: $.spec.Bound
+  frozenProjectReadonly: {
+    sort: path($.boundSorts.place)
+    restrictsOnly: true
+    desc: "Place bound on frozen project: blocks all writes regardless of user roles."
+    denies: blockWrites: {
+      operations: %MutateOps
+      entity: path($.entities.task)
+      sourcesRead: %MessageAndStored
+      matchKeys: ["cmd" "@project"]
+      desc: "Deny create, update, and remove inside the frozen project."
+    }
+  }
+  readOnlyApiKey: {
+    sort: path($.boundSorts.credential)
+    restrictsOnly: true
+    desc: "Credential bound for a read-only API token; barred on closed kinds."
+    denies: blockAllMutations: {
+      operations: %MutateOps
+      sourcesRead: [path($.sources.message)]
+      matchKeys: ["cmd"]
+      desc: "Deny every mutating entity operation for this API token."
+    }
+  }
+}
+
+bounds: { &: $.spec.BoundLinks }
+
+# Actor reach graph: organisations, projects, teams, roles, credentials, and users.
+# `memberships` is declared acyclic() and inverse(members), so Aontu verifies
+# both tenant isolation (via `aontu reaches`) and graph integrity (via `aontu relations`).
+actors: {
+  &: $.spec.Actor
+
+  # Tenant organisations
+  acme: {
+    id: "org-acme"
+    kind: path($.kinds.org)
+    members: [
+      path($.actors.p1)
+      path($.actors.p2)
+      path($.actors.frozen)
+      path($.actors.eng)
+      path($.actors.carol)
+    ]
+    desc: "Acme Corp tenant organisation."
+  }
+  initech: id: "org-initech"
+  initech: kind: path($.kinds.org)
+  initech: members: [path($.actors.bob)]
+  initech: desc: "Initech tenant organisation (isolated from Acme)."
+
+  # Projects inside Acme
+  p1: id: "proj-p1"
+  p1: kind: path($.kinds.project)
+  p1: memberships: %InAcme
+  p1: members: %OnlyAlice
+  p1: desc: "Active Acme project P1."
+  p2: id: "proj-p2"
+  p2: kind: path($.kinds.project)
+  p2: memberships: %InAcme
+  p2: desc: "Active Acme project P2."
+  frozen: id: "proj-frozen"
+  frozen: kind: path($.kinds.project)
+  frozen: bound: path($.bounds.frozenProjectReadonly)
+  frozen: memberships: %InAcme
+  frozen: members: %OnlyAlice
+  frozen: desc: "Frozen Acme project carrying a read-only place bound."
+
+  # Teams
+  eng: id: "team-eng"
+  eng: kind: path($.kinds.team)
+  eng: memberships: [path($.actors.acme) path($.actors.acmeEditor)]
+  eng: members: %OnlyAlice
+  eng: desc: "Acme engineering team holding the acmeEditor role."
+
+  # Roles
+  acmeEditor: id: "role-acme-editor"
+  acmeEditor: kind: path($.kinds.role)
+  acmeEditor: policy: path($.policies.acmeEditorPolicy)
+  acmeEditor: members: [path($.actors.eng)]
+  acmeEditor: desc: "Role granting active task edits in Acme."
+  initechViewer: id: "role-initech-viewer"
+  initechViewer: kind: path($.kinds.role)
+  initechViewer: policy: path($.policies.initechViewerPolicy)
+  initechViewer: members: [path($.actors.bob)]
+  initechViewer: desc: "Role granting read-only task views in Initech."
+  notesAdmin: id: "role-notes-admin"
+  notesAdmin: kind: path($.kinds.role)
+  notesAdmin: policy: path($.policies.notesAdminPolicy)
+  notesAdmin: members: [path($.actors.carol)]
+  notesAdmin: desc: "Role granting full note management in Acme."
+
+  # Delegated credentials
+  carolRoToken: id: "cred-carol-ro"
+  carolRoToken: kind: path($.kinds.credential)
+  carolRoToken: bound: path($.bounds.readOnlyApiKey)
+  carolRoToken: members: [path($.actors.carol)]
+  carolRoToken: desc: "Carol's read-only API token carrying a credential bound."
+
+  # Users
+  alice: {
+    id: "user-alice"
+    kind: path($.kinds.user)
+    policy: path($.policies.personalNotesStored)
+    memberships: [path($.actors.eng) path($.actors.p1) path($.actors.frozen)]
+    desc: "Acme engineer; reaches acmeEditor and acme via team eng, and works in p1 and frozen."
+  }
+  bob: id: "user-bob"
+  bob: kind: path($.kinds.user)
+  bob: memberships: [path($.actors.initech) path($.actors.initechViewer)]
+  bob: desc: "Initech viewer; completely isolated from Acme."
+  carol: {
+    id: "user-carol"
+    kind: path($.kinds.user)
+    memberships: [
+      path($.actors.acme)
+      path($.actors.notesAdmin)
+      path($.actors.carolRoToken)
+    ]
+    desc: "Acme notes admin acting under a read-only API credential bound."
+  }
+}
+
+actors: { &: $.spec.ActorLinks }
+
+# Worked authorization scenarios connecting actors, operations, stores, and fast paths.
+scenarios: {
+  &: $.spec.Scenario
+  aliceListP1TasksDynamo: {
+    actor: path($.actors.alice)
+    operation: path($.operations.list)
+    entity: path($.entities.task)
+    placeContext: [path($.actors.acme) path($.actors.p1)]
+    store: path($.stores.dynamoStore)
+    activeOpt: path($.optimisations.kwayPagedPlan)
+    expected: "filtered_subset"
+    reason: "Alice reaches acmeEditor via eng; DynamoDB queries _sa_org_project GSI and filters via plain check."
+  }
+  aliceLoadInitechTaskNull: {
+    actor: path($.actors.alice)
+    operation: path($.operations.load)
+    entity: path($.entities.task)
+    placeContext: %InAcme
+    store: path($.stores.postgresStore)
+    activeOpt: path($.optimisations.preparedRouter)
+    expected: "return_null"
+    reason: "Alice cannot reach initech; refused load by ID returns null per maintainer ruling."
+  }
+  aliceUpdateFrozenBlocked: {
+    actor: path($.actors.alice)
+    operation: path($.operations.update)
+    entity: path($.entities.task)
+    placeContext: [path($.actors.acme) path($.actors.frozen)]
+    store: path($.stores.postgresStore)
+    activeOpt: path($.optimisations.queryBoundsPushdown)
+    expected: "deny_error"
+    reason: "Even though acmeEditor grants update, frozen carries a place bound blocking all writes."
+  }
+  carolDeleteNoteBounded: {
+    actor: path($.actors.carol)
+    operation: path($.operations.remove)
+    entity: path($.entities.note)
+    placeContext: [path($.actors.acme) path($.actors.p1)]
+    store: path($.stores.memStore)
+    activeOpt: path($.optimisations.preparedRouter)
+    expected: "deny_error"
+    reason: "notesAdmin grants remove, but carolRoToken applies a credential bound blocking mutations."
+  }
+  bobListInitechTasksSql: {
+    actor: path($.actors.bob)
+    operation: path($.operations.list)
+    entity: path($.entities.task)
+    placeContext: [path($.actors.initech)]
+    store: path($.stores.postgresStore)
+    activeOpt: path($.optimisations.conditionNormalizeSqlNull)
+    expected: "filtered_subset"
+    reason: "Bob reaches initechViewer; PostgreSQL pushes normalized condition with polarity-aware IS NULL guards."
+  }
+}
+
+scenarios: { &: $.spec.ScenarioLinks }

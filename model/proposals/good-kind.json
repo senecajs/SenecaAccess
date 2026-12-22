@@ -1,0 +1,9 @@
+{
+  "placement": "carried",
+  "fillsUser": false,
+  "closed": false,
+  "ownsEntities": true,
+  "namesPolicy": false,
+  "namesBound": true,
+  "desc": "Workspace carried on entities."
+}

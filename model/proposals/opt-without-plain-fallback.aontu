@@ -1,0 +1,14 @@
+# opt-without-plain-fallback.aontu — Proposes an optimisation that removes the plain-check fallback.
+# Must be refused because Optimisation pins `plainFallback: true` ([aontu/scalar_value]).
+
+@"../system.aontu"
+
+optimisations: unsafeShortcut: {
+  switchKey: "unsafe_shortcut"
+  plainFallback: false
+  preserves: "exact_equivalence"
+  stage: path($.pipeline.stages.storeDispatch)
+  leanModule: "spec/SenecaAccess/FastPath.lean"
+  theorems: placeholder: "Directory.fastVisibleBounded_eq_visibleBounded"
+  desc: "Forbidden optimisation without a switchable plain-check fallback."
+}

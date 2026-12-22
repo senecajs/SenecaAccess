@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 672 460" width="672" height="460" role="img" aria-label="Node-link graph: 12 nodes, 7 edges">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<rect x="4" y="6" width="260" height="188" class="av-cell"/>
+<text x="12" y="24" class="av-m">exact_equivalence (5)</text>
+<rect x="4" y="198" width="260" height="92" class="av-cell"/>
+<text x="12" y="216" class="av-m">superset_then_plain_check (2)</text>
+<rect x="12" y="40" width="244" height="24" class="av-box"/>
+<text x="18" y="56" class="av-t">conditionNormalizeSqlNull</text>
+<rect x="12" y="72" width="244" height="24" class="av-box"/>
+<text x="18" y="88" class="av-t">fieldProjection</text>
+<rect x="12" y="104" width="244" height="24" class="av-box"/>
+<text x="18" y="120" class="av-t">keptReachStamps</text>
+<rect x="12" y="136" width="244" height="24" class="av-box"/>
+<text x="18" y="152" class="av-t">kwayPagedPlan</text>
+<rect x="12" y="168" width="244" height="24" class="av-box"/>
+<text x="18" y="184" class="av-t">preparedRouter</text>
+<rect x="12" y="232" width="244" height="24" class="av-box"/>
+<text x="18" y="248" class="av-t">queryBoundsPushdown</text>
+<rect x="12" y="264" width="244" height="24" class="av-box"/>
+<text x="18" y="280" class="av-t">specialPurposeFields</text>
+<rect x="12" y="296" width="244" height="24" class="av-box"/>
+<text x="18" y="312" class="av-t">conditionCompile</text>
+<rect x="12" y="328" width="244" height="24" class="av-box"/>
+<text x="18" y="344" class="av-t">plainCheckFilter</text>
+<rect x="12" y="360" width="244" height="24" class="av-box"/>
+<text x="18" y="376" class="av-t">reachAndBounds</text>
+<rect x="12" y="392" width="244" height="24" class="av-box"/>
+<text x="18" y="408" class="av-t">saveHelperStamp</text>
+<rect x="12" y="424" width="244" height="24" class="av-box"/>
+<text x="18" y="440" class="av-t">storeDispatch</text>
+<defs><marker id="av-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-alert,#d1242f)"/></marker><marker id="av-tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-rule,#8c959f)"/></marker></defs>
+<path d="M256 57H440V303H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 89H608V431H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 121H496V367H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 153H552V431H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 185H384V335H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 249H272V303H256" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M256 281H328V399H256" class="av-line" marker-end="url(#av-tip)"/>
+<text x="446" y="73" class="av-m">stage</text>
+<text x="614" y="105" class="av-m">stage</text>
+<text x="502" y="137" class="av-m">stage</text>
+<text x="558" y="169" class="av-m">stage</text>
+<text x="390" y="201" class="av-m">stage</text>
+<text x="278" y="265" class="av-m">stage</text>
+<text x="334" y="297" class="av-m">stage</text>
+</svg>

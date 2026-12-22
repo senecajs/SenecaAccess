@@ -1,0 +1,9 @@
+# dangling-policy-ref.aontu — Proposes a role referencing an undeclared policy.
+# Must be refused by `relate($.spec.PolicyShape)` ([aontu/rel_unresolved]).
+
+@"../system.aontu"
+
+actors: ghostRole: id: "role-ghost"
+actors: ghostRole: kind: path($.kinds.role)
+actors: ghostRole: policy: path($.policies.doesNotExist)
+actors: ghostRole: desc: "Role pointing to a hallucinated policy name."

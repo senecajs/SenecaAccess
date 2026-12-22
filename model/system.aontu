@@ -1,0 +1,9 @@
+# system.aontu — Unified SenecaAccess permission map.
+#
+# Brings together the core ontology (`vocab.aontu`), the plugin & fast-path
+# architecture (`architecture.aontu`), and the worked multi-tenant issue
+# tracker scenario (`tracker.aontu`) into one checkable ground-truth model.
+
+@"./vocab.aontu"
+@"./architecture.aontu"
+@"./tracker.aontu"
