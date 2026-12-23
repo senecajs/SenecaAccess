@@ -122,7 +122,7 @@ export function ownersGive(
   entityKind: EntityKind,
   entity: Query,
 ): Scope {
-  const out: [string, AccessValue][] = [];
+  const out: (readonly [string, AccessValue])[] = [];
   for (const owner of owners(kinds, entityKind, entity)) {
     const own = dir.scope(owner);
     if (own !== undefined) {

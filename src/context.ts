@@ -69,7 +69,7 @@ export function userAlone(context: Scope): Scope {
 
 /** `Directory.together`: `context` followed by the scopes of all actors it names. */
 export function together(dir: Directory, context: Scope): Scope {
-  const out: [string, AccessValue][] = [...context];
+  const out: (readonly [string, AccessValue])[] = [...context];
   for (const [kind, id] of context) {
     const own = dir.scope(actor(kind, id));
     if (own !== undefined) {
