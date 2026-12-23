@@ -62,7 +62,7 @@ export interface EcosystemPluginSpec {
 
 export const ECOSYSTEM_PLUGINS: Readonly<Record<string, EcosystemPluginSpec>> = Object.freeze({
   dynamoStore: Object.freeze({ id: "dynamoStore", npmPackage: "seneca-dynamo-store", integration: "store_plugin", role: "DynamoDB Seneca store exercising keyed index plans, special fields, and k-way paging." }),
-  entity: Object.freeze({ id: "entity", npmPackage: "seneca-entity", integration: "prior_wrap", role: "Provides sys:entity actions wrapped with this.prior for load, list, save, remove." }),
+  entity: Object.freeze({ id: "entity", npmPackage: "@seneca/entity", integration: "prior_wrap", role: "Provides sys:entity actions wrapped with this.prior for load, list, save, remove." }),
   gateway: Object.freeze({ id: "gateway", npmPackage: "@seneca/gateway", integration: "gateway_hook", role: "Request boundary where actor context and kept-copy stamps are warmed before inward checks." }),
   gatewayAuth: Object.freeze({ id: "gatewayAuth", npmPackage: "@seneca/gateway-auth", integration: "identity_source", role: "Authenticates inbound requests and supplies identified actor context." }),
   group: Object.freeze({ id: "group", npmPackage: "@seneca/group", integration: "identity_source", role: "Supplies role and group assignments linked to policies." }),

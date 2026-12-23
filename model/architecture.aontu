@@ -39,7 +39,7 @@ plugin: close({
       role: string
     })
     entity: {
-      npmPackage: "seneca-entity"
+      npmPackage: "@seneca/entity"
       integration: "prior_wrap"
       role: "Provides sys:entity actions wrapped with this.prior for load, list, save, remove."
     }

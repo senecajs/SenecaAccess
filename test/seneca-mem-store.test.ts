@@ -10,7 +10,7 @@ async function loadRealSeneca(): Promise<{
   try {
     const [senecaMod, entityMod, memMod] = await Promise.all([
       import("seneca"),
-      import("seneca-entity"),
+      import("@seneca/entity"),
       import("@seneca/mem-store"),
     ]);
     return {
