@@ -2,3 +2,5 @@
 // Generated structural contracts live in ./gen/ (produced by `aontu render`).
 
 export * from "./gen/index.ts";
+export * from "./value.ts";
+export * from "./key.ts";
