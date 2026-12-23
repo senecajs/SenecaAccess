@@ -47,7 +47,7 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
   let activePolicy = grant([[]]);
 
   const si = deps
-    .Seneca({ log: "silent" })
+    .Seneca({ log: "silent", debug: { undead: true } })
     .use(deps.Entity)
     .use(deps.MemStore)
     .use(SenecaAccess, {
@@ -157,7 +157,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
 
   let activeContext: readonly (readonly [string, string])[] = [["project", "p1"]];
   const si = deps
-    .Seneca({ log: "silent" })
+    .Seneca({ log: "silent", debug: { undead: true } })
     .use(deps.Entity)
     .use(deps.MemStore)
     .use(SenecaAccess, {
