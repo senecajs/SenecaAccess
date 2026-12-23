@@ -4,3 +4,5 @@
 export * from "./gen/index.ts";
 export * from "./value.ts";
 export * from "./key.ts";
+export * from "./policy.ts";
+export * from "./entity.ts";
