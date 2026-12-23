@@ -5,5 +5,8 @@
 #   aontu render --check --include-root model model/gen/all.aontu src/gen
 
 @"./gen-vocab.aontu"
+@"./gen-options.aontu"
+@"./gen-optimisations.aontu"
+@"./gen-stores.aontu"
 
-out: [$.vocabFile]
+out: [$.vocabFile $.optionsFile $.optimisationsFile $.storesFile]
