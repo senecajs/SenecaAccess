@@ -1,0 +1,39 @@
+flowchart LR
+  subgraph g0["$.kinds.credential (1)"]
+    n_carolRoToken["carolRoToken"]
+  end
+  subgraph g1["$.kinds.org (2)"]
+    n_acme["acme"]
+    n_initech["initech"]
+  end
+  subgraph g2["$.kinds.project (3)"]
+    n_frozen["frozen"]
+    n_p1["p1"]
+    n_p2["p2"]
+  end
+  subgraph g3["$.kinds.role (3)"]
+    n_acmeEditor["acmeEditor"]
+    n_initechViewer["initechViewer"]
+    n_notesAdmin["notesAdmin"]
+  end
+  subgraph g4["$.kinds.team (1)"]
+    n_eng["eng"]
+  end
+  subgraph g5["$.kinds.user (3)"]
+    n_alice["alice"]
+    n_bob["bob"]
+    n_carol["carol"]
+  end
+  n_alice -->|"memberships"| n_eng
+  n_alice -->|"memberships"| n_frozen
+  n_alice -->|"memberships"| n_p1
+  n_bob -->|"memberships"| n_initech
+  n_bob -->|"memberships"| n_initechViewer
+  n_carol -->|"memberships"| n_acme
+  n_carol -->|"memberships"| n_carolRoToken
+  n_carol -->|"memberships"| n_notesAdmin
+  n_eng -->|"memberships"| n_acme
+  n_eng -->|"memberships"| n_acmeEditor
+  n_frozen -->|"memberships"| n_acme
+  n_p1 -->|"memberships"| n_acme
+  n_p2 -->|"memberships"| n_acme

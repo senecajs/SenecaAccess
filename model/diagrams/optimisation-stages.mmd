@@ -1,0 +1,24 @@
+flowchart LR
+  subgraph g0["exact_equivalence (5)"]
+    n_conditionNormalizeSqlNull["conditionNormalizeSqlNull"]
+    n_fieldProjection["fieldProjection"]
+    n_keptReachStamps["keptReachStamps"]
+    n_kwayPagedPlan["kwayPagedPlan"]
+    n_preparedRouter["preparedRouter"]
+  end
+  subgraph g1["superset_then_plain_check (2)"]
+    n_queryBoundsPushdown["queryBoundsPushdown"]
+    n_specialPurposeFields["specialPurposeFields"]
+  end
+  n_conditionCompile["conditionCompile"]
+  n_plainCheckFilter["plainCheckFilter"]
+  n_reachAndBounds["reachAndBounds"]
+  n_saveHelperStamp["saveHelperStamp"]
+  n_storeDispatch["storeDispatch"]
+  n_conditionNormalizeSqlNull -->|"stage"| n_conditionCompile
+  n_fieldProjection -->|"stage"| n_storeDispatch
+  n_keptReachStamps -->|"stage"| n_reachAndBounds
+  n_kwayPagedPlan -->|"stage"| n_storeDispatch
+  n_preparedRouter -->|"stage"| n_plainCheckFilter
+  n_queryBoundsPushdown -->|"stage"| n_conditionCompile
+  n_specialPurposeFields -->|"stage"| n_saveHelperStamp

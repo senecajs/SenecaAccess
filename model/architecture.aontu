@@ -1,0 +1,344 @@
+# architecture.aontu — The SenecaAccess plugin contract, store profiles,
+# verified fast-path layers, and evaluation pipeline.
+
+@"./vocab.aontu"
+
+# Reusable stage-link aliases (keeps pipeline DAG concise and avoids repetition).
+%FromReachAndBounds = [path($.pipeline.stages.reachAndBounds)]
+%ToContextResolve = [path($.pipeline.stages.contextResolve)]
+%ToStoreDispatch = [path($.pipeline.stages.storeDispatch)]
+
+# Standard Seneca plugin contract and maintainer rulings.
+plugin: close({
+  name: "seneca-access"
+  language: "typescript"
+  nodeEngine: ">=24"
+  optionValidator: "gubu"
+  entityLayering: "sys_entity_priors"
+  loadRefusalContract: "return_null"
+  reservedSpecialFieldPrefix: *"_sa_"|%ReservedPrefix
+  plainCheckIsReference: true
+  customLocalAdaptersAllowed: false
+
+  # Fast-path feature switches (every optimisation can be disabled to run plain check).
+  switches: close({
+    preparedRouter: *true|boolean
+    keptReachStamps: *true|boolean
+    fieldProjection: *true|boolean
+    conditionNormalize: *true|boolean
+    boundsPushdown: *true|boolean
+    specialFields: *true|boolean
+    kwayPagedPlan: *true|boolean
+  })
+
+  # Standard Seneca ecosystem plugins SenecaAccess integrates with via messages and priors.
+  ecosystem: open({
+    &: close({
+      npmPackage: string
+      integration: "prior_wrap"|"store_plugin"|"gateway_hook"|"identity_source"
+      role: string
+    })
+    entity: {
+      npmPackage: "seneca-entity"
+      integration: "prior_wrap"
+      role: "Provides sys:entity actions wrapped with this.prior for load, list, save, remove."
+    }
+    memStore: {
+      npmPackage: "@seneca/mem-store"
+      integration: "store_plugin"
+      role: "In-memory Seneca store used as the baseline reference and test backend."
+    }
+    postgresStore: {
+      npmPackage: "seneca-postgres-store"
+      integration: "store_plugin"
+      role: "PostgreSQL Seneca store exercising SQL pushdown and three-valued NULL compilation."
+    }
+    dynamoStore: {
+      npmPackage: "seneca-dynamo-store"
+      integration: "store_plugin"
+      role: "DynamoDB Seneca store exercising keyed index plans, special fields, and k-way paging."
+    }
+    gateway: {
+      npmPackage: "@seneca/gateway"
+      integration: "gateway_hook"
+      role: "Request boundary where actor context and kept-copy stamps are warmed before inward checks."
+    }
+    gatewayAuth: {
+      npmPackage: "@seneca/gateway-auth"
+      integration: "identity_source"
+      role: "Authenticates inbound requests and supplies identified actor context."
+    }
+    user: {
+      npmPackage: "@seneca/user"
+      integration: "identity_source"
+      role: "Supplies user records mapped to carried user kinds."
+    }
+    member: {
+      npmPackage: "@seneca/member"
+      integration: "identity_source"
+      role: "Supplies org/project memberships forming the actor reach graph."
+    }
+    group: {
+      npmPackage: "@seneca/group"
+      integration: "identity_source"
+      role: "Supplies role and group assignments linked to policies."
+    }
+  })
+})
+
+# Standard Seneca store profiles validated by the test suite.
+stores: {
+  &: $.spec.StoreProfile
+  memStore: {
+    npmPackage: "@seneca/mem-store"
+    adapterKind: "seneca_plugin"
+    backingEngine: "in_memory_js"
+    abilities: [
+      path($.abilities.oneOf)
+      path($.abilities.or)
+      path($.abilities.not)
+      path($.abilities.exact)
+    ]
+    sqlThreeValuedNull: false
+    supportsSecondaryIndexes: false
+    desc: "Reference in-memory Seneca store; evaluates full JS predicates directly."
+  }
+  postgresStore: {
+    npmPackage: "seneca-postgres-store"
+    adapterKind: "seneca_plugin"
+    backingEngine: "postgresql"
+    abilities: [
+      path($.abilities.oneOf)
+      path($.abilities.or)
+      path($.abilities.not)
+      path($.abilities.exact)
+      path($.abilities.tokens)
+    ]
+    sqlThreeValuedNull: true
+    supportsSecondaryIndexes: true
+    desc: "PostgreSQL Seneca store; requires polarity-aware IS NULL guards when compiling negations."
+  }
+  dynamoStore: {
+    npmPackage: "seneca-dynamo-store"
+    adapterKind: "seneca_plugin"
+    backingEngine: "dynamodb"
+    abilities: [
+      path($.abilities.keyed)
+      path($.abilities.oneOf)
+      path($.abilities.tokens)
+    ]
+    sqlThreeValuedNull: false
+    supportsSecondaryIndexes: true
+    desc: "DynamoDB Seneca store; relies on GSI keyed plans, helper/flag fields, and k-way ordered paging."
+  }
+}
+
+stores: { &: $.spec.StoreProfileLinks }
+
+# Runtime evaluation pipeline: named stages, checked DAG edges, and explicit order.
+pipeline: {
+  stages: {
+    &: $.spec.PipelineStage
+    inwardGuard: {
+      phase: "inward"
+      syncHotPath: true
+      next: %ToContextResolve
+      desc: "Synchronous inward hook checks origin, guard list, and diverts cold caches."
+    }
+    contextResolve: {
+      phase: "resolve"
+      syncHotPath: true
+      prev: [path($.pipeline.stages.inwardGuard)]
+      next: %FromReachAndBounds
+      desc: "Completes and validates the operation context (carried/chosen places and user)."
+    }
+    reachAndBounds: {
+      phase: "resolve"
+      syncHotPath: true
+      prev: %ToContextResolve
+      next: [
+        path($.pipeline.stages.conditionCompile)
+        path($.pipeline.stages.saveHelperStamp)
+      ]
+      desc: "Computes or reads stamped actor reach, merges active policies, and collects all active bounds."
+    }
+    conditionCompile: {
+      phase: "compile"
+      syncHotPath: true
+      prev: %FromReachAndBounds
+      next: %ToStoreDispatch
+      desc: "Compiles normalized policy + bounds + app query into a store condition or keyed plan."
+    }
+    storeDispatch: {
+      phase: "store"
+      syncHotPath: false
+      prev: [path($.pipeline.stages.conditionCompile)]
+      next: [path($.pipeline.stages.plainCheckFilter)]
+      desc: "Delegates via this.prior to the active Seneca store plugin (direct, SQL pushdown, or k-way GSI plan)."
+    }
+    plainCheckFilter: {
+      phase: "verify"
+      syncHotPath: true
+      prev: %ToStoreDispatch
+      desc: "Runs the plain check on every candidate entity (or skips only when proven exact), guaranteeing equivalence."
+    }
+    saveHelperStamp: {
+      phase: "save"
+      syncHotPath: false
+      prev: %FromReachAndBounds
+      desc: "On create/update: checks written (+ stored on update) entity, overwrites special fields, and persists via this.prior."
+    }
+  }
+  stages: { &: $.spec.PipelineStageLinks }
+
+  # Explicit read/list execution sequence (separate from the named map per AONTU-GUIDE.md).
+  readSequence: [
+    path($.pipeline.stages.inwardGuard)
+    path($.pipeline.stages.contextResolve)
+    path($.pipeline.stages.reachAndBounds)
+    path($.pipeline.stages.conditionCompile)
+    path($.pipeline.stages.storeDispatch)
+    path($.pipeline.stages.plainCheckFilter)
+  ]
+
+  # Explicit write/save execution sequence.
+  writeSequence: [
+    path($.pipeline.stages.inwardGuard)
+    path($.pipeline.stages.contextResolve)
+    path($.pipeline.stages.reachAndBounds)
+    path($.pipeline.stages.saveHelperStamp)
+  ]
+}
+
+# Verified optimisation layers, each linked to its switch, stage, store abilities, and Lean theorems.
+optimisations: {
+  &: $.spec.Optimisation
+  preparedRouter: {
+    switchKey: "prepared_router"
+    plainFallback: true
+    preserves: "exact_equivalence"
+    stage: path($.pipeline.stages.plainCheckFilter)
+    leanModule: "spec/SenecaAccess/FastPath.lean"
+    theorems: {
+      boundedPrepared: "Directory.checkEntityBoundedPrepared_eq_decide"
+      cacheKeyCongr: "Directory.allowsEntityBounded_congr_boundedEntityKey"
+    }
+    desc: "Compiles merged policy and bounds into patrun decision trees with composite bounded cache keys."
+  }
+  keptReachStamps: {
+    switchKey: "kept_reach_stamps"
+    plainFallback: true
+    preserves: "exact_equivalence"
+    stage: path($.pipeline.stages.reachAndBounds)
+    leanModule: "spec/SenecaAccess/Kept.lean"
+    theorems: storedEqOfHolds: "Kept.History.stored_eq_of_holds"
+    theorems: freshForStamped: "Kept.freshFor_of_stamped"
+    desc: "Reuses cached reach, policy, and bound snapshots keyed by revision stamps across requests."
+  }
+  fieldProjection: {
+    switchKey: "field_projection"
+    plainFallback: true
+    preserves: "exact_equivalence"
+    stage: path($.pipeline.stages.storeDispatch)
+    leanModule: "spec/SenecaAccess/Pushdown.lean"
+    theorems: staticProjection: "Directory.visibleBounded_onlyKeys_context"
+    desc: "Reads only entity fields named by the active policy, bounds, and caller projection."
+  }
+  conditionNormalizeSqlNull: {
+    switchKey: "condition_normalize"
+    plainFallback: true
+    preserves: "exact_equivalence"
+    stage: path($.pipeline.stages.conditionCompile)
+    usesAbilities: [
+      path($.abilities.oneOf)
+      path($.abilities.or)
+      path($.abilities.not)
+    ]
+    leanModule: "spec/SenecaAccess/Normalize.lean"
+    theorems: normalizeHolds: "Condition.holds_normalize_iff"
+    theorems: sqlNullExact: "SqlCondition.holds_ofCondition_iff"
+    theorems: sqlKeepsStore: "SqlStore.keeps_toStore"
+    desc: "Normalizes conditions and compiles negations with IS NULL guards so SQL three-valued logic never drops missing fields."
+  }
+  queryBoundsPushdown: {
+    switchKey: "bounds_pushdown"
+    plainFallback: true
+    preserves: "superset_then_plain_check"
+    stage: path($.pipeline.stages.conditionCompile)
+    usesAbilities: [
+      path($.abilities.oneOf)
+      path($.abilities.or)
+      path($.abilities.exact)
+    ]
+    leanModule: "spec/SenecaAccess/Pushdown.lean"
+    theorems: {
+      withQueryList: "Directory.listBounded_withQuery_eq_some"
+      boundedPushdown: "Directory.visibleBounded_read_conditionBounded"
+      shortCircuitNever: "Directory.visibleBounded_eq_nil_of_conditionBounded_never"
+      exactCountLimit: "Directory.read_conditionBounded_eq_visibleBounded"
+    }
+    desc: "Conjoins application queries with request- and context-known bounds, short-circuiting impossible queries to zero reads."
+  }
+  specialPurposeFields: {
+    switchKey: "special_fields"
+    plainFallback: true
+    preserves: "superset_then_plain_check"
+    stage: path($.pipeline.stages.saveHelperStamp)
+    usesAbilities: [path($.abilities.keyed) path($.abilities.tokens)]
+    leanModule: "spec/SenecaAccess/SpecialFields.lean"
+    theorems: {
+      ignoresClient: "Helper.write_ignores_client"
+      flagCanServe: "FlagHelper.canServe_rewrite"
+      scopeTokens: "Directory.visibleBounded_readTokens_scopeTokens"
+      mirroredPushdown: "Directory.visibleBounded_read_mirroredConditionBounded"
+    }
+    desc: "Deterministic save-side helper, flag, mirror, and scope-token fields that make exclusions and cross-record policies index-servable."
+  }
+  kwayPagedPlan: {
+    switchKey: "kway_paged_plan"
+    plainFallback: true
+    preserves: "exact_equivalence"
+    stage: path($.pipeline.stages.storeDispatch)
+    usesAbilities: [path($.abilities.keyed)]
+    leanModule: "spec/SenecaAccess/PagedPlan.lean"
+    theorems: kwayDedup: "dedupById_mergeMany_readPlan"
+    theorems: pagedLoop: "pageLoop_eq_limited"
+    theorems: rawStore: "RawStore.visibleBounded_read_conditionBounded"
+    desc: "Merges ordered key-partition streams with deduplication and early-stopping pagination for DynamoDB-class stores."
+  }
+}
+
+optimisations: { &: $.spec.OptimisationLinks }
+
+# Structural architectural invariants (agent ground truth).
+invariants: close({
+  &: close({ enforcedBy:"lean_spec"|"aontu_model"|"both" statement:string })
+  plainCheckIsReference: {
+    enforcedBy: "both"
+    statement: "Every fast path must agree with the plain check and be individually switchable off."
+  }
+  ownershipNeverGrants: {
+    enforcedBy: "lean_spec"
+    statement: "Carrying an org, project, or user ID on an entity never grants access by itself."
+  }
+  boundsOnlyRestrict: {
+    enforcedBy: "both"
+    statement: "Bounds intersect with allowed sets and can never turn a denial into an allow."
+  }
+  starForbiddenAsActorId: {
+    enforcedBy: "both"
+    statement: "The literal text '*' is reserved for patrun wildcard matching and forbidden as an actor ID."
+  }
+  missingExclusionFactFailsClosed: {
+    enforcedBy: "lean_spec"
+    statement: "A missing fact tested by an exclusion counts as met in Policy.asked so omission never widens access."
+  }
+  listEqualsFilteredLoad: {
+    enforcedBy: "lean_spec"
+    statement: "An entity appears in list output if and only if the actor is allowed to load that entity."
+  }
+  noCustomLocalAdapters: {
+    enforcedBy: "aontu_model"
+    statement: "All database backends are standard Seneca store plugins accessed via this.prior."
+  }
+})

@@ -1,0 +1,23 @@
+flowchart LR
+  n_acmeEditor["acmeEditor"]
+  n_acmeEditorPolicy["acmeEditorPolicy"]
+  n_alice["alice"]
+  n_carolRoToken["carolRoToken"]
+  n_credential["credential"]
+  n_frozen["frozen"]
+  n_frozenProjectReadonly["frozenProjectReadonly"]
+  n_initechViewer["initechViewer"]
+  n_initechViewerPolicy["initechViewerPolicy"]
+  n_notesAdmin["notesAdmin"]
+  n_notesAdminPolicy["notesAdminPolicy"]
+  n_personalNotesStored["personalNotesStored"]
+  n_place["place"]
+  n_readOnlyApiKey["readOnlyApiKey"]
+  n_acmeEditor -->|"policy"| n_acmeEditorPolicy
+  n_alice -->|"policy"| n_personalNotesStored
+  n_carolRoToken -->|"bound"| n_readOnlyApiKey
+  n_frozen -->|"bound"| n_frozenProjectReadonly
+  n_frozenProjectReadonly -->|"sort"| n_place
+  n_initechViewer -->|"policy"| n_initechViewerPolicy
+  n_notesAdmin -->|"policy"| n_notesAdminPolicy
+  n_readOnlyApiKey -->|"sort"| n_credential

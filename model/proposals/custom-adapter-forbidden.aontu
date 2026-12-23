@@ -1,0 +1,14 @@
+# custom-adapter-forbidden.aontu — Proposes a custom local database adapter.
+# Must be refused because StoreProfile pins `adapterKind: "seneca_plugin"` ([aontu/scalar_value]).
+
+@"../system.aontu"
+
+stores: localSqliteHack: {
+  npmPackage: "./local-sqlite-adapter"
+  adapterKind: "custom_local"
+  backingEngine: "sqlite"
+  abilities: [path($.abilities.oneOf)]
+  sqlThreeValuedNull: true
+  supportsSecondaryIndexes: true
+  desc: "Forbidden custom local adapter bypassing the Seneca store plugin ecosystem."
+}

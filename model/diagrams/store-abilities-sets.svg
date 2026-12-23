@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 628 296" width="628" height="296" role="img" aria-label="Set panel over $.stores: 3 sets, 6 elements, 4 intersections">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<text x="4" y="14" class="av-m"># upset  sets=$.stores(3)  member=abilities  elements=6  universe=$.abilities</text>
+<text x="4" y="42" class="av-t">dynamoStore</text>
+<rect x="112" y="31" width="30" height="14" class="av-bar"/>
+<text x="170" y="42" class="av-m">3</text>
+<text x="4" y="62" class="av-t">memStore</text>
+<rect x="112" y="51" width="40" height="14" class="av-bar"/>
+<text x="170" y="62" class="av-m">4</text>
+<text x="4" y="82" class="av-t">postgresStore</text>
+<rect x="112" y="71" width="50" height="14" class="av-bar"/>
+<text x="170" y="82" class="av-m">5</text>
+<text x="4" y="110" class="av-t">dynamoStore</text>
+<circle cx="122" cy="106" r="5" class="av-dot"/>
+<circle cx="142" cy="106" r="5" class="av-hole"/>
+<circle cx="162" cy="106" r="5" class="av-dot"/>
+<circle cx="182" cy="106" r="5" class="av-dot"/>
+<text x="4" y="130" class="av-t">memStore</text>
+<circle cx="122" cy="126" r="5" class="av-dot"/>
+<circle cx="142" cy="126" r="5" class="av-dot"/>
+<circle cx="162" cy="126" r="5" class="av-hole"/>
+<circle cx="182" cy="126" r="5" class="av-hole"/>
+<text x="4" y="150" class="av-t">postgresStore</text>
+<circle cx="122" cy="146" r="5" class="av-dot"/>
+<circle cx="142" cy="146" r="5" class="av-dot"/>
+<circle cx="162" cy="146" r="5" class="av-dot"/>
+<circle cx="182" cy="146" r="5" class="av-hole"/>
+<path d="M112 160H192" class="av-line"/>
+<rect x="116" y="160" width="12" height="8" class="av-bar"/>
+<text x="122" y="198" class="av-m" text-anchor="middle">1</text>
+<rect x="136" y="160" width="12" height="24" class="av-bar"/>
+<text x="142" y="198" class="av-m" text-anchor="middle">3</text>
+<rect x="156" y="160" width="12" height="8" class="av-bar"/>
+<text x="162" y="198" class="av-m" text-anchor="middle">1</text>
+<rect x="176" y="160" width="12" height="8" class="av-bar"/>
+<text x="182" y="198" class="av-m" text-anchor="middle">1</text>
+<text x="4" y="222" class="av-t">col 1: oneOf</text>
+<text x="4" y="242" class="av-t">col 2: exact not or</text>
+<text x="4" y="262" class="av-t">col 3: tokens</text>
+<text x="4" y="282" class="av-t">col 4: keyed</text>
+</svg>

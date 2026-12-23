@@ -1,0 +1,19 @@
+# upset  sets=$.stores(3)  member=abilities  elements=6  universe=$.abilities
+
+dynamoStore    ###    3
+memStore       ####   4
+postgresStore  #####  5
+
+dynamoStore   | * . * *
+memStore      | * * . .
+postgresStore | * * * .
+              +--------
+              |   #
+              |   #
+              | # # # #
+                1 3 1 1
+
+  col 1: oneOf
+  col 2: exact not or
+  col 3: tokens
+  col 4: keyed

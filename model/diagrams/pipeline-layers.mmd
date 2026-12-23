@@ -1,0 +1,32 @@
+flowchart TB
+  subgraph g0["inward"]
+    direction LR
+    n_inwardGuard["inwardGuard"]
+  end
+  subgraph g1["resolve"]
+    direction LR
+    n_contextResolve["contextResolve"]
+    n_reachAndBounds["reachAndBounds"]
+  end
+  subgraph g2["compile"]
+    direction LR
+    n_conditionCompile["conditionCompile"]
+  end
+  subgraph g3["store"]
+    direction LR
+    n_storeDispatch["storeDispatch"]
+  end
+  subgraph g4["verify"]
+    direction LR
+    n_plainCheckFilter["plainCheckFilter"]
+  end
+  subgraph g5["save"]
+    direction LR
+    n_saveHelperStamp["saveHelperStamp"]
+  end
+  n_conditionCompile --> n_storeDispatch
+  n_contextResolve --> n_reachAndBounds
+  n_inwardGuard --> n_contextResolve
+  n_reachAndBounds --> n_conditionCompile
+  n_reachAndBounds --> n_saveHelperStamp
+  n_storeDispatch --> n_plainCheckFilter

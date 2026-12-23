@@ -1,0 +1,11 @@
+# bound-tries-to-grant.aontu — Proposes a bound with `restrictsOnly: false`.
+# Must be refused because bounds structurally pin `restrictsOnly: true` ([aontu/scalar_value]).
+
+@"../system.aontu"
+
+bounds: wideningBound: {
+  sort: path($.boundSorts.place)
+  restrictsOnly: false
+  desc: "Illegal bound attempting to grant instead of restrict."
+  denies: {}
+}

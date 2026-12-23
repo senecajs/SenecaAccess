@@ -1,0 +1,17 @@
+flowchart LR
+  n_keyed["keyed"]
+  n_oneOf["oneOf"]
+  n_task["task"]
+  n_taskNotArchived["taskNotArchived"]
+  n_taskOrgPlan["taskOrgPlan"]
+  n_taskOrgProject["taskOrgProject"]
+  n_taskScopeTokens["taskScopeTokens"]
+  n_tokens["tokens"]
+  n_task -->|"specialFields"| n_taskNotArchived
+  n_task -->|"specialFields"| n_taskOrgPlan
+  n_task -->|"specialFields"| n_taskOrgProject
+  n_task -->|"specialFields"| n_taskScopeTokens
+  n_taskNotArchived -->|"servesAbility"| n_keyed
+  n_taskOrgPlan -->|"servesAbility"| n_oneOf
+  n_taskOrgProject -->|"servesAbility"| n_keyed
+  n_taskScopeTokens -->|"servesAbility"| n_tokens

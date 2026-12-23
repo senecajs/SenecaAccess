@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 528 460" width="528" height="460" role="img" aria-label="Node-link graph: 14 nodes, 8 edges">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<rect x="4" y="8" width="180" height="24" class="av-box"/>
+<text x="10" y="24" class="av-t">acmeEditor</text>
+<rect x="4" y="40" width="180" height="24" class="av-box"/>
+<text x="10" y="56" class="av-t">acmeEditorPolicy</text>
+<rect x="4" y="72" width="180" height="24" class="av-box"/>
+<text x="10" y="88" class="av-t">alice</text>
+<rect x="4" y="104" width="180" height="24" class="av-box"/>
+<text x="10" y="120" class="av-t">carolRoToken</text>
+<rect x="4" y="136" width="180" height="24" class="av-box"/>
+<text x="10" y="152" class="av-t">credential</text>
+<rect x="4" y="168" width="180" height="24" class="av-box"/>
+<text x="10" y="184" class="av-t">frozen</text>
+<rect x="4" y="200" width="180" height="24" class="av-box"/>
+<text x="10" y="216" class="av-t">frozenProjectReadonly</text>
+<rect x="4" y="232" width="180" height="24" class="av-box"/>
+<text x="10" y="248" class="av-t">initechViewer</text>
+<rect x="4" y="264" width="180" height="24" class="av-box"/>
+<text x="10" y="280" class="av-t">initechViewerPolicy</text>
+<rect x="4" y="296" width="180" height="24" class="av-box"/>
+<text x="10" y="312" class="av-t">notesAdmin</text>
+<rect x="4" y="328" width="180" height="24" class="av-box"/>
+<text x="10" y="344" class="av-t">notesAdminPolicy</text>
+<rect x="4" y="360" width="180" height="24" class="av-box"/>
+<text x="10" y="376" class="av-t">personalNotesStored</text>
+<rect x="4" y="392" width="180" height="24" class="av-box"/>
+<text x="10" y="408" class="av-t">place</text>
+<rect x="4" y="424" width="180" height="24" class="av-box"/>
+<text x="10" y="440" class="av-t">readOnlyApiKey</text>
+<defs><marker id="av-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-alert,#d1242f)"/></marker><marker id="av-tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--av-rule,#8c959f)"/></marker></defs>
+<path d="M184 25H200V47H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 89H328V367H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 121H456V431H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 185H200V207H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 217H264V399H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 249H200V271H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 313H200V335H184" class="av-line" marker-end="url(#av-tip)"/>
+<path d="M184 431H392V153H184" class="av-line" marker-end="url(#av-tip)"/>
+<text x="206" y="41" class="av-m">policy</text>
+<text x="334" y="105" class="av-m">policy</text>
+<text x="462" y="137" class="av-m">bound</text>
+<text x="206" y="201" class="av-m">bound</text>
+<text x="270" y="233" class="av-m">sort</text>
+<text x="206" y="265" class="av-m">policy</text>
+<text x="206" y="329" class="av-m">policy</text>
+<text x="398" y="169" class="av-m">sort</text>
+</svg>

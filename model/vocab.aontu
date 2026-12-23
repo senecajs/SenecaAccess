@@ -1,0 +1,428 @@
+# vocab.aontu — Core ontology and vocabulary for the SenecaAccess permission map.
+#
+# Map, not territory:
+#   `spec/` (Lean 4) proves mathematical equivalence and soundness theorems.
+#   `model/` (Aontu) is the human- and agent-readable system ontology: what
+#   concepts exist, how they link, which invariants hold, and how real
+#   configurations and fast paths compose.
+
+# Reusable value aliases (invisible in canon and generated JSON).
+%FieldName = string & re("^[a-z][a-z_0-9]*$")
+%ReservedPrefix = string & re("^_?[a-z][a-z_0-9]*_$")
+%AccessKey = string & re("^[$@%]?[a-z][a-z_0-9.]*$")
+%ActorId = string & len(min(1) & max(64)) & neq("*")
+%LeanTheorem = string & re("^[A-Za-z][A-Za-z0-9_.]*$")
+%SpecialFieldName = string & re("^_?[a-z][a-z_0-9]*$")
+
+# Address namespace constraints for checked links.
+%SourceAddr = re("^\\$[.]sources[.]")
+%OperationAddr = re("^\\$[.]operations[.]")
+%BoundSortAddr = re("^\\$[.]boundSorts[.]")
+%AbilityAddr = re("^\\$[.]abilities[.]")
+%KindAddr = re("^\\$[.]kinds[.]")
+%EntityAddr = re("^\\$[.]entities[.]")
+%ActorAddr = re("^\\$[.]actors[.]")
+%PolicyAddr = re("^\\$[.]policies[.]")
+%BoundAddr = re("^\\$[.]bounds[.]")
+%SpecialFieldAddr = re("^\\$[.]specialFields[.]")
+%StoreAddr = re("^\\$[.]stores[.]")
+%StageAddr = re("^\\$[.]pipeline[.]stages[.]")
+%OptAddr = re("^\\$[.]optimisations[.]")
+
+# Exhaustive registry of the four fact sources and their key marks.
+# Keys from different sources never collide; senders only supply `message`.
+sources: close({
+  &: close({
+    mark: string & empty()
+    senderSupplied: boolean
+    populatedBy: string
+    desc: string
+  })
+  message: {
+    mark: ""
+    senderSupplied: true
+    populatedBy: "seneca_caller"
+    desc: "Top-level own scalar properties of the Seneca message (patrun reading)."
+  }
+  stored: {
+    mark: "@"
+    senderSupplied: false
+    populatedBy: "entity_and_named_records"
+    desc: "Fields of the checked entity (@field) or a named record (@actor.role, @org.plan)."
+  }
+  derived: {
+    mark: "%"
+    senderSupplied: false
+    populatedBy: "calling_code_context"
+    desc: "Facts computed by calling code or membership resolution for this check."
+  }
+  system: {
+    mark: "$"
+    senderSupplied: false
+    populatedBy: "seneca_access_core"
+    desc: "Request facts established by SenecaAccess itself (origin, context, guards)."
+  }
+})
+
+# Exhaustive registry of governed operations and their check/refusal contracts.
+operations: close({
+  &: close({
+    scope: "entity"|"message"
+    checks: "stored"|"written"|"both"|"each_as_load"|"message_only"
+    refusal: "return_null"|"filter_out"|"deny_error"
+    desc: string
+  })
+  load: {
+    scope: "entity"
+    checks: "stored"
+    refusal: "return_null"
+    desc: "Load one entity by ID; refused loads return null (not found)."
+  }
+  list: {
+    scope: "entity"
+    checks: "each_as_load"
+    refusal: "filter_out"
+    desc: "List entities; each returned entity must pass the load check."
+  }
+  create: {
+    scope: "entity"
+    checks: "written"
+    refusal: "deny_error"
+    desc: "Create a new entity after filling context-placed ownership and special fields."
+  }
+  update: {
+    scope: "entity"
+    checks: "both"
+    refusal: "deny_error"
+    desc: "Update an entity; both the stored record and the written record must be allowed."
+  }
+  remove: {
+    scope: "entity"
+    checks: "stored"
+    refusal: "deny_error"
+    desc: "Remove an entity; the stored record must be allowed."
+  }
+  message: {
+    scope: "message"
+    checks: "message_only"
+    refusal: "deny_error"
+    desc: "Non-entity Seneca message checked against gathered message, actor, and system facts."
+  }
+})
+
+# Exhaustive registry of bound sorts. Bounds ONLY restrict; they never grant.
+boundSorts: close({
+  &: close({
+    restrictsOnly: true
+    barsClosedKinds: boolean
+    attachedTo: string
+    desc: string
+  })
+  place: {
+    restrictsOnly: true
+    barsClosedKinds: false
+    attachedTo: "carried_place_record"
+    desc: "Restricts all operations inside a place (e.g. a frozen project or suspended org)."
+  }
+  user: {
+    restrictsOnly: true
+    barsClosedKinds: false
+    attachedTo: "user_record"
+    desc: "Restricts a specific user across requests (e.g. suspended or read-only account)."
+  }
+  staff: {
+    restrictsOnly: true
+    barsClosedKinds: false
+    attachedTo: "staff_acting_in_tenant"
+    desc: "Restricts support or operator access when acting inside a tenant scope."
+  }
+  credential: {
+    restrictsOnly: true
+    barsClosedKinds: true
+    attachedTo: "api_token_or_session"
+    desc: "Restricts a delegated credential (API key, OAuth scope); barred on closed kinds."
+  }
+})
+
+# Exhaustive registry of request origins entering the guard list.
+origins: close({
+  &: close({
+    checkedByPolicy: boolean
+    checkedByBounds: boolean
+    alwaysRefused: boolean
+    desc: string
+  })
+  identified: {
+    checkedByPolicy: true
+    checkedByBounds: true
+    alwaysRefused: false
+    desc: "Request from an identified actor; requires policy grant and passes all active bounds."
+  }
+  system: {
+    checkedByPolicy: true
+    checkedByBounds: false
+    alwaysRefused: false
+    desc: "System-origin message; checked against the system policy (limits.system), bypassing bounds only."
+  }
+  outside: {
+    checkedByPolicy: false
+    checkedByBounds: false
+    alwaysRefused: true
+    desc: "Unauthenticated outside-origin request; unconditionally refused (False) regardless of the guard list."
+  }
+})
+
+# Exhaustive registry of store query abilities used by pushdown and fast paths.
+abilities: close({
+  &: close({ desc:string })
+  oneOf: desc: "Filter a field against a finite set of allowed values (SQL IN / equality union)."
+  or: desc: "Disjunction of sub-conditions in a single store query."
+  not: desc: "Negation that preserves missing/NULL fields (two-valued semantics via IS NULL)."
+  exact: desc: "Store evaluates the entire compiled condition without false positives."
+  keyed: desc: "Store reads partitions by declared primary or secondary index keys (e.g. DynamoDB GSI)."
+  tokens: desc: "Store filters on a multi-valued denormalized scope-token attribute."
+})
+
+# Hidden vocabulary of shapes and thin relation endpoints.
+spec: hide({
+  # Thin endpoint shapes for relate() targets.
+  SourceShape: mark: string & empty()
+  OperationShape: scope: "entity"|"message"
+  BoundSortShape: restrictsOnly: true
+  AbilityShape: desc: string
+  KindShape: placement: "carried"|"chosen"|"plain"
+  EntityShape: entityCanon: string
+  ActorShape: id: %ActorId
+  PolicyShape: desc: string
+  BoundShape: restrictsOnly: true
+  SpecialFieldShape: overwriteOnSave: true
+  StoreShape: adapterKind: "seneca_plugin"
+  StageShape: phase: string
+  OptShape: plainFallback: true
+
+  # Actor/scope kind: carried (lives on entities), chosen (request-selected), or plain (roles/credentials).
+  Kind: close({
+    placement: "carried"
+    fillsUser: *false|boolean
+    ownsEntities: *true|boolean
+    namesPolicy: *false|boolean
+    namesBound: *false|boolean
+    recordOf?: path
+    desc: string
+  })
+    | close({
+      placement: "chosen"
+      fillsUser: false
+      ownsEntities: false
+      namesPolicy: *false|boolean
+      namesBound: *false|boolean
+      recordOf?: path
+      desc: string
+    })
+    | close({
+      placement: "plain"
+      fillsUser: false
+      ownsEntities: false
+      namesPolicy: *false|boolean
+      namesBound: *false|boolean
+      desc: string
+    })
+
+  KindLinks: recordOf?: relate($.spec.KindShape) & %KindAddr
+
+  # Governed Seneca entity kind (`closed: true` bars bounded credentials from writing it, per Bounds.Barred).
+  EntityKind: close({
+    entityCanon: string & re("^[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_-]+$")
+    closed: *false|boolean
+    carriedKinds: [&: path]
+    ownershipFields: [&: %FieldName]
+    specialFields?: [&: path]
+    desc: string
+  })
+
+  EntityKindLinks: {
+    carriedKinds: relate($.spec.KindShape) & [&: %KindAddr]
+    specialFields?: relate($.spec.SpecialFieldShape) & [&: %SpecialFieldAddr]
+  }
+
+  # Actor node in the reach graph (orgs, projects, teams, roles, users, credentials).
+  Actor: close({
+    id: %ActorId
+    kind: path
+    policy?: path
+    bound?: path
+    memberships?: [&: path]
+    members?: [&: path]
+    desc: string
+  })
+
+  ActorLinks: {
+    kind: relate($.spec.KindShape) & %KindAddr
+    policy?: relate($.spec.PolicyShape) & %PolicyAddr
+    bound?: relate($.spec.BoundShape) & %BoundAddr
+    memberships?: relate($.spec.ActorShape) & [&: %ActorAddr] & acyclic() & inverse(members)
+    members?: relate($.spec.ActorShape) & [&: %ActorAddr]
+  }
+
+  # Named grant or exclusion clause inside a policy (named map, never anonymous array).
+  RuleClause: close({
+    operations: [&: path]
+    entity?: path
+    sourcesRead: [&: path]
+    matchKeys: [&: %AccessKey]
+    desc: string
+  })
+
+  RuleClauseLinks: {
+    operations: relate($.spec.OperationShape) & [&: %OperationAddr]
+    entity?: relate($.spec.EntityShape) & %EntityAddr
+    sourcesRead: relate($.spec.SourceShape) & [&: %SourceAddr]
+  }
+
+  # Named permission policy (grants merged, exclusions carved out).
+  Policy: close({
+    storedTemplate: *false|boolean
+    openUserPlaceholder: *false|boolean
+    grants: open({ &: $.spec.RuleClause })
+    exclusions?: open({ &: $.spec.RuleClause })
+    desc: string
+  })
+
+  PolicyLinks: {
+    grants: { &: $.spec.RuleClauseLinks }
+    exclusions?: { &: $.spec.RuleClauseLinks }
+  }
+
+  # Named bound policy. `restrictsOnly: true` is structural and cannot be overridden.
+  Bound: close({
+    sort: path
+    restrictsOnly: true
+    denies: open({ &: $.spec.RuleClause })
+    desc: string
+  })
+
+  BoundLinks: {
+    sort: relate($.spec.BoundSortShape) & %BoundSortAddr
+    denies: { &: $.spec.RuleClauseLinks }
+  }
+
+  # Special-purpose entity field maintained deterministically on save.
+  SpecialField: close({
+    role: "helper"
+    fieldName: %SpecialFieldName
+    entity: path
+    sourceFields: [&: %FieldName]
+    injective: *true|boolean
+    overwriteOnSave: true
+    ignoresClient: true
+    servesAbility: path
+    theorem: %LeanTheorem
+    desc: string
+  })
+    | close({
+      role: "flag_helper"
+      fieldName: %SpecialFieldName
+      entity: path
+      replacesExclusionKey: %AccessKey
+      overwriteOnSave: true
+      ignoresClient: true
+      servesAbility: path
+      theorem: %LeanTheorem
+      desc: string
+    })
+    | close({
+      role: "mirror"
+      fieldName: %SpecialFieldName
+      entity: path
+      sourceRecord: %FieldName
+      sourceField: %FieldName
+      freshness: "kept_history_stamp"
+      overwriteOnSave: true
+      ignoresClient: true
+      servesAbility: path
+      theorem: %LeanTheorem
+      desc: string
+    })
+    | close({
+      role: "token_field"
+      fieldName: %SpecialFieldName
+      entity: path
+      denormalizesKinds: [&: path]
+      overwriteOnSave: true
+      ignoresClient: true
+      servesAbility: path
+      theorem: %LeanTheorem
+      desc: string
+    })
+
+  SpecialFieldLinks: {
+    entity: relate($.spec.EntityShape) & %EntityAddr
+    servesAbility: relate($.spec.AbilityShape) & %AbilityAddr
+    denormalizesKinds?: relate($.spec.KindShape) & [&: %KindAddr]
+  }
+
+  # Store profile (must be a standard Seneca store plugin — never a custom local adapter).
+  StoreProfile: close({
+    npmPackage: string
+    adapterKind: "seneca_plugin"
+    backingEngine: string
+    abilities: [&: path]
+    sqlThreeValuedNull: boolean
+    supportsSecondaryIndexes: boolean
+    desc: string
+  })
+
+  StoreProfileLinks: abilities: relate($.spec.AbilityShape) & [&: %AbilityAddr]
+
+  # Verified optimisation layer with mandatory plain-check fallback and theorem citation.
+  Optimisation: close({
+    switchKey: %FieldName
+    plainFallback: true
+    preserves: "exact_equivalence"|"superset_then_plain_check"
+    stage: path
+    usesAbilities?: [&: path]
+    leanModule: string & re("^spec/SenecaAccess/[A-Za-z0-9_]+\\.lean$")
+    theorems: open({ &: %LeanTheorem })
+    desc: string
+  })
+
+  OptimisationLinks: {
+    stage: relate($.spec.StageShape) & %StageAddr
+    usesAbilities?: relate($.spec.AbilityShape) & [&: %AbilityAddr]
+  }
+
+  # Runtime evaluation pipeline stage (named map + checked DAG edges + explicit sequence).
+  PipelineStage: close({
+    phase: "inward"|"resolve"|"compile"|"store"|"verify"|"save"
+    syncHotPath: boolean
+    next?: [&: path]
+    prev?: [&: path]
+    desc: string
+  })
+
+  PipelineStageLinks: {
+    next?: relate($.spec.StageShape) & [&: %StageAddr] & acyclic() & inverse(prev)
+    prev?: relate($.spec.StageShape) & [&: %StageAddr]
+  }
+
+  # Worked authorization scenario tying actors, operations, entities, stores, and expected verdicts.
+  Scenario: close({
+    actor: path
+    operation: path
+    entity: path
+    placeContext: [&: path]
+    store: path
+    activeOpt: path
+    expected: "allow"|"deny_error"|"return_null"|"filtered_subset"
+    reason: string
+  })
+
+  ScenarioLinks: {
+    actor: relate($.spec.ActorShape) & %ActorAddr
+    operation: relate($.spec.OperationShape) & %OperationAddr
+    entity: relate($.spec.EntityShape) & %EntityAddr
+    placeContext: relate($.spec.ActorShape) & [&: %ActorAddr]
+    store: relate($.spec.StoreShape) & %StoreAddr
+    activeOpt: relate($.spec.OptShape) & %OptAddr
+  }
+})

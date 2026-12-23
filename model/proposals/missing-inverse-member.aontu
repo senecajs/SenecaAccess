@@ -1,0 +1,10 @@
+# missing-inverse-member.aontu — Adds Bob to team eng without mirroring Bob in eng.members.
+# Must be refused by `inverse(members)` on `memberships` via `aontu relations`.
+
+@"../system.aontu"
+
+actors: bob: memberships: [
+  path($.actors.initech)
+  path($.actors.initechViewer)
+  path($.actors.eng)
+]

@@ -1,0 +1,10 @@
+# star-actor-id.aontu — Proposes an actor whose ID is the reserved patrun wildcard "*".
+# Must be refused by `%ActorId = ... & neq("*")` ([aontu/constraint]).
+
+@"../system.aontu"
+
+actors: wildcardUser: {
+  id: "*"
+  kind: path($.kinds.user)
+  desc: "Illegal actor attempting to use patrun star as its ID."
+}

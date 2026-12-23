@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="av" viewBox="0 0 140 408" width="140" height="408" role="img" aria-label="Dependency tree: 13 nodes">
+<style>.av{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}.av-t{fill:var(--av-ink,#1f2328)}.av-m{fill:var(--av-muted,#6e7781)}.av-box{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule,#8c959f);stroke-width:1}.av-cell{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-direct{fill:var(--av-ink,#1f2328);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-closure{fill:var(--av-closure,#9ec5fe);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-unmirrored{fill:var(--av-warn,#e3b341);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-line{stroke:var(--av-rule,#8c959f);stroke-width:1;fill:none}.av-up{stroke:var(--av-alert,#d1242f);stroke-width:1.5;fill:none;stroke-dasharray:4 3}.av-dot{fill:var(--av-ink,#1f2328)}.av-hole{fill:var(--av-bg,#f6f8fa);stroke:var(--av-rule-faint,#d0d7de);stroke-width:1}.av-bar{fill:var(--av-bar,#57606a)}</style>
+<text x="4" y="14" class="av-t">alice</text>
+<path d="M8 20V30H26" class="av-line"/>
+<text x="28" y="34" class="av-t">eng</text>
+<path d="M32 40V50H50" class="av-line"/>
+<text x="52" y="54" class="av-t">acme</text>
+<path d="M32 40V70H50" class="av-line"/>
+<text x="52" y="74" class="av-t">acmeEditor</text>
+<path d="M8 20V90H26" class="av-line"/>
+<text x="28" y="94" class="av-t">frozen</text>
+<path d="M32 100V110H50" class="av-line"/>
+<text x="52" y="114" class="av-t">acme</text>
+<path d="M8 20V130H26" class="av-line"/>
+<text x="28" y="134" class="av-t">p1</text>
+<path d="M32 140V150H50" class="av-line"/>
+<text x="52" y="154" class="av-t">acme</text>
+<text x="4" y="194" class="av-t">bob</text>
+<path d="M8 200V210H26" class="av-line"/>
+<text x="28" y="214" class="av-t">initech</text>
+<path d="M8 200V230H26" class="av-line"/>
+<text x="28" y="234" class="av-t">initechViewer</text>
+<text x="4" y="274" class="av-t">carol</text>
+<path d="M8 280V290H26" class="av-line"/>
+<text x="28" y="294" class="av-t">acme</text>
+<path d="M8 280V310H26" class="av-line"/>
+<text x="28" y="314" class="av-t">carolRoToken</text>
+<path d="M8 280V330H26" class="av-line"/>
+<text x="28" y="334" class="av-t">notesAdmin</text>
+<text x="4" y="374" class="av-t">p2</text>
+<path d="M8 380V390H26" class="av-line"/>
+<text x="28" y="394" class="av-t">acme</text>
+</svg>
