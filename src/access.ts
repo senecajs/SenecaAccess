@@ -2,6 +2,7 @@
 // prior-layered `sys:entity` enforcement (`this.prior`), driven by the
 // Aontu-generated contracts in `./gen/`.
 
+import { randomUUID } from "node:crypto";
 import {
   DEFAULT_PLUGIN_OPTIONS,
   DEFAULT_SWITCHES,
@@ -208,6 +209,21 @@ export function SenecaAccess(
   rawOptions?: Partial<SenecaAccessOptions>,
 ) {
   const opts = resolvePluginOptions(rawOptions);
+  const INTERNAL_LOAD_KEY = "seneca_access_internal_load$";
+  const internalLoadNonces = new Set<string>();
+
+  const loadStoredRaw = (
+    instance: SenecaLike,
+    loadMsg: Record<string, unknown>,
+    cb: (err: Error | null, res?: unknown) => void,
+  ) => {
+    const nonce = randomUUID();
+    internalLoadNonces.add(nonce);
+    instance.act!({ ...loadMsg, [INTERNAL_LOAD_KEY]: nonce }, (err, res) => {
+      internalLoadNonces.delete(nonce);
+      cb(err, res);
+    });
+  };
 
   // 1. Non-entity message interception via standard Seneca inward hook.
   if (typeof this.inward === "function" && opts.guardMessage !== undefined) {
@@ -258,6 +274,12 @@ export function SenecaAccess(
 
   // 2. Prior-layered `sys:entity,cmd:load` (refused load returns null per ruling).
   this.add("sys:entity,cmd:load", function accessLoad(msg, reply, meta) {
+    const nonce = msg[INTERNAL_LOAD_KEY];
+    if (typeof nonce === "string" && internalLoadNonces.delete(nonce)) {
+      const cleanMsg = { ...msg };
+      delete cleanMsg[INTERNAL_LOAD_KEY];
+      return this.prior(cleanMsg, reply);
+    }
     const ctx = resolveCtx(opts, msg, meta);
     const eff = getEffectivePolicy(ctx, opts);
     if (eff.refused) {
@@ -328,14 +350,15 @@ export function SenecaAccess(
       return this.prior(msg, reply);
     }
 
-    // Update path: load stored entity and check it too (Policy.AllowsOperation .update).
+    // Update path: fetch raw stored entity without applying load authorization,
+    // then check it against the save policy (Policy.AllowsOperation .update).
     const loadMsg: Record<string, unknown> = {
       ...msg,
       cmd: "load",
       q: { id: idPair[1] },
     };
     delete loadMsg["ent"];
-    this.act(loadMsg, (loadErr, stored) => {
+    loadStoredRaw(this, loadMsg, (loadErr, stored) => {
       if (loadErr) return reply(loadErr);
       if (stored !== null && stored !== undefined) {
         const storedCheck = checkOneEntity(eff.policy, saveQuery, ctx, stored);
@@ -350,7 +373,7 @@ export function SenecaAccess(
     });
   });
 
-  // 5. Prior-layered `sys:entity,cmd:remove` (checks stored entity before removal).
+  // 5. Prior-layered `sys:entity,cmd:remove` (fetches raw stored entity and checks against remove policy).
   this.add("sys:entity,cmd:remove", function accessRemove(msg, reply, meta) {
     const ctx = resolveCtx(opts, msg, meta);
     const eff = getEffectivePolicy(ctx, opts);
@@ -362,7 +385,7 @@ export function SenecaAccess(
       return reply(new AccessDeniedError("access_denied", "Entity remove requires queryable stored check"));
     }
     const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
-    this.act(loadMsg, (loadErr, stored) => {
+    loadStoredRaw(this, loadMsg, (loadErr, stored) => {
       if (loadErr) return reply(loadErr);
       if (stored === null || stored === undefined) {
         return reply(null, null);

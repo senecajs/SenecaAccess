@@ -230,3 +230,54 @@ test("prior-layered sys:entity load returns null on refusal, list filters as loa
     (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
   );
 });
+
+test("save-only cannot overwrite unreadable record by ID, remove-only works without load grant, forged bypass refused", async () => {
+  const { seneca, rows } = createPriorHarness({
+    t1: { org: "acme", project: "p1", owner: "alice" },
+    t3: { org: "initech", project: "x1", owner: "carol" },
+  });
+
+  // Policy grants ONLY save & remove on acme/alice — NO load grant at all!
+  const writeOnly = grant([
+    [["sys", "entity"], ["cmd", "save"], ["name", "task"], ["@org", "acme"], ["@owner", "alice"]],
+    [["sys", "entity"], ["cmd", "remove"], ["name", "task"], ["@org", "acme"], ["@owner", "alice"]],
+  ]);
+
+  SenecaAccess.call(seneca, { policy: writeOnly });
+
+  // Load is denied (returns null) — including with a forged internal bypass key!
+  assert.equal(
+    await seneca.actAsync({
+      sys: "entity",
+      cmd: "load",
+      name: "task",
+      q: { id: "t3" },
+      seneca_access_internal_load$: "forged-nonce",
+    }),
+    null,
+  );
+
+  // Attempting to overwrite unreadable Initech t3 with allowed acme/alice fields MUST be denied!
+  await assert.rejects(
+    () =>
+      seneca.actAsync({
+        sys: "entity",
+        cmd: "save",
+        name: "task",
+        ent: { id: "t3", org: "acme", project: "p1", owner: "alice" },
+      }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  assert.equal(rows.get("t3")?.["org"], "initech");
+
+  // Remove-only grant succeeds on allowed t1 even though actor has NO load grant!
+  await seneca.actAsync({ sys: "entity", cmd: "remove", name: "task", q: { id: "t1" } });
+  assert.equal(rows.has("t1"), false);
+
+  // Remove-only grant refuses unauthorized t3!
+  await assert.rejects(
+    () => seneca.actAsync({ sys: "entity", cmd: "remove", name: "task", q: { id: "t3" } }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  assert.equal(rows.has("t3"), true);
+});

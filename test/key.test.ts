@@ -61,6 +61,11 @@ test("strict patrun@11 value reading and typed permission matching (Examples.lea
   }
   assert.equal(readQuery(new Custom()).size, 0);
   assert.equal(readQuery([1, 2]).size, 0);
+
+  // Non-enumerable own scalar properties MUST be included per Query.lean.
+  const withHidden: Record<string, unknown> = { cmd: "run" };
+  Object.defineProperty(withHidden, "blocked", { value: true, enumerable: false });
+  assert.equal(readQuery(withHidden).get("blocked"), true);
 });
 
 test("core permission rule and wildcard star (Examples.lean)", () => {

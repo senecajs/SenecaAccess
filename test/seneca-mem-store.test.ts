@@ -94,5 +94,10 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
     saveAsync(si.make("task", { id: t2.id, org: "acme", project: "p1", owner: "alice", archived: false })),
   );
 
+  // 4. Updating unreadable Initech t3 with allowed acme/alice fields MUST also be refused!
+  await assert.rejects(() =>
+    saveAsync(si.make("task", { id: t3.id, org: "acme", project: "p1", owner: "alice", archived: false })),
+  );
+
   await si.close();
 });

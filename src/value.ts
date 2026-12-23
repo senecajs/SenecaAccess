@@ -57,6 +57,7 @@ export function queryOf(pairs: readonly KeyValuePair[]): Query {
 
 /**
  * Read a Query from a plain JS object (Seneca message or entity record).
+ * Includes all own string properties (enumerable or non-enumerable) per Query.lean.
  * Non-plain objects (e.g. class instances, arrays, null) yield an empty query.
  */
 export function readQuery(obj: unknown): Query {
@@ -64,7 +65,7 @@ export function readQuery(obj: unknown): Query {
   if (!isPlainObject(obj)) {
     return map;
   }
-  for (const key of Object.keys(obj)) {
+  for (const key of Object.getOwnPropertyNames(obj)) {
     const val = readValue(obj[key]);
     if (val !== undefined) {
       map.set(key, val);
@@ -73,13 +74,13 @@ export function readQuery(obj: unknown): Query {
   return map;
 }
 
-/** Read own scalar (key, value) pairs from a plain JS object. */
+/** Read all own scalar (key, value) pairs (enumerable or not) from a plain JS object. */
 export function readPairs(obj: unknown): KeyValuePair[] {
   const pairs: KeyValuePair[] = [];
   if (!isPlainObject(obj)) {
     return pairs;
   }
-  for (const key of Object.keys(obj)) {
+  for (const key of Object.getOwnPropertyNames(obj)) {
     const val = readValue(obj[key]);
     if (val !== undefined) {
       pairs.push([key, val]);
