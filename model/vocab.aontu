@@ -183,6 +183,80 @@ abilities: close({
   tokens: desc: "Store filters on a multi-valued denormalized scope-token attribute."
 })
 
+# Concrete key-grammar patterns mirrored from spec/SenecaAccess/Key.lean for TS codegen.
+grammar: close({
+  fieldNamePattern: "^[a-z][a-z_0-9]*$"
+  namePattern: "^[a-z][a-z_0-9.]*$"
+  accessKeyPattern: "^[$@%]?[a-z][a-z_0-9.]*$"
+  reservedPrefixPattern: "^_?[a-z][a-z_0-9]*_$"
+  forbiddenActorId: "*"
+})
+
+# Closed error-code registries mirrored from spec/SenecaAccess/{Key,Placed,Stored}.lean.
+errors: close({
+  nameError: close({
+    &: close({ payload:"none"|"name"|"record_and_name" desc:string })
+    field: {
+      payload: "name"
+      desc: "A field of the entity is passed under a name that is not a field name."
+    }
+    record: {
+      payload: "name"
+      desc: "A record is passed under a name that is not a field name."
+    }
+    twice: { payload:"name" desc:"Two records are passed under this one name." }
+    actor: {
+      payload: "none"
+      desc: "A record passed with the entity is named actor."
+    }
+    actorField: {
+      payload: "name"
+      desc: "A field of the actor's record is passed under a name that is not a field name."
+    }
+    recordField: {
+      payload: "record_and_name"
+      desc: "A field of a named record is passed under a name that is not a field name."
+    }
+    derived: {
+      payload: "name"
+      desc: "A derived value is passed under a name that is not a name."
+    }
+  })
+  policyError: close({
+    &: close({ payload:"key" desc:string })
+    key: {
+      payload: "key"
+      desc: "The policy names a key that a policy may not name."
+    }
+    twice: {
+      payload: "key"
+      desc: "A pattern of the policy gives the same key twice."
+    }
+  })
+  kindError: close({
+    &: close({ payload:"policy_error"|"name" desc:string })
+    policy: {
+      payload: "policy_error"
+      desc: "The policy cannot be defined (wraps PolicyError)."
+    }
+    kind: {
+      payload: "name"
+      desc: "The policy names the system value of a declared kind."
+    }
+  })
+  buildError: close({
+    &: close({ payload:"policy_error"|"none" desc:string })
+    policy: {
+      payload: "policy_error"
+      desc: "The policy, filled for the user, cannot be defined (wraps PolicyError)."
+    }
+    star: {
+      payload: "none"
+      desc: "The stored policy has an open value and the user's id is the text '*'."
+    }
+  })
+})
+
 # Hidden vocabulary of shapes and thin relation endpoints.
 spec: hide({
   # Thin endpoint shapes for relate() targets.
