@@ -1,0 +1,9 @@
+# all.aontu — Unified Aontu -> TypeScript generator entrypoint.
+#
+# Renders all generated TypeScript contract files into `src/gen/`:
+#   aontu render --include-root model model/gen/all.aontu src/gen
+#   aontu render --check --include-root model model/gen/all.aontu src/gen
+
+@"./gen-vocab.aontu"
+
+out: [$.vocabFile]
