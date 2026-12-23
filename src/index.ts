@@ -9,5 +9,6 @@ export * from "./entity.ts";
 export * from "./reach.ts";
 export * from "./context.ts";
 export * from "./bounds.ts";
+export * from "./saves.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";
