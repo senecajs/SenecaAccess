@@ -121,4 +121,31 @@ expect_fail_code "proposal opt-without-plain-fallback refused by plainFallback: 
 expect_fail_code "proposal missing-inverse-member refused by inverse(members)" "verdict: fail" \
   "$AONTU" relations --include-root . proposals/missing-inverse-member.aontu
 
+# 11. Verify every Lean theorem cited in the model exists in ../spec/SenecaAccess/.
+"$AONTU" system.aontu | python3 -c '
+import glob, json, os, re, sys
+doc = json.load(sys.stdin)
+spec_dir = sys.argv[1]
+lean_text = "\n".join(
+    open(p, encoding="utf-8").read()
+    for p in glob.glob(os.path.join(spec_dir, "**", "*.lean"), recursive=True)
+)
+cited = []
+for opt_name, opt in doc.get("optimisations", {}).items():
+    for k, thm in opt.get("theorems", {}).items():
+        cited.append((f"optimisations.{opt_name}.theorems.{k}", thm))
+for sf_name, sf in doc.get("specialFields", {}).items():
+    if "theorem" in sf:
+        cited.append((f"specialFields.{sf_name}.theorem", sf["theorem"]))
+missing = []
+for loc, thm in cited:
+    short = thm.split(".")[-1]
+    if not re.search(rf"\b(theorem|lemma|def)\s+(?:\S+\.)?{re.escape(short)}\b", lean_text):
+        missing.append(f"{loc} -> {thm}")
+if missing:
+    print("Missing Lean theorems:\n  " + "\n  ".join(missing), file=sys.stderr)
+    sys.exit(1)
+' "$DIR/../spec/SenecaAccess"
+ok "all cited Lean theorems exist in spec/SenecaAccess/"
+
 printf "\nAll %d checks passed.\n" "$step"

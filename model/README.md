@@ -33,7 +33,7 @@ candidates (`aontu vet`).
 | [`system.aontu`](system.aontu) | Unified root combining `vocab.aontu`, `architecture.aontu`, and `tracker.aontu`. |
 | [`views.aontu`](views.aontu) | Declarative `@"aontu:view"` figure set generating all design-review diagrams under [`diagrams/`](diagrams/) in one atomic pass. |
 | [`proposals/`](proposals/) | Negative proposals and JSON vet candidates proving that Aontu actively refuses cyclic memberships, `*` actor IDs, widening bounds, dangling policy links, custom local adapters, optimisations without plain-check fallback, missing inverse edges, and invalid `Kind` candidates. |
-| [`check.sh`](check.sh) | End-to-end 24-check verification script running evaluation, `relations`, `reaches`, `model get`, `model why`, `vet`, `hash`, pinned diagram `--check` gates, `fmt --check`, `fmt --lint --strict`, and all negative refusal checks. |
+| [`check.sh`](check.sh) | End-to-end 25-check verification script running evaluation, `relations`, `reaches`, `model get`, `model why`, `vet`, `hash`, pinned diagram `--check` gates, `fmt --check`, `fmt --lint --strict`, and all negative refusal checks. |
 
 ## Design-review diagrams
 
@@ -126,7 +126,7 @@ source: [`diagrams/policy-bound-graph.mmd`](diagrams/policy-bound-graph.mmd).
 ## Running checks and regenerating diagrams
 
 ```sh
-# Run the full 24-step verification suite (set AONTU=/path/to/aontu if not on PATH)
+# Run the full 25-step verification suite (set AONTU=/path/to/aontu if not on PATH)
 ./model/check.sh
 
 # Regenerate all design-review diagrams from the model

@@ -146,21 +146,29 @@ boundSorts: close({
 
 # Exhaustive registry of request origins entering the guard list.
 origins: close({
-  &: close({ checkedByPolicy:boolean checkedByBounds:boolean desc:string })
+  &: close({
+    checkedByPolicy: boolean
+    checkedByBounds: boolean
+    alwaysRefused: boolean
+    desc: string
+  })
   identified: {
     checkedByPolicy: true
     checkedByBounds: true
+    alwaysRefused: false
     desc: "Request from an identified actor; requires policy grant and passes all active bounds."
   }
   system: {
-    checkedByPolicy: false
+    checkedByPolicy: true
     checkedByBounds: false
-    desc: "Internal SenecaAccess/system message explicitly marked as system origin."
+    alwaysRefused: false
+    desc: "System-origin message; checked against the system policy (limits.system), bypassing bounds only."
   }
   outside: {
     checkedByPolicy: false
     checkedByBounds: false
-    desc: "Unauthenticated external request; permitted only if explicitly listed on the guard list."
+    alwaysRefused: true
+    desc: "Unauthenticated outside-origin request; unconditionally refused (False) regardless of the guard list."
   }
 })
 
@@ -196,7 +204,6 @@ spec: hide({
   Kind: close({
     placement: "carried"
     fillsUser: *false|boolean
-    closed: *false|boolean
     ownsEntities: *true|boolean
     namesPolicy: *false|boolean
     namesBound: *false|boolean
@@ -206,7 +213,6 @@ spec: hide({
     | close({
       placement: "chosen"
       fillsUser: false
-      closed: *false|boolean
       ownsEntities: false
       namesPolicy: *false|boolean
       namesBound: *false|boolean
@@ -216,7 +222,6 @@ spec: hide({
     | close({
       placement: "plain"
       fillsUser: false
-      closed: *false|boolean
       ownsEntities: false
       namesPolicy: *false|boolean
       namesBound: *false|boolean
@@ -225,9 +230,10 @@ spec: hide({
 
   KindLinks: recordOf?: relate($.spec.KindShape) & %KindAddr
 
-  # Governed Seneca entity kind.
+  # Governed Seneca entity kind (`closed: true` bars bounded credentials from writing it, per Bounds.Barred).
   EntityKind: close({
     entityCanon: string & re("^[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_-]+$")
+    closed: *false|boolean
     carriedKinds: [&: path]
     ownershipFields: [&: %FieldName]
     specialFields?: [&: path]

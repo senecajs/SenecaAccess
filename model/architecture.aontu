@@ -231,7 +231,8 @@ optimisations: {
     preserves: "exact_equivalence"
     stage: path($.pipeline.stages.reachAndBounds)
     leanModule: "spec/SenecaAccess/Kept.lean"
-    theorems: freshStamp: "Kept.History.fresh_of_unchanged"
+    theorems: storedEqOfHolds: "Kept.History.stored_eq_of_holds"
+    theorems: freshForStamped: "Kept.freshFor_of_stamped"
     desc: "Reuses cached reach, policy, and bound snapshots keyed by revision stamps across requests."
   }
   fieldProjection: {

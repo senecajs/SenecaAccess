@@ -37,14 +37,11 @@ kinds: {
   }
   team: placement: "chosen"
   team: desc: "Team chosen in request context for grouping users inside an org."
-  user: {
-    placement: "carried"
-    fillsUser: true
-    closed: true
-    ownsEntities: true
-    namesBound: true
-    desc: "Authenticated user; closed kind barred from delegated credential widening."
-  }
+  user: placement: "carried"
+  user: fillsUser: true
+  user: ownsEntities: true
+  user: namesBound: true
+  user: desc: "Authenticated user carried on private entities."
   role: placement: "plain"
   role: namesPolicy: true
   role: desc: "Named role holding a permission policy."
@@ -72,9 +69,10 @@ entities: {
   }
   note: {
     entityCanon: "app/tracker/note"
+    closed: true
     carriedKinds: [path($.kinds.org) path($.kinds.project) path($.kinds.user)]
     ownershipFields: ["org" "project" "user"]
-    desc: "Private or team note scoped to an org, project, and authoring user."
+    desc: "Private or team note scoped to an org, project, and user; closed entity kind barred from bounded credential writes."
   }
 }
 
