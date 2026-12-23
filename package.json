@@ -29,18 +29,18 @@
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": {
-    "gubu": "^10.0.0",
+    "gubu": "^8.2.1",
     "patrun": "^11.0.0"
   },
   "peerDependencies": {
-    "@seneca/entity": ">=20.0.0",
-    "seneca": "^4.0.0"
+    "seneca": ">=3",
+    "seneca-entity": ">=20"
   },
   "devDependencies": {
-    "@seneca/entity": "^29.0.0",
-    "@seneca/mem-store": "^10.0.0",
     "@types/node": ">=22.0.0",
-    "seneca": "^4.0.0",
+    "seneca": "^3.37.0",
+    "seneca-entity": "^28.1.0",
+    "seneca-mem-store": "^9.4.0",
     "typescript": ">=5.8.0"
   },
   "license": "MIT"

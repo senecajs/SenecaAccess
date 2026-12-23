@@ -10,8 +10,8 @@ async function loadRealSeneca(): Promise<{
   try {
     const [senecaMod, entityMod, memMod] = await Promise.all([
       import("seneca"),
-      import("@seneca/entity"),
-      import("@seneca/mem-store"),
+      import("seneca-entity"),
+      import("seneca-mem-store"),
     ]);
     return {
       Seneca: (senecaMod.default ?? senecaMod) as (opts?: Record<string, unknown>) => any,
