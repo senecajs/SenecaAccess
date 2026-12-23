@@ -1,0 +1,47 @@
+{
+  "name": "@seneca/access",
+  "version": "0.1.0",
+  "description": "Verified permission and access-control plugin for Seneca (Lean -> Aontu -> TypeScript).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "model",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "codegen": "aontu render --include-root model model/gen/all.aontu src/gen",
+    "codegen:check": "aontu render --check --include-root model model/gen/all.aontu src/gen",
+    "model:check": "./model/check.sh",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "gubu": "^5.0.0",
+    "patrun": "^11.0.0"
+  },
+  "peerDependencies": {
+    "seneca": "^4.0.0",
+    "seneca-entity": "^5.0.0"
+  },
+  "devDependencies": {
+    "@seneca/mem-store": "^3.0.0",
+    "@types/node": "^24.0.0",
+    "seneca": "^4.0.0",
+    "seneca-entity": "^5.0.0",
+    "typescript": "^5.8.0"
+  },
+  "license": "MIT"
+}
