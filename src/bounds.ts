@@ -58,7 +58,7 @@ export interface Limits {
 }
 
 /** Empty limits: no guard list, no bounds, system policy grants nothing. */
-export const NO_LIMITS: Limits = Object.freeze({});
+export const NO_LIMITS: Limits = {};
 
 /** Where a request comes from (`Bounds.Origin`, tagged by Aontu `RequestOrigin`). */
 export type Origin =
@@ -70,8 +70,8 @@ export function identifiedOrigin(who: Identification): Origin {
   return { kind: "identified", who };
 }
 
-export const SYSTEM_ORIGIN: Origin = Object.freeze({ kind: "system" });
-export const OUTSIDE_ORIGIN: Origin = Object.freeze({ kind: "outside" });
+export const SYSTEM_ORIGIN: Origin = { kind: "system" };
+export const OUTSIDE_ORIGIN: Origin = { kind: "outside" };
 
 // --- Policy bounding helpers (`Bounds.lean`) ---
 

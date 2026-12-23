@@ -108,8 +108,8 @@ export interface SenecaAccessOptions extends AccessPluginOptions {
     msg: Record<string, unknown>,
     meta?: Record<string, unknown>,
   ) => AccessRequestContext;
-  /** Optional full Stage 2 domain configuration (directory, kinds, entityKinds, bounds, saves). */
-  readonly domain?: AccessDomainConfig;
+  /** Optional full Stage 2 domain configuration (object or getter function). */
+  readonly domain?: AccessDomainConfig | (() => AccessDomainConfig);
   /** Optional default direct policy applied to identified requests when domain is not configured. */
   readonly policy?: Policy;
   /** Policy applied to system-origin requests (checkedByPolicy: true, checkedByBounds: false). */
@@ -385,7 +385,8 @@ export function SenecaAccess(
   rawOptions?: Partial<SenecaAccessOptions>,
 ) {
   const opts = resolvePluginOptions(rawOptions);
-  const domain = opts.domain;
+  const domain: AccessDomainConfig | undefined =
+    typeof opts.domain === "function" ? opts.domain() : opts.domain;
   const INTERNAL_LOAD_KEY = "seneca_access_internal_load$";
   const internalLoadNonces = new Set<string>();
 

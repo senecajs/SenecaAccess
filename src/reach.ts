@@ -62,8 +62,8 @@ export function carried(field: string): KindSort {
   return { kind: "carried", field };
 }
 
-export const CHOSEN: KindSort = Object.freeze({ kind: "chosen" });
-export const PLAIN: KindSort = Object.freeze({ kind: "plain" });
+export const CHOSEN: KindSort = { kind: "chosen" };
+export const PLAIN: KindSort = { kind: "plain" };
 
 export function actorEq(a: Actor, b: Actor): boolean {
   return a.kind === b.kind && valuesEqual(a.id, b.id);
@@ -380,7 +380,7 @@ export function covers(
 // --- Policy application (`Applies.lean`, `Placed.lean`) ---
 
 /** `Policy.nothing`: the empty grant policy that refuses everything. */
-export const NOTHING: Policy = Object.freeze(grant([]));
+export const NOTHING: Policy = grant([]);
 
 /** `Directory.actors`: deduplicated list of actors in `user`'s reach. */
 export function reachActors(dir: Directory, user: Actor): Actor[] {
