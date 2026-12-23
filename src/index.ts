@@ -7,5 +7,6 @@ export * from "./key.ts";
 export * from "./policy.ts";
 export * from "./entity.ts";
 export * from "./reach.ts";
+export * from "./context.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";
