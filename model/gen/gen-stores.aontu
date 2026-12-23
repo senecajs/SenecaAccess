@@ -51,7 +51,7 @@ storesFile: file("stores.ts", [
             }),
             ", "
           )
-          + `]),\n`
+          + `] as const),\n`
           + `    sqlThreeValuedNull: ` + match(.sqlThreeValuedNull, true, "true", false, "false") + `,\n`
           + `    supportsSecondaryIndexes: ` + match(.supportsSecondaryIndexes, true, "true", false, "false") + `,\n`
           + `    desc: "` + .desc + `"\n`

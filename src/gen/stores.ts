@@ -24,7 +24,7 @@ export const STORE_PROFILES: Readonly<Record<KnownStoreName, StoreProfileSpec>> 
     npmPackage: "seneca-dynamo-store",
     adapterKind: "seneca_plugin",
     backingEngine: "dynamodb",
-    abilities: Object.freeze(["keyed", "oneOf", "tokens"]),
+    abilities: Object.freeze(["keyed", "oneOf", "tokens"] as const),
     sqlThreeValuedNull: false,
     supportsSecondaryIndexes: true,
     desc: "DynamoDB Seneca store; relies on GSI keyed plans, helper/flag fields, and k-way ordered paging."
@@ -34,7 +34,7 @@ export const STORE_PROFILES: Readonly<Record<KnownStoreName, StoreProfileSpec>> 
     npmPackage: "@seneca/mem-store",
     adapterKind: "seneca_plugin",
     backingEngine: "in_memory_js",
-    abilities: Object.freeze(["oneOf", "or", "not", "exact"]),
+    abilities: Object.freeze(["oneOf", "or", "not", "exact"] as const),
     sqlThreeValuedNull: false,
     supportsSecondaryIndexes: false,
     desc: "Reference in-memory Seneca store; evaluates full JS predicates directly."
@@ -44,7 +44,7 @@ export const STORE_PROFILES: Readonly<Record<KnownStoreName, StoreProfileSpec>> 
     npmPackage: "seneca-postgres-store",
     adapterKind: "seneca_plugin",
     backingEngine: "postgresql",
-    abilities: Object.freeze(["oneOf", "or", "not", "exact", "tokens"]),
+    abilities: Object.freeze(["oneOf", "or", "not", "exact", "tokens"] as const),
     sqlThreeValuedNull: true,
     supportsSecondaryIndexes: true,
     desc: "PostgreSQL Seneca store; requires polarity-aware IS NULL guards when compiling negations."
