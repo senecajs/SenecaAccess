@@ -34,4 +34,11 @@ jobs:
             exit 1
           fi
       - name: Run unit and plugin test suite
-        run: npm test
+        run: |
+          if ! output=$(npm test 2>&1); then
+            echo "$output"
+            summary=$(echo "$output" | grep -A 8 -E 'not ok|AssertionError|Error:' | head -n 30 | tr '\n' ' ')
+            echo "::error::${summary}"
+            exit 1
+          fi
+          echo "$output"

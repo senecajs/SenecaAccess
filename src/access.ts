@@ -869,5 +869,27 @@ export function SenecaAccess(
   return { name: PLUGIN_CONTRACT.name };
 }
 
-SenecaAccess.defaults = DEFAULT_PLUGIN_OPTIONS;
+SenecaAccess.defaults = (
+  {
+    valid,
+  }: {
+    valid?: {
+      Skip?: (shape: unknown) => unknown;
+      Any?: () => unknown;
+    };
+  } = {},
+) => {
+  const base: Record<string, unknown> = {
+    ...DEFAULT_PLUGIN_OPTIONS,
+    switches: { ...DEFAULT_SWITCHES },
+  };
+  if (typeof valid?.Skip === "function" && typeof valid?.Any === "function") {
+    base["resolveContext"] = valid.Skip(valid.Any());
+    base["domain"] = valid.Skip(valid.Any());
+    base["policy"] = valid.Skip(valid.Any());
+    base["systemPolicy"] = valid.Skip(valid.Any());
+    base["guardMessage"] = valid.Skip(valid.Any());
+  }
+  return base;
+};
 export default SenecaAccess;
