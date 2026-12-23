@@ -148,4 +148,10 @@ if missing:
 ' "$DIR/../spec/SenecaAccess"
 ok "all cited Lean theorems exist in spec/SenecaAccess/"
 
+# 12. Verify generated TypeScript contracts under ../src/gen match model/gen/all.aontu byte-for-byte.
+if [ -d "$DIR/../src/gen" ]; then
+  "$AONTU" render --check --include-root . gen/all.aontu "$DIR/../src/gen"
+  ok "aontu render --check passes on src/gen/ TypeScript contracts"
+fi
+
 printf "\nAll %d checks passed.\n" "$step"

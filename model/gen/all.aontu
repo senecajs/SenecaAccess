@@ -1,0 +1,23 @@
+# all.aontu — Unified Aontu -> TypeScript generator entrypoint.
+#
+# Includes the model once (`../system.aontu`) so unification runs in <1s,
+# and renders all 6 TypeScript contract modules into `src/gen/`:
+#   aontu render --include-root model model/gen/all.aontu src/gen
+#   aontu render --check --include-root model model/gen/all.aontu src/gen
+
+@"../system.aontu"
+@"./gen-vocab.aontu"
+@"./gen-options.aontu"
+@"./gen-optimisations.aontu"
+@"./gen-stores.aontu"
+@"./gen-scenarios.aontu"
+@"./gen-index.aontu"
+
+out: [
+  $.vocabFile
+  $.optionsFile
+  $.optimisationsFile
+  $.storesFile
+  $.scenariosFile
+  $.indexFile
+]

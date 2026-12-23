@@ -1,0 +1,10 @@
+// Main entrypoint for @seneca/access.
+// Generated structural contracts live in ./gen/ (produced by `aontu render`).
+
+export * from "./gen/index.ts";
+export * from "./value.ts";
+export * from "./key.ts";
+export * from "./policy.ts";
+export * from "./entity.ts";
+export * from "./access.ts";
+export { SenecaAccess as default } from "./access.ts";
