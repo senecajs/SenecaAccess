@@ -20,7 +20,7 @@
 //   - Kept.covers_of_stamped, Kept.freshFor_of_stamped
 //   - Mirror.synced_of_history_unchanged
 
-import { entityPlaces, placesOf, type Identification } from "./bounds.ts";
+import { entityPlaces, placesOf, type Identification, type Limits } from "./bounds.ts";
 import { completed, completedFor, type EntityKind } from "./context.ts";
 import { ownershipKeys } from "./fast-check.ts";
 import type { Policy } from "./policy.ts";
@@ -531,6 +531,8 @@ export interface KeptUserSnapshot<TDomain = unknown> {
   readonly directory: Directory;
   /** Owned-policy map bound to `user` at snapshot read time. */
   readonly owned: (target: Actor) => Policy;
+  /** Optional frozen limits snapshot captured atomically with `directory` and `owned`. */
+  readonly limits?: Limits;
   /** Domain configuration snapshot captured alongside `directory` and `owned`. */
   readonly domain: TDomain;
   readonly reachStamp: number;
@@ -708,19 +710,26 @@ export class KeptAccessCache<TDomain = unknown> {
     }
   }
 
+  private static cloneOptPolicy(policy: Policy | undefined): Policy | undefined {
+    return policy === undefined ? undefined : KeptAccessCache.clonePolicy(policy);
+  }
+
   /**
    * Eagerly snapshot the user's kept memberships, reached actor scopes (and their
-   * transitive scope ancestors), and reached actor policies into immutable maps so
-   * mutable live lookup closures can never create a torn `(old reach, new grant/scope)`
+   * transitive scope ancestors), reached actor policies, and stamped limits into immutable
+   * maps so mutable live lookup closures can never create a torn `(old reach, new grant/scope/bound)`
    * read (`KeptExamples.lean`: `leavingReach + grantHistory`).
    */
   private static freezeUserSnapshot(
     liveDir: Directory,
     liveOwned: (target: Actor) => Policy,
     user: Actor,
+    liveLimits?: Limits,
+    extraActors?: readonly Actor[],
   ): {
     readonly directory: Directory;
     readonly owned: (target: Actor) => Policy;
+    readonly limits?: Limits;
   } {
     const keptMemberships = keptCopy(liveDir.memberships, user).map(
       ([m, j]) => [{ kind: m.kind, id: m.id }, { kind: j.kind, id: j.id }] as const,
@@ -729,9 +738,10 @@ export class KeptAccessCache<TDomain = unknown> {
     const reached = reachActors(rawKeptDir, user);
 
     // Freeze scopes for user, all reached actors, all kept-membership endpoints,
-    // and all transitive scope ancestors.
+    // any extra context/staff/credential actors, and all transitive scope ancestors.
     const scopeMap = new Map<string, Scope | undefined>();
-    const queue: Actor[] = [user, ...reached];
+    const snapshottedActors: Actor[] = [];
+    const queue: Actor[] = [user, ...reached, ...(extraActors ?? [])];
     for (const [m, j] of keptMemberships) {
       queue.push(m, j);
     }
@@ -739,6 +749,7 @@ export class KeptAccessCache<TDomain = unknown> {
       const a = queue.pop()!;
       const k = actorCacheKey(a);
       if (scopeMap.has(k)) continue;
+      snapshottedActors.push(a);
       const sc = liveDir.scope(a);
       const cloned = sc === undefined ? undefined : sc.map(([sk, sv]) => [sk, sv] as const);
       scopeMap.set(k, cloned);
@@ -753,6 +764,54 @@ export class KeptAccessCache<TDomain = unknown> {
     const policyMap = new Map<string, Policy>();
     for (const a of reached) {
       policyMap.set(actorCacheKey(a), KeptAccessCache.clonePolicy(liveOwned(a)));
+    }
+
+    // Freeze stamped `Limits` (`bound`, `staff`, `system`) for all snapshotted actors so
+    // mutable `limits.bound` / `limits.staff` closures cannot produce a torn read.
+    let frozenLimits: Limits | undefined;
+    if (liveLimits !== undefined) {
+      const boundMap = new Map<string, Policy | undefined>();
+      const staffMap = new Map<string, Policy | undefined>();
+      if (liveLimits.bound !== undefined) {
+        for (const a of snapshottedActors) {
+          boundMap.set(actorCacheKey(a), KeptAccessCache.cloneOptPolicy(liveLimits.bound(a)));
+        }
+      }
+      if (liveLimits.staff !== undefined) {
+        for (const a of snapshottedActors) {
+          staffMap.set(actorCacheKey(a), KeptAccessCache.cloneOptPolicy(liveLimits.staff(a)));
+        }
+      }
+      const frozenSystem = KeptAccessCache.cloneOptPolicy(liveLimits.system);
+      frozenLimits = {
+        ...(liveLimits.bound !== undefined
+          ? {
+              bound(target: Actor): Policy | undefined {
+                const k = actorCacheKey(target);
+                if (boundMap.has(k)) {
+                  return boundMap.get(k);
+                }
+                const val = KeptAccessCache.cloneOptPolicy(liveLimits.bound!(target));
+                boundMap.set(k, val);
+                return val;
+              },
+            }
+          : {}),
+        ...(liveLimits.staff !== undefined
+          ? {
+              staff(target: Actor): Policy | undefined {
+                const k = actorCacheKey(target);
+                if (staffMap.has(k)) {
+                  return staffMap.get(k);
+                }
+                const val = KeptAccessCache.cloneOptPolicy(liveLimits.staff!(target));
+                staffMap.set(k, val);
+                return val;
+              },
+            }
+          : {}),
+        ...(frozenSystem !== undefined ? { system: frozenSystem } : {}),
+      };
     }
 
     const directory: Directory = {
@@ -771,7 +830,11 @@ export class KeptAccessCache<TDomain = unknown> {
       },
     };
     const owned = (target: Actor): Policy => policyMap.get(actorCacheKey(target)) ?? NOTHING;
-    return { directory, owned };
+    return {
+      directory,
+      owned,
+      ...(frozenLimits !== undefined ? { limits: frozenLimits } : {}),
+    };
   }
 
   /**
@@ -784,6 +847,8 @@ export class KeptAccessCache<TDomain = unknown> {
     readonly readLiveDataAfter: () => {
       readonly directory: Directory;
       readonly owned: (target: Actor) => Policy;
+      readonly limits?: Limits;
+      readonly extraActors?: readonly Actor[];
       readonly domain: TDomain;
     };
     readonly nowMs: number;
@@ -797,11 +862,18 @@ export class KeptAccessCache<TDomain = unknown> {
     }
     // 2. Read live data AFTER (`read`, guaranteeing `numbered <= read`) and freeze atomically.
     const live = params.readLiveDataAfter();
-    const frozen = KeptAccessCache.freezeUserSnapshot(live.directory, live.owned, params.user);
+    const frozen = KeptAccessCache.freezeUserSnapshot(
+      live.directory,
+      live.owned,
+      params.user,
+      live.limits,
+      live.extraActors,
+    );
     const snapshot: KeptUserSnapshot<TDomain> = {
       user: params.user,
       directory: frozen.directory,
       owned: frozen.owned,
+      ...(frozen.limits !== undefined ? { limits: frozen.limits } : {}),
       domain: live.domain,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,
@@ -829,10 +901,14 @@ export class KeptAccessCache<TDomain = unknown> {
     readonly readLiveDataAfter: () => Promise<{
       readonly directory: Directory;
       readonly owned: (target: Actor) => Policy;
+      readonly limits?: Limits;
+      readonly extraActors?: readonly Actor[];
       readonly domain: TDomain;
     }> | {
       readonly directory: Directory;
       readonly owned: (target: Actor) => Policy;
+      readonly limits?: Limits;
+      readonly extraActors?: readonly Actor[];
       readonly domain: TDomain;
     };
     readonly nowMs: () => number;
@@ -844,11 +920,18 @@ export class KeptAccessCache<TDomain = unknown> {
       return undefined;
     }
     const live = await params.readLiveDataAfter();
-    const frozen = KeptAccessCache.freezeUserSnapshot(live.directory, live.owned, params.user);
+    const frozen = KeptAccessCache.freezeUserSnapshot(
+      live.directory,
+      live.owned,
+      params.user,
+      live.limits,
+      live.extraActors,
+    );
     const snapshot: KeptUserSnapshot<TDomain> = {
       user: params.user,
       directory: frozen.directory,
       owned: frozen.owned,
+      ...(frozen.limits !== undefined ? { limits: frozen.limits } : {}),
       domain: live.domain,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,

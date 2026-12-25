@@ -747,6 +747,55 @@ export function SenecaAccess(
       }
     | { readonly ok: false; readonly error: AccessDeniedError };
 
+  const mergeReqStamps = (
+    ctxStamps: RevisionStamps | undefined,
+    liveStamps: RevisionStamps | undefined,
+  ): RevisionStamps | undefined => {
+    if (ctxStamps === undefined) return liveStamps;
+    if (!areValidRevisionStamps(ctxStamps)) return ctxStamps;
+    if (!areValidRevisionStamps(liveStamps)) return ctxStamps;
+    const bounds =
+      ctxStamps.bounds === undefined
+        ? undefined
+        : liveStamps.bounds === undefined
+          ? ctxStamps.bounds
+          : Math.max(ctxStamps.bounds, liveStamps.bounds);
+    return {
+      reach: Math.max(ctxStamps.reach, liveStamps.reach),
+      records: Math.max(ctxStamps.records, liveStamps.records),
+      ...(bounds !== undefined ? { bounds } : {}),
+    };
+  };
+
+  const collectContextActors = (ctx: AccessRequestContext): Actor[] => {
+    const out: Actor[] = [];
+    if (ctx.identification?.staff !== undefined) {
+      out.push(ctx.identification.staff);
+    }
+    if (ctx.identification?.credential !== undefined) {
+      for (const [sc] of ctx.identification.credential) {
+        for (const [k, id] of sc) {
+          out.push({ kind: k, id });
+        }
+      }
+    }
+    if (ctx.context !== undefined) {
+      for (const [k, id] of ctx.context) {
+        out.push({ kind: k, id });
+      }
+    }
+    return out;
+  };
+
+  const resolveLimitsFromBase = (
+    base: Limits,
+    ctx: AccessRequestContext,
+  ): Limits => {
+    const sys = ctx.systemPolicy ?? base.system ?? opts.systemPolicy;
+    if (sys === undefined) return base;
+    return { ...base, system: sys };
+  };
+
   const resolveDomainSnapshot = (
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
@@ -781,7 +830,10 @@ export function SenecaAccess(
       return liveFallback();
     }
 
-    const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
     if (!useKeptReachStamps) {
       if (reqStamps !== undefined || opts.keptCache !== undefined) {
         keptCache.recordPlainFallback();
@@ -797,14 +849,19 @@ export function SenecaAccess(
     const nowMs = clock();
     const hit = keptCache.lookup(origin.who.user, reqStamps, nowMs, keptMaxAgeMs);
     if (hit.status === "hit") {
-      // If `bounds` was NOT covered by a revision stamp (`reqStamps.bounds === undefined`),
-      // NEVER silently reuse cached limits (`allowsEntityBounded_congr_bound`); require a
-      // fresh live domain (sync `opts.domain` or per-request async `ephemeralDomain`).
-      let limitsSource: AccessDomainConfig | undefined;
+      // If `bounds` was covered by a revision stamp, serve the atomically frozen
+      // snapshot limits (`hit.snapshot.limits`) so mutable `domain.limits.bound` closures
+      // cannot produce a torn `(old reach, new relaxed bound)` read.
+      // If `bounds` was NOT covered (`reqStamps.bounds === undefined`), NEVER silently
+      // reuse cached limits (`allowsEntityBounded_congr_bound`); require a fresh live domain.
+      let resolvedLimits: Limits;
       if (reqStamps.bounds !== undefined) {
-        limitsSource = hit.snapshot.domain;
+        resolvedLimits =
+          hit.snapshot.limits !== undefined
+            ? resolveLimitsFromBase(hit.snapshot.limits, ctx)
+            : resolveDomainLimits(hit.snapshot.domain, ctx, opts);
       } else {
-        limitsSource = getFreshDomain() ?? ephemeralDomain;
+        const limitsSource = getFreshDomain() ?? ephemeralDomain;
         if (limitsSource === undefined) {
           return {
             ok: false,
@@ -814,13 +871,14 @@ export function SenecaAccess(
             ),
           };
         }
+        resolvedLimits = resolveDomainLimits(limitsSource, ctx, opts);
       }
       return {
         ok: true,
         domain: hit.snapshot.domain,
         directory: hit.snapshot.directory,
         owned: hit.snapshot.owned,
-        limits: resolveDomainLimits(limitsSource, ctx, opts),
+        limits: resolvedLimits,
       };
     }
 
@@ -838,6 +896,8 @@ export function SenecaAccess(
           return {
             directory: live.directory,
             owned: live.ownedFor(origin.who.user),
+            limits: live.limits ?? NO_LIMITS,
+            extraActors: collectContextActors(ctx),
             domain: live,
           };
         },
@@ -861,7 +921,10 @@ export function SenecaAccess(
         domain: refreshed.snapshot.domain,
         directory: refreshed.snapshot.directory,
         owned: refreshed.snapshot.owned,
-        limits: resolveDomainLimits(refreshed.snapshot.domain, ctx, opts),
+        limits:
+          refreshed.snapshot.limits !== undefined
+            ? resolveLimitsFromBase(refreshed.snapshot.limits, ctx)
+            : resolveDomainLimits(refreshed.snapshot.domain, ctx, opts),
       };
     }
 
@@ -891,7 +954,10 @@ export function SenecaAccess(
     const ctx = resolveCtx(opts, msg, meta);
     const origin = toDomainOrigin(ctx);
     if (origin.kind !== "identified") return "none";
-    const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
     if (!useKeptReachStamps || !areValidRevisionStamps(reqStamps)) {
       return "uncached_live";
     }
@@ -940,7 +1006,10 @@ export function SenecaAccess(
     if (need === "uncached_live" || need === "refresh_limits_only") {
       return await opts.loadDomainForUser(origin.who.user, msg, meta);
     }
-    const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
     const refreshed = await keptCache.refreshAsync({
       user: origin.who.user,
       readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
@@ -949,6 +1018,8 @@ export function SenecaAccess(
         return {
           directory: loaded.directory,
           owned: loaded.ownedFor(origin.who.user),
+          limits: loaded.limits ?? NO_LIMITS,
+          extraActors: collectContextActors(ctx),
           domain: loaded,
         };
       },
@@ -1138,6 +1209,8 @@ export function SenecaAccess(
                 return {
                   directory: loaded.directory,
                   owned: loaded.ownedFor(user),
+                  limits: loaded.limits ?? NO_LIMITS,
+                  extraActors: collectContextActors(ctx),
                   domain: loaded,
                 };
               },

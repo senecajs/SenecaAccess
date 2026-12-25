@@ -1037,3 +1037,122 @@ test("Stage 7D regression: fastVisibleBounded rejects keptDir when a group's liv
   assert.deepEqual(plainRes, []);
   assert.deepEqual(fastRes, plainRes, "stale keptDir with deleted group must fall back to plain check");
 });
+
+test("Stage 7D regression: KeptAccessCache freezes stamped limits so mutable limits.bound closures cannot cause torn (old reach, relaxed bound) reads", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const reporters = actor("group", "reporters");
+
+  const liveScopes = new Map<string, readonly (readonly [string, string])[]>([
+    ["user:alice", []],
+    ["org:acme", []],
+    ["group:reporters", [["org", "acme"]]],
+  ]);
+  const liveBounds = new Map<string, Policy>();
+  let liveMemberships: Membership[] = [[alice, reporters]];
+
+  const liveDomain: AccessDomainConfig = {
+    directory: {
+      scope: (a) => liveScopes.get(`${a.kind}:${String(a.id)}`),
+      get memberships() {
+        return liveMemberships;
+      },
+    },
+    kinds,
+    entityKindFor: () => ({ carries: ["org"], closed: false }),
+    ownedFor: () => (a) =>
+      actorEq(a, reporters)
+        ? grant([[["role", "report"], ["cmd", "run"]]])
+        : NOTHING,
+    limits: {
+      // Live closure over mutable `liveBounds`!
+      bound: (a) => liveBounds.get(`${a.kind}:${String(a.id)}`),
+    },
+  };
+
+  for (const asyncMode of [false, true]) {
+    for (const withReadStamps of [false, true]) {
+      liveMemberships = [[alice, reporters]];
+      // Initially: group grants report/run, BUT Alice's user bound denies everything (`NOTHING`).
+      liveBounds.set("user:alice", NOTHING);
+      const reachCounter = new StampedCounter(1);
+      const recordsCounter = new StampedCounter(1);
+      const boundsCounter = new StampedCounter(1);
+      const cache = new KeptAccessCache<AccessDomainConfig>();
+      const si = createFullMockSeneca([]);
+
+      let reqStamps: RevisionStamps = {
+        reach: reachCounter.current,
+        records: recordsCounter.current,
+        bounds: boundsCounter.current,
+      };
+
+      SenecaAccess.call(si, {
+        fastPath: true,
+        storeProfile: "memStore",
+        ...(asyncMode
+          ? { loadDomainForUser: async () => liveDomain }
+          : { domain: () => liveDomain }),
+        ...(withReadStamps
+          ? {
+              readStamps: () => ({
+                reach: reachCounter.current,
+                records: recordsCounter.current,
+                bounds: boundsCounter.current,
+              }),
+            }
+          : {}),
+        keptCache: cache,
+        guardMessage: (msg) => msg["role"] === "report",
+        resolveContext: () => ({
+          origin: "identified",
+          identification: { user: alice },
+          context: [["org", "acme"]],
+          stamps: reqStamps,
+        }),
+      });
+
+      // 1. Warm snapshot while group grants report/run but Alice's bound denies -> denied!
+      await assert.rejects(
+        si.call({ role: "report", cmd: "run" }),
+        (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      );
+
+      // 2. Remove Alice's membership AND relax Alice's bound, bumping both stamps!
+      const earlierStamps = { ...reqStamps };
+      reachCounter.applyWrite(() => {
+        liveMemberships = [];
+      });
+      boundsCounter.applyWrite(() => {
+        liveBounds.delete("user:alice");
+      });
+
+      // 3. In-flight request with earlier stamps MUST STILL BE DENIED (no torn old-reach + relaxed-bound)!
+      reqStamps = earlierStamps;
+      await assert.rejects(
+        si.call({ role: "report", cmd: "run" }),
+        (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+        `asyncMode=${String(asyncMode)} withReadStamps=${String(withReadStamps)}: must not combine old reach with newly relaxed bound`,
+      );
+      if (!withReadStamps) {
+        assert.ok(cache.metrics.hits >= 1, "without readStamps, in-flight request hits frozen snapshot");
+      }
+
+      // 4. Request with latest stamps is also denied (Alice is no longer in reporters).
+      reqStamps = {
+        reach: reachCounter.current,
+        records: recordsCounter.current,
+        bounds: boundsCounter.current,
+      };
+      await assert.rejects(
+        si.call({ role: "report", cmd: "run" }),
+        (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      );
+    }
+  }
+});
