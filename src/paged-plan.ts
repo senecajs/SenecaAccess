@@ -27,6 +27,7 @@ import { prepareEntityRequest } from "./fast-check.ts";
 import { markField } from "./key.ts";
 import {
   keyedReadGives,
+  keysCarries,
   keysPlan,
   type KeyedRead,
   type StoreKeys,
@@ -38,6 +39,7 @@ import { conditionWithQuery } from "./pushdown.ts";
 import type { Actor, Directory, Kinds, Scope } from "./reach.ts";
 import {
   helperAddAll,
+  helperCarries,
   mirroredConditionBounded,
   valueTag,
   type Helper,
@@ -601,9 +603,18 @@ export function fastKeyedLimitedBounded(params: {
   );
   const combined = conditionWithQuery(appQuery, cond, true);
   if (combined.kind === "never") return [];
-  const helpers = params.helpers ?? [];
-  const clauses = conditionParts(combined).map((p) => helperAddAll(helpers, p));
-  const reads = keysPlan(keys, clauses);
+  if (!hasStrictRank(rank, entities)) {
+    return fastLimitedBounded({ ...params, useFastPath: false });
+  }
+  const allCarryKeys = entities.every((e) => keysCarries(keys, e));
+  const helpers = (params.helpers ?? []).filter((h) =>
+    entities.every((e) => helperCarries(h, e)),
+  );
+  const clauses =
+    helpers.length > 0
+      ? conditionParts(combined).map((p) => helperAddAll(helpers, p))
+      : conditionParts(combined);
+  const reads = keysPlan(keys, clauses, allCarryKeys);
   if (reads === undefined) {
     // Plain fallback when no keyed plan serves all clauses!
     return fastLimitedBounded({ ...params, useFastPath: false });

@@ -1318,6 +1318,42 @@ export function SenecaAccess(
         return msg;
       };
 
+      const runSingleStream = (
+        compiled: CompiledPushdown | undefined,
+        checkRow: (entity: unknown) => RowCheckResult,
+      ) => {
+        const exactPushed =
+          useKwayPagedPlan &&
+          useBoundsPushdown &&
+          pagination.hasPagination &&
+          pagination.standard &&
+          compiled !== undefined &&
+          canPushExactPagination(
+            compiled,
+            origQ,
+            opts.storeQueryExact,
+            opts.applyConditionToQuery !== undefined,
+          );
+        const priorMsg = buildSingleStreamPriorMsg(compiled, exactPushed);
+        selfInstance.prior(priorMsg, (err, list) => {
+          if (err) return reply(err);
+          const items = Array.isArray(list) ? list : [];
+          const filtered = filterAndPaginate(items, checkRow, exactPushed);
+          if (!filtered.ok) return reply(filtered.error);
+          return reply(null, filtered.rows);
+        });
+      };
+
+      const hasAdjacentTie = (
+        items: readonly unknown[],
+        compare: (a: unknown, b: unknown) => number,
+      ): boolean => {
+        for (let i = 1; i < items.length; i++) {
+          if (compare(items[i - 1], items[i]) === 0) return true;
+        }
+        return false;
+      };
+
       const executeListPlan = (
         compiled: CompiledPushdown | undefined,
         checkRow: (entity: unknown) => RowCheckResult,
@@ -1326,6 +1362,14 @@ export function SenecaAccess(
           return reply(null, []);
         }
         if (useKwayPagedPlan && opts.strictKeyedStore === true) {
+          if (pagination.hasPagination && !pagination.standard) {
+            return reply(
+              new AccessDeniedError(
+                "keyed_plan_refused",
+                "Strict keyed store refused list query with non-standard pagination",
+              ),
+            );
+          }
           if (compiled?.keyedPlan === undefined || compiled.keyedPlanRefused === true) {
             return reply(
               new AccessDeniedError(
@@ -1406,6 +1450,13 @@ export function SenecaAccess(
                   );
                   const merged = mergeManyOrdered(compare, sortedBranches);
                   const deduped = dedupRawById(merged, extractEntityScalarId);
+                  // `PagedPlan.limitedPlan_eq_limited` requires a strict global rank
+                  // (`StrictRank`). If distinct entities tie under `compare` on a non-strict
+                  // store, fall back to the single-stream read so store-native tie order
+                  // matches the plain path identically!
+                  if (opts.strictKeyedStore !== true && hasAdjacentTie(deduped, compare)) {
+                    return runSingleStream(compiled, checkRow);
+                  }
                   const filtered = filterAndPaginate(deduped, checkRow, false);
                   if (!filtered.ok) return reply(filtered.error);
                   return reply(null, filtered.rows);
@@ -1438,26 +1489,7 @@ export function SenecaAccess(
         // Single-stream path: push `skip$`/`limit$` ONLY when `canPushExactPagination`
         // proves `Store.readLimited_eq_limited`; otherwise strip `skip$`/`limit$` and
         // run early-stopping `filterAndPaginate`.
-        const exactPushed =
-          useKwayPagedPlan &&
-          useBoundsPushdown &&
-          pagination.hasPagination &&
-          pagination.standard &&
-          compiled !== undefined &&
-          canPushExactPagination(
-            compiled,
-            origQ,
-            opts.storeQueryExact,
-            opts.applyConditionToQuery !== undefined,
-          );
-        const priorMsg = buildSingleStreamPriorMsg(compiled, exactPushed);
-        selfInstance.prior(priorMsg, (err, list) => {
-          if (err) return reply(err);
-          const items = Array.isArray(list) ? list : [];
-          const filtered = filterAndPaginate(items, checkRow, exactPushed);
-          if (!filtered.ok) return reply(filtered.error);
-          return reply(null, filtered.rows);
-        });
+        runSingleStream(compiled, checkRow);
       };
 
       if (domain !== undefined) {

@@ -759,8 +759,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
   const orgA = actor("org", "a");
   const orgB = actor("org", "b");
   const orgC = actor("org", "c");
+  const orgX = actor("org", "x");
   const teamT0 = actor("team", "t0");
   const teamT1 = actor("team", "t1");
+  const teamT9 = actor("team", "t9");
 
   const dir = directoryOfRecords(
     kinds,
@@ -769,8 +771,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
       [orgA, []],
       [orgB, []],
       [orgC, []],
+      [orgX, []],
       [teamT0, []],
       [teamT1, []],
+      [teamT9, []],
     ]),
     [
       [alice, orgA],

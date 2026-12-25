@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ALWAYS,
   AccessDeniedError,
+  EXACT_STORE,
   NO_LIMITS,
   NOTHING,
   SenecaAccess,
@@ -10,6 +12,7 @@ import {
   buildKeyedReadQuery,
   canPushExactPagination,
   carried,
+  checkedFacts,
   comparatorFromSortQuery,
   compileDirectPushdown,
   compileDomainPushdown,
@@ -17,10 +20,13 @@ import {
   condNot,
   directoryOfRecords,
   excluding,
+  fastKeyedLimitedBounded,
   grant,
   isFixedOnlyCondition,
+  knownOfPassed,
   lookupActorMap,
   parseListPagination,
+  queryOf,
   resolveStoreProfile,
   type AccessDomainConfig,
   type AccessRequestContext,
@@ -531,7 +537,7 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
     { id: "d2", org: "z", team: "t8", priority: 2, rank_score: 2, title: "denied-2" },
   ];
 
-  // 1. K-way merge with sort$: { priority: 1 } and fields$: ["title"] on an unsorted store!
+  // 1. K-way merge with sort$: { priority: 1, id: 1 } and fields$: ["title"] on an unsorted store!
   const sDynamo = createInspectableStore(rows, { ignoreSort: true, honorFields: true });
   SenecaAccess.call(sDynamo, {
     fastPath: true,
@@ -543,7 +549,7 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
     sys: "entity",
     cmd: "list",
     name: "task",
-    q: { sort$: { priority: 1 }, fields$: ["title"] },
+    q: { sort$: { priority: 1, id: 1 }, fields$: ["title"] },
   })) as Record<string, unknown>[];
 
   // Must dispatch 3 keyed reads (org="a", org="b", team="t1")!
@@ -861,3 +867,136 @@ test("Stage 6D fuzz (200 cases): 3-way parity across random multi-branch dataset
   assert.equal(bqMerged["limit$"], undefined);
   assert.ok(Array.isArray(bqMerged["fields$"]) && (bqMerged["fields$"] as string[]).includes("priority"));
 });
+
+test("Stage 6D regression: cross-branch tied sort$ preserves plain-path store order on pagination", async () => {
+  const sf: EntitySpecialFieldsConfig = {
+    keys: {
+      keyable: (v) => typeof v === "string" || typeof v === "number",
+      required: [],
+      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+    },
+  };
+  const { domain, aliceCtx } = makeMultiOrgDomain(sf);
+  // Plain store order puts `b1` (org=b) BEFORE `a1` (org=a), both sharing priority=10.
+  const rows: Record<string, unknown>[] = [
+    { id: "b1", org: "b", team: "t0", priority: 10, title: "first-in-store" },
+    { id: "a1", org: "a", team: "t0", priority: 10, title: "second-in-store" },
+  ];
+
+  const plainS = createInspectableStore(rows);
+  SenecaAccess.call(plainS, {
+    fastPath: false,
+    storeProfile: "dynamoStore",
+    domain,
+    resolveContext: () => aliceCtx,
+  });
+  const dynS = createInspectableStore(rows);
+  SenecaAccess.call(dynS, {
+    fastPath: true,
+    storeProfile: "dynamoStore",
+    domain,
+    resolveContext: () => aliceCtx,
+  });
+
+  const plainRes = (await plainS.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: { sort$: { priority: 1 }, limit$: 1 },
+  })) as Record<string, unknown>[];
+  const dynRes = (await dynS.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: { sort$: { priority: 1 }, limit$: 1 },
+  })) as Record<string, unknown>[];
+
+  assert.deepEqual(
+    plainRes.map((r) => r["id"]),
+    ["b1"],
+  );
+  assert.deepEqual(dynRes, plainRes);
+});
+
+test("Stage 6D regression: strictKeyedStore refuses non-standard pagination with zero prior calls", async () => {
+  const sf: EntitySpecialFieldsConfig = {
+    keys: {
+      keyable: (v) => typeof v === "string" || typeof v === "number",
+      required: [],
+      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+    },
+  };
+  const { domain, aliceCtx } = makeMultiOrgDomain(sf);
+  const rows: Record<string, unknown>[] = [
+    { id: "a1", org: "a", team: "t0", priority: 1 },
+    { id: "b1", org: "b", team: "t0", priority: 2 },
+  ];
+
+  for (const badQ of [{ limit$: -1 }, { skip$: 1.5 }] as const) {
+    const sStrict = createInspectableStore(rows);
+    SenecaAccess.call(sStrict, {
+      fastPath: true,
+      storeProfile: "dynamoStore",
+      strictKeyedStore: true,
+      domain,
+      resolveContext: () => aliceCtx,
+    });
+    await assert.rejects(
+      sStrict.call({ sys: "entity", cmd: "list", name: "task", q: badQ }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "keyed_plan_refused",
+    );
+    assert.equal(
+      sStrict.listCallCount(),
+      0,
+      `strictKeyedStore must do 0 prior calls for non-standard q=${JSON.stringify(badQ)}`,
+    );
+  }
+});
+
+test("Stage 6D regression: fastKeyedLimitedBounded checks Keys.Carries so legacy rows missing required sort key are never dropped", () => {
+  const { domain, entityKind } = makeMultiOrgDomain();
+  const alice = actor("user", "alice");
+  const sparseKeys: StoreKeys = {
+    keyable: (v) => typeof v === "string" || typeof v === "number",
+    required: ["priority"],
+    indexes: [{ partition: ["org"], sort: ["priority"] }],
+  };
+  const legacyEntity = queryOf(checkedFacts([["id", "legacy"], ["org", "a"], ["team", "t0"]], [], []));
+  const fullEntity = queryOf(
+    checkedFacts([["id", "full"], ["org", "a"], ["team", "t0"], ["priority", 5]], [], []),
+  );
+  const entities = [legacyEntity, fullEntity];
+  const rank = (e: ReadonlyMap<string, unknown>) => (e.get("@id") === "legacy" ? 1 : 2);
+  const msg = new Map<string, string>([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const known = knownOfPassed(msg, [], [], []);
+
+  const commonParams = {
+    rank,
+    keys: sparseKeys,
+    dir: domain.directory,
+    kinds: domain.kinds,
+    owned: domain.ownedFor(alice),
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "a"]] as const,
+    entityKind,
+    known,
+    appQuery: ALWAYS,
+    store: EXACT_STORE,
+    entities,
+    limit: 5,
+  };
+
+  const plainOut = fastKeyedLimitedBounded({ ...commonParams, useFastPath: false });
+  const fastOut = fastKeyedLimitedBounded({ ...commonParams, useFastPath: true });
+  assert.deepEqual(
+    plainOut.map((e) => e.get("@id")),
+    ["legacy", "full"],
+  );
+  assert.deepEqual(fastOut, plainOut);
+});
+
