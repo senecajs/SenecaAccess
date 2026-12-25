@@ -461,7 +461,7 @@ export function SenecaAccess(
   // `Policy.allowsEntity_iff_collect`, `Policy.allowsMessage_iff_collect`,
   // `Directory.checkEntityBoundedPrepared_eq_decide`,
   // `Directory.checkEntityBoundedPreparedStatic_eq_decide`).
-  const usePreparedRouter = opts.fastPath && opts.switches.preparedRouter;
+  const usePreparedRouter = Boolean(opts.fastPath && opts.switches.preparedRouter);
   void OPTIMISATION_MANIFEST.preparedRouter;
   const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
   const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
