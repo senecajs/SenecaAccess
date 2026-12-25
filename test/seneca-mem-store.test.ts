@@ -1050,4 +1050,21 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
   assert.deepEqual(outcomes["withKept"], outcomes["plain"]);
 });
 
+test("Stage 8C: real Seneca 4 + @seneca/entity + @seneca/mem-store shared conformance suite", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/@seneca/entity/@seneca/mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+  const { runStoreConformanceSuite } = await import("./support/store-conformance.ts");
+  await runStoreConformanceSuite({
+    mountStore: (seneca) => {
+      seneca.use(deps.MemStore);
+    },
+    accessOptions: {
+      storeProfile: "memStore",
+    },
+  });
+});
+
 
