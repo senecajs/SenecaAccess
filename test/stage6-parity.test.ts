@@ -16,8 +16,10 @@ import {
   comparatorFromSortQuery,
   compileDirectPushdown,
   compileDomainPushdown,
+  condAll,
   condEquals,
   condNot,
+  condOr,
   directoryOfRecords,
   excluding,
   fastKeyedLimitedBounded,
@@ -1170,6 +1172,94 @@ test("Stage 6D regression: stripping pagination preserves non-enumerable own que
   const fpRes = await frozenPlain.call({ sys: "entity", cmd: "list", name: "task", q: frozenQ });
   const ffRes = await frozenFast.call({ sys: "entity", cmd: "list", name: "task", q: frozenQ });
   assert.deepEqual(ffRes, fpRes);
+
+  // Null-prototype query with a valid field named `constructor` (exists on Object.prototype!)
+  // must still insert `constructor: "good"` as an own property before exact pagination!
+  const protoRows: Record<string, unknown>[] = [
+    { id: "denied", constructor: "bad" },
+    { id: "allowed", constructor: "good" },
+  ];
+  const ctorPol = grant([
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@constructor", "good"]],
+  ]);
+  const nullProtoQ = Object.assign(Object.create(null) as Record<string, unknown>, { limit$: 1 });
+  const pPlain = createInspectableStore(protoRows);
+  SenecaAccess.call(pPlain, { fastPath: false, storeProfile: "memStore", policy: ctorPol });
+  const pFast = createInspectableStore(protoRows);
+  SenecaAccess.call(pFast, { fastPath: true, storeProfile: "memStore", policy: ctorPol });
+  const pPlainRes = (await pPlain.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: nullProtoQ,
+  })) as Record<string, unknown>[];
+  const pFastRes = (await pFast.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: nullProtoQ,
+  })) as Record<string, unknown>[];
+  assert.deepEqual(
+    pPlainRes.map((r) => r["id"]),
+    ["allowed"],
+  );
+  assert.deepEqual(pFastRes, pPlainRes);
+  assert.equal(Object.hasOwn(pFast.seenListQueries[0]!, "constructor"), true);
+  assert.equal(pFast.seenListQueries[0]!["constructor"], "good");
 });
+
+test("Stage 6D regression: fastKeyedLimitedBounded bounds disjunctive clause expansion before planning", () => {
+  const { domain, entityKind } = makeMultiOrgDomain();
+  const alice = actor("user", "alice");
+  // 18 independent OR conjuncts -> 2^18 = 262,144 clauses if expanded eagerly!
+  const disjuncts = [];
+  const entFields: Array<[string, number | string]> = [
+    ["id", "e1"],
+    ["org", "a"],
+    ["team", "t0"],
+  ];
+  for (let i = 0; i < 18; i++) {
+    disjuncts.push(condOr(condEquals(`f_${i}`, 1), condEquals(`g_${i}`, 1)));
+    entFields.push([`f_${i}`, 1]);
+  }
+  const bigAppQuery = condAll(disjuncts);
+  const ent = queryOf(checkedFacts(entFields, [], []));
+  const unservedKeys: StoreKeys = {
+    keyable: (v) => typeof v === "string" || typeof v === "number",
+    required: [],
+    indexes: [{ partition: ["unserved_pk"] }],
+  };
+  const msg = new Map<string, string>([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const known = knownOfPassed(msg, [], [], []);
+  const t0 = performance.now();
+  const fastOut = fastKeyedLimitedBounded({
+    useFastPath: true,
+    rank: () => 1,
+    keys: unservedKeys,
+    dir: domain.directory,
+    kinds: domain.kinds,
+    owned: domain.ownedFor(alice),
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "a"]],
+    entityKind,
+    known,
+    appQuery: bigAppQuery,
+    store: EXACT_STORE,
+    entities: [ent],
+    limit: 5,
+  });
+  const elapsedMs = performance.now() - t0;
+  assert.deepEqual(
+    fastOut.map((e) => e.get("@id")),
+    ["e1"],
+  );
+  assert.ok(elapsedMs < 200, `Expected bounded fallback in <200ms, took ${elapsedMs.toFixed(1)}ms`);
+});
+
 
 

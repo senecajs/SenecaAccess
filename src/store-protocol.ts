@@ -22,6 +22,7 @@ import {
   condAnd,
   conditionFixed,
   conditionParts,
+  countConditionParts,
   fitsAbilities,
   givenCondition,
   isConditionWellNamed,
@@ -219,37 +220,7 @@ function credentialHasNoStar(who: Identification): boolean {
 /** Maximum number of disjunctive clauses expanded eagerly/lazily for `helperEnrichedParts`. */
 export const MAX_HELPER_ENRICHED_PARTS = 256;
 
-/**
- * Compute the exact number of disjunctive clauses `conditionParts(cond)` would emit,
- * capped at `limit + 1`, in O(|AST|) time with zero array allocations.
- */
-export function countConditionParts(cond: Condition, limit: number): number {
-  switch (cond.kind) {
-    case "never":
-      return 0;
-    case "always":
-    case "equals":
-    case "present":
-    case "oneOf":
-    case "not":
-      return 1;
-    case "or": {
-      const a = countConditionParts(cond.first, limit);
-      if (a > limit) return limit + 1;
-      const b = countConditionParts(cond.second, limit - a);
-      return a + b > limit ? limit + 1 : a + b;
-    }
-    case "and": {
-      const a = countConditionParts(cond.first, limit);
-      if (a === 0) return 0;
-      if (a > limit) return limit + 1;
-      const b = countConditionParts(cond.second, limit);
-      if (b === 0) return 0;
-      if (b > limit || a > Math.floor(limit / b)) return limit + 1;
-      return a * b;
-    }
-  }
-}
+export { countConditionParts } from "./condition.ts";
 
 function attachLazyHelperParts(
   target: CompiledPushdown,
@@ -746,8 +717,13 @@ export function buildPriorListQuery(
   } else {
     nextQ = cloneQueryPreservingOwn(baseQ);
     for (const [field, val] of compiled.fixed) {
-      if (!(field in nextQ)) {
-        nextQ[field] = val;
+      if (!Object.hasOwn(nextQ, field)) {
+        Object.defineProperty(nextQ, field, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
   }
@@ -917,7 +893,7 @@ function fixedMatchesOrAbsentInOrigQ(
 ): boolean {
   if (origQ === undefined) return true;
   for (const [field, val] of fixed) {
-    if (field in origQ) {
+    if (Object.hasOwn(origQ, field)) {
       const origVal = readValue(origQ[field]);
       if (origVal === undefined || !valuesEqual(origVal, val)) {
         return false;
@@ -968,7 +944,7 @@ export function keyedReadConflictsWithOrigQ(
     return false;
   }
   for (const [field, val] of read.key) {
-    if (field in origQ) {
+    if (Object.hasOwn(origQ, field)) {
       const origVal = readValue(origQ[field]);
       if (origVal === undefined || !valuesEqual(origVal, val)) {
         return true;
@@ -1122,11 +1098,21 @@ export function buildKeyedReadQuery(
   } else {
     nextQ = cloneQueryPreservingOwn(baseQ);
     for (const [field, val] of read.key) {
-      nextQ[field] = val;
+      Object.defineProperty(nextQ, field, {
+        value: val,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     for (const [field, val] of conditionFixed(weakenCondition(storeAbilities, read.filter))) {
-      if (!(field in nextQ)) {
-        nextQ[field] = val;
+      if (!Object.hasOwn(nextQ, field)) {
+        Object.defineProperty(nextQ, field, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
   }

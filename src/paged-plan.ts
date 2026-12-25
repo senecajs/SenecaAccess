@@ -16,6 +16,7 @@
 import { visibleBounded, type Identification, type Limits } from "./bounds.ts";
 import {
   conditionParts,
+  countConditionParts,
   holdsCondition,
   storeRead,
   type Condition,
@@ -623,6 +624,10 @@ export function fastKeyedLimitedBounded(params: {
   const combined = conditionWithQuery(appQuery, cond, true);
   if (combined.kind === "never") return [];
   if (!hasStrictRank(rank, entities)) {
+    return fastLimitedBounded({ ...params, useFastPath: false });
+  }
+  const MAX_KEYED_PLAN_CLAUSES = 256;
+  if (countConditionParts(combined, MAX_KEYED_PLAN_CLAUSES) > MAX_KEYED_PLAN_CLAUSES) {
     return fastLimitedBounded({ ...params, useFastPath: false });
   }
   const allCarryKeys = entities.every((e) => keysCarries(keys, e));
