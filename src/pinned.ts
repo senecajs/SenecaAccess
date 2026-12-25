@@ -5,7 +5,11 @@ import type { CredentialPart } from "./bounds.ts";
 import {
   allowsEntityIn,
   allowsMessageIn,
+  completed,
+  completedFor,
   fieldOf,
+  isPlaced,
+  isPlacedChosen,
   isWithin,
   repeats,
   sentFor,
@@ -211,7 +215,12 @@ export function allowsEntityPinned(
   acting: Query,
   entity: Query,
 ): boolean {
-  if (noStarId(dir, user)) {
+  if (
+    isKindsWellNamed(kinds) &&
+    noStarId(dir, user) &&
+    isPlacedChosen(kinds, completed(dir, context), acting) &&
+    statesNoField(kinds, entityKind, acting)
+  ) {
     return (
       isWithin(kinds, withinContext(dir, context), entityKind, entity) &&
       allowsEntity(
@@ -247,7 +256,12 @@ export function allowsMessagePinned(
   message: Query,
   acting: Query,
 ): boolean {
-  if (noStarId(dir, user) && namesKinds(dir, kinds, user)) {
+  if (
+    isKindsWellNamed(kinds) &&
+    noStarId(dir, user) &&
+    namesKinds(dir, kinds, user) &&
+    isPlaced(kinds, completedFor(dir, user, context), acting)
+  ) {
     return (
       repeats(kinds, sentFor(user, context), message) &&
       allowsMessage(directoryPinnedMessage(dir, owned, user), message, acting)

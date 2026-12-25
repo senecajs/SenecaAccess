@@ -37,12 +37,15 @@ import {
 } from "../src/policy.ts";
 import {
   CHOSEN,
+  NOTHING,
   PLAIN,
   actor,
+  actorEq,
   carried,
   directoryOfRecords,
   lookupActorMap,
   ownedBy,
+  type Actor,
   type Kinds,
   type Membership,
   type Scope,
@@ -238,4 +241,29 @@ test("directoryPinnedEntity, directoryPinnedMessage, guarded pinned checks, and 
   ]);
   assert.equal(allowsMessage(credMsg, queryOf([["cmd", "report"]]), queryOf([])), true);
   assert.equal(allowsMessage(credMsg, queryOf([["cmd", "greet"]]), queryOf([])), false);
+
+  // Precondition guard regression: forged acting facts violating StatesNoField / Placed
+  // MUST fall back to plain evaluators and never grant what plain denies.
+  const onlyAcmeOwned = (target: Actor) =>
+    actorEq(target, acmeMembers) ? grant([[["cmd", "report"]]]) : NOTHING;
+  const forgedFieldActing = queryOf([["@org_id", "acme"]]);
+  const reportMsg = queryOf([["cmd", "report"]]);
+  assert.equal(
+    allowsEntityIn(dir, kinds, onlyAcmeOwned, alice, [], issue, reportMsg, forgedFieldActing, initechIssue),
+    false,
+  );
+  assert.equal(
+    allowsEntityPinned(dir, kinds, onlyAcmeOwned, alice, [], issue, reportMsg, forgedFieldActing, initechIssue),
+    false,
+  );
+
+  const forgedSystemActing = queryOf([["$org", "acme"]]);
+  assert.equal(
+    allowsMessageIn(dir, kinds, onlyAcmeOwned, alice, [], reportMsg, forgedSystemActing),
+    false,
+  );
+  assert.equal(
+    allowsMessagePinned(dir, kinds, onlyAcmeOwned, alice, [], reportMsg, forgedSystemActing),
+    false,
+  );
 });
