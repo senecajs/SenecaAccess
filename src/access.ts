@@ -66,12 +66,23 @@ import {
   allowsMembershipSave,
   allowsOperationPlaced,
   allowsSaveFrom,
+  allowsSaveWith,
   allowsSystemMembershipSave,
+  carriesScopeOf,
   ownershipFields,
   placedFor,
   storedFrom,
   type Save,
 } from "./saves.ts";
+import {
+  entityScopeTokens,
+  keysCarries,
+  specialFieldsDependOnId,
+  stampSpecialFieldsQuery,
+  validateDirectSpecialFieldsConfig,
+  validateSpecialFieldsConfig,
+  type EntitySpecialFieldsConfig,
+} from "./special-fields.ts";
 import {
   buildPriorListQuery,
   compileDirectPushdown,
@@ -104,6 +115,11 @@ export interface AccessDomainConfig {
   readonly policyFields?: (id: AccessValue) => Scope | undefined;
   /** Optional explicit superset of unfixed place bound keys for static `fields$` projection. */
   readonly extraBoundKeys?: readonly string[];
+  /** Optional Stage 5 special-purpose entity fields configuration per entity kind. */
+  readonly specialFieldsFor?: (
+    entityKind: EntityKind,
+    msg: Record<string, unknown>,
+  ) => EntitySpecialFieldsConfig | undefined;
 }
 
 export interface AccessRequestContext {
@@ -164,6 +180,10 @@ export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownC
     msg: Record<string, unknown>,
     meta?: Record<string, unknown>,
   ) => Promise<void> | void;
+  /** Optional Stage 5 special-purpose entity fields configuration (direct mode or domain fallback). */
+  readonly specialFieldsFor?: (
+    msg: Record<string, unknown>,
+  ) => EntitySpecialFieldsConfig | undefined;
 }
 
 export interface SenecaPriorHandler {
@@ -280,6 +300,9 @@ export function resolvePluginOptions(
     ...(raw?.sqlThreeValuedNull !== undefined ? { sqlThreeValuedNull: raw.sqlThreeValuedNull } : {}),
     ...(raw?.applyConditionToQuery !== undefined
       ? { applyConditionToQuery: raw.applyConditionToQuery }
+      : {}),
+    ...(raw?.specialFieldsFor !== undefined
+      ? { specialFieldsFor: raw.specialFieldsFor }
       : {}),
   };
 }
@@ -445,6 +468,21 @@ function buildDomainEntityQuery(
   return { ok: true, query: queryOf(checkedFacts(fields, records, derived)), fields };
 }
 
+function clonePlainObjectPreservingOwn(
+  raw: Record<string, unknown>,
+  skipKeys?: ReadonlySet<string>,
+): Record<string, unknown> {
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (skipKeys?.has(key)) continue;
+    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    if (desc !== undefined) {
+      Object.defineProperty(copy, key, desc);
+    }
+  }
+  return copy;
+}
+
 function applyFilledOwnershipFields(
   kinds: Kinds,
   rawEntity: unknown,
@@ -472,11 +510,90 @@ function applyFilledOwnershipFields(
     }
     return cloned;
   }
-  const copy: Record<string, unknown> = { ...(rawEntity as Record<string, unknown>) };
+  const copy = clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>);
   for (const [k, v] of additions) {
-    copy[k] = v;
+    Object.defineProperty(copy, k, {
+      value: v,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
   return copy;
+}
+
+function withoutTokenField(
+  sf: EntitySpecialFieldsConfig | undefined,
+): EntitySpecialFieldsConfig | undefined {
+  if (sf === undefined || sf.tokenField === undefined) return sf;
+  const { tokenField: _ignored, ...rest } = sf;
+  return rest;
+}
+
+function applyStampedEntityFields(
+  kinds: Kinds | undefined,
+  rawEntity: unknown,
+  stampedQuery: Query,
+  sf: EntitySpecialFieldsConfig,
+  tokenValues?: readonly string[],
+): unknown {
+  if (rawEntity === null || rawEntity === undefined || typeof rawEntity !== "object") {
+    return rawEntity;
+  }
+  const scalarSpecialFields: string[] = [
+    ...(sf.helpers ?? []).map((h) => h.name),
+    ...(sf.flags ?? []).map((f) => f.name),
+    ...(sf.mirrors ?? []).map((m) => m.field),
+  ];
+  const overwrittenKeys = new Set<string>(scalarSpecialFields);
+  if (sf.tokenField !== undefined) {
+    overwrittenKeys.add(sf.tokenField);
+  }
+
+  const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
+  const isSenecaEnt = typeof maybeEnt.clone$ === "function";
+  const target: Record<string, unknown> = isSenecaEnt
+    ? maybeEnt.clone$!()
+    : clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>, overwrittenKeys);
+
+  if (kinds !== undefined) {
+    const existing = new Set(extractEntityFields(rawEntity).map(([k]) => k));
+    for (const field of ownershipFields(kinds)) {
+      if (existing.has(field)) continue;
+      const val = stampedQuery.get(markField(field));
+      if (val !== undefined) {
+        if (isSenecaEnt) {
+          target[field] = val;
+        } else {
+          Object.defineProperty(target, field, {
+            value: val,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
+      }
+    }
+  }
+
+  for (const field of scalarSpecialFields) {
+    const val = stampedQuery.get(markField(field));
+    if (val !== undefined) {
+      target[field] = val;
+    } else {
+      delete target[field];
+    }
+  }
+
+  if (sf.tokenField !== undefined) {
+    if (tokenValues !== undefined) {
+      target[sf.tokenField] = [...tokenValues];
+    } else {
+      delete target[sf.tokenField];
+    }
+  }
+
+  return target;
 }
 
 /**
@@ -503,11 +620,18 @@ export function SenecaAccess(
   const useConditionNormalize = Boolean(opts.fastPath && opts.switches.conditionNormalize);
   const useBoundsPushdown = Boolean(opts.fastPath && opts.switches.boundsPushdown);
   const useFieldProjection = Boolean(opts.fastPath && opts.switches.fieldProjection);
+  // Stage 5 special-purpose entity fields & save-side enforcement switch
+  // (see `OPTIMISATION_MANIFEST.specialPurposeFields`: `Helper.write_ignores_client`,
+  // `Helper.exact_writeAll`, `Directory.AllowsSaveWithHelpers.carries_keys`,
+  // `FlagHelper.holds_rewrite_iff`, `Directory.visibleBounded_readTokens_scopeTokens`,
+  // `Directory.visibleBounded_read_mirroredConditionBounded`).
+  const useSpecialFields = Boolean(opts.fastPath && opts.switches.specialFields);
   const storeProfile = resolveStoreProfile(opts);
   void OPTIMISATION_MANIFEST.preparedRouter;
   void OPTIMISATION_MANIFEST.conditionNormalizeSqlNull;
   void OPTIMISATION_MANIFEST.queryBoundsPushdown;
   void OPTIMISATION_MANIFEST.fieldProjection;
+  void OPTIMISATION_MANIFEST.specialPurposeFields;
   const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
   const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
     const cached = preparedPolicyCache.get(policy);
@@ -915,10 +1039,14 @@ export function SenecaAccess(
         const scope = ctx.context ?? [];
         const msgQuery = readQuery(msg);
 
-        // Zero-read short-circuit when `conditionBounded` itself folds to `NEVER`
-        // (`Directory.not_allowsEntityBounded_of_conditionBounded_never`, only when
-        // `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
+        // Zero-read short-circuit when `conditionBounded` / `mirroredConditionBounded` folds to `NEVER`
+        // or `requestScopeTokensBounded` is empty (`Directory.not_allowsEntityBounded_of_conditionBounded_never`,
+        // only when `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
         if (useBoundsPushdown && opts.loadRefusal === "return_null") {
+          const sf = useSpecialFields
+            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+            : undefined;
+          const directSf = withoutTokenField(sf);
           const compiled: CompiledPushdown | undefined =
             origin.kind === "identified"
               ? compileDomainPushdown({
@@ -933,6 +1061,9 @@ export function SenecaAccess(
                   acting: actingRes.query,
                   ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
                   ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                  ...(sf !== undefined
+                    ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
+                    : {}),
                   normalize: useConditionNormalize,
                   projectFields: false,
                   store: storeProfile,
@@ -944,6 +1075,9 @@ export function SenecaAccess(
                     acting: actingRes.query,
                     ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
                     ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                    ...(directSf !== undefined
+                      ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+                      : {}),
                     normalize: useConditionNormalize,
                     projectFields: false,
                     store: storeProfile,
@@ -1012,6 +1146,7 @@ export function SenecaAccess(
       if (useBoundsPushdown && opts.loadRefusal === "return_null") {
         const actorNameErr = checkActorNames(ctx.actorFields ?? []);
         if (actorNameErr === undefined) {
+          const directSf = useSpecialFields ? opts.specialFieldsFor?.(msg) : undefined;
           const compiled = compileDirectPushdown({
             policy: eff.policy,
             message: readQuery(msg),
@@ -1019,6 +1154,9 @@ export function SenecaAccess(
             ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
             ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
             ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+            ...(directSf !== undefined
+              ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+              : {}),
             normalize: useConditionNormalize,
             projectFields: false,
             store: storeProfile,
@@ -1122,6 +1260,10 @@ export function SenecaAccess(
 
         let compiled: CompiledPushdown | undefined;
         if (useBoundsPushdown || canProjectFields) {
+          const sf = useSpecialFields
+            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+            : undefined;
+          const directSf = withoutTokenField(sf);
           if (origin.kind === "identified") {
             compiled = compileDomainPushdown({
               dir: domain.directory,
@@ -1137,6 +1279,9 @@ export function SenecaAccess(
               ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
               ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
               ...(extraBoundKeys !== undefined ? { extraBoundKeys } : {}),
+              ...(sf !== undefined
+                ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
+                : {}),
               normalize: useConditionNormalize,
               projectFields: canProjectFields,
               store: storeProfile,
@@ -1149,6 +1294,9 @@ export function SenecaAccess(
               ...(origQ !== undefined ? { origQ } : {}),
               ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
               ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+              ...(directSf !== undefined
+                ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+                : {}),
               normalize: useConditionNormalize,
               projectFields: canProjectFields,
               store: storeProfile,
@@ -1231,6 +1379,7 @@ export function SenecaAccess(
       if (useBoundsPushdown || canProjectFields) {
         const actorNameErr = checkActorNames(ctx.actorFields ?? []);
         if (actorNameErr === undefined) {
+          const directSf = useSpecialFields ? opts.specialFieldsFor?.(msg) : undefined;
           compiled = compileDirectPushdown({
             policy: eff.policy,
             message: loadQuery,
@@ -1239,6 +1388,9 @@ export function SenecaAccess(
             ...(origQ !== undefined ? { origQ } : {}),
             ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
             ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+            ...(directSf !== undefined
+              ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+              : {}),
             normalize: useConditionNormalize,
             projectFields: canProjectFields,
             store: storeProfile,
@@ -1312,6 +1464,105 @@ export function SenecaAccess(
               : () => NOTHING;
           const limits = resolveDomainLimits(domain, ctx, opts);
           const policies = domain.policyFields ?? (() => undefined);
+
+          const sf = useSpecialFields
+            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+            : undefined;
+
+          if (sf !== undefined) {
+            const sfValid = validateSpecialFieldsConfig(
+              domain.kinds,
+              entityKind,
+              sf,
+              opts.reservedPrefix,
+            );
+            if (!sfValid.ok) {
+              return reply(
+                new AccessDeniedError("invalid_special_fields_config", sfValid.reason),
+              );
+            }
+            const baseStored = storedFrom(
+              domain.directory,
+              domain.kinds,
+              scope,
+              entityKind,
+              save,
+              origin,
+            );
+            if (
+              !baseStored.has(markField("id")) &&
+              specialFieldsDependOnId(sf, domain.kinds, entityKind)
+            ) {
+              return reply(
+                new AccessDeniedError(
+                  "id_required_for_special_fields",
+                  "Entity save requires an explicit id when configured special fields depend on id",
+                ),
+              );
+            }
+            const entWithOwners = applyFilledOwnershipFields(domain.kinds, ent, baseStored);
+            const rawSentObj =
+              entWithOwners !== null && typeof entWithOwners === "object"
+                ? (entWithOwners as Record<string, unknown>)
+                : {};
+            const sentRecords = resolveEntityRecords(ctx, rawSentObj);
+            const stampedScalarQuery = stampSpecialFieldsQuery(baseStored, sf, sentRecords);
+            const tokenValues =
+              sf.tokenField !== undefined
+                ? entityScopeTokens(domain.kinds, entityKind, stampedScalarQuery)
+                : undefined;
+            const stampedEnt = applyStampedEntityFields(
+              domain.kinds,
+              ent,
+              stampedScalarQuery,
+              sf,
+              tokenValues,
+            );
+            // Rebuild record & derived authorization facts from the actual materialized
+            // stamped entity so client-spoofed special-field values cannot leak into
+            // `derivedFor` or `recordsFor` (`Helper.write_ignores_client`).
+            const rebuiltRes = buildDomainEntityQuery(ctx, stampedEnt);
+            if (!rebuiltRes.ok) return reply(rebuiltRes.error);
+            const stampedQuery = rebuiltRes.query;
+
+            const checkOp =
+              origin.kind === "identified"
+                ? (op: EntityOperation) =>
+                    allowsOperationPlaced(
+                      domain.directory,
+                      domain.kinds,
+                      owned,
+                      limits,
+                      origin.who,
+                      scope,
+                      entityKind,
+                      saveQuery,
+                      actingRes.query,
+                      op,
+                    )
+                : (op: EntityOperation) =>
+                    allowsOperation(limits.system ?? NOTHING, saveQuery, actingRes.query, op);
+            const membershipOk =
+              ctx.joined === undefined ||
+              carriesScopeOf(domain.directory, domain.kinds, entityKind, stampedQuery, ctx.joined);
+            const keysOk = sf.keys === undefined || keysCarries(sf.keys, stampedQuery);
+            const allowed =
+              membershipOk &&
+              allowsSaveWith(
+                domain.directory,
+                domain.kinds,
+                policies,
+                entityKind,
+                stampedQuery,
+                save,
+                checkOp,
+              ) &&
+              keysOk;
+            if (!allowed) {
+              return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+            }
+            return this.prior({ ...msg, ent: stampedEnt }, reply);
+          }
 
           let allowed: boolean;
           if (ctx.joined !== undefined) {
@@ -1398,11 +1649,52 @@ export function SenecaAccess(
       if (eff.refused) {
         return reply(new AccessDeniedError("access_denied", "Entity save denied"));
       }
+
+      const directSf = useSpecialFields ? opts.specialFieldsFor?.(msg) : undefined;
+      let entToSave = ent;
+      if (directSf !== undefined) {
+        const sfValid = validateDirectSpecialFieldsConfig(directSf, opts.reservedPrefix);
+        if (!sfValid.ok) {
+          return reply(
+            new AccessDeniedError("invalid_special_fields_config", sfValid.reason),
+          );
+        }
+        const rawObj =
+          ent !== null && typeof ent === "object"
+            ? (ent as Record<string, unknown>)
+            : {};
+        const fields = extractEntityFields(ent);
+        const records = resolveEntityRecords(ctx, rawObj);
+        const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
+        const nameErr = checkNames(ctx.actorFields ?? [], fields, records, derived);
+        if (nameErr !== undefined) {
+          return reply(
+            new AccessDeniedError("name_error", `Invalid check name: ${nameErr.kind}`, nameErr),
+          );
+        }
+        const baseQuery = queryOf(checkedFacts(fields, records, derived));
+        if (!baseQuery.has(markField("id")) && specialFieldsDependOnId(directSf)) {
+          return reply(
+            new AccessDeniedError(
+              "id_required_for_special_fields",
+              "Entity save requires an explicit id when configured special fields depend on id",
+            ),
+          );
+        }
+        const stampedQuery = stampSpecialFieldsQuery(baseQuery, directSf, records);
+        if (directSf.keys !== undefined && !keysCarries(directSf.keys, stampedQuery)) {
+          return reply(
+            new AccessDeniedError("access_denied", "Entity save denied (missing required key)"),
+          );
+        }
+        entToSave = applyStampedEntityFields(undefined, ent, stampedQuery, directSf);
+      }
+
       const writtenCheck = checkOneEntityDirect(
         eff.policy,
         saveQuery,
         ctx,
-        ent,
+        entToSave,
         usePreparedRouter,
         getPreparedPolicy,
       );
@@ -1413,10 +1705,11 @@ export function SenecaAccess(
         return reply(new AccessDeniedError("access_denied", "Entity save denied (written record)"));
       }
 
-      const writtenFields = extractEntityFields(ent);
+      const priorSaveMsg = entToSave === ent ? msg : { ...msg, ent: entToSave };
+      const writtenFields = extractEntityFields(entToSave);
       const idPair = writtenFields.find(([k]) => k === "id");
       if (idPair === undefined || typeof this.act !== "function") {
-        return this.prior(msg, reply);
+        return this.prior(priorSaveMsg, reply);
       }
 
       const loadMsg: Record<string, unknown> = {
@@ -1443,7 +1736,7 @@ export function SenecaAccess(
             return reply(new AccessDeniedError("access_denied", "Entity update denied (stored record)"));
           }
         }
-        return this.prior(msg, reply);
+        return this.prior(priorSaveMsg, reply);
       });
     });
   });
@@ -1594,6 +1887,7 @@ SenecaAccess.defaults = (
     base["storeAbilities"] = valid.Skip(valid.Any());
     base["sqlThreeValuedNull"] = valid.Skip(valid.Any());
     base["applyConditionToQuery"] = valid.Skip(valid.Any());
+    base["specialFieldsFor"] = valid.Skip(valid.Any());
   }
   return base;
 };

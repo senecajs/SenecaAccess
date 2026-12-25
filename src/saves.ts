@@ -448,7 +448,7 @@ export function allowsOperationPlaced(
   );
 }
 
-function allowsSaveWith(
+export function allowsSaveWith(
   dir: Directory,
   kinds: Kinds,
   policies: (id: AccessValue) => Scope | undefined,

@@ -114,9 +114,9 @@ export const STORE_ABILITIES: Readonly<Record<StoreAbility, string>> = Object.fr
 
 // --- Key grammar (mirrored from spec/SenecaAccess/Key.lean) ---
 export const GRAMMAR = Object.freeze({
-  fieldNamePattern: "^[a-z][a-z_0-9]*$",
-  namePattern: "^[a-z][a-z_0-9.]*$",
-  accessKeyPattern: "^[$@%]?[a-z][a-z_0-9.]*$",
+  fieldNamePattern: "^_?[a-z][a-z_0-9]*$",
+  namePattern: "^_?[a-z][a-z_0-9.]*$",
+  accessKeyPattern: "^[$@%]?_?[a-z][a-z_0-9.]*$",
   reservedPrefixPattern: "^_?[a-z][a-z_0-9]*_$",
   forbiddenActorId: "*"
 } as const);

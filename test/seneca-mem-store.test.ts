@@ -445,10 +445,12 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
       .use(deps.Entity)
       .use(deps.MemStore);
 
-    // Count real mem-store list invocations underneath SenecaAccess!
-    si.add("sys:entity,cmd:list", function countList(this: any, msg: any, reply: any) {
-      if (!seeding) priorListCalls++;
-      this.prior(msg, reply);
+    // Count real mem-store list invocations underneath SenecaAccess (via plugin init order)!
+    si.use(function countListPlugin(this: any) {
+      this.add("sys:entity,cmd:list", function countList(this: any, msg: any, reply: any) {
+        if (!seeding) priorListCalls++;
+        this.prior(msg, reply);
+      });
     });
 
     si.use(SenecaAccess, {
@@ -536,3 +538,197 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
   }
 });
 
+
+test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stamping, spoof erasure, and read pushdown parity", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/seneca-entity/seneca-mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+
+  const {
+    NOTHING,
+    PLAIN,
+    TRACKER_ENTITIES,
+    actor,
+    actorEq,
+    carried,
+    condEquals,
+    condNot,
+    directoryOfRecords,
+    lookupActorMap,
+  } = await import("../src/index.ts");
+
+  const kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "project", sort: carried("project"), requires: ["org"] },
+    { name: "user", sort: carried("user") },
+    { name: "role", sort: PLAIN, requires: ["org"] },
+  ] as const;
+
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const initech = actor("org", "initech");
+  const p1 = actor("project", "p1");
+  const x1 = actor("project", "x1");
+  const acmeEditor = actor("role", "acmeEditor");
+
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [initech, []],
+      [p1, [["org", "acme"]]],
+      [x1, [["org", "initech"]]],
+      [acmeEditor, [["org", "acme"]]],
+    ]),
+    [[alice, acmeEditor], [acmeEditor, acme]],
+  );
+
+  const editorPol = excluding(
+    grant([
+      [["sys", "entity"], ["cmd", "load"], ["name", "task"]],
+      [["sys", "entity"], ["cmd", "save"], ["name", "task"]],
+    ]),
+    [[["@confidential", true]]],
+  );
+
+  const sfConfig = {
+    keys: {
+      indexes: [{ partition: ["_sa_org_status"] }, { partition: ["_sa_not_conf"] }],
+      required: ["id"],
+    },
+    helpers: [
+      {
+        name: "_sa_org_status",
+        fields: ["org", "status"],
+        token: (vs: readonly unknown[]) =>
+          typeof vs[0] === "string" && typeof vs[1] === "string"
+            ? `${vs[0]}#${vs[1]}`
+            : undefined,
+      },
+    ],
+    flags: [
+      {
+        name: "_sa_not_conf",
+        flagValue: "yes",
+        predicate: condNot(condEquals("confidential", true)),
+      },
+    ],
+    tokenField: "_sa_scope_tokens",
+    isHelperBackfilled: () => true,
+    isFlagBackfilled: () => true,
+    isTokenFieldBackfilled: () => true,
+  };
+
+  const results: Record<string, string[]> = {};
+  for (const mode of [
+    { label: "plain", fastPath: false, specialFields: false },
+    { label: "noSpecial", fastPath: true, specialFields: false },
+    { label: "withSpecial", fastPath: true, specialFields: true },
+  ]) {
+    let seeding = true;
+    const seenListQs: Record<string, unknown>[] = [];
+
+    const si = deps
+      .Seneca({ log: "silent", debug: { undead: true } })
+      .use(deps.Entity)
+      .use(deps.MemStore);
+
+    si.use(function spyListPlugin(this: any) {
+      this.add("sys:entity,cmd:list", function spyList(this: any, msg: any, reply: any) {
+        if (!seeding && msg?.q) seenListQs.push({ ...msg.q });
+        this.prior(msg, reply);
+      });
+    });
+
+    si.use(SenecaAccess, {
+      fastPath: mode.fastPath,
+      switches: { specialFields: mode.specialFields },
+      storeProfile: "memStore",
+      domain: {
+        directory: dir,
+        kinds,
+        entityKindFor: (msg) =>
+          msg["name"] === "task"
+            ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+            : undefined,
+        ownedFor: () => (target) => (actorEq(target, acmeEditor) ? editorPol : NOTHING),
+        limits: { system: grant([[]]) },
+        specialFieldsFor: () => sfConfig,
+      },
+      resolveContext: () =>
+        seeding
+          ? { origin: "system", context: [] }
+          : {
+              origin: "identified",
+              identification: { user: alice },
+              context: [["org", "acme"], ["project", "p1"]],
+            },
+    });
+
+    await si.ready();
+
+    const saveAsync = (ent: any) =>
+      new Promise<any>((resolve, reject) =>
+        ent.save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+    const listAsync = (ent: any, q: Record<string, unknown>) =>
+      new Promise<any[]>((resolve, reject) =>
+        ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
+      );
+
+    // Seed with spoofed _sa_* values: under withSpecial, SenecaAccess overwrites/clears them!
+    const savedA1 = await saveAsync(
+      si.make("task", {
+        id: "a1",
+        org: "acme",
+        project: "p1",
+        status: "open",
+        _sa_org_status: "SPOOF",
+        _sa_not_conf: "SPOOF",
+      }),
+    );
+    const savedA2 = await saveAsync(
+      si.make("task", {
+        id: "a2",
+        org: "acme",
+        project: "p1",
+        status: "open",
+        confidential: true,
+        _sa_not_conf: "yes",
+      }),
+    );
+    await saveAsync(
+      si.make("task", { id: "b1", org: "initech", project: "x1", status: "open" }),
+    );
+
+    if (mode.specialFields) {
+      assert.equal(savedA1._sa_org_status, "acme#open");
+      assert.equal(savedA1._sa_not_conf, "yes");
+      assert.deepEqual(savedA1._sa_scope_tokens, ["*", "org:t:acme", "project:t:p1"]);
+      assert.equal(savedA2._sa_not_conf, undefined);
+      // Missing Keys.required ("id") refused on real Seneca!
+      await assert.rejects(() =>
+        saveAsync(si.make("task", { org: "acme", project: "p1", status: "open" })),
+      );
+    }
+
+    seeding = false;
+    const listed = await listAsync(si.make("task"), { status: "open" });
+    results[mode.label] = listed.map((r) => r.id).sort();
+
+    if (mode.specialFields) {
+      assert.equal(seenListQs.length, 1);
+      assert.equal(seenListQs[0]?.["_sa_not_conf"], "yes");
+      assert.equal(seenListQs[0]?.["_sa_org_status"], "acme#open");
+    }
+
+    await si.close();
+  }
+
+  assert.deepEqual(results["plain"], ["a1"]);
+  assert.deepEqual(results["noSpecial"], ["a1"]);
+  assert.deepEqual(results["withSpecial"], ["a1"]);
+});

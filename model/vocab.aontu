@@ -185,9 +185,9 @@ abilities: close({
 
 # Concrete key-grammar patterns mirrored from spec/SenecaAccess/Key.lean for TS codegen.
 grammar: close({
-  fieldNamePattern: "^[a-z][a-z_0-9]*$"
-  namePattern: "^[a-z][a-z_0-9.]*$"
-  accessKeyPattern: "^[$@%]?[a-z][a-z_0-9.]*$"
+  fieldNamePattern: "^_?[a-z][a-z_0-9]*$"
+  namePattern: "^_?[a-z][a-z_0-9.]*$"
+  accessKeyPattern: "^[$@%]?_?[a-z][a-z_0-9.]*$"
   reservedPrefixPattern: "^_?[a-z][a-z_0-9]*_$"
   forbiddenActorId: "*"
 })

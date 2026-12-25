@@ -86,32 +86,46 @@ def isLetter (c : Char) : Bool :=
 def isFieldChar (c : Char) : Bool :=
   isLetter c || (decide ('0' ≤ c) && decide (c ≤ '9')) || c == '_'
 
-/-- The characters of a field name: a letter, then field characters. -/
-def isFieldChars : List Char → Bool
+/-- The characters of a field name after any optional leading `_`: a letter, then field characters. -/
+def isFieldBody : List Char → Bool
   | [] => false
   | first :: rest => isLetter first && rest.all isFieldChar
 
-/-- The characters of a name: a letter, then field characters and `.`. -/
-def isNameChars : List Char → Bool
+/-- The characters of a name after any optional leading `_`: a letter, then field characters and `.`. -/
+def isNameBody : List Char → Bool
   | [] => false
   | first :: rest => isLetter first && rest.all fun c => isFieldChar c || c == '.'
 
+/-- The characters of a field name: an optional leading `_`, a letter, then field characters. -/
+def isFieldChars : List Char → Bool
+  | [] => false
+  | first :: rest =>
+    (isLetter first && rest.all isFieldChar) || (first == '_' && isFieldBody rest)
+
+/-- The characters of a name: an optional leading `_`, a letter, then field characters and `.`. -/
+def isNameChars : List Char → Bool
+  | [] => false
+  | first :: rest =>
+    (isLetter first && rest.all fun c => isFieldChar c || c == '.') ||
+      (first == '_' && isNameBody rest)
+
 /--
-**A field name** of a Seneca entity: `/^[a-z][a-z_0-9]*$/`. It has no
-capital letter and no `.`.
+**A field name** of a Seneca entity: `/^_?[a-z][a-z_0-9]*$/`. It allows a
+single optional leading `_` (for reserved plugin helper/special fields such as
+`_sa_*`), has no capital letter and no `.`.
 -/
 def isFieldName (name : String) : Bool :=
   isFieldChars name.toList
 
 /--
-**A name**, as a key is after its mark: `/^[a-z][a-z_0-9.]*$/`. A derived
+**A name**, as a key is after its mark: `/^_?[a-z][a-z_0-9.]*$/`. A derived
 value is passed under a name.
 -/
 def isName (name : String) : Bool :=
   isNameChars name.toList
 
 /--
-**A key of an access pattern**: `/^[$@%]?[a-z][a-z_0-9.]*$/`. A mark or
+**A key of an access pattern**: `/^[$@%]?_?[a-z][a-z_0-9.]*$/`. A mark or
 none, then a name.
 -/
 def isAccessKey (key : Key) : Bool :=
@@ -309,19 +323,42 @@ theorem isFieldChar_ne_dot {c : Char} (h : isFieldChar c = true) : c ≠ '.' := 
   subst hdot
   exact absurd h (by decide)
 
-/-- A field name has no `.` in it. -/
-theorem not_dot_mem_of_isFieldChars {chars : List Char} (h : isFieldChars chars = true) :
-    '.' ∉ chars := by
+private theorem isFieldBody_all_isFieldChar {chars : List Char} (h : isFieldBody chars = true) :
+    ∀ c ∈ chars, isFieldChar c = true := by
   cases chars with
-  | nil => simp
+  | nil => exact absurd h (by decide)
   | cons first rest =>
-    simp only [isFieldChars, Bool.and_eq_true, List.all_eq_true] at h
-    intro hmem
+    simp only [isFieldBody, Bool.and_eq_true, List.all_eq_true] at h
+    intro c hmem
     cases List.mem_cons.mp hmem with
     | inl hfirst =>
       subst hfirst
-      exact absurd h.1 (by decide)
-    | inr hrest => exact isFieldChar_ne_dot (h.2 _ hrest) rfl
+      simp [isFieldChar, h.1]
+    | inr hrest => exact h.2 c hrest
+
+private theorem isFieldChars_all_isFieldChar {chars : List Char} (h : isFieldChars chars = true) :
+    ∀ c ∈ chars, isFieldChar c = true := by
+  cases chars with
+  | nil => exact absurd h (by decide)
+  | cons first rest =>
+    simp only [isFieldChars, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+    intro c hmem
+    rcases h with ⟨hfirst, hrest⟩ | ⟨rfl, hbody⟩
+    · cases List.mem_cons.mp hmem with
+      | inl hc =>
+        subst hc
+        simp [isFieldChar, hfirst]
+      | inr htail => exact hrest c htail
+    · cases List.mem_cons.mp hmem with
+      | inl hc =>
+        subst hc
+        decide
+      | inr htail => exact isFieldBody_all_isFieldChar hbody c htail
+
+/-- A field name has no `.` in it. -/
+theorem not_dot_mem_of_isFieldChars {chars : List Char} (h : isFieldChars chars = true) :
+    '.' ∉ chars :=
+  fun hmem => isFieldChar_ne_dot (isFieldChars_all_isFieldChar h '.' hmem) rfl
 
 /-- Two lists that are cut at their first `.` are equal part by part. -/
 theorem append_dot_inj {first rest other otherRest : List Char}
@@ -515,15 +552,26 @@ theorem parseKey_markDerived (name : String) : parseKey (markDerived name) = .de
 theorem parseKey_markSystem (name : String) : parseKey (markSystem name) = .system name := by
   simp [parseKey, toList_markSystem]
 
+private theorem isNameBody_of_isFieldBody {chars : List Char} (h : isFieldBody chars = true) :
+    isNameBody chars = true := by
+  cases chars with
+  | nil => exact absurd h (by decide)
+  | cons first rest =>
+    simp only [isFieldBody, Bool.and_eq_true, List.all_eq_true] at h
+    simp only [isNameBody, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
+    exact ⟨h.1, fun c hmem => .inl (h.2 c hmem)⟩
+
 /-- A field name is a name. -/
 theorem isNameChars_of_isFieldChars {chars : List Char} (h : isFieldChars chars = true) :
     isNameChars chars = true := by
   cases chars with
   | nil => exact absurd h (by decide)
   | cons first rest =>
-    simp only [isFieldChars, Bool.and_eq_true, List.all_eq_true] at h
-    simp only [isNameChars, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
-    exact ⟨h.1, fun c hmem => .inl (h.2 c hmem)⟩
+    simp only [isFieldChars, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+    simp only [isNameChars, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
+    rcases h with ⟨hfirst, hrest⟩ | ⟨rfl, hbody⟩
+    · exact .inl ⟨hfirst, fun c hc => .inl (hrest c hc)⟩
+    · exact .inr ⟨rfl, isNameBody_of_isFieldBody hbody⟩
 
 theorem isStoredKey_markField {field : String} (h : isFieldName field = true) :
     isStoredKey (markField field) = true := by
@@ -534,26 +582,40 @@ theorem isStoredKey_markRecordField {record field : String}
     isStoredKey (markRecordField record field) = true := by
   simp [isStoredKey, parseKey_markRecordField field hrecord, hrecord, hfield]
 
+private theorem isNameBody_append_dot {record field : List Char}
+    (hrecord : isFieldBody record = true)
+    (hfield : ∀ c ∈ field, isFieldChar c = true) :
+    isNameBody (record ++ '.' :: field) = true := by
+  cases record with
+  | nil => exact absurd hrecord (by decide)
+  | cons first rest =>
+    simp only [isFieldBody, Bool.and_eq_true, List.all_eq_true] at hrecord
+    simp only [List.cons_append, isNameBody, Bool.and_eq_true, List.all_eq_true,
+      Bool.or_eq_true, List.mem_append, List.mem_cons]
+    refine ⟨hrecord.1, fun c hmem => ?_⟩
+    rcases hmem with hrest | hdot | hfieldMem
+    · exact .inl (hrecord.2 c hrest)
+    · exact .inr (by simp [hdot])
+    · exact .inl (hfield c hfieldMem)
+
 /-- A record's name, `.` and a field's name make a name. -/
 theorem isNameChars_append_dot {record field : List Char}
     (hrecord : isFieldChars record = true) (hfield : isFieldChars field = true) :
     isNameChars (record ++ '.' :: field) = true := by
+  have hfieldAll := isFieldChars_all_isFieldChar hfield
   cases record with
   | nil => exact absurd hrecord (by decide)
   | cons first rest =>
-    cases field with
-    | nil => exact absurd hfield (by decide)
-    | cons fieldFirst fieldRest =>
-      simp only [isFieldChars, Bool.and_eq_true, List.all_eq_true] at hrecord hfield
-      simp only [List.cons_append, isNameChars, Bool.and_eq_true, List.all_eq_true,
-        Bool.or_eq_true, List.mem_append, List.mem_cons]
-      refine ⟨hrecord.1, fun c hmem => ?_⟩
-      rcases hmem with hrest | hdot | hfirst | hfieldRest
-      · exact .inl (hrecord.2 c hrest)
-      · exact .inr (by simp [hdot])
-      · subst hfirst
-        exact .inl (by simp [isFieldChar, hfield.1])
-      · exact .inl (hfield.2 c hfieldRest)
+    simp only [isFieldChars, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hrecord
+    simp only [List.cons_append, isNameChars, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
+      beq_iff_eq, List.mem_append, List.mem_cons]
+    rcases hrecord with ⟨hfirst, hrest⟩ | ⟨rfl, hbody⟩
+    · refine .inl ⟨hfirst, fun c hmem => ?_⟩
+      rcases hmem with htail | hdot | hfieldMem
+      · exact .inl (hrest c htail)
+      · exact .inr hdot
+      · exact .inl (hfieldAll c hfieldMem)
+    · exact .inr ⟨rfl, isNameBody_append_dot hbody hfieldAll⟩
 
 /-- The key of a field is a key by the grammar. -/
 theorem isAccessKey_markField {field : String} (h : isFieldName field = true) :
