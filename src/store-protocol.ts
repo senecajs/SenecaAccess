@@ -365,10 +365,12 @@ export function buildPriorListQuery(
     for (const f of compiled.projectedFields) {
       if (!merged.includes(f)) {
         merged.push(f);
-        extraProjectedFields.push(f);
+        if (f !== "id") {
+          extraProjectedFields.push(f);
+        }
       }
     }
-    if (extraProjectedFields.length > 0) {
+    if (merged.length !== callerFields.length) {
       nextQ["fields$"] = merged;
     }
   }

@@ -77,6 +77,7 @@ import {
   compileDirectPushdown,
   compileDomainPushdown,
   resolveStoreProfile,
+  stripExtraProjectedFields,
   type CompiledPushdown,
   type StorePushdownConfig,
 } from "./store-protocol.ts";
@@ -312,6 +313,17 @@ function resolveCtx(
   };
 }
 
+function resolveEntityRecords(
+  ctx: AccessRequestContext,
+  rawObj: Record<string, unknown>,
+): readonly NamedRecord[] {
+  const once = ctx.onceRecords;
+  const perEntity = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  if (once === undefined || once.length === 0) return perEntity;
+  if (perEntity.length === 0) return once;
+  return [...once, ...perEntity];
+}
+
 function checkOneEntityDirect(
   policy: Policy,
   msgQuery: Query,
@@ -325,7 +337,7 @@ function checkOneEntityDirect(
       ? (entity as Record<string, unknown>)
       : {};
   const fields = extractEntityFields(entity);
-  const records = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  const records = resolveEntityRecords(ctx, rawObj);
   const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
   const actorFields = ctx.actorFields ?? [];
   const system = ctx.system ?? [];
@@ -421,7 +433,7 @@ function buildDomainEntityQuery(
       ? (entity as Record<string, unknown>)
       : {};
   const fields = extractEntityFields(entity);
-  const records = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  const records = resolveEntityRecords(ctx, rawObj);
   const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
   const nameErr = checkNames(ctx.actorFields ?? [], fields, records, derived);
   if (nameErr !== undefined) {
@@ -1036,12 +1048,25 @@ export function SenecaAccess(
         msg["q"] !== null && typeof msg["q"] === "object"
           ? (msg["q"] as Record<string, unknown>)
           : undefined;
+      // Do not move access predicates across store-side pagination (`skip$`/`limit$`)
+      // before Stage 6 verified paging; otherwise offsets/limits could drop plain-allowed rows.
+      const hasPagination =
+        origQ !== undefined &&
+        (origQ["skip$"] !== undefined || origQ["limit$"] !== undefined);
 
-      const buildPriorMsg = (compiled: CompiledPushdown | undefined): Record<string, unknown> => {
-        if (compiled === undefined) return msg;
-        if (useBoundsPushdown) {
-          const { q } = buildPriorListQuery(origQ, compiled, opts.applyConditionToQuery);
-          return { ...msg, q };
+      const buildPriorMsg = (
+        compiled: CompiledPushdown | undefined,
+      ): { readonly priorMsg: Record<string, unknown>; readonly extraProjectedFields: readonly string[] } => {
+        if (compiled === undefined) {
+          return { priorMsg: msg, extraProjectedFields: [] };
+        }
+        if (useBoundsPushdown && !hasPagination) {
+          const { q, extraProjectedFields } = buildPriorListQuery(
+            origQ,
+            compiled,
+            opts.applyConditionToQuery,
+          );
+          return { priorMsg: { ...msg, q }, extraProjectedFields };
         }
         if (useFieldProjection && compiled.projectedFields !== undefined && origQ !== undefined) {
           const callerFields = origQ["fields$"];
@@ -1049,13 +1074,25 @@ export function SenecaAccess(
             Array.isArray(callerFields) &&
             callerFields.every((f): f is string => typeof f === "string")
           ) {
-            const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
+            const merged = [...callerFields];
+            const extraProjectedFields: string[] = [];
+            for (const f of compiled.projectedFields) {
+              if (!merged.includes(f)) {
+                merged.push(f);
+                if (f !== "id") {
+                  extraProjectedFields.push(f);
+                }
+              }
+            }
             if (merged.length !== callerFields.length) {
-              return { ...msg, q: { ...origQ, fields$: merged } };
+              return {
+                priorMsg: { ...msg, q: { ...origQ, fields$: merged } },
+                extraProjectedFields,
+              };
             }
           }
         }
-        return msg;
+        return { priorMsg: msg, extraProjectedFields: [] };
       };
 
       if (domain !== undefined) {
@@ -1118,7 +1155,7 @@ export function SenecaAccess(
           }
         }
 
-        const priorMsg = buildPriorMsg(compiled);
+        const { priorMsg, extraProjectedFields } = buildPriorMsg(compiled);
 
         this.prior(priorMsg, (err, list) => {
           if (err) return reply(err);
@@ -1173,7 +1210,7 @@ export function SenecaAccess(
               );
             }
             if (allowed) {
-              out.push(entity);
+              out.push(stripExtraProjectedFields(entity, extraProjectedFields));
             }
           }
           return reply(null, out);
@@ -1207,7 +1244,7 @@ export function SenecaAccess(
           }
         }
       }
-      const priorMsg = buildPriorMsg(compiled);
+      const { priorMsg, extraProjectedFields } = buildPriorMsg(compiled);
 
       this.prior(priorMsg, (err, list) => {
         if (err) return reply(err);
@@ -1226,7 +1263,7 @@ export function SenecaAccess(
             return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
           }
           if (res.value) {
-            out.push(entity);
+            out.push(stripExtraProjectedFields(entity, extraProjectedFields));
           }
         }
         return reply(null, out);

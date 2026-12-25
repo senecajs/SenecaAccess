@@ -190,6 +190,14 @@ function createInspectablePriorHarness(seedRows: readonly Record<string, unknown
       return true;
     });
 
+    // Honor `skip$` and `limit$` pagination like real Seneca store plugins!
+    if (typeof q["skip$"] === "number" && q["skip$"] > 0) {
+      matched = matched.slice(q["skip$"]);
+    }
+    if (typeof q["limit$"] === "number" && q["limit$"] >= 0) {
+      matched = matched.slice(0, q["limit$"]);
+    }
+
     // Honor `fields$` projection like SQL/NoSQL stores!
     if (Array.isArray(q["fields$"])) {
       const keep = new Set<string>(["id", ...(q["fields$"] as string[])]);
@@ -478,6 +486,86 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
   assert.ok(sentFields.includes("project"));
   assert.ok(sentFields.includes("archived"));
   assert.ok(!sentFields.includes("status")); // unreferenced column NOT projected!
+  // Permission-only columns added for authorization MUST be stripped before returning!
+  for (const row of projList) {
+    assert.deepEqual(Object.keys(row).sort(), ["id", "title"]);
+  }
+
+  // Projection-only mode (`boundsPushdown: false, fieldProjection: true`) must ALSO strip extra columns!
+  const projOnlyRunner = makeRunner({
+    fastPath: true,
+    switches: { preparedRouter: true, boundsPushdown: false, conditionNormalize: false, fieldProjection: true },
+  });
+  projOnlyRunner.setCtx({
+    origin: "identified",
+    identification: { user: alice },
+    context: [["project", "p1"]],
+  });
+  const projOnlyList = (await projOnlyRunner.seneca.actAsync({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: { fields$: ["title"] },
+  })) as Array<Record<string, unknown>>;
+  assert.deepEqual(
+    projOnlyList.map((r) => String(r["id"])).sort(),
+    ["t1", "t2"],
+  );
+  for (const row of projOnlyList) {
+    assert.deepEqual(Object.keys(row).sort(), ["id", "title"]);
+  }
+});
+
+test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclusion in authorization facts", async () => {
+  // 1. Pagination (`skip$` & `limit$`): pushing predicates across skip$/limit$ would drop allowed rows!
+  const orderedRows: Record<string, unknown>[] = [
+    { id: "denied", org: "b", title: "Denied first row" },
+    { id: "allowed", org: "a", title: "Allowed second row" },
+  ];
+  const pol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]);
+
+  for (const q of [{ skip$: 1 }, { limit$: 1 }] as const) {
+    const plainS = createInspectablePriorHarness(orderedRows);
+    SenecaAccess.call(plainS, { fastPath: false, policy: pol });
+    const fastS = createInspectablePriorHarness(orderedRows);
+    SenecaAccess.call(fastS, { fastPath: true, policy: pol });
+
+    const plainRes = await plainS.actAsync({ sys: "entity", cmd: "list", name: "task", q });
+    const fastRes = await fastS.actAsync({ sys: "entity", cmd: "list", name: "task", q });
+    assert.deepEqual(fastRes, plainRes, `Pagination mismatch for q=${JSON.stringify(q)}`);
+  }
+
+  // 2. `onceRecords` merged into per-entity authorization facts for both `list` and `load`!
+  const teamPol = grant([
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"], ["@team.active", true]],
+  ]);
+  for (const fastPath of [false, true]) {
+    const s = createInspectablePriorHarness(orderedRows);
+    SenecaAccess.call(s, {
+      fastPath,
+      policy: teamPol,
+      resolveContext: () => ({
+        origin: "identified",
+        policy: teamPol,
+        onceRecords: [["team", [["active", true]]]],
+      }),
+    });
+    const listRes = (await s.actAsync({ sys: "entity", cmd: "list", name: "task", q: {} })) as Array<
+      Record<string, unknown>
+    >;
+    assert.deepEqual(
+      listRes.map((r) => r["id"]),
+      ["allowed"],
+      `onceRecords list failed under fastPath=${String(fastPath)}`,
+    );
+    const loadRes = (await s.actAsync({
+      sys: "entity",
+      cmd: "load",
+      name: "task",
+      q: { id: "allowed" },
+    })) as Record<string, unknown> | null;
+    assert.equal(loadRes?.["id"], "allowed");
+  }
 });
 
 test("Stage 4E fuzz (500 cases): normalizeCondition, sqlOfCondition, weakenCondition (all 8 abilities), and conditionWithQuery match plain holdsCondition identically", () => {
