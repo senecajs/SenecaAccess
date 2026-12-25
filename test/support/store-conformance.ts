@@ -472,10 +472,18 @@ export async function runStoreConformanceSuite(
           ? rows.map((r) => String(r.id)).sort()
           : rows.map((r) => String(r.id));
 
+      const projectedRows = aliceProjected.map((r) => ({ id: String(r.id), title: r.title }));
+      if (config.supportsSort === false) {
+        projectedRows.sort((a, b) => a.id.localeCompare(b.id));
+      }
+
       results[mode.label] = {
         aliceAll: sortIds(aliceAll),
-        alicePage: alicePage.map((r) => String(r.id)),
-        aliceProjected: aliceProjected.map((r) => ({ id: String(r.id), title: r.title })),
+        alicePage:
+          config.supportsSort === false
+            ? alicePage.length
+            : alicePage.map((r) => String(r.id)),
+        aliceProjected: projectedRows,
         loadAllowed: loadAllowed?.id ?? null,
         loadSecret,
         loadForeign,
