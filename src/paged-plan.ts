@@ -423,28 +423,52 @@ function isKeptFreshForPipeline(params: {
   }
   if (activeDir !== dir) {
     if (!covers(dir, who.user, activeDir.memberships)) return false;
-    // Check `sameScope` on all relevant actors (user reach, context places, and entity places + carried actors).
-    const actorsToCheck: Actor[] = [
+    // Check `sameScope` transitively on all relevant actors (user reach, context places,
+    // credential scopes, entity places, carried actors, and their transitive scope ancestors).
+    const queue: Actor[] = [
       ...reachActors(dir, who.user),
+      ...reachActors(activeDir, who.user),
       ...placesOf(kinds, completed(dir, context)),
+      ...placesOf(kinds, completed(activeDir, context)),
       who.user,
     ];
-    if (who.staff !== undefined) actorsToCheck.push(who.staff);
-    for (const [k, id] of context) {
-      actorsToCheck.push({ kind: k, id });
-    }
-    for (const e of entities) {
-      actorsToCheck.push(...entityPlaces(dir, kinds, entityKind, e));
-      for (const kindName of entityKind.carries) {
-        const kd = kinds.find((k) => k.name === kindName);
-        if (kd?.sort.kind === "carried") {
-          const val = e.get(markField(kd.sort.field));
-          if (val !== undefined) actorsToCheck.push({ kind: kindName, id: val });
+    if (who.staff !== undefined) queue.push(who.staff);
+    if (who.credential !== undefined) {
+      for (const [sc] of who.credential) {
+        for (const [k, id] of sc) {
+          queue.push({ kind: k, id });
         }
       }
     }
-    for (const a of actorsToCheck) {
-      if (!optScopeEq(activeDir.scope(a), dir.scope(a))) return false;
+    for (const [k, id] of context) {
+      queue.push({ kind: k, id });
+    }
+    const carries = entityKind.carries ?? [];
+    for (const e of entities) {
+      queue.push(...entityPlaces(dir, kinds, entityKind, e));
+      queue.push(...entityPlaces(activeDir, kinds, entityKind, e));
+      for (const kindName of carries) {
+        const kd = kinds.find((k) => k.name === kindName);
+        if (kd?.sort.kind === "carried") {
+          const val = e.get(markField(kd.sort.field));
+          if (val !== undefined) queue.push({ kind: kindName, id: val });
+        }
+      }
+    }
+    const seen = new Set<string>();
+    while (queue.length > 0) {
+      const a = queue.pop()!;
+      const k = `${a.kind}\0${typeof a.id}\0${String(a.id)}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const ds = dir.scope(a);
+      const as = activeDir.scope(a);
+      if (!optScopeEq(as, ds)) return false;
+      if (ds !== undefined) {
+        for (const [sk, sid] of ds) {
+          queue.push({ kind: sk, id: sid });
+        }
+      }
     }
   }
   if (activeOwned !== owned) {
