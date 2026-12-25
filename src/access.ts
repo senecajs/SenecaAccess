@@ -77,6 +77,7 @@ import {
 import {
   entityScopeTokens,
   keysCarries,
+  specialFieldsDependOnId,
   stampSpecialFieldsQuery,
   validateDirectSpecialFieldsConfig,
   validateSpecialFieldsConfig,
@@ -1488,6 +1489,17 @@ export function SenecaAccess(
               save,
               origin,
             );
+            if (
+              !baseStored.has(markField("id")) &&
+              specialFieldsDependOnId(sf, domain.kinds, entityKind)
+            ) {
+              return reply(
+                new AccessDeniedError(
+                  "id_required_for_special_fields",
+                  "Entity save requires an explicit id when configured special fields depend on id",
+                ),
+              );
+            }
             const entWithOwners = applyFilledOwnershipFields(domain.kinds, ent, baseStored);
             const rawSentObj =
               entWithOwners !== null && typeof entWithOwners === "object"
@@ -1661,6 +1673,14 @@ export function SenecaAccess(
           );
         }
         const baseQuery = queryOf(checkedFacts(fields, records, derived));
+        if (!baseQuery.has(markField("id")) && specialFieldsDependOnId(directSf)) {
+          return reply(
+            new AccessDeniedError(
+              "id_required_for_special_fields",
+              "Entity save requires an explicit id when configured special fields depend on id",
+            ),
+          );
+        }
         const stampedQuery = stampSpecialFieldsQuery(baseQuery, directSf, records);
         if (directSf.keys !== undefined && !keysCarries(directSf.keys, stampedQuery)) {
           return reply(

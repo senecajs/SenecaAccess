@@ -1085,3 +1085,117 @@ test("Stage 5D regression: lazy bounded helperEnrichedParts avoids Cartesian blo
   // Exceeds MAX_HELPER_ENRICHED_PARTS -> retains unexpanded combined condition and returns undefined!
   assert.equal(compiled.helperEnrichedParts, undefined);
 });
+
+test("Stage 5D regression: auto-ID creates fail closed when helpers, flags, or carried actor tokenField depend on id", async () => {
+  // 1. Direct mode: helper reading "id" refuses create without id, succeeds with explicit id.
+  const directBacking = new Map<string, Record<string, unknown>>();
+  const directSi = createMockSeneca(directBacking);
+  SenecaAccess.call(directSi, {
+    fastPath: true,
+    switches: { specialFields: true },
+    policy: grant([[]]),
+    specialFieldsFor: () => ({
+      helpers: [
+        {
+          name: "_sa_id_tok",
+          fields: ["id"],
+          injective: true,
+          total: true,
+          token: (vs) => `ID:${String(vs[0])}`,
+        },
+      ],
+    }),
+  });
+  await assert.rejects(
+    () =>
+      directSi.call({
+        sys: "entity",
+        cmd: "save",
+        name: "task",
+        ent: { status: "open" },
+      }),
+    /explicit id/,
+  );
+  assert.equal(directBacking.size, 0);
+
+  await directSi.call({
+    sys: "entity",
+    cmd: "save",
+    name: "task",
+    ent: { id: "explicit_1", status: "open" },
+  });
+  assert.equal(directBacking.get("explicit_1")?.["_sa_id_tok"], "ID:explicit_1");
+
+  // 2. Domain mode: carried actor record (recordOf: "project") with tokenField refuses auto-ID create!
+  const kinds: Kinds = [
+    { name: "user", sort: PLAIN },
+    { name: "role", sort: PLAIN },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id") },
+  ];
+  const projectRecordKind: EntityKind = { carries: ["org"], recordOf: "project", closed: false };
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const acmeEditor = actor("role", "acme_editor");
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [acmeEditor, [["org_id", "acme"]]],
+    ]),
+    [[alice, acmeEditor]],
+  );
+  const domBacking = new Map<string, Record<string, unknown>>();
+  const domSi = createMockSeneca(domBacking);
+  SenecaAccess.call(domSi, {
+    fastPath: true,
+    switches: { specialFields: true },
+    domain: {
+      directory: dir,
+      kinds,
+      entityKindFor: () => projectRecordKind,
+      ownedFor: () => (t) => (actorEq(t, acmeEditor) ? grant([[]]) : NOTHING),
+      specialFieldsFor: () => ({
+        tokenField: "_sa_scope_tokens",
+        flags: [
+          {
+            name: "_sa_not_sys",
+            flagValue: "yes",
+            predicate: condNot(condEquals("id", "system")),
+          },
+        ],
+      }),
+    },
+    resolveContext: () => ({
+      origin: "identified",
+      identification: { user: alice },
+      context: [["org", "acme"]],
+    }),
+  });
+
+  await assert.rejects(
+    () =>
+      domSi.call({
+        sys: "entity",
+        cmd: "save",
+        name: "project",
+        ent: { org_id: "acme" },
+      }),
+    /explicit id/,
+  );
+  assert.equal(domBacking.size, 0);
+
+  await domSi.call({
+    sys: "entity",
+    cmd: "save",
+    name: "project",
+    ent: { id: "p_new", org_id: "acme" },
+  });
+  assert.equal(domBacking.get("p_new")?.["_sa_not_sys"], "yes");
+  assert.deepEqual(domBacking.get("p_new")?.["_sa_scope_tokens"], [
+    "*",
+    "org:t:acme",
+    "project:t:p_new",
+  ]);
+});

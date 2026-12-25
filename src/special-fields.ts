@@ -1365,3 +1365,38 @@ export function stampSpecialFieldsQuery(
   }
   return acc;
 }
+
+/**
+ * Return `true` when any configured special field's stamped value depends on `@id`:
+ * - a `Helper` listing `"id"` in `fields`,
+ * - a `FlagHelper` whose `predicate` reads `"id"`, or
+ * - `tokenField` on a carried actor record (`entityKind.recordOf` has `carried` sort,
+ *   whose `carriedId` reads `@id`).
+ *
+ * Used by `accessSave` to refuse creates that omit `id` (where a backing store would
+ * generate `id` *after* stamping and violate `Helper.Exact` / `FlagHelper.Carries` /
+ * `entityScopeTokens`).
+ */
+export function specialFieldsDependOnId(
+  config: EntitySpecialFieldsConfig,
+  kinds?: Kinds,
+  entityKind?: EntityKind,
+): boolean {
+  if ((config.helpers ?? []).some((h) => h.fields.includes("id"))) {
+    return true;
+  }
+  if ((config.flags ?? []).some((f) => conditionFields(f.predicate).includes("id"))) {
+    return true;
+  }
+  if (
+    config.tokenField !== undefined &&
+    kinds !== undefined &&
+    entityKind?.recordOf !== undefined
+  ) {
+    const recKind = findKind(kinds, entityKind.recordOf);
+    if (recKind?.sort.kind === "carried") {
+      return true;
+    }
+  }
+  return false;
+}
