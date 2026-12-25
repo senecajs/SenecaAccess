@@ -19,6 +19,7 @@ export * from "./known.ts";
 export * from "./declared.ts";
 export * from "./normalize.ts";
 export * from "./pushdown.ts";
+export * from "./special-fields.ts";
 export * from "./store-protocol.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";
