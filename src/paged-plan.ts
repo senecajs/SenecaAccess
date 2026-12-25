@@ -33,7 +33,7 @@ import { completed, isPlacedChosen, type EntityKind } from "./context.ts";
 import { holdsDeclaration, type Declaration } from "./declared.ts";
 import { prepareEntityRequest } from "./fast-check.ts";
 import { FORBIDDEN_ACTOR_ID } from "./gen/index.ts";
-import { policiesEqual } from "./kept.ts";
+import { UncapturedSnapshotActorError, policiesEqual } from "./kept.ts";
 import { isFieldName, markField } from "./key.ts";
 import {
   keyedReadGives,
@@ -422,53 +422,60 @@ function isKeptFreshForPipeline(params: {
     return true;
   }
   if (activeDir !== dir) {
-    if (!covers(dir, who.user, activeDir.memberships)) return false;
-    // Check `sameScope` transitively on all relevant actors (user reach, context places,
-    // credential scopes, entity places, carried actors, and their transitive scope ancestors).
-    const queue: Actor[] = [
-      ...reachActors(dir, who.user),
-      ...reachActors(activeDir, who.user),
-      ...placesOf(kinds, completed(dir, context)),
-      ...placesOf(kinds, completed(activeDir, context)),
-      who.user,
-    ];
-    if (who.staff !== undefined) queue.push(who.staff);
-    if (who.credential !== undefined) {
-      for (const [sc] of who.credential) {
-        for (const [k, id] of sc) {
-          queue.push({ kind: k, id });
+    try {
+      if (!covers(dir, who.user, activeDir.memberships)) return false;
+      // Check `sameScope` transitively on all relevant actors (user reach, context places,
+      // credential scopes, entity places, carried actors, and their transitive scope ancestors).
+      const queue: Actor[] = [
+        ...reachActors(dir, who.user),
+        ...reachActors(activeDir, who.user),
+        ...placesOf(kinds, completed(dir, context)),
+        ...placesOf(kinds, completed(activeDir, context)),
+        who.user,
+      ];
+      if (who.staff !== undefined) queue.push(who.staff);
+      if (who.credential !== undefined) {
+        for (const [sc] of who.credential) {
+          for (const [k, id] of sc) {
+            queue.push({ kind: k, id });
+          }
         }
       }
-    }
-    for (const [k, id] of context) {
-      queue.push({ kind: k, id });
-    }
-    const carries = entityKind.carries ?? [];
-    for (const e of entities) {
-      queue.push(...entityPlaces(dir, kinds, entityKind, e));
-      queue.push(...entityPlaces(activeDir, kinds, entityKind, e));
-      for (const kindName of carries) {
-        const kd = kinds.find((k) => k.name === kindName);
-        if (kd?.sort.kind === "carried") {
-          const val = e.get(markField(kd.sort.field));
-          if (val !== undefined) queue.push({ kind: kindName, id: val });
+      for (const [k, id] of context) {
+        queue.push({ kind: k, id });
+      }
+      const carries = entityKind.carries ?? [];
+      for (const e of entities) {
+        queue.push(...entityPlaces(dir, kinds, entityKind, e));
+        queue.push(...entityPlaces(activeDir, kinds, entityKind, e));
+        for (const kindName of carries) {
+          const kd = kinds.find((k) => k.name === kindName);
+          if (kd?.sort.kind === "carried") {
+            const val = e.get(markField(kd.sort.field));
+            if (val !== undefined) queue.push({ kind: kindName, id: val });
+          }
         }
       }
-    }
-    const seen = new Set<string>();
-    while (queue.length > 0) {
-      const a = queue.pop()!;
-      const k = `${a.kind}\0${typeof a.id}\0${String(a.id)}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const ds = dir.scope(a);
-      const as = activeDir.scope(a);
-      if (!optScopeEq(as, ds)) return false;
-      if (ds !== undefined) {
-        for (const [sk, sid] of ds) {
-          queue.push({ kind: sk, id: sid });
+      const seen = new Set<string>();
+      while (queue.length > 0) {
+        const a = queue.pop()!;
+        const k = `${a.kind}\0${typeof a.id}\0${String(a.id)}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const ds = dir.scope(a);
+        const as = activeDir.scope(a);
+        if (!optScopeEq(as, ds)) return false;
+        if (ds !== undefined) {
+          for (const [sk, sid] of ds) {
+            queue.push({ kind: sk, id: sid });
+          }
         }
       }
+    } catch (err) {
+      if (err instanceof UncapturedSnapshotActorError) {
+        return false;
+      }
+      throw err;
     }
   }
   if (activeOwned !== owned) {
@@ -507,8 +514,16 @@ function canRunFastBoundedPipeline(params: {
   }
   const activeDir = keptDir ?? dir;
   if (!isKeptFreshForPipeline(params)) return false;
-  if (activeDir !== dir && !noStarId(activeDir, who.user)) return false;
-  const comp = completed(activeDir, context);
+  let comp: Scope;
+  try {
+    if (activeDir !== dir && !noStarId(activeDir, who.user)) return false;
+    comp = completed(activeDir, context);
+  } catch (err) {
+    if (err instanceof UncapturedSnapshotActorError) {
+      return false;
+    }
+    throw err;
+  }
   if (!isPlacedChosen(kinds, comp, known.actor)) return false;
   if (!statesNoField(kinds, entityKind, known.actor)) return false;
   return entities.every((e) => isKnownOf(known, e));

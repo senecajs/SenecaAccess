@@ -1436,3 +1436,181 @@ test("Stage 7D regression: lookupActorMap preserves live in-place table updates 
     "lookupActorMap must observe in-place removal on plain path",
   );
 });
+
+test("Stage 7D regression: saves of entity kinds declaring names evaluate the complete live domain so moved policyFields cannot mix with cached memberships", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const other = actor("org", "other");
+  const editors = actor("group", "editors");
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [other, []],
+    [editors, [["org_id", "acme"]]],
+  ]);
+  const roleBindKind: EntityKind = { carries: ["org"], names: ["policy_id"], closed: false };
+
+  for (const asyncMode of [false, true]) {
+    let liveMemberships: Membership[] = [[alice, editors]];
+    // Mutable `policyFields` lookup: initially policy `p1` belongs to `org: "other"` (NOT `"acme"`)!
+    const livePolicyScopes = new Map<string, readonly (readonly [string, string])[]>([
+      ["p1", [["org", "other"]]],
+    ]);
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca([]);
+
+    const buildLive = (): AccessDomainConfig => ({
+      directory: directoryOfRecords(kinds, records, [...liveMemberships]),
+      kinds,
+      entityKindFor: (msg) => (msg["name"] === "binding" ? roleBindKind : undefined),
+      ownedFor: () => (a) =>
+        actorEq(a, editors)
+          ? grant([[["sys", "entity"], ["cmd", "save"], ["name", "binding"]]])
+          : NOTHING,
+      limits: NO_LIMITS,
+      policyFields: (id) => livePolicyScopes.get(String(id)),
+    });
+
+    SenecaAccess.call(si, {
+      fastPath: true,
+      storeProfile: "memStore",
+      ...(asyncMode
+        ? { loadDomainForUser: async () => buildLive() }
+        : { domain: () => buildLive() }),
+      keptCache: cache,
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [["org", "acme"]],
+        stamps: { reach: 1, records: 1, bounds: 1 },
+      }),
+    });
+
+    // 1. Warm snapshot (via list) while Alice is in `editors` and `p1` belongs to `other`.
+    await si.call({ sys: "entity", cmd: "list", name: "binding", q: {} });
+    assert.equal(cache.size, 1);
+
+    // Save fails initially because `p1` is in `org: other`, not `org: acme` (`NamedFromAbove`).
+    await assert.rejects(
+      si.call({
+        sys: "entity",
+        cmd: "save",
+        name: "binding",
+        ent: { id: "b1", org_id: "acme", policy_id: "p1" },
+      }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+
+    // 2. Remove Alice's membership AND move `p1` into `org: acme`!
+    liveMemberships = [];
+    livePolicyScopes.set("p1", [["org", "acme"]]);
+
+    // 3. Save carrying earlier stamps MUST STILL BE DENIED (evaluates complete live domain)!
+    await assert.rejects(
+      si.call({
+        sys: "entity",
+        cmd: "save",
+        name: "binding",
+        ent: { id: "b1", org_id: "acme", policy_id: "p1" },
+      }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      `asyncMode=${String(asyncMode)}: naming-policy save must not mix cached membership with moved policyFields`,
+    );
+  }
+});
+
+test("Stage 7D regression: fastVisibleBounded falls back cleanly to plain check when keptDir throws UncapturedSnapshotActorError", () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const readers = actor("group", "readers");
+  const docKind: EntityKind = { carries: ["org", "project"], closed: false };
+
+  // Opaque directory closure (not closed-world `lookupActorMap`).
+  const scopes = new Map<string, readonly (readonly [string, string])[]>([
+    ["user:alice", []],
+    ["org:acme", []],
+    ["project:p1", [["org", "acme"]]],
+    ["group:readers", [["org", "acme"]]],
+  ]);
+  const liveDir: Directory = {
+    scope: (a) => scopes.get(`${a.kind}:${String(a.id)}`),
+    memberships: [[alice, readers]],
+  };
+  const owned = (a: Actor): Policy =>
+    actorEq(a, readers)
+      ? grant([[["sys", "entity"], ["cmd", "load"], ["name", "doc"]]])
+      : NOTHING;
+
+  // Build a KeptAccessCache snapshot that did NOT capture `project:p1`!
+  const cache = new KeptAccessCache<null>();
+  const refreshed = cache.refreshSync({
+    user: alice,
+    readStampsFirst: () => ({ reach: 1, records: 1, bounds: 1 }),
+    readLiveDataAfter: () => ({ directory: liveDir, owned, domain: null }),
+    nowMs: 1_000,
+  });
+  assert.ok(refreshed !== undefined);
+  assert.equal(refreshed.snapshot.isClosedWorld, false);
+  assert.equal(refreshed.snapshot.coversActors([actor("project", "p1")]), false);
+
+  const loadMsg = queryOf([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "doc"],
+  ]);
+  const entities = [
+    queryOf([
+      [markField("id"), "d1"],
+      [markField("org_id"), "acme"],
+      [markField("project_id"), "p1"],
+    ]),
+  ];
+
+  const plainRes = visibleBounded(
+    liveDir,
+    kinds,
+    owned,
+    NO_LIMITS,
+    { user: alice },
+    [["org", "acme"]],
+    docKind,
+    loadMsg,
+    queryOf([]),
+    entities,
+  );
+  const fastRes = fastVisibleBounded({
+    useFastPath: true,
+    dir: liveDir,
+    keptDir: refreshed.snapshot.directory,
+    keptOwned: refreshed.snapshot.owned,
+    kinds,
+    owned,
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "acme"]],
+    entityKind: docKind,
+    loadMsg,
+    acting: queryOf([]),
+    known: { message: loadMsg, actor: queryOf([]), records: () => undefined },
+    appQuery: ALWAYS,
+    entities,
+  });
+
+  assert.equal(plainRes.length, 1);
+  assert.deepEqual(
+    fastRes,
+    plainRes,
+    "fastVisibleBounded must catch UncapturedSnapshotActorError and fall back to plain check",
+  );
+});

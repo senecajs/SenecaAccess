@@ -2381,6 +2381,17 @@ export function SenecaAccess(
           if (entityKind === undefined) {
             return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
           }
+          // `domain.policyFields` is not snapshotted in `KeptAccessCache`; evaluate the
+          // complete live domain atomically for saves of kinds that declare `names` so
+          // cached memberships can never mix with moved naming-policy scopes.
+          if (
+            allowFallback &&
+            useKeptReachStamps &&
+            (entityKind.names?.length ?? 0) > 0 &&
+            domain.policyFields !== undefined
+          ) {
+            return fallbackLive(hasPrefetched, prefetchedStored);
+          }
 
           let actingRes: ReturnType<typeof buildDomainActingQuery>;
           try {
