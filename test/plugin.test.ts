@@ -501,4 +501,46 @@ test("Stage 3D security & reliability: spoofed sys:access cannot bypass inward, 
     () => syncFailSeneca.actAsync({ sys: "access", cmd: "warm" }),
     (err: unknown) => err instanceof Error && err.message === "sync cache failure",
   );
+
+  // 3. Substring namespaces like `sys:entity-report` and unguarded `sys:entity,cmd:custom`
+  //    MUST NOT be exempted by `actdef.pattern` under `guardMessage: () => true`!
+  const hooked: Array<
+    (spec: {
+      ctx: Record<string, unknown>;
+      data: { msg: Record<string, unknown>; reply?: (e: Error | null, r?: unknown) => void };
+    }) => unknown
+  > = [];
+  const patternSeneca: SenecaLike = {
+    add: () => patternSeneca,
+    prior: () => {},
+    inward: (fn) => {
+      hooked.push(fn as (typeof hooked)[number]);
+      return patternSeneca;
+    },
+  };
+  SenecaAccess.call(patternSeneca, {
+    policy: grant([]),
+    guardMessage: () => true,
+  });
+  assert.equal(hooked.length, 1);
+
+  const r1 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:denied,sys:entity-report" } },
+    data: { msg: { sys: "entity-report", cmd: "denied" } },
+  }) as { op?: string; out?: { error?: Error } } | undefined;
+  assert.equal(r1?.op, "stop");
+  assert.ok(r1?.out?.error instanceof AccessDeniedError);
+
+  const r2 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:custom,sys:entity" } },
+    data: { msg: { sys: "entity", cmd: "custom" } },
+  }) as { op?: string; out?: { error?: Error } } | undefined;
+  assert.equal(r2?.op, "stop");
+  assert.ok(r2?.out?.error instanceof AccessDeniedError);
+
+  const r3 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:load,sys:entity" } },
+    data: { msg: { sys: "entity", cmd: "load" } },
+  });
+  assert.equal(r3, undefined);
 });

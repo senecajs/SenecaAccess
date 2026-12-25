@@ -618,14 +618,23 @@ export function SenecaAccess(
     this.inward((spec) => {
       const msg = spec.data.msg;
       const actdef = spec.ctx["actdef"] as { pattern?: unknown } | undefined;
-      const isEntityAction =
-        typeof actdef?.pattern === "string"
-          ? actdef.pattern.includes("sys:entity")
-          : msg["sys"] === "entity" &&
-            (msg["cmd"] === "load" ||
-              msg["cmd"] === "list" ||
-              msg["cmd"] === "save" ||
-              msg["cmd"] === "remove");
+      let isEntityAction: boolean;
+      if (typeof actdef?.pattern === "string") {
+        const tokens = actdef.pattern.split(",").map((part) => part.trim());
+        isEntityAction =
+          tokens.includes("sys:entity") &&
+          (tokens.includes("cmd:load") ||
+            tokens.includes("cmd:list") ||
+            tokens.includes("cmd:save") ||
+            tokens.includes("cmd:remove"));
+      } else {
+        isEntityAction =
+          msg["sys"] === "entity" &&
+          (msg["cmd"] === "load" ||
+            msg["cmd"] === "list" ||
+            msg["cmd"] === "save" ||
+            msg["cmd"] === "remove");
+      }
       const divertNonce = msg[INTERNAL_DIVERT_KEY];
       const isAuthenticatedInternalDivert =
         msg["sys"] === "access" &&

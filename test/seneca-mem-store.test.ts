@@ -282,7 +282,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
       .use(SenecaAccess, {
         fastPath: useFastPath,
         switches: { preparedRouter: useFastPath },
-        guardMessage: (msg) => msg["role"] === "report",
+        guardMessage: (msg) => msg["role"] === "report" || msg["sys"] === "entity-report",
         isContextWarm: () => seeding || warm,
         warmContext: async () => {
           warmCalls++;
@@ -313,6 +313,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
       reply(null, { total: 2 });
     });
     si.add("role:report,cmd:denied", (_msg: unknown, reply: (err: Error | null, res?: unknown) => void) => {
+      reply(null, { nope: true });
+    });
+    si.add("sys:entity-report,cmd:denied", (_msg: unknown, reply: (err: Error | null, res?: unknown) => void) => {
       reply(null, { nope: true });
     });
 
@@ -356,6 +359,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
     );
     await assert.rejects(() =>
       postAsync({ role: "report", cmd: "denied", org: "acme", sys: "entity" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ sys: "entity-report", cmd: "denied", org: "acme" }),
     );
 
     // 4. Entity list filters identically (only a1: in acme and not secret).
