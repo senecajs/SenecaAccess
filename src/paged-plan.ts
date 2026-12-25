@@ -19,7 +19,7 @@ import {
   holdsCondition,
   storeRead,
   type Condition,
-  type Store,
+  type ConditionStore as Store,
 } from "./condition.ts";
 import type { EntityKind } from "./context.ts";
 import type { Declaration } from "./declared.ts";

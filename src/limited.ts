@@ -10,7 +10,7 @@
 //     Listing.take_page_eq_page, Listing.flatten_pages_of_end, Store.filter_read_page
 //   - Listing.removed_append_kept_perm, Listing.removed_without_refused, Store.filter_read_eq_removed
 
-import { storeRead, type Condition, type Store } from "./condition.ts";
+import { storeRead, type Condition, type ConditionStore as Store } from "./condition.ts";
 import type { Query } from "./value.ts";
 
 function clampNat(n: number): number {

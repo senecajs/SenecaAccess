@@ -19,7 +19,7 @@ import {
   storeReadFirst,
   storeReadLimited,
   storeReadPage,
-  type Store,
+  type ConditionStore as Store,
 } from "../src/index.ts";
 
 test("Stage 6B: exact vs loose store COUNT/LIMIT/FIRST, sound over-count, and under-fill counterexamples (LimitedExamples.lean)", () => {

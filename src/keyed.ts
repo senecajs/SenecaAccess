@@ -19,7 +19,7 @@ import {
   weakenCondition,
   type Condition,
   type ConditionAbilities,
-  type Store,
+  type ConditionStore as Store,
 } from "./condition.ts";
 import { markField } from "./key.ts";
 import { conditionWithQuery } from "./pushdown.ts";
