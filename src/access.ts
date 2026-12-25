@@ -23,9 +23,14 @@ import {
 } from "./context.ts";
 import { allowsOperation, checkEntity, checkMessage, type EntityOperation } from "./entity.ts";
 import {
+  checkMessageBoundedPrepared,
+  prepareEntityRequest,
+} from "./fast-check.ts";
+import {
   DEFAULT_PLUGIN_OPTIONS,
   DEFAULT_SWITCHES,
   LOAD_REFUSAL_CONTRACT,
+  OPTIMISATION_MANIFEST,
   ORIGINS,
   PLUGIN_CONTRACT,
   RESERVED_PREFIX_RE,
@@ -43,6 +48,12 @@ import {
 } from "./key.ts";
 import { grant, type Policy } from "./policy.ts";
 import {
+  checkPreparedEntity,
+  checkPreparedMessage,
+  preparePolicy,
+  type PreparedPolicy,
+} from "./prepared.ts";
+import {
   NOTHING,
   type Actor,
   type Directory,
@@ -55,6 +66,7 @@ import {
   allowsSaveFrom,
   allowsSystemMembershipSave,
   ownershipFields,
+  placedFor,
   storedFrom,
   type Save,
 } from "./saves.ts";
@@ -116,6 +128,23 @@ export interface SenecaAccessOptions extends AccessPluginOptions {
   readonly systemPolicy?: Policy;
   /** Optional predicate selecting non-entity messages checked by the inward hook. */
   readonly guardMessage?: (msg: Record<string, unknown>) => boolean;
+  /**
+   * Optional predicate reporting whether the in-memory access context/policy
+   * cache is warm for this message. Returning `false` triggers async cold-cache
+   * diversion (or fail-closed refusal for `direct$` messages).
+   */
+  readonly isContextWarm?: (
+    msg: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ) => boolean;
+  /**
+   * Optional async hook that populates policy/directory caches (e.g. via
+   * `seneca-entity` or `@seneca/gateway` pre-warming) when `isContextWarm` is false.
+   */
+  readonly warmContext?: (
+    msg: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ) => Promise<void> | void;
 }
 
 export interface SenecaPriorHandler {
@@ -140,7 +169,11 @@ export interface SenecaLike {
   inward?(
     hook: (spec: {
       ctx: Record<string, unknown>;
-      data: { msg: Record<string, unknown>; meta?: Record<string, unknown> };
+      data: {
+        msg: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+        reply?: (err: Error | null, res?: unknown) => void;
+      };
     }) => unknown,
   ): SenecaLike;
 }
@@ -221,6 +254,8 @@ export function resolvePluginOptions(
     ...(raw?.policy !== undefined ? { policy: raw.policy } : {}),
     ...(raw?.systemPolicy !== undefined ? { systemPolicy: raw.systemPolicy } : {}),
     ...(raw?.guardMessage !== undefined ? { guardMessage: raw.guardMessage } : {}),
+    ...(raw?.isContextWarm !== undefined ? { isContextWarm: raw.isContextWarm } : {}),
+    ...(raw?.warmContext !== undefined ? { warmContext: raw.warmContext } : {}),
   };
 }
 
@@ -258,6 +293,8 @@ function checkOneEntityDirect(
   msgQuery: Query,
   ctx: AccessRequestContext,
   entity: unknown,
+  usePrepared: boolean,
+  getPrepared: (p: Policy) => PreparedPolicy,
 ) {
   const rawObj =
     entity !== null && typeof entity === "object"
@@ -266,15 +303,46 @@ function checkOneEntityDirect(
   const fields = extractEntityFields(entity);
   const records = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
   const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
-  return checkEntity(
-    policy,
-    msgQuery,
-    ctx.system ?? [],
-    ctx.actorFields ?? [],
-    fields,
-    records,
-    derived,
-  );
+  const actorFields = ctx.actorFields ?? [];
+  const system = ctx.system ?? [];
+  if (!usePrepared) {
+    return checkEntity(policy, msgQuery, system, actorFields, fields, records, derived);
+  }
+  // Prepared Patrun-router path (`Policy.checkPrepared_eq_decide`); name check runs first identically.
+  const err = checkNames(actorFields, fields, records, derived);
+  if (err !== undefined) {
+    return { ok: false as const, error: err };
+  }
+  const acting = queryOf(requestFacts(system, actorFields));
+  const entQuery = queryOf(checkedFacts(fields, records, derived));
+  return {
+    ok: true as const,
+    value: checkPreparedEntity(getPrepared(policy), msgQuery, acting, entQuery),
+  };
+}
+
+function checkMessageDirect(
+  policy: Policy,
+  msgQuery: Query,
+  ctx: AccessRequestContext,
+  usePrepared: boolean,
+  getPrepared: (p: Policy) => PreparedPolicy,
+) {
+  const actorFields = ctx.actorFields ?? [];
+  const system = ctx.system ?? [];
+  if (!usePrepared) {
+    return checkMessage(policy, msgQuery, system, actorFields);
+  }
+  // Prepared Patrun-router path (`Policy.allowsMessage_iff_collect`); actor name check runs first.
+  const err = checkActorNames(actorFields);
+  if (err !== undefined) {
+    return { ok: false as const, error: err };
+  }
+  const acting = queryOf(requestFacts(system, actorFields));
+  return {
+    ok: true as const,
+    value: checkPreparedMessage(getPrepared(policy), msgQuery, acting),
+  };
 }
 
 // --- Stage 2 domain-mode helpers ---
@@ -387,8 +455,37 @@ export function SenecaAccess(
   const opts = resolvePluginOptions(rawOptions);
   const domain: AccessDomainConfig | undefined =
     typeof opts.domain === "function" ? opts.domain() : opts.domain;
+  const selfSeneca = this;
+
+  // Stage 3 prepared Patrun-router switch (see `OPTIMISATION_MANIFEST.preparedRouter`:
+  // `Policy.allowsEntity_iff_collect`, `Policy.allowsMessage_iff_collect`,
+  // `Directory.checkEntityBoundedPrepared_eq_decide`,
+  // `Directory.checkEntityBoundedPreparedStatic_eq_decide`).
+  const usePreparedRouter = opts.fastPath && opts.switches.preparedRouter;
+  void OPTIMISATION_MANIFEST.preparedRouter;
+  const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
+  const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
+    const cached = preparedPolicyCache.get(policy);
+    if (cached !== undefined) return cached;
+    const prepared = preparePolicy(policy);
+    preparedPolicyCache.set(policy, prepared);
+    return prepared;
+  };
+
   const INTERNAL_LOAD_KEY = "seneca_access_internal_load$";
+  const INTERNAL_DIVERT_KEY = "seneca_access_internal_divert$";
+  const INTERNAL_WARMED_KEY = "seneca_access_internal_warmed$";
   const internalLoadNonces = new Set<string>();
+  const warmedNonces = new Set<string>();
+  const pendingDiverts = new Map<
+    string,
+    {
+      readonly msg: Record<string, unknown>;
+      readonly meta?: Record<string, unknown>;
+      readonly reply: (err: Error | null, res?: unknown) => void;
+      readonly seneca: SenecaLike;
+    }
+  >();
 
   const loadStoredRaw = (
     instance: SenecaLike,
@@ -403,14 +500,198 @@ export function SenecaAccess(
     });
   };
 
-  // 1. Non-entity message interception via standard Seneca inward hook.
+  const ensureWarmAsync = (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+    reply: (err: Error | null, res?: unknown) => void,
+    proceed: () => void,
+  ) => {
+    if (opts.isContextWarm === undefined || opts.isContextWarm(msg, meta)) {
+      return proceed();
+    }
+    if (opts.warmContext === undefined) {
+      return reply(
+        new AccessDeniedError(
+          "cold_cache_divert_unavailable",
+          "Access context is cold and no warmContext handler is configured",
+        ),
+      );
+    }
+    Promise.resolve(opts.warmContext(msg, meta)).then(
+      () => {
+        if (!opts.isContextWarm!(msg, meta)) {
+          return reply(
+            new AccessDeniedError(
+              "cold_cache_still_cold",
+              "Access context remained cold after warming",
+            ),
+          );
+        }
+        proceed();
+      },
+      (err: unknown) => {
+        reply(
+          err instanceof Error
+            ? err
+            : new AccessDeniedError("cold_cache_warm_failed", String(err)),
+        );
+      },
+    );
+  };
+
+  // 0a. Internal nonce-gated async cold-cache divert action for synchronous inward hooks.
+  this.add("sys:access,cmd:divert", function accessDivert(msg, reply) {
+    const nonce = msg[INTERNAL_DIVERT_KEY];
+    if (typeof nonce !== "string") {
+      return reply(new AccessDeniedError("access_denied", "Unauthorized internal divert"));
+    }
+    const entry = pendingDiverts.get(nonce);
+    if (entry === undefined) {
+      return reply(new AccessDeniedError("access_denied", "Unauthorized internal divert"));
+    }
+    pendingDiverts.delete(nonce);
+    if (opts.warmContext === undefined) {
+      entry.reply(
+        new AccessDeniedError(
+          "cold_cache_divert_unavailable",
+          "Access context is cold and no warmContext handler is configured",
+        ),
+      );
+      return reply(null, { ok: false });
+    }
+    Promise.resolve(opts.warmContext(entry.msg, entry.meta)).then(
+      () => {
+        const warmedNonce = randomUUID();
+        warmedNonces.add(warmedNonce);
+        const rewarmedMsg: Record<string, unknown> = {
+          ...entry.msg,
+          [INTERNAL_WARMED_KEY]: warmedNonce,
+        };
+        entry.seneca.act!(rewarmedMsg, (actErr, actRes) => {
+          warmedNonces.delete(warmedNonce);
+          entry.reply(actErr, actRes);
+          reply(null, { ok: actErr === null });
+        });
+      },
+      (err: unknown) => {
+        const error =
+          err instanceof Error
+            ? err
+            : new AccessDeniedError("cold_cache_warm_failed", String(err));
+        entry.reply(error);
+        reply(null, { ok: false });
+      },
+    );
+  });
+
+  // 0b. Standard gateway pre-warming action (`@seneca/gateway` integration).
+  this.add("sys:access,cmd:warm", function accessWarm(msg, reply, meta) {
+    if (opts.warmContext === undefined) {
+      return reply(null, { ok: true, warmed: false });
+    }
+    const target =
+      msg["target"] !== null && typeof msg["target"] === "object"
+        ? (msg["target"] as Record<string, unknown>)
+        : msg;
+    Promise.resolve(opts.warmContext(target, meta)).then(
+      () => reply(null, { ok: true, warmed: true }),
+      (err: unknown) =>
+        reply(
+          err instanceof Error
+            ? err
+            : new AccessDeniedError("cold_cache_warm_failed", String(err)),
+        ),
+    );
+  });
+
+  // 1. Non-entity message interception via standard Seneca synchronous inward hook
+  //    (with async cold-cache divert and fail-closed refusal for cold `direct$` messages).
   if (typeof this.inward === "function" && opts.guardMessage !== undefined) {
     const guard = opts.guardMessage;
     this.inward((spec) => {
       const msg = spec.data.msg;
-      if (msg["sys"] === "entity" || !guard(msg)) {
+      if (msg["sys"] === "entity" || msg["sys"] === "access" || !guard(msg)) {
         return;
       }
+
+      let alreadyWarmed = false;
+      if (INTERNAL_WARMED_KEY in msg) {
+        const token = msg[INTERNAL_WARMED_KEY];
+        delete msg[INTERNAL_WARMED_KEY];
+        if (typeof token === "string" && warmedNonces.delete(token)) {
+          alreadyWarmed = true;
+        }
+      }
+
+      if (opts.isContextWarm !== undefined && !opts.isContextWarm(msg, spec.data.meta)) {
+        const isDirect =
+          msg["direct$"] === true || spec.data.meta?.["direct"] === true;
+        if (isDirect) {
+          return {
+            op: "stop",
+            out: {
+              kind: "error",
+              error: new AccessDeniedError(
+                "cold_cache_direct_refused",
+                "Cold access cache cannot divert a direct$ message",
+              ),
+            },
+          };
+        }
+        if (alreadyWarmed) {
+          return {
+            op: "stop",
+            out: {
+              kind: "error",
+              error: new AccessDeniedError(
+                "cold_cache_still_cold",
+                "Access context remained cold after warming",
+              ),
+            },
+          };
+        }
+        const origReply = spec.data.reply;
+        const actInstance =
+          (spec.ctx["seneca"] as SenecaLike | undefined) ?? selfSeneca;
+        const divertRunner =
+          typeof selfSeneca.act === "function" ? selfSeneca : actInstance;
+        if (
+          opts.warmContext === undefined ||
+          typeof origReply !== "function" ||
+          typeof actInstance.act !== "function" ||
+          typeof divertRunner.act !== "function"
+        ) {
+          return {
+            op: "stop",
+            out: {
+              kind: "error",
+              error: new AccessDeniedError(
+                "cold_cache_divert_unavailable",
+                "Access context is cold and async divert is unavailable",
+              ),
+            },
+          };
+        }
+        // Detach the synchronous Seneca reply callback so `handle_inward_break`
+        // stops before executing the target action, then warm asynchronously via
+        // `sys:access,cmd:divert` and re-dispatch to `origReply`.
+        spec.data.reply = () => {};
+        const nonce = randomUUID();
+        pendingDiverts.set(nonce, {
+          msg: { ...msg },
+          ...(spec.data.meta !== undefined ? { meta: spec.data.meta } : {}),
+          reply: origReply,
+          seneca: actInstance,
+        });
+        queueMicrotask(() => {
+          divertRunner.act!(
+            { sys: "access", cmd: "divert", [INTERNAL_DIVERT_KEY]: nonce },
+            () => {},
+          );
+        });
+        return { op: "stop", out: { kind: "result", result: undefined } };
+      }
+
       const ctx = resolveCtx(opts, msg, spec.data.meta);
 
       if (domain !== undefined) {
@@ -423,16 +704,41 @@ export function SenecaAccess(
           origin.kind === "identified"
             ? domain.ownedFor(origin.who.user)
             : () => NOTHING;
-        const allowed = allowsMessageFrom(
-          domain.directory,
-          domain.kinds,
-          owned,
-          resolveDomainLimits(domain, ctx, opts),
-          ctx.context ?? [],
-          readQuery(msg),
-          actingRes.query,
-          origin,
-        );
+        const limits = resolveDomainLimits(domain, ctx, opts);
+        const scope = ctx.context ?? [];
+        const msgQuery = readQuery(msg);
+        let allowed: boolean;
+        if (!usePreparedRouter) {
+          allowed = allowsMessageFrom(
+            domain.directory,
+            domain.kinds,
+            owned,
+            limits,
+            scope,
+            msgQuery,
+            actingRes.query,
+            origin,
+          );
+        } else if (origin.kind === "identified") {
+          allowed = checkMessageBoundedPrepared(
+            domain.directory,
+            domain.kinds,
+            owned,
+            limits,
+            origin.who,
+            scope,
+            msgQuery,
+            actingRes.query,
+          );
+        } else if (origin.kind === "system") {
+          allowed = checkPreparedMessage(
+            getPreparedPolicy(limits.system ?? NOTHING),
+            msgQuery,
+            actingRes.query,
+          );
+        } else {
+          allowed = false;
+        }
         if (!allowed) {
           return {
             op: "stop",
@@ -455,11 +761,12 @@ export function SenecaAccess(
           },
         };
       }
-      const checked = checkMessage(
+      const checked = checkMessageDirect(
         eff.policy,
         readQuery(msg),
-        ctx.system ?? [],
-        ctx.actorFields ?? [],
+        ctx,
+        usePreparedRouter,
+        getPreparedPolicy,
       );
       if (!checked.ok) {
         return {
@@ -491,249 +798,366 @@ export function SenecaAccess(
       delete cleanMsg[INTERNAL_LOAD_KEY];
       return this.prior(cleanMsg, reply);
     }
-    const ctx = resolveCtx(opts, msg, meta);
+    ensureWarmAsync(msg, meta, reply, () => {
+      const ctx = resolveCtx(opts, msg, meta);
 
-    if (domain !== undefined) {
-      const origin = toDomainOrigin(ctx);
-      if (ORIGINS[origin.kind].alwaysRefused) {
+      if (domain !== undefined) {
+        const origin = toDomainOrigin(ctx);
+        if (ORIGINS[origin.kind].alwaysRefused) {
+          return reply(null, null);
+        }
+        const entityKind = domain.entityKindFor(msg);
+        if (entityKind === undefined) {
+          return reply(null, null);
+        }
+        const actingRes = buildDomainActingQuery(domain, ctx, origin);
+        if (!actingRes.ok) return reply(actingRes.error);
+
+        this.prior(msg, (err, entity) => {
+          if (err) return reply(err);
+          if (entity === null || entity === undefined) return reply(null, null);
+          const entRes = buildDomainEntityQuery(ctx, entity);
+          if (!entRes.ok) return reply(entRes.error);
+          const owned =
+            origin.kind === "identified"
+              ? domain.ownedFor(origin.who.user)
+              : () => NOTHING;
+          const limits = resolveDomainLimits(domain, ctx, opts);
+          const scope = ctx.context ?? [];
+          const msgQuery = readQuery(msg);
+          let allowed: boolean;
+          if (!usePreparedRouter) {
+            allowed = allowsOperationFrom(
+              domain.directory,
+              domain.kinds,
+              owned,
+              limits,
+              scope,
+              entityKind,
+              msgQuery,
+              actingRes.query,
+              { kind: "load", stored: entRes.query },
+              origin,
+            );
+          } else if (origin.kind === "identified") {
+            allowed = prepareEntityRequest(
+              domain.directory,
+              domain.kinds,
+              owned,
+              limits,
+              origin.who,
+              scope,
+              entityKind,
+              msgQuery,
+              actingRes.query,
+            ).check(entRes.query);
+          } else if (origin.kind === "system") {
+            allowed = checkPreparedEntity(
+              getPreparedPolicy(limits.system ?? NOTHING),
+              msgQuery,
+              actingRes.query,
+              entRes.query,
+            );
+          } else {
+            allowed = false;
+          }
+          if (!allowed) {
+            return opts.loadRefusal === "return_null"
+              ? reply(null, null)
+              : reply(new AccessDeniedError("access_denied", "Entity load denied"));
+          }
+          return reply(null, entity);
+        });
+        return;
+      }
+
+      const eff = getEffectivePolicy(ctx, opts);
+      if (eff.refused) {
         return reply(null, null);
       }
-      const entityKind = domain.entityKindFor(msg);
-      if (entityKind === undefined) {
-        return reply(null, null);
-      }
-      const actingRes = buildDomainActingQuery(domain, ctx, origin);
-      if (!actingRes.ok) return reply(actingRes.error);
-
       this.prior(msg, (err, entity) => {
         if (err) return reply(err);
         if (entity === null || entity === undefined) return reply(null, null);
-        const entRes = buildDomainEntityQuery(ctx, entity);
-        if (!entRes.ok) return reply(entRes.error);
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const allowed = allowsOperationFrom(
-          domain.directory,
-          domain.kinds,
-          owned,
-          resolveDomainLimits(domain, ctx, opts),
-          ctx.context ?? [],
-          entityKind,
+        const res = checkOneEntityDirect(
+          eff.policy,
           readQuery(msg),
-          actingRes.query,
-          { kind: "load", stored: entRes.query },
-          origin,
+          ctx,
+          entity,
+          usePreparedRouter,
+          getPreparedPolicy,
         );
-        if (!allowed) {
+        if (!res.ok) {
+          return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
+        }
+        if (!res.value) {
           return opts.loadRefusal === "return_null"
             ? reply(null, null)
             : reply(new AccessDeniedError("access_denied", "Entity load denied"));
         }
         return reply(null, entity);
       });
-      return;
-    }
-
-    const eff = getEffectivePolicy(ctx, opts);
-    if (eff.refused) {
-      return reply(null, null);
-    }
-    this.prior(msg, (err, entity) => {
-      if (err) return reply(err);
-      if (entity === null || entity === undefined) return reply(null, null);
-      const res = checkOneEntityDirect(eff.policy, readQuery(msg), ctx, entity);
-      if (!res.ok) {
-        return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
-      }
-      if (!res.value) {
-        return opts.loadRefusal === "return_null"
-          ? reply(null, null)
-          : reply(new AccessDeniedError("access_denied", "Entity load denied"));
-      }
-      return reply(null, entity);
     });
   });
 
   // 3. Prior-layered `sys:entity,cmd:list` (each returned entity checked as load).
   this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
-    const ctx = resolveCtx(opts, msg, meta);
+    ensureWarmAsync(msg, meta, reply, () => {
+      const ctx = resolveCtx(opts, msg, meta);
 
-    if (domain !== undefined) {
-      const origin = toDomainOrigin(ctx);
-      if (ORIGINS[origin.kind].alwaysRefused) {
+      if (domain !== undefined) {
+        const origin = toDomainOrigin(ctx);
+        if (ORIGINS[origin.kind].alwaysRefused) {
+          return reply(null, []);
+        }
+        const entityKind = domain.entityKindFor(msg);
+        if (entityKind === undefined) {
+          return reply(null, []);
+        }
+        const actingRes = buildDomainActingQuery(domain, ctx, origin);
+        if (!actingRes.ok) return reply(actingRes.error);
+
+        this.prior(msg, (err, list) => {
+          if (err) return reply(err);
+          const items = Array.isArray(list) ? list : [];
+          const loadQuery = toLoadMessageQuery(msg);
+          const owned =
+            origin.kind === "identified"
+              ? domain.ownedFor(origin.who.user)
+              : () => NOTHING;
+          const limits = resolveDomainLimits(domain, ctx, opts);
+          const scope = ctx.context ?? [];
+
+          // Compile pinned Patrun router + static bounds ONCE per list!
+          const preparedReq =
+            usePreparedRouter && origin.kind === "identified"
+              ? prepareEntityRequest(
+                  domain.directory,
+                  domain.kinds,
+                  owned,
+                  limits,
+                  origin.who,
+                  scope,
+                  entityKind,
+                  loadQuery,
+                  actingRes.query,
+                )
+              : undefined;
+          const preparedSystem =
+            usePreparedRouter && origin.kind === "system"
+              ? getPreparedPolicy(limits.system ?? NOTHING)
+              : undefined;
+
+          const out: unknown[] = [];
+          for (const entity of items) {
+            const entRes = buildDomainEntityQuery(ctx, entity);
+            if (!entRes.ok) return reply(entRes.error);
+            let allowed: boolean;
+            if (preparedReq !== undefined) {
+              allowed = preparedReq.check(entRes.query);
+            } else if (preparedSystem !== undefined) {
+              allowed = checkPreparedEntity(
+                preparedSystem,
+                loadQuery,
+                actingRes.query,
+                entRes.query,
+              );
+            } else {
+              allowed = allowsOperationFrom(
+                domain.directory,
+                domain.kinds,
+                owned,
+                limits,
+                scope,
+                entityKind,
+                loadQuery,
+                actingRes.query,
+                { kind: "load", stored: entRes.query },
+                origin,
+              );
+            }
+            if (allowed) {
+              out.push(entity);
+            }
+          }
+          return reply(null, out);
+        });
+        return;
+      }
+
+      const eff = getEffectivePolicy(ctx, opts);
+      if (eff.refused) {
         return reply(null, []);
       }
-      const entityKind = domain.entityKindFor(msg);
-      if (entityKind === undefined) {
-        return reply(null, []);
-      }
-      const actingRes = buildDomainActingQuery(domain, ctx, origin);
-      if (!actingRes.ok) return reply(actingRes.error);
-
       this.prior(msg, (err, list) => {
         if (err) return reply(err);
         const items = Array.isArray(list) ? list : [];
         const loadQuery = toLoadMessageQuery(msg);
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const limits = resolveDomainLimits(domain, ctx, opts);
-        const scope = ctx.context ?? [];
         const out: unknown[] = [];
         for (const entity of items) {
-          const entRes = buildDomainEntityQuery(ctx, entity);
-          if (!entRes.ok) return reply(entRes.error);
-          const allowed = allowsOperationFrom(
-            domain.directory,
-            domain.kinds,
-            owned,
-            limits,
-            scope,
-            entityKind,
+          const res = checkOneEntityDirect(
+            eff.policy,
             loadQuery,
-            actingRes.query,
-            { kind: "load", stored: entRes.query },
-            origin,
+            ctx,
+            entity,
+            usePreparedRouter,
+            getPreparedPolicy,
           );
-          if (allowed) {
+          if (!res.ok) {
+            return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
+          }
+          if (res.value) {
             out.push(entity);
           }
         }
         return reply(null, out);
       });
-      return;
-    }
-
-    const eff = getEffectivePolicy(ctx, opts);
-    if (eff.refused) {
-      return reply(null, []);
-    }
-    this.prior(msg, (err, list) => {
-      if (err) return reply(err);
-      const items = Array.isArray(list) ? list : [];
-      const loadQuery = toLoadMessageQuery(msg);
-      const out: unknown[] = [];
-      for (const entity of items) {
-        const res = checkOneEntityDirect(eff.policy, loadQuery, ctx, entity);
-        if (!res.ok) {
-          return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
-        }
-        if (res.value) {
-          out.push(entity);
-        }
-      }
-      return reply(null, out);
     });
   });
 
   // 4. Prior-layered `sys:entity,cmd:save` (create fills + checks; update fetches raw stored + checks both).
   this.add("sys:entity,cmd:save", function accessSave(msg, reply, meta) {
-    const ctx = resolveCtx(opts, msg, meta);
-    const ent = msg["ent"];
-    const saveQuery = readQuery(msg);
+    ensureWarmAsync(msg, meta, reply, () => {
+      const ctx = resolveCtx(opts, msg, meta);
+      const ent = msg["ent"];
+      const saveQuery = readQuery(msg);
 
-    if (domain !== undefined) {
-      const origin = toDomainOrigin(ctx);
-      if (ORIGINS[origin.kind].alwaysRefused) {
-        return reply(new AccessDeniedError("access_denied", "Entity save denied"));
-      }
-      const entityKind = domain.entityKindFor(msg);
-      if (entityKind === undefined) {
-        return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
-      }
-      const actingRes = buildDomainActingQuery(domain, ctx, origin);
-      if (!actingRes.ok) return reply(actingRes.error);
-      const sentRes = buildDomainEntityQuery(ctx, ent);
-      if (!sentRes.ok) return reply(sentRes.error);
-
-      const finishDomainSave = (storedRaw: unknown) => {
-        let save: Save;
-        if (storedRaw !== null && storedRaw !== undefined) {
-          const storedRes = buildDomainEntityQuery(ctx, storedRaw);
-          if (!storedRes.ok) return reply(storedRes.error);
-          save = { kind: "update", stored: storedRes.query, sent: sentRes.query };
-        } else {
-          save = { kind: "create", sent: sentRes.query };
+      if (domain !== undefined) {
+        const origin = toDomainOrigin(ctx);
+        if (ORIGINS[origin.kind].alwaysRefused) {
+          return reply(new AccessDeniedError("access_denied", "Entity save denied"));
         }
-        const scope = ctx.context ?? [];
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const limits = resolveDomainLimits(domain, ctx, opts);
-        const policies = domain.policyFields ?? (() => undefined);
+        const entityKind = domain.entityKindFor(msg);
+        if (entityKind === undefined) {
+          return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
+        }
+        const actingRes = buildDomainActingQuery(domain, ctx, origin);
+        if (!actingRes.ok) return reply(actingRes.error);
+        const sentRes = buildDomainEntityQuery(ctx, ent);
+        if (!sentRes.ok) return reply(sentRes.error);
 
-        let allowed: boolean;
-        if (ctx.joined !== undefined) {
-          if (origin.kind === "identified") {
-            allowed = allowsMembershipSave(
+        const finishDomainSave = (storedRaw: unknown) => {
+          let save: Save;
+          if (storedRaw !== null && storedRaw !== undefined) {
+            const storedRes = buildDomainEntityQuery(ctx, storedRaw);
+            if (!storedRes.ok) return reply(storedRes.error);
+            save = { kind: "update", stored: storedRes.query, sent: sentRes.query };
+          } else {
+            save = { kind: "create", sent: sentRes.query };
+          }
+          const scope = ctx.context ?? [];
+          const owned =
+            origin.kind === "identified"
+              ? domain.ownedFor(origin.who.user)
+              : () => NOTHING;
+          const limits = resolveDomainLimits(domain, ctx, opts);
+          const policies = domain.policyFields ?? (() => undefined);
+
+          let allowed: boolean;
+          if (ctx.joined !== undefined) {
+            if (origin.kind === "identified") {
+              allowed = allowsMembershipSave(
+                domain.directory,
+                domain.kinds,
+                owned,
+                limits,
+                policies,
+                origin.who,
+                scope,
+                entityKind,
+                saveQuery,
+                actingRes.query,
+                save,
+                ctx.joined,
+              );
+            } else if (origin.kind === "system") {
+              allowed = allowsSystemMembershipSave(
+                domain.directory,
+                domain.kinds,
+                limits,
+                policies,
+                scope,
+                entityKind,
+                saveQuery,
+                actingRes.query,
+                save,
+                ctx.joined,
+              );
+            } else {
+              allowed = false;
+            }
+          } else {
+            allowed = allowsSaveFrom(
               domain.directory,
               domain.kinds,
               owned,
               limits,
               policies,
-              origin.who,
               scope,
               entityKind,
               saveQuery,
               actingRes.query,
               save,
-              ctx.joined,
+              origin,
             );
-          } else if (origin.kind === "system") {
-            allowed = allowsSystemMembershipSave(
-              domain.directory,
-              domain.kinds,
-              limits,
-              policies,
-              scope,
-              entityKind,
-              saveQuery,
-              actingRes.query,
-              save,
-              ctx.joined,
-            );
-          } else {
-            allowed = false;
           }
-        } else {
-          allowed = allowsSaveFrom(
+
+          if (!allowed) {
+            return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+          }
+          const finalQuery = storedFrom(
             domain.directory,
             domain.kinds,
-            owned,
-            limits,
-            policies,
             scope,
             entityKind,
-            saveQuery,
-            actingRes.query,
             save,
             origin,
           );
-        }
+          const filledEnt = applyFilledOwnershipFields(domain.kinds, ent, finalQuery);
+          return this.prior({ ...msg, ent: filledEnt }, reply);
+        };
 
-        if (!allowed) {
-          return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+        const idPair = sentRes.fields.find(([k]) => k === "id");
+        if (idPair === undefined || typeof this.act !== "function") {
+          return finishDomainSave(null);
         }
-        const finalQuery = storedFrom(
-          domain.directory,
-          domain.kinds,
-          scope,
-          entityKind,
-          save,
-          origin,
-        );
-        const filledEnt = applyFilledOwnershipFields(domain.kinds, ent, finalQuery);
-        return this.prior({ ...msg, ent: filledEnt }, reply);
-      };
-
-      const idPair = sentRes.fields.find(([k]) => k === "id");
-      if (idPair === undefined || typeof this.act !== "function") {
-        return finishDomainSave(null);
+        const loadMsg: Record<string, unknown> = {
+          ...msg,
+          cmd: "load",
+          q: { id: idPair[1] },
+        };
+        delete loadMsg["ent"];
+        loadStoredRaw(this, loadMsg, (loadErr, stored) => {
+          if (loadErr) return reply(loadErr);
+          return finishDomainSave(stored);
+        });
+        return;
       }
+
+      const eff = getEffectivePolicy(ctx, opts);
+      if (eff.refused) {
+        return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+      }
+      const writtenCheck = checkOneEntityDirect(
+        eff.policy,
+        saveQuery,
+        ctx,
+        ent,
+        usePreparedRouter,
+        getPreparedPolicy,
+      );
+      if (!writtenCheck.ok) {
+        return reply(new AccessDeniedError("name_error", `Invalid check name: ${writtenCheck.error.kind}`, writtenCheck.error));
+      }
+      if (!writtenCheck.value) {
+        return reply(new AccessDeniedError("access_denied", "Entity save denied (written record)"));
+      }
+
+      const writtenFields = extractEntityFields(ent);
+      const idPair = writtenFields.find(([k]) => k === "id");
+      if (idPair === undefined || typeof this.act !== "function") {
+        return this.prior(msg, reply);
+      }
+
       const loadMsg: Record<string, unknown> = {
         ...msg,
         cmd: "load",
@@ -742,128 +1166,139 @@ export function SenecaAccess(
       delete loadMsg["ent"];
       loadStoredRaw(this, loadMsg, (loadErr, stored) => {
         if (loadErr) return reply(loadErr);
-        return finishDomainSave(stored);
+        if (stored !== null && stored !== undefined) {
+          const storedCheck = checkOneEntityDirect(
+            eff.policy,
+            saveQuery,
+            ctx,
+            stored,
+            usePreparedRouter,
+            getPreparedPolicy,
+          );
+          if (!storedCheck.ok) {
+            return reply(new AccessDeniedError("name_error", `Invalid check name: ${storedCheck.error.kind}`, storedCheck.error));
+          }
+          if (!storedCheck.value) {
+            return reply(new AccessDeniedError("access_denied", "Entity update denied (stored record)"));
+          }
+        }
+        return this.prior(msg, reply);
       });
-      return;
-    }
-
-    const eff = getEffectivePolicy(ctx, opts);
-    if (eff.refused) {
-      return reply(new AccessDeniedError("access_denied", "Entity save denied"));
-    }
-    const writtenCheck = checkOneEntityDirect(eff.policy, saveQuery, ctx, ent);
-    if (!writtenCheck.ok) {
-      return reply(new AccessDeniedError("name_error", `Invalid check name: ${writtenCheck.error.kind}`, writtenCheck.error));
-    }
-    if (!writtenCheck.value) {
-      return reply(new AccessDeniedError("access_denied", "Entity save denied (written record)"));
-    }
-
-    const writtenFields = extractEntityFields(ent);
-    const idPair = writtenFields.find(([k]) => k === "id");
-    if (idPair === undefined || typeof this.act !== "function") {
-      return this.prior(msg, reply);
-    }
-
-    const loadMsg: Record<string, unknown> = {
-      ...msg,
-      cmd: "load",
-      q: { id: idPair[1] },
-    };
-    delete loadMsg["ent"];
-    loadStoredRaw(this, loadMsg, (loadErr, stored) => {
-      if (loadErr) return reply(loadErr);
-      if (stored !== null && stored !== undefined) {
-        const storedCheck = checkOneEntityDirect(eff.policy, saveQuery, ctx, stored);
-        if (!storedCheck.ok) {
-          return reply(new AccessDeniedError("name_error", `Invalid check name: ${storedCheck.error.kind}`, storedCheck.error));
-        }
-        if (!storedCheck.value) {
-          return reply(new AccessDeniedError("access_denied", "Entity update denied (stored record)"));
-        }
-      }
-      return this.prior(msg, reply);
     });
   });
 
   // 5. Prior-layered `sys:entity,cmd:remove` (fetches raw stored entity and checks placed remove policy).
   this.add("sys:entity,cmd:remove", function accessRemove(msg, reply, meta) {
-    const ctx = resolveCtx(opts, msg, meta);
-    const q = msg["q"] as Record<string, unknown> | undefined;
+    ensureWarmAsync(msg, meta, reply, () => {
+      const ctx = resolveCtx(opts, msg, meta);
+      const q = msg["q"] as Record<string, unknown> | undefined;
 
-    if (domain !== undefined) {
-      const origin = toDomainOrigin(ctx);
-      if (ORIGINS[origin.kind].alwaysRefused) {
-        return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
+      if (domain !== undefined) {
+        const origin = toDomainOrigin(ctx);
+        if (ORIGINS[origin.kind].alwaysRefused) {
+          return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
+        }
+        const entityKind = domain.entityKindFor(msg);
+        if (entityKind === undefined) {
+          return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
+        }
+        if (typeof this.act !== "function" || q === undefined) {
+          return reply(new AccessDeniedError("access_denied", "Entity remove requires queryable stored check"));
+        }
+        const actingRes = buildDomainActingQuery(domain, ctx, origin);
+        if (!actingRes.ok) return reply(actingRes.error);
+
+        const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
+        loadStoredRaw(this, loadMsg, (loadErr, stored) => {
+          if (loadErr) return reply(loadErr);
+          if (stored === null || stored === undefined) {
+            return reply(null, null);
+          }
+          const entRes = buildDomainEntityQuery(ctx, stored);
+          if (!entRes.ok) return reply(entRes.error);
+          const op: EntityOperation = { kind: "remove", stored: entRes.query };
+          const limits = resolveDomainLimits(domain, ctx, opts);
+          const msgQuery = readQuery(msg);
+          let allowed: boolean;
+          if (!usePreparedRouter) {
+            if (origin.kind === "system") {
+              allowed = allowsOperation(limits.system ?? NOTHING, msgQuery, actingRes.query, op);
+            } else if (origin.kind === "identified") {
+              allowed = allowsOperationPlaced(
+                domain.directory,
+                domain.kinds,
+                domain.ownedFor(origin.who.user),
+                limits,
+                origin.who,
+                ctx.context ?? [],
+                entityKind,
+                msgQuery,
+                actingRes.query,
+                op,
+              );
+            } else {
+              allowed = false;
+            }
+          } else if (origin.kind === "system") {
+            allowed = checkPreparedEntity(
+              getPreparedPolicy(limits.system ?? NOTHING),
+              msgQuery,
+              actingRes.query,
+              entRes.query,
+            );
+          } else if (origin.kind === "identified") {
+            const placedKind = placedFor(entityKind, domain.kinds, op);
+            allowed = prepareEntityRequest(
+              domain.directory,
+              domain.kinds,
+              domain.ownedFor(origin.who.user),
+              limits,
+              origin.who,
+              ctx.context ?? [],
+              placedKind,
+              msgQuery,
+              actingRes.query,
+            ).check(entRes.query);
+          } else {
+            allowed = false;
+          }
+          if (!allowed) {
+            return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
+          }
+          return this.prior(msg, reply);
+        });
+        return;
       }
-      const entityKind = domain.entityKindFor(msg);
-      if (entityKind === undefined) {
-        return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
+
+      const eff = getEffectivePolicy(ctx, opts);
+      if (eff.refused) {
+        return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
       }
       if (typeof this.act !== "function" || q === undefined) {
         return reply(new AccessDeniedError("access_denied", "Entity remove requires queryable stored check"));
       }
-      const actingRes = buildDomainActingQuery(domain, ctx, origin);
-      if (!actingRes.ok) return reply(actingRes.error);
-
       const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
       loadStoredRaw(this, loadMsg, (loadErr, stored) => {
         if (loadErr) return reply(loadErr);
         if (stored === null || stored === undefined) {
           return reply(null, null);
         }
-        const entRes = buildDomainEntityQuery(ctx, stored);
-        if (!entRes.ok) return reply(entRes.error);
-        const op: EntityOperation = { kind: "remove", stored: entRes.query };
-        const limits = resolveDomainLimits(domain, ctx, opts);
-        let allowed: boolean;
-        if (origin.kind === "system") {
-          allowed = allowsOperation(limits.system ?? NOTHING, readQuery(msg), actingRes.query, op);
-        } else if (origin.kind === "identified") {
-          allowed = allowsOperationPlaced(
-            domain.directory,
-            domain.kinds,
-            domain.ownedFor(origin.who.user),
-            limits,
-            origin.who,
-            ctx.context ?? [],
-            entityKind,
-            readQuery(msg),
-            actingRes.query,
-            op,
-          );
-        } else {
-          allowed = false;
+        const storedCheck = checkOneEntityDirect(
+          eff.policy,
+          readQuery(msg),
+          ctx,
+          stored,
+          usePreparedRouter,
+          getPreparedPolicy,
+        );
+        if (!storedCheck.ok) {
+          return reply(new AccessDeniedError("name_error", `Invalid check name: ${storedCheck.error.kind}`, storedCheck.error));
         }
-        if (!allowed) {
+        if (!storedCheck.value) {
           return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
         }
         return this.prior(msg, reply);
       });
-      return;
-    }
-
-    const eff = getEffectivePolicy(ctx, opts);
-    if (eff.refused) {
-      return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
-    }
-    if (typeof this.act !== "function" || q === undefined) {
-      return reply(new AccessDeniedError("access_denied", "Entity remove requires queryable stored check"));
-    }
-    const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
-    loadStoredRaw(this, loadMsg, (loadErr, stored) => {
-      if (loadErr) return reply(loadErr);
-      if (stored === null || stored === undefined) {
-        return reply(null, null);
-      }
-      const storedCheck = checkOneEntityDirect(eff.policy, readQuery(msg), ctx, stored);
-      if (!storedCheck.ok) {
-        return reply(new AccessDeniedError("name_error", `Invalid check name: ${storedCheck.error.kind}`, storedCheck.error));
-      }
-      if (!storedCheck.value) {
-        return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
-      }
-      return this.prior(msg, reply);
     });
   });
 
@@ -890,6 +1325,8 @@ SenecaAccess.defaults = (
     base["policy"] = valid.Skip(valid.Any());
     base["systemPolicy"] = valid.Skip(valid.Any());
     base["guardMessage"] = valid.Skip(valid.Any());
+    base["isContextWarm"] = valid.Skip(valid.Any());
+    base["warmContext"] = valid.Skip(valid.Any());
   }
   return base;
 };
