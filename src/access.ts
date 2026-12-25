@@ -22,6 +22,7 @@ import {
   placeValues,
   type EntityKind,
 } from "./context.ts";
+import type { Declaration } from "./declared.ts";
 import { allowsOperation, checkEntity, checkMessage, type EntityOperation } from "./entity.ts";
 import {
   checkMessageBoundedPrepared,
@@ -72,6 +73,15 @@ import {
   type Save,
 } from "./saves.ts";
 import {
+  buildPriorListQuery,
+  compileDirectPushdown,
+  compileDomainPushdown,
+  projectEntityToFields,
+  resolveStoreProfile,
+  type CompiledPushdown,
+  type StorePushdownConfig,
+} from "./store-protocol.ts";
+import {
   queryOf,
   readPairs,
   readQuery,
@@ -92,6 +102,8 @@ export interface AccessDomainConfig {
   readonly limits?: Limits;
   /** Carried scope pairs of stored policies by policy ID (`NamedFromAbove`). */
   readonly policyFields?: (id: AccessValue) => Scope | undefined;
+  /** Optional explicit superset of unfixed place bound keys for static `fields$` projection. */
+  readonly extraBoundKeys?: readonly string[];
 }
 
 export interface AccessRequestContext {
@@ -110,9 +122,15 @@ export interface AccessRequestContext {
   readonly actorFields?: readonly KeyValuePair[];
   readonly recordsFor?: (entity: Record<string, unknown>) => readonly NamedRecord[];
   readonly derivedFor?: (entity: Record<string, unknown>) => readonly KeyValuePair[];
+  /** Optional named records passed once per request (`Known.ofPassed`). */
+  readonly onceRecords?: readonly NamedRecord[];
+  /** Optional application declarations relating `%derived` grants to stored conditions. */
+  readonly declarations?: readonly Declaration[];
+  /** Optional per-request superset of unfixed place bound keys for static `fields$` projection. */
+  readonly extraBoundKeys?: readonly string[];
 }
 
-export interface SenecaAccessOptions extends AccessPluginOptions {
+export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownConfig {
   /**
    * Resolve the active policy/identification and request facts for an inbound Seneca message.
    * Integrates with @seneca/gateway-auth, @seneca/user, @seneca/member, @seneca/group.
@@ -257,6 +275,12 @@ export function resolvePluginOptions(
     ...(raw?.guardMessage !== undefined ? { guardMessage: raw.guardMessage } : {}),
     ...(raw?.isContextWarm !== undefined ? { isContextWarm: raw.isContextWarm } : {}),
     ...(raw?.warmContext !== undefined ? { warmContext: raw.warmContext } : {}),
+    ...(raw?.storeProfile !== undefined ? { storeProfile: raw.storeProfile } : {}),
+    ...(raw?.storeAbilities !== undefined ? { storeAbilities: raw.storeAbilities } : {}),
+    ...(raw?.sqlThreeValuedNull !== undefined ? { sqlThreeValuedNull: raw.sqlThreeValuedNull } : {}),
+    ...(raw?.applyConditionToQuery !== undefined
+      ? { applyConditionToQuery: raw.applyConditionToQuery }
+      : {}),
   };
 }
 
@@ -289,6 +313,17 @@ function resolveCtx(
   };
 }
 
+function resolveEntityRecords(
+  ctx: AccessRequestContext,
+  rawObj: Record<string, unknown>,
+): readonly NamedRecord[] {
+  const once = ctx.onceRecords;
+  const perEntity = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  if (once === undefined || once.length === 0) return perEntity;
+  if (perEntity.length === 0) return once;
+  return [...once, ...perEntity];
+}
+
 function checkOneEntityDirect(
   policy: Policy,
   msgQuery: Query,
@@ -302,7 +337,7 @@ function checkOneEntityDirect(
       ? (entity as Record<string, unknown>)
       : {};
   const fields = extractEntityFields(entity);
-  const records = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  const records = resolveEntityRecords(ctx, rawObj);
   const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
   const actorFields = ctx.actorFields ?? [];
   const system = ctx.system ?? [];
@@ -398,7 +433,7 @@ function buildDomainEntityQuery(
       ? (entity as Record<string, unknown>)
       : {};
   const fields = extractEntityFields(entity);
-  const records = ctx.recordsFor !== undefined ? ctx.recordsFor(rawObj) : [];
+  const records = resolveEntityRecords(ctx, rawObj);
   const derived = ctx.derivedFor !== undefined ? ctx.derivedFor(rawObj) : [];
   const nameErr = checkNames(ctx.actorFields ?? [], fields, records, derived);
   if (nameErr !== undefined) {
@@ -463,7 +498,16 @@ export function SenecaAccess(
   // `Directory.checkEntityBoundedPrepared_eq_decide`,
   // `Directory.checkEntityBoundedPreparedStatic_eq_decide`).
   const usePreparedRouter = Boolean(opts.fastPath && opts.switches.preparedRouter);
+  // Stage 4 condition normalization, bounds pushdown & field projection switches
+  // (see `OPTIMISATION_MANIFEST.conditionNormalizeSqlNull`, `queryBoundsPushdown`, `fieldProjection`).
+  const useConditionNormalize = Boolean(opts.fastPath && opts.switches.conditionNormalize);
+  const useBoundsPushdown = Boolean(opts.fastPath && opts.switches.boundsPushdown);
+  const useFieldProjection = Boolean(opts.fastPath && opts.switches.fieldProjection);
+  const storeProfile = resolveStoreProfile(opts);
   void OPTIMISATION_MANIFEST.preparedRouter;
+  void OPTIMISATION_MANIFEST.conditionNormalizeSqlNull;
+  void OPTIMISATION_MANIFEST.queryBoundsPushdown;
+  void OPTIMISATION_MANIFEST.fieldProjection;
   const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
   const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
     const cached = preparedPolicyCache.get(policy);
@@ -831,6 +875,25 @@ export function SenecaAccess(
     }
     ensureWarmAsync(msg, meta, reply, () => {
       const ctx = resolveCtx(opts, msg, meta);
+      const origQ =
+        msg["q"] !== null && typeof msg["q"] === "object"
+          ? (msg["q"] as Record<string, unknown>)
+          : undefined;
+      const callerFields =
+        origQ !== undefined &&
+        Array.isArray(origQ["fields$"]) &&
+        origQ["fields$"].every((f): f is string => typeof f === "string")
+          ? (origQ["fields$"] as string[])
+          : undefined;
+      // Plain load always fetches full entity for authorization before projecting to callerFields.
+      const loadPriorMsg =
+        callerFields !== undefined && origQ !== undefined
+          ? (() => {
+              const qWithoutFields = { ...origQ };
+              delete qWithoutFields["fields$"];
+              return { ...msg, q: qWithoutFields };
+            })()
+          : msg;
 
       if (domain !== undefined) {
         const origin = toDomainOrigin(ctx);
@@ -844,18 +907,58 @@ export function SenecaAccess(
         const actingRes = buildDomainActingQuery(domain, ctx, origin);
         if (!actingRes.ok) return reply(actingRes.error);
 
-        this.prior(msg, (err, entity) => {
+        const owned =
+          origin.kind === "identified"
+            ? domain.ownedFor(origin.who.user)
+            : () => NOTHING;
+        const limits = resolveDomainLimits(domain, ctx, opts);
+        const scope = ctx.context ?? [];
+        const msgQuery = readQuery(msg);
+
+        // Zero-read short-circuit when `conditionBounded` itself folds to `NEVER`
+        // (`Directory.not_allowsEntityBounded_of_conditionBounded_never`, only when
+        // `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
+        if (useBoundsPushdown && opts.loadRefusal === "return_null") {
+          const compiled: CompiledPushdown | undefined =
+            origin.kind === "identified"
+              ? compileDomainPushdown({
+                  dir: domain.directory,
+                  kinds: domain.kinds,
+                  owned,
+                  limits,
+                  who: origin.who,
+                  context: scope,
+                  entityKind,
+                  message: msgQuery,
+                  acting: actingRes.query,
+                  ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                  ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                  normalize: useConditionNormalize,
+                  projectFields: false,
+                  store: storeProfile,
+                })
+              : origin.kind === "system"
+                ? compileDirectPushdown({
+                    policy: limits.system ?? NOTHING,
+                    message: msgQuery,
+                    acting: actingRes.query,
+                    ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                    ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                    normalize: useConditionNormalize,
+                    projectFields: false,
+                    store: storeProfile,
+                  })
+                : undefined;
+          if (compiled?.shortCircuitNever === true) {
+            return reply(null, null);
+          }
+        }
+
+        this.prior(loadPriorMsg, (err, entity) => {
           if (err) return reply(err);
           if (entity === null || entity === undefined) return reply(null, null);
           const entRes = buildDomainEntityQuery(ctx, entity);
           if (!entRes.ok) return reply(entRes.error);
-          const owned =
-            origin.kind === "identified"
-              ? domain.ownedFor(origin.who.user)
-              : () => NOTHING;
-          const limits = resolveDomainLimits(domain, ctx, opts);
-          const scope = ctx.context ?? [];
-          const msgQuery = readQuery(msg);
           let allowed: boolean;
           if (!usePreparedRouter) {
             allowed = allowsOperationFrom(
@@ -897,7 +1000,7 @@ export function SenecaAccess(
               ? reply(null, null)
               : reply(new AccessDeniedError("access_denied", "Entity load denied"));
           }
-          return reply(null, entity);
+          return reply(null, projectEntityToFields(entity, callerFields));
         });
         return;
       }
@@ -906,7 +1009,26 @@ export function SenecaAccess(
       if (eff.refused) {
         return reply(null, null);
       }
-      this.prior(msg, (err, entity) => {
+      if (useBoundsPushdown && opts.loadRefusal === "return_null") {
+        const actorNameErr = checkActorNames(ctx.actorFields ?? []);
+        if (actorNameErr === undefined) {
+          const compiled = compileDirectPushdown({
+            policy: eff.policy,
+            message: readQuery(msg),
+            ...(ctx.system !== undefined ? { system: ctx.system } : {}),
+            ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
+            ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+            ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+            normalize: useConditionNormalize,
+            projectFields: false,
+            store: storeProfile,
+          });
+          if (compiled?.shortCircuitNever === true) {
+            return reply(null, null);
+          }
+        }
+      }
+      this.prior(loadPriorMsg, (err, entity) => {
         if (err) return reply(err);
         if (entity === null || entity === undefined) return reply(null, null);
         const res = checkOneEntityDirect(
@@ -925,7 +1047,7 @@ export function SenecaAccess(
             ? reply(null, null)
             : reply(new AccessDeniedError("access_denied", "Entity load denied"));
         }
-        return reply(null, entity);
+        return reply(null, projectEntityToFields(entity, callerFields));
       });
     });
   });
@@ -934,6 +1056,48 @@ export function SenecaAccess(
   this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
     ensureWarmAsync(msg, meta, reply, () => {
       const ctx = resolveCtx(opts, msg, meta);
+      const origQ =
+        msg["q"] !== null && typeof msg["q"] === "object"
+          ? (msg["q"] as Record<string, unknown>)
+          : undefined;
+      const callerFields =
+        origQ !== undefined &&
+        Array.isArray(origQ["fields$"]) &&
+        origQ["fields$"].every((f): f is string => typeof f === "string")
+          ? (origQ["fields$"] as string[])
+          : undefined;
+      // Do not move access predicates across store-side pagination (`skip$`/`limit$`)
+      // before Stage 6 verified paging; otherwise offsets/limits could drop plain-allowed rows.
+      const hasPagination =
+        origQ !== undefined &&
+        (origQ["skip$"] !== undefined || origQ["limit$"] !== undefined);
+      // Do not statically project away columns when opaque `derivedFor` / `recordsFor`
+      // callbacks may inspect arbitrary stored entity fields.
+      const canProjectFields =
+        useFieldProjection &&
+        ctx.derivedFor === undefined &&
+        ctx.recordsFor === undefined;
+
+      // Plain path (`canProjectFields === false` or unproved projection) strips `fields$`
+      // before reading so authorization checks the full entity, then projects allowed entities
+      // back to `callerFields`. `canProjectFields === true` pushes `callerFields ∪ staticBoundedKeys`
+      // to the store (`Directory.visibleBounded_onlyKeys_context`) and projects identically.
+      const buildPriorMsg = (compiled: CompiledPushdown | undefined): Record<string, unknown> => {
+        if (compiled !== undefined && useBoundsPushdown && !hasPagination) {
+          const { q } = buildPriorListQuery(origQ, compiled, opts.applyConditionToQuery);
+          return { ...msg, q };
+        }
+        if (callerFields !== undefined && origQ !== undefined) {
+          if (canProjectFields && compiled?.projectedFields !== undefined) {
+            const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
+            return { ...msg, q: { ...origQ, fields$: merged } };
+          }
+          const qWithoutFields = { ...origQ };
+          delete qWithoutFields["fields$"];
+          return { ...msg, q: qWithoutFields };
+        }
+        return msg;
+      };
 
       if (domain !== undefined) {
         const origin = toDomainOrigin(ctx);
@@ -947,16 +1111,59 @@ export function SenecaAccess(
         const actingRes = buildDomainActingQuery(domain, ctx, origin);
         if (!actingRes.ok) return reply(actingRes.error);
 
-        this.prior(msg, (err, list) => {
+        const loadQuery = toLoadMessageQuery(msg);
+        const owned =
+          origin.kind === "identified"
+            ? domain.ownedFor(origin.who.user)
+            : () => NOTHING;
+        const limits = resolveDomainLimits(domain, ctx, opts);
+        const scope = ctx.context ?? [];
+        const extraBoundKeys = ctx.extraBoundKeys ?? domain.extraBoundKeys;
+
+        let compiled: CompiledPushdown | undefined;
+        if (useBoundsPushdown || canProjectFields) {
+          if (origin.kind === "identified") {
+            compiled = compileDomainPushdown({
+              dir: domain.directory,
+              kinds: domain.kinds,
+              owned,
+              limits,
+              who: origin.who,
+              context: scope,
+              entityKind,
+              message: loadQuery,
+              acting: actingRes.query,
+              ...(origQ !== undefined ? { origQ } : {}),
+              ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+              ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+              ...(extraBoundKeys !== undefined ? { extraBoundKeys } : {}),
+              normalize: useConditionNormalize,
+              projectFields: canProjectFields,
+              store: storeProfile,
+            });
+          } else if (origin.kind === "system") {
+            compiled = compileDirectPushdown({
+              policy: limits.system ?? NOTHING,
+              message: loadQuery,
+              acting: actingRes.query,
+              ...(origQ !== undefined ? { origQ } : {}),
+              ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+              ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+              normalize: useConditionNormalize,
+              projectFields: canProjectFields,
+              store: storeProfile,
+            });
+          }
+          if (useBoundsPushdown && compiled?.shortCircuitNever === true) {
+            return reply(null, []);
+          }
+        }
+
+        const priorMsg = buildPriorMsg(compiled);
+
+        this.prior(priorMsg, (err, list) => {
           if (err) return reply(err);
           const items = Array.isArray(list) ? list : [];
-          const loadQuery = toLoadMessageQuery(msg);
-          const owned =
-            origin.kind === "identified"
-              ? domain.ownedFor(origin.who.user)
-              : () => NOTHING;
-          const limits = resolveDomainLimits(domain, ctx, opts);
-          const scope = ctx.context ?? [];
 
           // Compile pinned Patrun router + static bounds ONCE per list!
           const preparedReq =
@@ -1007,7 +1214,7 @@ export function SenecaAccess(
               );
             }
             if (allowed) {
-              out.push(entity);
+              out.push(projectEntityToFields(entity, callerFields));
             }
           }
           return reply(null, out);
@@ -1019,10 +1226,33 @@ export function SenecaAccess(
       if (eff.refused) {
         return reply(null, []);
       }
-      this.prior(msg, (err, list) => {
+      const loadQuery = toLoadMessageQuery(msg);
+      let compiled: CompiledPushdown | undefined;
+      if (useBoundsPushdown || canProjectFields) {
+        const actorNameErr = checkActorNames(ctx.actorFields ?? []);
+        if (actorNameErr === undefined) {
+          compiled = compileDirectPushdown({
+            policy: eff.policy,
+            message: loadQuery,
+            ...(ctx.system !== undefined ? { system: ctx.system } : {}),
+            ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
+            ...(origQ !== undefined ? { origQ } : {}),
+            ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+            ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+            normalize: useConditionNormalize,
+            projectFields: canProjectFields,
+            store: storeProfile,
+          });
+          if (useBoundsPushdown && compiled?.shortCircuitNever === true) {
+            return reply(null, []);
+          }
+        }
+      }
+      const priorMsg = buildPriorMsg(compiled);
+
+      this.prior(priorMsg, (err, list) => {
         if (err) return reply(err);
         const items = Array.isArray(list) ? list : [];
-        const loadQuery = toLoadMessageQuery(msg);
         const out: unknown[] = [];
         for (const entity of items) {
           const res = checkOneEntityDirect(
@@ -1037,7 +1267,7 @@ export function SenecaAccess(
             return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
           }
           if (res.value) {
-            out.push(entity);
+            out.push(projectEntityToFields(entity, callerFields));
           }
         }
         return reply(null, out);
@@ -1360,6 +1590,10 @@ SenecaAccess.defaults = (
     base["guardMessage"] = valid.Skip(valid.Any());
     base["isContextWarm"] = valid.Skip(valid.Any());
     base["warmContext"] = valid.Skip(valid.Any());
+    base["storeProfile"] = valid.Skip(valid.Any());
+    base["storeAbilities"] = valid.Skip(valid.Any());
+    base["sqlThreeValuedNull"] = valid.Skip(valid.Any());
+    base["applyConditionToQuery"] = valid.Skip(valid.Any());
   }
   return base;
 };

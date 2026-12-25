@@ -375,3 +375,164 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
   assert.deepEqual(resultsByMode["true"], resultsByMode["false"]);
 });
 
+test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL exclusion, and zero-read NEVER short-circuit", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/seneca-entity/seneca-mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+
+  const {
+    NOTHING,
+    PLAIN,
+    TRACKER_ENTITIES,
+    actor,
+    actorEq,
+    carried,
+    directoryOfRecords,
+    lookupActorMap,
+  } = await import("../src/index.ts");
+
+  const kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "project", sort: carried("project"), requires: ["org"] },
+    { name: "user", sort: carried("user") },
+    { name: "role", sort: PLAIN, requires: ["org"] },
+  ] as const;
+
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const initech = actor("org", "initech");
+  const p1 = actor("project", "p1");
+  const blocked = actor("project", "blocked");
+  const x1 = actor("project", "x1");
+  const acmeEditor = actor("role", "acmeEditor");
+
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [initech, []],
+      [p1, [["org", "acme"]]],
+      [blocked, [["org", "acme"]]],
+      [x1, [["org", "initech"]]],
+      [acmeEditor, [["org", "acme"]]],
+    ]),
+    [[alice, acmeEditor], [acmeEditor, acme]],
+  );
+
+  const editorPol = excluding(
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"]]]),
+    [[["@archived", true]]],
+  );
+
+  const outcomesByMode: Record<string, Record<string, unknown>> = {};
+
+  for (const mode of [
+    { label: "plain", fastPath: false, storeProfile: undefined },
+    { label: "memStore", fastPath: true, storeProfile: "memStore" as const },
+    { label: "postgresStore", fastPath: true, storeProfile: "postgresStore" as const },
+    { label: "dynamoStore", fastPath: true, storeProfile: "dynamoStore" as const },
+    { label: "unknownMinimal", fastPath: true, storeProfile: undefined },
+  ]) {
+    let seeding = true;
+    let activeContext: readonly (readonly [string, string])[] = [["org", "acme"]];
+    let priorListCalls = 0;
+
+    const si = deps
+      .Seneca({ log: "silent", debug: { undead: true } })
+      .use(deps.Entity)
+      .use(deps.MemStore);
+
+    // Count real mem-store list invocations underneath SenecaAccess!
+    si.add("sys:entity,cmd:list", function countList(this: any, msg: any, reply: any) {
+      if (!seeding) priorListCalls++;
+      this.prior(msg, reply);
+    });
+
+    si.use(SenecaAccess, {
+      fastPath: mode.fastPath,
+      ...(mode.storeProfile !== undefined ? { storeProfile: mode.storeProfile } : {}),
+      domain: {
+        directory: dir,
+        kinds,
+        entityKindFor: (msg) =>
+          msg["name"] === "task"
+            ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+            : undefined,
+        ownedFor: () => (t) => (actorEq(t, acmeEditor) ? editorPol : NOTHING),
+        limits: {
+          system: grant([[]]),
+          bound: (t) => (actorEq(t, blocked) ? NOTHING : undefined),
+        },
+      },
+      resolveContext: () =>
+        seeding
+          ? { origin: "system", context: [] }
+          : {
+              origin: "identified",
+              identification: { user: alice },
+              context: activeContext,
+            },
+    });
+
+    await si.ready();
+
+    const saveAsync = (ent: any) =>
+      new Promise<any>((resolve, reject) =>
+        ent.save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+    const listAsync = (ent: any, q: Record<string, unknown>) =>
+      new Promise<any[]>((resolve, reject) =>
+        ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
+      );
+
+    // Row a0 intentionally omits `archived` (NULL/absent!) — MUST be returned!
+    await saveAsync(si.make("task", { id: "a0", org: "acme", project: "p1", status: "open" }));
+    await saveAsync(si.make("task", { id: "a1", org: "acme", project: "p1", status: "open", archived: false }));
+    await saveAsync(si.make("task", { id: "a2", org: "acme", project: "p1", status: "open", archived: true }));
+    await saveAsync(si.make("task", { id: "a3", org: "acme", project: "blocked", status: "open" }));
+    await saveAsync(si.make("task", { id: "b1", org: "initech", project: "x1", status: "open" }));
+    seeding = false;
+
+    activeContext = [["project", "p1"]];
+    const p1List = await listAsync(si.make("task"), { status: "open" });
+
+    // Blocked project bound -> 0 mem-store reads when fastPath=true!
+    const beforeBlocked = priorListCalls;
+    activeContext = [["project", "blocked"]];
+    const blockedList = await listAsync(si.make("task"), {});
+    const afterBlocked = priorListCalls;
+    if (mode.fastPath) {
+      assert.equal(afterBlocked, beforeBlocked, `${mode.label} should short-circuit with 0 store reads`);
+    }
+
+    // Contradictory app query (`org: "initech"` in `acme` context) -> 0 store reads when fastPath=true!
+    const beforeContra = priorListCalls;
+    activeContext = [["org", "acme"]];
+    const contraList = await listAsync(si.make("task"), { org: "initech" });
+    const afterContra = priorListCalls;
+    if (mode.fastPath) {
+      assert.equal(afterContra, beforeContra, `${mode.label} should short-circuit contradictory appQuery`);
+    }
+
+    outcomesByMode[mode.label] = {
+      p1: p1List.map((r) => r.id).sort(),
+      blocked: blockedList.map((r) => r.id).sort(),
+      contra: contraList.map((r) => r.id).sort(),
+    };
+
+    await si.close();
+  }
+
+  assert.deepEqual(outcomesByMode["plain"], {
+    p1: ["a0", "a1"],
+    blocked: [],
+    contra: [],
+  });
+  for (const label of ["memStore", "postgresStore", "dynamoStore", "unknownMinimal"]) {
+    assert.deepEqual(outcomesByMode[label], outcomesByMode["plain"], `Mode ${label} diverged from plain`);
+  }
+});
+
