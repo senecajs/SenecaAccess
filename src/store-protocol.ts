@@ -177,18 +177,81 @@ function credentialHasNoStar(who: Identification): boolean {
   );
 }
 
+/** Maximum number of disjunctive clauses expanded eagerly/lazily for `helperEnrichedParts`. */
+export const MAX_HELPER_ENRICHED_PARTS = 256;
+
+/**
+ * Compute the exact number of disjunctive clauses `conditionParts(cond)` would emit,
+ * capped at `limit + 1`, in O(|AST|) time with zero array allocations.
+ */
+export function countConditionParts(cond: Condition, limit: number): number {
+  switch (cond.kind) {
+    case "never":
+      return 0;
+    case "always":
+    case "equals":
+    case "present":
+    case "oneOf":
+    case "not":
+      return 1;
+    case "or": {
+      const a = countConditionParts(cond.first, limit);
+      if (a > limit) return limit + 1;
+      const b = countConditionParts(cond.second, limit - a);
+      return a + b > limit ? limit + 1 : a + b;
+    }
+    case "and": {
+      const a = countConditionParts(cond.first, limit);
+      if (a === 0) return 0;
+      if (a > limit) return limit + 1;
+      const b = countConditionParts(cond.second, limit);
+      if (b === 0) return 0;
+      if (b > limit || a > Math.floor(limit / b)) return limit + 1;
+      return a * b;
+    }
+  }
+}
+
+function attachLazyHelperParts(
+  target: CompiledPushdown,
+  enriched: Condition,
+  helpers: readonly ReturnType<typeof selectBackfilledHelpers>[number][],
+  maxParts: number,
+): CompiledPushdown {
+  if (helpers.length === 0) return target;
+  let computed = false;
+  let cached: readonly Condition[] | undefined;
+  Object.defineProperty(target, "helperEnrichedParts", {
+    enumerable: true,
+    configurable: true,
+    get() {
+      if (!computed) {
+        computed = true;
+        if (countConditionParts(enriched, maxParts) <= maxParts) {
+          cached = conditionParts(enriched).map((p) => helperAddAll(helpers, p));
+        }
+      }
+      return cached;
+    },
+  });
+  return target;
+}
+
 function applySpecialFieldRewrites(
   rawCombined: Condition,
   specialFields: EntitySpecialFieldsConfig | undefined,
   normalize: boolean,
-): { readonly combined: Condition; readonly helperEnrichedParts?: readonly Condition[] } {
+): {
+  readonly combined: Condition;
+  readonly backfilledHelpers: ReturnType<typeof selectBackfilledHelpers>;
+} {
   if (specialFields === undefined) {
-    return { combined: rawCombined };
+    return { combined: rawCombined, backfilledHelpers: [] };
   }
   const flags = selectBackfilledFlags(specialFields);
   const helpers = selectBackfilledHelpers(specialFields);
   if (flags.length === 0 && helpers.length === 0) {
-    return { combined: rawCombined };
+    return { combined: rawCombined, backfilledHelpers: [] };
   }
   let cur = rawCombined;
   if (flags.length > 0) {
@@ -199,13 +262,9 @@ function applySpecialFieldRewrites(
   }
   cur = normalize ? normalizeCondition(cur) : simplifyCondition(cur);
   const enriched = helpers.length > 0 ? helperAddAll(helpers, cur) : cur;
-  const enrichedParts =
-    helpers.length > 0
-      ? conditionParts(enriched).map((p) => helperAddAll(helpers, p))
-      : undefined;
   return {
     combined: enriched,
-    ...(enrichedParts !== undefined ? { helperEnrichedParts: enrichedParts } : {}),
+    backfilledHelpers: helpers,
   };
 }
 
@@ -293,7 +352,7 @@ export function compileDomainPushdown(params: {
 
   const app = appQueryToCondition(params.origQ);
   const rawCombined = conditionWithQuery(app.condition, accessCondition, params.normalize);
-  const { combined, helperEnrichedParts } = applySpecialFieldRewrites(
+  const { combined, backfilledHelpers } = applySpecialFieldRewrites(
     rawCombined,
     params.specialFields,
     params.normalize,
@@ -374,7 +433,7 @@ export function compileDomainPushdown(params: {
       )
     : undefined;
 
-  return {
+  const result: CompiledPushdown = {
     accessCondition,
     combined,
     sent,
@@ -383,10 +442,10 @@ export function compileDomainPushdown(params: {
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
-    ...(helperEnrichedParts !== undefined ? { helperEnrichedParts } : {}),
     ...(reqTokens !== undefined ? { requestScopeTokens: reqTokens } : {}),
     ...(tokenFieldName !== undefined ? { tokenFieldName } : {}),
   };
+  return attachLazyHelperParts(result, combined, backfilledHelpers, MAX_HELPER_ENRICHED_PARTS);
 }
 
 /**
@@ -455,7 +514,7 @@ export function compileDirectPushdown(params: {
     : simplifyCondition(
         condAnd(app.condition, givenCondition(conditionFixed(app.condition), accessCondition)),
       );
-  const { combined, helperEnrichedParts } = applySpecialFieldRewrites(
+  const { combined, backfilledHelpers } = applySpecialFieldRewrites(
     rawCombined,
     params.specialFields,
     params.normalize,
@@ -481,7 +540,7 @@ export function compileDirectPushdown(params: {
     ? ownFieldsOfKeys(policyReads(params.policy))
     : undefined;
 
-  return {
+  const result: CompiledPushdown = {
     accessCondition,
     combined,
     sent,
@@ -490,8 +549,8 @@ export function compileDirectPushdown(params: {
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
-    ...(helperEnrichedParts !== undefined ? { helperEnrichedParts } : {}),
   };
+  return attachLazyHelperParts(result, combined, backfilledHelpers, MAX_HELPER_ENRICHED_PARTS);
 }
 
 /**

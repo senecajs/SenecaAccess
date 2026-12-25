@@ -53,4 +53,16 @@ jobs:
             lake-${{ hashFiles('spec/lean-toolchain', 'spec/lake-manifest.json') }}-
       - name: Check every proof
         working-directory: spec
-        run: lake build --wfail
+        run: |
+          set +e
+          output=$(lake build --wfail 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | grep -E 'error:|warning:|failed' | tail -n 30 | tr '\n' ' ')
+            if [ -z "$summary" ]; then
+              summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            fi
+            echo "::error::${summary}"
+            exit $status
+          fi

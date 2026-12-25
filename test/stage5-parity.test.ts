@@ -10,9 +10,12 @@ import {
   actor,
   actorEq,
   carried,
+  compileDirectPushdown,
   compileDomainPushdown,
   condEquals,
   condNot,
+  condOr,
+  countConditionParts,
   directoryOfRecords,
   entityScopeTokens,
   excluding,
@@ -990,4 +993,95 @@ test("Stage 5D regression: domain save recomputes derivedFor on materialized sta
     ent: { id: "d2", org_id: "acme", permission: true, _sa_permission: false },
   });
   assert.equal(backing.get("d2")?.["_sa_permission"], true);
+});
+
+test("Stage 5D regression: stamping preserves non-enumerable own scalar properties on plain entities", async () => {
+  const backing = new Map<string, Record<string, unknown>>();
+  const si = createMockSeneca(backing);
+  const pol = grant([[["sys", "entity"], ["cmd", "save"], ["name", "task"], ["@status", "open"]]]);
+
+  SenecaAccess.call(si, {
+    fastPath: true,
+    switches: { specialFields: true },
+    policy: pol,
+    specialFieldsFor: () => ({
+      helpers: [
+        {
+          name: "_sa_status",
+          fields: ["status"],
+          injective: true,
+          total: true,
+          token: (vs) => vs[0],
+        },
+      ],
+    }),
+  });
+
+  // Plain entity with a NON-ENUMERABLE scalar `status: "open"` property!
+  const ent: Record<string, unknown> = { id: "ne1" };
+  Object.defineProperty(ent, "status", {
+    value: "open",
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  });
+
+  const saved = (await si.call({
+    sys: "entity",
+    cmd: "save",
+    name: "task",
+    ent,
+  })) as Record<string, unknown>;
+  assert.equal(saved["_sa_status"], "open");
+  // Non-enumerable status must have been preserved through stamping (not stripped by object spread!).
+  assert.equal(backing.get("ne1")?.["_sa_status"], "open");
+});
+
+test("Stage 5D regression: lazy bounded helperEnrichedParts avoids Cartesian blowup on 16 independent OR declarations", () => {
+  const declarations = Array.from({ length: 16 }, (_, i) => ({
+    name: `d_${i}`,
+    value: true,
+    condition: condOr(condEquals(`a_${i}`, true), condEquals(`b_${i}`, true)),
+  }));
+  const pattern: [string, string | boolean][] = [
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+    ...declarations.map((d): [string, boolean] => [`%${d.name}`, true]),
+  ];
+  const pol = grant([pattern]);
+  const loadMsg = queryOf([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const unrelatedSf: EntitySpecialFieldsConfig = {
+    helpers: [
+      {
+        name: "_sa_unrelated",
+        fields: ["org_id"],
+        token: (vs) => vs[0],
+      },
+    ],
+    isHelperBackfilled: () => true,
+  };
+
+  const t0 = performance.now();
+  const compiled = compileDirectPushdown({
+    policy: pol,
+    message: loadMsg,
+    declarations,
+    specialFields: unrelatedSf,
+    reservedPrefix: "_sa_",
+    normalize: false,
+    projectFields: false,
+    store: resolveStoreProfile({ storeProfile: "memStore" }),
+  });
+  const elapsedMs = performance.now() - t0;
+
+  assert.ok(compiled !== undefined);
+  assert.ok(elapsedMs < 100, `Expected <100ms compilation without Cartesian blowup, got ${elapsedMs}ms`);
+  assert.equal(countConditionParts(compiled.combined, 256), 257);
+  // Exceeds MAX_HELPER_ENRICHED_PARTS -> retains unexpanded combined condition and returns undefined!
+  assert.equal(compiled.helperEnrichedParts, undefined);
 });

@@ -467,6 +467,21 @@ function buildDomainEntityQuery(
   return { ok: true, query: queryOf(checkedFacts(fields, records, derived)), fields };
 }
 
+function clonePlainObjectPreservingOwn(
+  raw: Record<string, unknown>,
+  skipKeys?: ReadonlySet<string>,
+): Record<string, unknown> {
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.getOwnPropertyNames(raw)) {
+    if (skipKeys?.has(key)) continue;
+    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    if (desc !== undefined) {
+      Object.defineProperty(copy, key, desc);
+    }
+  }
+  return copy;
+}
+
 function applyFilledOwnershipFields(
   kinds: Kinds,
   rawEntity: unknown,
@@ -494,9 +509,14 @@ function applyFilledOwnershipFields(
     }
     return cloned;
   }
-  const copy: Record<string, unknown> = { ...(rawEntity as Record<string, unknown>) };
+  const copy = clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>);
   for (const [k, v] of additions) {
-    copy[k] = v;
+    Object.defineProperty(copy, k, {
+      value: v,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
   return copy;
 }
@@ -519,11 +539,21 @@ function applyStampedEntityFields(
   if (rawEntity === null || rawEntity === undefined || typeof rawEntity !== "object") {
     return rawEntity;
   }
+  const scalarSpecialFields: string[] = [
+    ...(sf.helpers ?? []).map((h) => h.name),
+    ...(sf.flags ?? []).map((f) => f.name),
+    ...(sf.mirrors ?? []).map((m) => m.field),
+  ];
+  const overwrittenKeys = new Set<string>(scalarSpecialFields);
+  if (sf.tokenField !== undefined) {
+    overwrittenKeys.add(sf.tokenField);
+  }
+
   const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
-  const target: Record<string, unknown> =
-    typeof maybeEnt.clone$ === "function"
-      ? maybeEnt.clone$()
-      : { ...(rawEntity as Record<string, unknown>) };
+  const isSenecaEnt = typeof maybeEnt.clone$ === "function";
+  const target: Record<string, unknown> = isSenecaEnt
+    ? maybeEnt.clone$!()
+    : clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>, overwrittenKeys);
 
   if (kinds !== undefined) {
     const existing = new Set(extractEntityFields(rawEntity).map(([k]) => k));
@@ -531,16 +561,20 @@ function applyStampedEntityFields(
       if (existing.has(field)) continue;
       const val = stampedQuery.get(markField(field));
       if (val !== undefined) {
-        target[field] = val;
+        if (isSenecaEnt) {
+          target[field] = val;
+        } else {
+          Object.defineProperty(target, field, {
+            value: val,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
       }
     }
   }
 
-  const scalarSpecialFields: string[] = [
-    ...(sf.helpers ?? []).map((h) => h.name),
-    ...(sf.flags ?? []).map((f) => f.name),
-    ...(sf.mirrors ?? []).map((m) => m.field),
-  ];
   for (const field of scalarSpecialFields) {
     const val = stampedQuery.get(markField(field));
     if (val !== undefined) {
