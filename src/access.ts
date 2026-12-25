@@ -84,11 +84,25 @@ import {
   type EntitySpecialFieldsConfig,
 } from "./special-fields.ts";
 import {
+  dedupRawById,
+  isSortedBy,
+  mergeManyOrdered,
+} from "./paged-plan.ts";
+import {
+  buildKeyedReadQuery,
   buildPriorListQuery,
+  canPushExactPagination,
+  cloneQueryPreservingOwn,
+  comparatorFromSortQuery,
+  compareEntityById,
   compileDirectPushdown,
   compileDomainPushdown,
+  extractSortFields,
+  keyedReadConflictsWithOrigQ,
+  parseListPagination,
   projectEntityToFields,
   resolveStoreProfile,
+  stripPaginationFromQuery,
   type CompiledPushdown,
   type StorePushdownConfig,
 } from "./store-protocol.ts";
@@ -96,6 +110,7 @@ import {
   queryOf,
   readPairs,
   readQuery,
+  readValue,
   type AccessValue,
   type KeyValuePair,
   type Query,
@@ -249,6 +264,18 @@ export function extractEntityFields(entity: unknown): KeyValuePair[] {
   return pairs;
 }
 
+function extractEntityScalarId(entity: unknown): AccessValue | undefined {
+  if (entity === null || entity === undefined || typeof entity !== "object") {
+    return undefined;
+  }
+  const maybeEnt = entity as { data$?: (own?: boolean) => Record<string, unknown> };
+  const raw =
+    typeof maybeEnt.data$ === "function"
+      ? maybeEnt.data$(false)
+      : (entity as Record<string, unknown>);
+  return readValue(raw["id"]);
+}
+
 /** Convert a `sys:entity` message into its corresponding `load` query (for list filtering). */
 export function toLoadMessageQuery(msg: Record<string, unknown>): Query {
   const clone: Record<string, unknown> = { ...msg, cmd: "load" };
@@ -301,6 +328,12 @@ export function resolvePluginOptions(
     ...(raw?.applyConditionToQuery !== undefined
       ? { applyConditionToQuery: raw.applyConditionToQuery }
       : {}),
+    ...(raw?.storeQueryExact !== undefined ? { storeQueryExact: raw.storeQueryExact } : {}),
+    ...(raw?.keyedReadToQuery !== undefined
+      ? { keyedReadToQuery: raw.keyedReadToQuery }
+      : {}),
+    ...(raw?.strictKeyedStore !== undefined ? { strictKeyedStore: raw.strictKeyedStore } : {}),
+    ...(raw?.rankEntity !== undefined ? { rankEntity: raw.rankEntity } : {}),
     ...(raw?.specialFieldsFor !== undefined
       ? { specialFieldsFor: raw.specialFieldsFor }
       : {}),
@@ -626,12 +659,19 @@ export function SenecaAccess(
   // `FlagHelper.holds_rewrite_iff`, `Directory.visibleBounded_readTokens_scopeTokens`,
   // `Directory.visibleBounded_read_mirroredConditionBounded`).
   const useSpecialFields = Boolean(opts.fastPath && opts.switches.specialFields);
+  // Stage 6 keyed index planning, K-way ordered merge & pagination switch
+  // (see `OPTIMISATION_MANIFEST.kwayPagedPlan`: `Keys.plan_serves`,
+  // `Keys.filter_readPlan`, `Store.readLimited_eq_limited`,
+  // `PagedPlan.fastLimitedBounded_eq_visibleBounded`,
+  // `PagedPlan.fastKeyedLimitedBounded_eq_visibleBounded`).
+  const useKwayPagedPlan = Boolean(opts.fastPath && opts.switches.kwayPagedPlan);
   const storeProfile = resolveStoreProfile(opts);
   void OPTIMISATION_MANIFEST.preparedRouter;
   void OPTIMISATION_MANIFEST.conditionNormalizeSqlNull;
   void OPTIMISATION_MANIFEST.queryBoundsPushdown;
   void OPTIMISATION_MANIFEST.fieldProjection;
   void OPTIMISATION_MANIFEST.specialPurposeFields;
+  void OPTIMISATION_MANIFEST.kwayPagedPlan;
   const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
   const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
     const cached = preparedPolicyCache.get(policy);
@@ -1192,6 +1232,7 @@ export function SenecaAccess(
 
   // 3. Prior-layered `sys:entity,cmd:list` (each returned entity checked as load).
   this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
+    const selfInstance = this;
     ensureWarmAsync(msg, meta, reply, () => {
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
@@ -1204,11 +1245,7 @@ export function SenecaAccess(
         origQ["fields$"].every((f): f is string => typeof f === "string")
           ? (origQ["fields$"] as string[])
           : undefined;
-      // Do not move access predicates across store-side pagination (`skip$`/`limit$`)
-      // before Stage 6 verified paging; otherwise offsets/limits could drop plain-allowed rows.
-      const hasPagination =
-        origQ !== undefined &&
-        (origQ["skip$"] !== undefined || origQ["limit$"] !== undefined);
+      const pagination = parseListPagination(origQ);
       // Do not statically project away columns when opaque `derivedFor` / `recordsFor`
       // callbacks may inspect arbitrary stored entity fields.
       const canProjectFields =
@@ -1216,25 +1253,245 @@ export function SenecaAccess(
         ctx.derivedFor === undefined &&
         ctx.recordsFor === undefined;
 
-      // Plain path (`canProjectFields === false` or unproved projection) strips `fields$`
-      // before reading so authorization checks the full entity, then projects allowed entities
-      // back to `callerFields`. `canProjectFields === true` pushes `callerFields ∪ staticBoundedKeys`
-      // to the store (`Directory.visibleBounded_onlyKeys_context`) and projects identically.
-      const buildPriorMsg = (compiled: CompiledPushdown | undefined): Record<string, unknown> => {
-        if (compiled !== undefined && useBoundsPushdown && !hasPagination) {
-          const { q } = buildPriorListQuery(origQ, compiled, opts.applyConditionToQuery);
+      type RowCheckResult =
+        | { readonly ok: true; readonly allowed: boolean }
+        | { readonly ok: false; readonly error: AccessDeniedError };
+
+      const filterAndPaginate = (
+        items: readonly unknown[],
+        checkRow: (entity: unknown) => RowCheckResult,
+        exactPushed: boolean,
+      ):
+        | { readonly ok: true; readonly rows: unknown[] }
+        | { readonly ok: false; readonly error: AccessDeniedError } => {
+        const needSlice = pagination.hasPagination && pagination.standard && !exactPushed;
+        const targetCount =
+          needSlice && pagination.limit !== undefined
+            ? pagination.skip + pagination.limit
+            : Infinity;
+        const passed: unknown[] = [];
+        for (const entity of items) {
+          if (passed.length >= targetCount) break;
+          const res = checkRow(entity);
+          if (!res.ok) return res;
+          if (res.allowed) {
+            passed.push(projectEntityToFields(entity, callerFields));
+          }
+        }
+        if (!needSlice) {
+          return { ok: true, rows: passed };
+        }
+        const end =
+          pagination.limit !== undefined ? pagination.skip + pagination.limit : undefined;
+        return { ok: true, rows: passed.slice(pagination.skip, end) };
+      };
+
+      // Build prior message for single-stream execution (`exactPushed` keeps `skip$`/`limit$`;
+      // non-exact standard pagination strips `skip$`/`limit$` so unauthorized rows never
+      // under-fill or shift offsets, matching `Limited.lean`).
+      const buildSingleStreamPriorMsg = (
+        compiled: CompiledPushdown | undefined,
+        exactPushed: boolean,
+      ): Record<string, unknown> => {
+        const nonStandardPagination = pagination.hasPagination && !pagination.standard;
+        const baseQ =
+          pagination.hasPagination && pagination.standard && !exactPushed
+            ? stripPaginationFromQuery(origQ)
+            : origQ;
+        if (compiled !== undefined && useBoundsPushdown && !nonStandardPagination) {
+          const { q } = buildPriorListQuery(baseQ, compiled, opts.applyConditionToQuery);
           return { ...msg, q };
         }
-        if (callerFields !== undefined && origQ !== undefined) {
-          if (canProjectFields && compiled?.projectedFields !== undefined) {
-            const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
-            return { ...msg, q: { ...origQ, fields$: merged } };
+        if (baseQ !== undefined) {
+          if (callerFields !== undefined) {
+            if (canProjectFields && compiled?.projectedFields !== undefined) {
+              const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
+              const qWithFields = cloneQueryPreservingOwn(baseQ);
+              qWithFields["fields$"] = merged;
+              return { ...msg, q: qWithFields };
+            }
+            const qWithoutFields = cloneQueryPreservingOwn(baseQ, new Set(["fields$"]));
+            return { ...msg, q: qWithoutFields };
           }
-          const qWithoutFields = { ...origQ };
-          delete qWithoutFields["fields$"];
-          return { ...msg, q: qWithoutFields };
+          if (baseQ !== origQ) {
+            return { ...msg, q: baseQ };
+          }
         }
         return msg;
+      };
+
+      const runSingleStream = (
+        compiled: CompiledPushdown | undefined,
+        checkRow: (entity: unknown) => RowCheckResult,
+      ) => {
+        const exactPushed =
+          useKwayPagedPlan &&
+          useBoundsPushdown &&
+          pagination.hasPagination &&
+          pagination.standard &&
+          compiled !== undefined &&
+          canPushExactPagination(
+            compiled,
+            origQ,
+            opts.storeQueryExact,
+            opts.applyConditionToQuery !== undefined,
+          );
+        const priorMsg = buildSingleStreamPriorMsg(compiled, exactPushed);
+        selfInstance.prior(priorMsg, (err, list) => {
+          if (err) return reply(err);
+          const items = Array.isArray(list) ? list : [];
+          const filtered = filterAndPaginate(items, checkRow, exactPushed);
+          if (!filtered.ok) return reply(filtered.error);
+          return reply(null, filtered.rows);
+        });
+      };
+
+      const hasAdjacentTie = (
+        items: readonly unknown[],
+        compare: (a: unknown, b: unknown) => number,
+      ): boolean => {
+        for (let i = 1; i < items.length; i++) {
+          if (compare(items[i - 1], items[i]) === 0) return true;
+        }
+        return false;
+      };
+
+      const executeListPlan = (
+        compiled: CompiledPushdown | undefined,
+        checkRow: (entity: unknown) => RowCheckResult,
+      ) => {
+        if ((useBoundsPushdown || useKwayPagedPlan) && compiled?.shortCircuitNever === true) {
+          return reply(null, []);
+        }
+        if (useKwayPagedPlan && opts.strictKeyedStore === true) {
+          if (pagination.hasPagination && !pagination.standard) {
+            return reply(
+              new AccessDeniedError(
+                "keyed_plan_refused",
+                "Strict keyed store refused list query with non-standard pagination",
+              ),
+            );
+          }
+          if (compiled?.keyedPlan === undefined || compiled.keyedPlanRefused === true) {
+            return reply(
+              new AccessDeniedError(
+                "keyed_plan_refused",
+                "Strict keyed store refused list query without a complete KeyedRead plan",
+              ),
+            );
+          }
+          if (compiled.keyedPlan.length === 0) {
+            return reply(null, []);
+          }
+        }
+
+        // Stage 6 keyed K-way branch path (`Keys.filter_readPlan`,
+        // `PagedPlan.fastKeyedLimitedBounded_eq_visibleBounded`).
+        // Activates for stores advertising the `"keyed"` ability (e.g. `dynamoStore`),
+        // or when `keyedReadToQuery` / `strictKeyedStore` is explicitly configured.
+        const wantsKeyedReads =
+          storeProfile.supportsKeyed ||
+          opts.keyedReadToQuery !== undefined ||
+          opts.strictKeyedStore === true;
+        if (
+          useKwayPagedPlan &&
+          wantsKeyedReads &&
+          compiled?.keyedPlan !== undefined &&
+          (!pagination.hasPagination || pagination.standard)
+        ) {
+          const reads = compiled.keyedPlan;
+          if (reads.length === 0) {
+            return reply(null, []);
+          }
+          const hasConflict =
+            opts.keyedReadToQuery === undefined &&
+            reads.some((r) => keyedReadConflictsWithOrigQ(origQ, r));
+          if (hasConflict) {
+            if (opts.strictKeyedStore === true) {
+              return reply(
+                new AccessDeniedError(
+                  "keyed_plan_refused",
+                  "Strict keyed store refused list query whose query fields conflict with KeyedRead keys",
+                ),
+              );
+            }
+          } else if (reads.length === 1) {
+            const branchQ = buildKeyedReadQuery(
+              origQ,
+              reads[0]!,
+              compiled,
+              storeProfile.abilities,
+              {
+                ...(opts.keyedReadToQuery !== undefined
+                  ? { customKeyedToQuery: opts.keyedReadToQuery }
+                  : {}),
+              },
+            );
+            selfInstance.prior({ ...msg, q: branchQ }, (err, list) => {
+              if (err) return reply(err);
+              const items = Array.isArray(list) ? list : [];
+              const filtered = filterAndPaginate(items, checkRow, false);
+              if (!filtered.ok) return reply(filtered.error);
+              return reply(null, filtered.rows);
+            });
+            return;
+          } else {
+            const rankFn = opts.rankEntity;
+            const sortFields = rankFn === undefined ? extractSortFields(origQ) : undefined;
+            const compare =
+              rankFn !== undefined
+                ? (a: unknown, b: unknown) => rankFn(a, msg) - rankFn(b, msg)
+                : (comparatorFromSortQuery(origQ) ??
+                  (opts.strictKeyedStore === true ? compareEntityById : undefined));
+            if (compare !== undefined) {
+              const branchResults: unknown[][] = [];
+              const dispatchBranch = (idx: number) => {
+                if (idx >= reads.length) {
+                  const sortedBranches = branchResults.map((branch) =>
+                    isSortedBy(branch, compare) ? branch : [...branch].sort(compare),
+                  );
+                  const merged = mergeManyOrdered(compare, sortedBranches);
+                  const deduped = dedupRawById(merged, extractEntityScalarId);
+                  // `PagedPlan.limitedPlan_eq_limited` requires a strict global rank
+                  // (`StrictRank`). If distinct entities tie under `compare` on a non-strict
+                  // store, fall back to the single-stream read so store-native tie order
+                  // matches the plain path identically!
+                  if (opts.strictKeyedStore !== true && hasAdjacentTie(deduped, compare)) {
+                    return runSingleStream(compiled, checkRow);
+                  }
+                  const filtered = filterAndPaginate(deduped, checkRow, false);
+                  if (!filtered.ok) return reply(filtered.error);
+                  return reply(null, filtered.rows);
+                }
+                const branchQ = buildKeyedReadQuery(
+                  origQ,
+                  reads[idx]!,
+                  compiled,
+                  storeProfile.abilities,
+                  {
+                    ...(opts.keyedReadToQuery !== undefined
+                      ? { customKeyedToQuery: opts.keyedReadToQuery }
+                      : {}),
+                    ...(sortFields !== undefined ? { extraRequiredFields: sortFields } : {}),
+                    ...(rankFn !== undefined ? { stripFieldsForRank: true } : {}),
+                  },
+                );
+                selfInstance.prior({ ...msg, q: branchQ }, (err, list) => {
+                  if (err) return reply(err);
+                  branchResults.push(Array.isArray(list) ? list : []);
+                  dispatchBranch(idx + 1);
+                });
+              };
+              dispatchBranch(0);
+              return;
+            }
+          }
+        }
+
+        // Single-stream path: push `skip$`/`limit$` ONLY when `canPushExactPagination`
+        // proves `Store.readLimited_eq_limited`; otherwise strip `skip$`/`limit$` and
+        // run early-stopping `filterAndPaginate`.
+        runSingleStream(compiled, checkRow);
       };
 
       if (domain !== undefined) {
@@ -1248,6 +1505,9 @@ export function SenecaAccess(
         }
         const actingRes = buildDomainActingQuery(domain, ctx, origin);
         if (!actingRes.ok) return reply(actingRes.error);
+        if (pagination.standard && pagination.limit === 0) {
+          return reply(null, []);
+        }
 
         const loadQuery = toLoadMessageQuery(msg);
         const owned =
@@ -1259,7 +1519,7 @@ export function SenecaAccess(
         const extraBoundKeys = ctx.extraBoundKeys ?? domain.extraBoundKeys;
 
         let compiled: CompiledPushdown | undefined;
-        if (useBoundsPushdown || canProjectFields) {
+        if (useBoundsPushdown || canProjectFields || useKwayPagedPlan) {
           const sf = useSpecialFields
             ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
             : undefined;
@@ -1302,70 +1562,56 @@ export function SenecaAccess(
               store: storeProfile,
             });
           }
-          if (useBoundsPushdown && compiled?.shortCircuitNever === true) {
-            return reply(null, []);
-          }
         }
 
-        const priorMsg = buildPriorMsg(compiled);
-
-        this.prior(priorMsg, (err, list) => {
-          if (err) return reply(err);
-          const items = Array.isArray(list) ? list : [];
-
-          // Compile pinned Patrun router + static bounds ONCE per list!
-          const preparedReq =
-            usePreparedRouter && origin.kind === "identified"
-              ? prepareEntityRequest(
-                  domain.directory,
-                  domain.kinds,
-                  owned,
-                  limits,
-                  origin.who,
-                  scope,
-                  entityKind,
-                  loadQuery,
-                  actingRes.query,
-                )
-              : undefined;
-          const preparedSystem =
-            usePreparedRouter && origin.kind === "system"
-              ? getPreparedPolicy(limits.system ?? NOTHING)
-              : undefined;
-
-          const out: unknown[] = [];
-          for (const entity of items) {
-            const entRes = buildDomainEntityQuery(ctx, entity);
-            if (!entRes.ok) return reply(entRes.error);
-            let allowed: boolean;
-            if (preparedReq !== undefined) {
-              allowed = preparedReq.check(entRes.query);
-            } else if (preparedSystem !== undefined) {
-              allowed = checkPreparedEntity(
-                preparedSystem,
-                loadQuery,
-                actingRes.query,
-                entRes.query,
-              );
-            } else {
-              allowed = allowsOperationFrom(
+        // Compile pinned Patrun router + static bounds ONCE per list!
+        const preparedReq =
+          usePreparedRouter && origin.kind === "identified"
+            ? prepareEntityRequest(
                 domain.directory,
                 domain.kinds,
                 owned,
                 limits,
+                origin.who,
                 scope,
                 entityKind,
                 loadQuery,
                 actingRes.query,
-                { kind: "load", stored: entRes.query },
-                origin,
-              );
-            }
-            if (allowed) {
-              out.push(projectEntityToFields(entity, callerFields));
-            }
+              )
+            : undefined;
+        const preparedSystem =
+          usePreparedRouter && origin.kind === "system"
+            ? getPreparedPolicy(limits.system ?? NOTHING)
+            : undefined;
+
+        executeListPlan(compiled, (entity) => {
+          const entRes = buildDomainEntityQuery(ctx, entity);
+          if (!entRes.ok) return { ok: false, error: entRes.error };
+          let allowed: boolean;
+          if (preparedReq !== undefined) {
+            allowed = preparedReq.check(entRes.query);
+          } else if (preparedSystem !== undefined) {
+            allowed = checkPreparedEntity(
+              preparedSystem,
+              loadQuery,
+              actingRes.query,
+              entRes.query,
+            );
+          } else {
+            allowed = allowsOperationFrom(
+              domain.directory,
+              domain.kinds,
+              owned,
+              limits,
+              scope,
+              entityKind,
+              loadQuery,
+              actingRes.query,
+              { kind: "load", stored: entRes.query },
+              origin,
+            );
           }
-          return reply(null, out);
+          return { ok: true, allowed };
         });
         return;
       }
@@ -1374,55 +1620,61 @@ export function SenecaAccess(
       if (eff.refused) {
         return reply(null, []);
       }
+      const actorNameErr = checkActorNames(ctx.actorFields ?? []);
+      if (pagination.standard && pagination.limit === 0) {
+        if (actorNameErr !== undefined) {
+          return reply(
+            new AccessDeniedError(
+              "name_error",
+              `Invalid actor field name: ${actorNameErr.kind}`,
+              actorNameErr,
+            ),
+          );
+        }
+        return reply(null, []);
+      }
+
       const loadQuery = toLoadMessageQuery(msg);
       let compiled: CompiledPushdown | undefined;
-      if (useBoundsPushdown || canProjectFields) {
-        const actorNameErr = checkActorNames(ctx.actorFields ?? []);
-        if (actorNameErr === undefined) {
-          const directSf = useSpecialFields ? opts.specialFieldsFor?.(msg) : undefined;
-          compiled = compileDirectPushdown({
-            policy: eff.policy,
-            message: loadQuery,
-            ...(ctx.system !== undefined ? { system: ctx.system } : {}),
-            ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
-            ...(origQ !== undefined ? { origQ } : {}),
-            ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
-            ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
-            ...(directSf !== undefined
-              ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
-              : {}),
-            normalize: useConditionNormalize,
-            projectFields: canProjectFields,
-            store: storeProfile,
-          });
-          if (useBoundsPushdown && compiled?.shortCircuitNever === true) {
-            return reply(null, []);
-          }
-        }
+      if ((useBoundsPushdown || canProjectFields || useKwayPagedPlan) && actorNameErr === undefined) {
+        const directSf = useSpecialFields ? opts.specialFieldsFor?.(msg) : undefined;
+        compiled = compileDirectPushdown({
+          policy: eff.policy,
+          message: loadQuery,
+          ...(ctx.system !== undefined ? { system: ctx.system } : {}),
+          ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
+          ...(origQ !== undefined ? { origQ } : {}),
+          ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+          ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+          ...(directSf !== undefined
+            ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+            : {}),
+          normalize: useConditionNormalize,
+          projectFields: canProjectFields,
+          store: storeProfile,
+        });
       }
-      const priorMsg = buildPriorMsg(compiled);
 
-      this.prior(priorMsg, (err, list) => {
-        if (err) return reply(err);
-        const items = Array.isArray(list) ? list : [];
-        const out: unknown[] = [];
-        for (const entity of items) {
-          const res = checkOneEntityDirect(
-            eff.policy,
-            loadQuery,
-            ctx,
-            entity,
-            usePreparedRouter,
-            getPreparedPolicy,
-          );
-          if (!res.ok) {
-            return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
-          }
-          if (res.value) {
-            out.push(projectEntityToFields(entity, callerFields));
-          }
+      executeListPlan(compiled, (entity) => {
+        const res = checkOneEntityDirect(
+          eff.policy,
+          loadQuery,
+          ctx,
+          entity,
+          usePreparedRouter,
+          getPreparedPolicy,
+        );
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: new AccessDeniedError(
+              "name_error",
+              `Invalid check name: ${res.error.kind}`,
+              res.error,
+            ),
+          };
         }
-        return reply(null, out);
+        return { ok: true, allowed: res.value };
       });
     });
   });
@@ -1887,6 +2139,10 @@ SenecaAccess.defaults = (
     base["storeAbilities"] = valid.Skip(valid.Any());
     base["sqlThreeValuedNull"] = valid.Skip(valid.Any());
     base["applyConditionToQuery"] = valid.Skip(valid.Any());
+    base["storeQueryExact"] = valid.Skip(valid.Any());
+    base["keyedReadToQuery"] = valid.Skip(valid.Any());
+    base["strictKeyedStore"] = valid.Skip(valid.Any());
+    base["rankEntity"] = valid.Skip(valid.Any());
     base["specialFieldsFor"] = valid.Skip(valid.Any());
   }
   return base;

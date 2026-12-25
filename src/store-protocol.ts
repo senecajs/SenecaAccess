@@ -12,6 +12,9 @@
 //   - Helper.holds_addAll_iff, Helper.list_addAll_eq_some, FlagHelper.holds_rewrite_iff
 //   - Directory.visibleBounded_readTokens_scopeTokens
 //   - Directory.visibleBounded_read_mirroredConditionBounded
+//   - Keys.plan_serves, Keys.filter_readPlan, Keys.list_parts_eq_some
+//   - Listing.limited, Store.readLimited_eq_limited
+//   - PagedPlan.fastLimitedBounded_eq_visibleBounded, PagedPlan.fastKeyedLimitedBounded_eq_visibleBounded
 
 import type { Identification, Limits } from "./bounds.ts";
 import {
@@ -19,6 +22,7 @@ import {
   condAnd,
   conditionFixed,
   conditionParts,
+  countConditionParts,
   fitsAbilities,
   givenCondition,
   isConditionWellNamed,
@@ -45,6 +49,7 @@ import {
   type StoreAbility,
 } from "./gen/index.ts";
 import type { NamedRecord } from "./key.ts";
+import { keysPlan, type KeyedRead } from "./keyed.ts";
 import { knownFromActing, knownOfPassed } from "./known.ts";
 import {
   normalizeCondition,
@@ -83,7 +88,7 @@ import {
   validateSpecialFieldsConfig,
   type EntitySpecialFieldsConfig,
 } from "./special-fields.ts";
-import { valuesEqual, type KeyValuePair, type Query } from "./value.ts";
+import { readValue, valuesEqual, type KeyValuePair, type Query } from "./value.ts";
 
 export interface StorePushdownConfig {
   /** Known store profile ID (`"memStore" | "postgresStore" | "dynamoStore"`) or explicit spec. */
@@ -100,6 +105,33 @@ export interface StorePushdownConfig {
     origQ: Record<string, unknown>,
     compiled: CompiledPushdown,
   ) => Record<string, unknown>;
+  /**
+   * Assert that a supplied `applyConditionToQuery` faithfully enforces all of `compiled.sent`
+   * in the target store (`Store.readLimited_eq_limited`), unlocking exact `skip$`/`limit$`
+   * pushdown even when `compiled.sent` is not fixed-only. Ignored unless `applyConditionToQuery`
+   * is also provided.
+   */
+  readonly storeQueryExact?: boolean;
+  /**
+   * Optional translator turning a single `KeyedRead` branch into the `msg.q` object sent to
+   * `this.prior` (e.g. for `seneca-dynamo-store` index-keyed queries).
+   */
+  readonly keyedReadToQuery?: (
+    origQ: Record<string, unknown>,
+    read: KeyedRead,
+    compiled: CompiledPushdown,
+  ) => Record<string, unknown>;
+  /**
+   * When `true` and `switches.kwayPagedPlan` is enabled, refuse unplannable list queries
+   * (`keyedPlanRefused === true` or missing `keyedPlan`) with `AccessDeniedError("keyed_plan_refused")`
+   * and zero `this.prior` calls rather than falling back to an unindexed scan (`Keys.list_eq_none_iff`).
+   */
+  readonly strictKeyedStore?: boolean;
+  /**
+   * Optional numeric entity rank function (`PagedPlan.RankFn`) used to order K-way merged
+   * keyed branches when `k > 1`. Overrides `sort$` comparator if provided.
+   */
+  readonly rankEntity?: (entity: unknown, msg: Record<string, unknown>) => number;
 }
 
 export interface ResolvedStoreProfile {
@@ -107,6 +139,7 @@ export interface ResolvedStoreProfile {
   readonly abilityTags: readonly StoreAbility[];
   readonly sqlThreeValuedNull: boolean;
   readonly supportsExact: boolean;
+  readonly supportsKeyed: boolean;
 }
 
 export interface CompiledPushdown {
@@ -115,6 +148,8 @@ export interface CompiledPushdown {
   readonly sent: Condition;
   readonly sql?: SqlCondition;
   readonly fixed: readonly KeyValuePair[];
+  /** `true` iff `sent` is equivalent to the conjunction of `fixed` (only `always`/`equals`/`and`). */
+  readonly sentIsFixedOnly: boolean;
   readonly shortCircuitNever: boolean;
   readonly exact: boolean;
   readonly projectedFields?: readonly string[];
@@ -124,6 +159,10 @@ export interface CompiledPushdown {
   readonly requestScopeTokens?: readonly string[];
   /** Name of the entity's multi-valued scope token field (when configured). */
   readonly tokenFieldName?: string;
+  /** Keyed index read plan (`Keys.plan`) when `specialFields.keys` is configured and every clause is served. */
+  readonly keyedPlan?: readonly KeyedRead[];
+  /** `true` when `specialFields.keys` is configured but planning refused (unserved clause or > MAX_HELPER_ENRICHED_PARTS clauses). */
+  readonly keyedPlanRefused?: boolean;
 }
 
 /** Resolve target store abilities from `STORE_PROFILES`, defaulting safely to `MINIMAL_STORE_ABILITIES`. */
@@ -143,6 +182,7 @@ export function resolveStoreProfile(
     abilityTags,
     sqlThreeValuedNull,
     supportsExact: abilityTags.includes("exact"),
+    supportsKeyed: abilityTags.includes("keyed"),
   };
 }
 
@@ -180,37 +220,7 @@ function credentialHasNoStar(who: Identification): boolean {
 /** Maximum number of disjunctive clauses expanded eagerly/lazily for `helperEnrichedParts`. */
 export const MAX_HELPER_ENRICHED_PARTS = 256;
 
-/**
- * Compute the exact number of disjunctive clauses `conditionParts(cond)` would emit,
- * capped at `limit + 1`, in O(|AST|) time with zero array allocations.
- */
-export function countConditionParts(cond: Condition, limit: number): number {
-  switch (cond.kind) {
-    case "never":
-      return 0;
-    case "always":
-    case "equals":
-    case "present":
-    case "oneOf":
-    case "not":
-      return 1;
-    case "or": {
-      const a = countConditionParts(cond.first, limit);
-      if (a > limit) return limit + 1;
-      const b = countConditionParts(cond.second, limit - a);
-      return a + b > limit ? limit + 1 : a + b;
-    }
-    case "and": {
-      const a = countConditionParts(cond.first, limit);
-      if (a === 0) return 0;
-      if (a > limit) return limit + 1;
-      const b = countConditionParts(cond.second, limit);
-      if (b === 0) return 0;
-      if (b > limit || a > Math.floor(limit / b)) return limit + 1;
-      return a * b;
-    }
-  }
-}
+export { countConditionParts } from "./condition.ts";
 
 function attachLazyHelperParts(
   target: CompiledPushdown,
@@ -266,6 +276,87 @@ function applySpecialFieldRewrites(
     combined: enriched,
     backfilledHelpers: helpers,
   };
+}
+
+/**
+ * Returns `true` iff `cond` is syntactically equivalent to the conjunction of
+ * `conditionFixed(cond)` (composed solely of `always`, `equals`, and `and`).
+ * Used to prove that pushing `compiled.fixed` into `msg.q` faithfully enforces
+ * 100% of `compiled.sent` (`Store.readLimited_eq_limited`).
+ */
+export function isFixedOnlyCondition(cond: Condition): boolean {
+  switch (cond.kind) {
+    case "always":
+    case "equals":
+      return true;
+    case "and":
+      return isFixedOnlyCondition(cond.first) && isFixedOnlyCondition(cond.second);
+    case "never":
+    case "present":
+    case "oneOf":
+    case "not":
+    case "or":
+      return false;
+  }
+}
+
+function planClausesForCondition(
+  keys: NonNullable<EntitySpecialFieldsConfig["keys"]>,
+  cond: Condition,
+  backfilledHelpers: ReturnType<typeof selectBackfilledHelpers>,
+  allowRequiredSort: boolean,
+): KeyedRead[] | undefined {
+  if (countConditionParts(cond, MAX_HELPER_ENRICHED_PARTS) > MAX_HELPER_ENRICHED_PARTS) {
+    return undefined;
+  }
+  const rawClauses = conditionParts(cond);
+  const clauses =
+    backfilledHelpers.length > 0
+      ? rawClauses.map((p) => helperAddAll(backfilledHelpers, p))
+      : rawClauses;
+  return keysPlan(keys, clauses, allowRequiredSort);
+}
+
+function computeKeyedPlan(
+  specialFields: EntitySpecialFieldsConfig | undefined,
+  combined: Condition,
+  backfilledHelpers: ReturnType<typeof selectBackfilledHelpers>,
+  shortCircuitNever: boolean,
+): {
+  readonly keyedPlan?: readonly KeyedRead[];
+  readonly keyedPlanRefused?: boolean;
+} {
+  if (specialFields?.keys === undefined) {
+    return {};
+  }
+  if (shortCircuitNever) {
+    return { keyedPlan: [], keyedPlanRefused: false };
+  }
+  const allowRequiredSort = specialFields.isKeysRequiredBackfilled?.() === true;
+  const direct = planClausesForCondition(
+    specialFields.keys,
+    combined,
+    backfilledHelpers,
+    allowRequiredSort,
+  );
+  if (direct !== undefined) {
+    return { keyedPlan: direct, keyedPlanRefused: false };
+  }
+  // If `normalizeCondition` factored `equals f v1 ∨ equals f v2` into `oneOf f [v1, v2]`
+  // on a partition key, unpack `oneOf` via the Lean-proved `Condition.weaken`
+  // (`Condition.adapt_spec`, `Condition.holds_any_equals_iff`, `Condition.WellNamed.weaken`),
+  // still bounded by `MAX_HELPER_ENRICHED_PARTS`.
+  const unpacked = weakenCondition({ oneOf: false, or: true, not: true }, combined);
+  const expanded = planClausesForCondition(
+    specialFields.keys,
+    unpacked,
+    backfilledHelpers,
+    allowRequiredSort,
+  );
+  if (expanded !== undefined) {
+    return { keyedPlan: expanded, keyedPlanRefused: false };
+  }
+  return { keyedPlanRefused: true };
 }
 
 /**
@@ -433,17 +524,29 @@ export function compileDomainPushdown(params: {
       )
     : undefined;
 
+  const keyed = computeKeyedPlan(
+    params.specialFields,
+    combined,
+    backfilledHelpers,
+    shortCircuitNever,
+  );
+
   const result: CompiledPushdown = {
     accessCondition,
     combined,
     sent,
     ...(sql !== undefined ? { sql } : {}),
     fixed,
+    sentIsFixedOnly: isFixedOnlyCondition(sent),
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
     ...(reqTokens !== undefined ? { requestScopeTokens: reqTokens } : {}),
     ...(tokenFieldName !== undefined ? { tokenFieldName } : {}),
+    ...(keyed.keyedPlan !== undefined ? { keyedPlan: keyed.keyedPlan } : {}),
+    ...(keyed.keyedPlanRefused !== undefined
+      ? { keyedPlanRefused: keyed.keyedPlanRefused }
+      : {}),
   };
   return attachLazyHelperParts(result, combined, backfilledHelpers, MAX_HELPER_ENRICHED_PARTS);
 }
@@ -539,6 +642,12 @@ export function compileDirectPushdown(params: {
   const projectedFields = params.projectFields
     ? ownFieldsOfKeys(policyReads(params.policy))
     : undefined;
+  const keyed = computeKeyedPlan(
+    params.specialFields,
+    combined,
+    backfilledHelpers,
+    shortCircuitNever,
+  );
 
   const result: CompiledPushdown = {
     accessCondition,
@@ -546,11 +655,44 @@ export function compileDirectPushdown(params: {
     sent,
     ...(sql !== undefined ? { sql } : {}),
     fixed,
+    sentIsFixedOnly: isFixedOnlyCondition(sent),
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
+    ...(keyed.keyedPlan !== undefined ? { keyedPlan: keyed.keyedPlan } : {}),
+    ...(keyed.keyedPlanRefused !== undefined
+      ? { keyedPlanRefused: keyed.keyedPlanRefused }
+      : {}),
   };
   return attachLazyHelperParts(result, combined, backfilledHelpers, MAX_HELPER_ENRICHED_PARTS);
+}
+
+/**
+ * Shallow-clone a query object preserving all own property descriptors (including
+ * non-enumerable own filters recognized by `appQueryToCondition`), optionally
+ * omitting keys in `skipKeys`.
+ */
+export function cloneQueryPreservingOwn(
+  origQ: Record<string, unknown> | undefined,
+  skipKeys?: ReadonlySet<string>,
+): Record<string, unknown> {
+  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
+    return {};
+  }
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.getOwnPropertyNames(origQ)) {
+    if (skipKeys?.has(key)) continue;
+    const desc = Object.getOwnPropertyDescriptor(origQ, key);
+    if (desc !== undefined) {
+      Object.defineProperty(copy, key, {
+        value: origQ[key],
+        enumerable: Boolean(desc.enumerable),
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return copy;
 }
 
 /**
@@ -567,17 +709,21 @@ export function buildPriorListQuery(
     compiled: CompiledPushdown,
   ) => Record<string, unknown>,
 ): { readonly q: Record<string, unknown>; readonly extraProjectedFields: readonly string[] } {
-  const baseQ: Record<string, unknown> =
-    origQ !== undefined && origQ !== null && typeof origQ === "object" ? { ...origQ } : {};
+  const baseQ: Record<string, unknown> = cloneQueryPreservingOwn(origQ);
 
   let nextQ: Record<string, unknown>;
   if (customApply !== undefined) {
     nextQ = customApply(baseQ, compiled);
   } else {
-    nextQ = { ...baseQ };
+    nextQ = cloneQueryPreservingOwn(baseQ);
     for (const [field, val] of compiled.fixed) {
-      if (!(field in nextQ)) {
-        nextQ[field] = val;
+      if (!Object.hasOwn(nextQ, field)) {
+        Object.defineProperty(nextQ, field, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
   }
@@ -676,3 +822,320 @@ export function stripExtraProjectedFields(
   }
   return copy;
 }
+
+const STANDARD_DOLLAR_DIRECTIVES = new Set(["sort$", "skip$", "limit$", "fields$"]);
+
+/** Returns `true` iff `origQ` contains a `$`-suffixed directive outside `sort$/skip$/limit$/fields$`. */
+export function hasUnknownDollarDirective(
+  origQ: Record<string, unknown> | undefined,
+): boolean {
+  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
+    return false;
+  }
+  for (const key of Object.getOwnPropertyNames(origQ)) {
+    if (key.endsWith("$") && !STANDARD_DOLLAR_DIRECTIVES.has(key)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isNonNegSafeInt(x: unknown): x is number {
+  return typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+}
+
+export interface ParsedPagination {
+  readonly hasPagination: boolean;
+  /** `true` iff every present `skip$`/`limit$` is a non-negative safe integer. */
+  readonly standard: boolean;
+  readonly skip: number;
+  readonly limit?: number;
+}
+
+/** Parse standard Seneca `skip$` / `limit$` pagination directives from `msg.q`. */
+export function parseListPagination(
+  origQ: Record<string, unknown> | undefined,
+): ParsedPagination {
+  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
+    return { hasPagination: false, standard: false, skip: 0 };
+  }
+  const rawSkip = origQ["skip$"];
+  const rawLimit = origQ["limit$"];
+  const hasPagination = rawSkip !== undefined || rawLimit !== undefined;
+  if (!hasPagination) {
+    return { hasPagination: false, standard: false, skip: 0 };
+  }
+  const skipOk = rawSkip === undefined || isNonNegSafeInt(rawSkip);
+  const limitOk = rawLimit === undefined || isNonNegSafeInt(rawLimit);
+  if (!skipOk || !limitOk) {
+    return { hasPagination: true, standard: false, skip: 0 };
+  }
+  return {
+    hasPagination: true,
+    standard: true,
+    skip: rawSkip ?? 0,
+    ...(rawLimit !== undefined ? { limit: rawLimit } : {}),
+  };
+}
+
+const PAGINATION_KEYS = new Set(["skip$", "limit$"]);
+
+/** Return a shallow copy of `origQ` with `skip$` and `limit$` removed, preserving all other own properties. */
+export function stripPaginationFromQuery(
+  origQ: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  return cloneQueryPreservingOwn(origQ, PAGINATION_KEYS);
+}
+
+function fixedMatchesOrAbsentInOrigQ(
+  fixed: readonly KeyValuePair[],
+  origQ: Record<string, unknown> | undefined,
+): boolean {
+  if (origQ === undefined) return true;
+  for (const [field, val] of fixed) {
+    if (Object.hasOwn(origQ, field)) {
+      const origVal = readValue(origQ[field]);
+      if (origVal === undefined || !valuesEqual(origVal, val)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Soundness gate for pushing `skip$` / `limit$` directly to `this.prior`
+ * (`Store.readLimited_eq_limited`, `Limited.lean`).
+ * Returns `true` ONLY when `compiled.exact` holds, `origQ` has no unknown `$`-directives,
+ * and either a custom `applyConditionToQuery` is explicitly asserted exact via
+ * `storeQueryExact: true`, OR the default translator is used and `compiled.sent`
+ * is fixed-only (`sentIsFixedOnly`) with no `origQ` field conflict.
+ */
+export function canPushExactPagination(
+  compiled: CompiledPushdown,
+  origQ: Record<string, unknown> | undefined,
+  storeQueryExact?: boolean,
+  hasCustomApply?: boolean,
+): boolean {
+  if (!compiled.exact || compiled.shortCircuitNever) {
+    return false;
+  }
+  if (hasUnknownDollarDirective(origQ)) {
+    return false;
+  }
+  if (hasCustomApply === true) {
+    return storeQueryExact === true;
+  }
+  return compiled.sentIsFixedOnly && fixedMatchesOrAbsentInOrigQ(compiled.fixed, origQ);
+}
+
+/**
+ * Returns `true` if pushing `read.key` into `origQ` would conflict with an existing
+ * field entry or unknown `$`-directive in `origQ`.
+ */
+export function keyedReadConflictsWithOrigQ(
+  origQ: Record<string, unknown> | undefined,
+  read: KeyedRead,
+): boolean {
+  if (hasUnknownDollarDirective(origQ)) {
+    return true;
+  }
+  if (origQ === undefined) {
+    return false;
+  }
+  for (const [field, val] of read.key) {
+    if (Object.hasOwn(origQ, field)) {
+      const origVal = readValue(origQ[field]);
+      if (origVal === undefined || !valuesEqual(origVal, val)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function readEntityRawField(entity: unknown, field: string): unknown {
+  if (entity === null || entity === undefined || typeof entity !== "object") {
+    return undefined;
+  }
+  const maybeEnt = entity as { data$?: (own?: boolean) => Record<string, unknown> };
+  if (typeof maybeEnt.data$ === "function") {
+    return maybeEnt.data$(false)[field];
+  }
+  return (entity as Record<string, unknown>)[field];
+}
+
+function scalarTypeRank(v: unknown): number {
+  switch (typeof v) {
+    case "boolean":
+      return 0;
+    case "number":
+      return 1;
+    case "string":
+      return 2;
+    default:
+      return 3;
+  }
+}
+
+function compareScalarValues(a: unknown, b: unknown): number {
+  const aMissing = a === undefined || a === null;
+  const bMissing = b === undefined || b === null;
+  if (aMissing && bMissing) return 0;
+  if (aMissing) return 1;
+  if (bMissing) return -1;
+  if (typeof a === typeof b) {
+    if (typeof a === "number" && typeof b === "number") {
+      if (Number.isNaN(a) && Number.isNaN(b)) return 0;
+      if (Number.isNaN(a)) return 1;
+      if (Number.isNaN(b)) return -1;
+      return a < b ? -1 : a > b ? 1 : 0;
+    }
+    if (typeof a === "string" && typeof b === "string") {
+      return a < b ? -1 : a > b ? 1 : 0;
+    }
+    if (typeof a === "boolean" && typeof b === "boolean") {
+      return (a ? 1 : 0) - (b ? 1 : 0);
+    }
+    const sa = String(a);
+    const sb = String(b);
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  }
+  return scalarTypeRank(a) - scalarTypeRank(b);
+}
+
+function parseSortSpec(
+  origQ: Record<string, unknown> | undefined,
+): Array<[string, 1 | -1]> | undefined {
+  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
+    return undefined;
+  }
+  const sortRaw = origQ["sort$"];
+  if (
+    sortRaw === undefined ||
+    sortRaw === null ||
+    typeof sortRaw !== "object" ||
+    Array.isArray(sortRaw)
+  ) {
+    return undefined;
+  }
+  const sortObj = sortRaw as Record<string, unknown>;
+  const keys = Object.keys(sortObj);
+  if (keys.length === 0) return undefined;
+  const entries: Array<[string, 1 | -1]> = [];
+  for (const key of keys) {
+    const dir = sortObj[key];
+    if (typeof dir !== "number" || !Number.isFinite(dir) || dir === 0) {
+      return undefined;
+    }
+    entries.push([key, dir > 0 ? 1 : -1]);
+  }
+  return entries;
+}
+
+/** Extract field names referenced by a valid Seneca `sort$` specification. */
+export function extractSortFields(
+  origQ: Record<string, unknown> | undefined,
+): string[] | undefined {
+  const entries = parseSortSpec(origQ);
+  return entries?.map(([f]) => f);
+}
+
+/** Deterministic ascending comparator on entity `id` (fallback for `strictKeyedStore` without `sort$`). */
+export function compareEntityById(a: unknown, b: unknown): number {
+  return compareScalarValues(readEntityRawField(a, "id"), readEntityRawField(b, "id"));
+}
+
+/**
+ * Build a deterministic comparator from a Seneca `sort$: { field: 1 | -1 }` directive.
+ * Returns `0` on ties so `mergeManyOrdered` preserves all distinct entities with equal sort keys
+ * while `dedupRawById` removes true cross-branch duplicates.
+ */
+export function comparatorFromSortQuery(
+  origQ: Record<string, unknown> | undefined,
+): ((a: unknown, b: unknown) => number) | undefined {
+  const entries = parseSortSpec(origQ);
+  if (entries === undefined) return undefined;
+  return (a: unknown, b: unknown): number => {
+    for (const [field, dir] of entries) {
+      const cmp = compareScalarValues(
+        readEntityRawField(a, field),
+        readEntityRawField(b, field),
+      );
+      if (cmp !== 0) {
+        return cmp * dir;
+      }
+    }
+    return 0;
+  };
+}
+
+/**
+ * Build the `msg.q` payload for a single `KeyedRead` branch (`Keys.filter_readPlan`),
+ * stripping global `skip$`/`limit$` and ensuring `fields$` includes `id`, projected
+ * authorization fields, and any sort fields needed for K-way merge (or stripping `fields$`
+ * entirely when static projection is unproved or an opaque `rankEntity` callback is used).
+ */
+export function buildKeyedReadQuery(
+  origQ: Record<string, unknown> | undefined,
+  read: KeyedRead,
+  compiled: CompiledPushdown,
+  storeAbilities: ConditionAbilities,
+  options?: {
+    readonly customKeyedToQuery?: (
+      origQ: Record<string, unknown>,
+      read: KeyedRead,
+      compiled: CompiledPushdown,
+    ) => Record<string, unknown>;
+    readonly extraRequiredFields?: readonly string[];
+    readonly stripFieldsForRank?: boolean;
+  },
+): Record<string, unknown> {
+  const baseQ = stripPaginationFromQuery(origQ);
+  let nextQ: Record<string, unknown>;
+  if (options?.customKeyedToQuery !== undefined) {
+    nextQ = options.customKeyedToQuery(baseQ, read, compiled);
+  } else {
+    nextQ = cloneQueryPreservingOwn(baseQ);
+    for (const [field, val] of read.key) {
+      Object.defineProperty(nextQ, field, {
+        value: val,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    for (const [field, val] of conditionFixed(weakenCondition(storeAbilities, read.filter))) {
+      if (!Object.hasOwn(nextQ, field)) {
+        Object.defineProperty(nextQ, field, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+  }
+
+  const callerFields = baseQ["fields$"];
+  if (
+    Array.isArray(callerFields) &&
+    callerFields.every((f): f is string => typeof f === "string")
+  ) {
+    if (options?.stripFieldsForRank === true || compiled.projectedFields === undefined) {
+      delete nextQ["fields$"];
+    } else {
+      const merged = [
+        ...new Set([
+          ...callerFields,
+          "id",
+          ...compiled.projectedFields,
+          ...(options?.extraRequiredFields ?? []),
+        ]),
+      ];
+      nextQ["fields$"] = merged;
+    }
+  }
+  return nextQ;
+}
+

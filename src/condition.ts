@@ -307,6 +307,38 @@ export function conditionParts(condition: Condition): Condition[] {
   }
 }
 
+/**
+ * Compute the exact number of disjunctive clauses `conditionParts(cond)` would emit,
+ * capped at `limit + 1`, in O(|AST|) time with zero array allocations.
+ */
+export function countConditionParts(cond: Condition, limit: number): number {
+  switch (cond.kind) {
+    case "never":
+      return 0;
+    case "always":
+    case "equals":
+    case "present":
+    case "oneOf":
+    case "not":
+      return 1;
+    case "or": {
+      const a = countConditionParts(cond.first, limit);
+      if (a > limit) return limit + 1;
+      const b = countConditionParts(cond.second, limit - a);
+      return a + b > limit ? limit + 1 : a + b;
+    }
+    case "and": {
+      const a = countConditionParts(cond.first, limit);
+      if (a === 0) return 0;
+      if (a > limit) return limit + 1;
+      const b = countConditionParts(cond.second, limit);
+      if (b === 0) return 0;
+      if (b > limit || a > Math.floor(limit / b)) return limit + 1;
+      return a * b;
+    }
+  }
+}
+
 /** `Condition.conjuncts`: flatten `and`, dropping `always`. */
 export function conditionConjuncts(condition: Condition): Condition[] {
   switch (condition.kind) {
