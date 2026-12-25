@@ -11,6 +11,7 @@ import {
   allowsMessageFrom,
   allowsOperationFrom,
   identifiedOrigin,
+  isBarred,
   type Identification,
   type Limits,
   type Origin,
@@ -1269,17 +1270,19 @@ export function SenecaAccess(
             );
           } else if (origin.kind === "identified") {
             const placedKind = placedFor(entityKind, domain.kinds, op);
-            allowed = prepareEntityRequest(
-              domain.directory,
-              domain.kinds,
-              domain.ownedFor(origin.who.user),
-              limits,
-              origin.who,
-              ctx.context ?? [],
-              placedKind,
-              msgQuery,
-              actingRes.query,
-            ).check(entRes.query);
+            allowed =
+              !isBarred(origin.who, placedKind) &&
+              prepareEntityRequest(
+                domain.directory,
+                domain.kinds,
+                domain.ownedFor(origin.who.user),
+                limits,
+                origin.who,
+                ctx.context ?? [],
+                placedKind,
+                msgQuery,
+                actingRes.query,
+              ).check(entRes.query);
           } else {
             allowed = false;
           }

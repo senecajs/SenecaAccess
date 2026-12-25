@@ -591,8 +591,9 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
   );
   const viewerPol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"]]]);
   const noWrites = excluding(grant([[]]), [[["cmd", "save"]], [["cmd", "remove"]]]);
-  const readOnlyCred: CredentialPart[] = [
-    [[["org", "acme"]], grant([[["sys", "entity"], ["cmd", "load"]]])],
+  // Permissive credential: only the closed-kind bar (`isBarred`) blocks deleting `note`!
+  const permissiveCred: CredentialPart[] = [
+    [[["org", "acme"]], grant([[]])],
   ];
 
   async function runScenarioSuite(useFastPath: boolean) {
@@ -732,7 +733,7 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
       } else if (sc.id === "carolDeleteNoteBounded") {
         activeCtx = {
           origin: "identified",
-          identification: { user: carol, credential: readOnlyCred },
+          identification: { user: carol, credential: permissiveCred },
           context: [["project", "p1"]],
         };
         try {
