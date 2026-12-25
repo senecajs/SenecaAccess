@@ -939,6 +939,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
     ];
     const reachCounter = new StampedCounter(1);
     const recordsCounter = new StampedCounter(1);
+    const boundsCounter = new StampedCounter(1);
     let domainBuilds = 0;
     const keptCache = new KeptAccessCache<any>();
 
@@ -951,7 +952,11 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
         switches: { keptReachStamps: mode.kept },
         storeProfile: "memStore",
         keptCache,
-        readStamps: () => ({ reach: reachCounter.current, records: recordsCounter.current }),
+        readStamps: () => ({
+          reach: reachCounter.current,
+          records: recordsCounter.current,
+          bounds: boundsCounter.current,
+        }),
         domain: () => {
           if (!seeding) domainBuilds += 1;
           return {
@@ -973,7 +978,11 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
                 origin: "identified",
                 identification: { user: alice },
                 context: [],
-                stamps: { reach: reachCounter.current, records: recordsCounter.current },
+                stamps: {
+                  reach: reachCounter.current,
+                  records: recordsCounter.current,
+                  bounds: boundsCounter.current,
+                },
               },
       });
 
