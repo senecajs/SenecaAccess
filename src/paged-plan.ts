@@ -13,7 +13,13 @@
 //     Directory.fastLimitedBounded_eq_limited,
 //     Directory.fastKeyedLimitedBounded_eq_limited
 
-import { visibleBounded, type Identification, type Limits } from "./bounds.ts";
+import {
+  entityPlaces,
+  placesOf,
+  visibleBounded,
+  type Identification,
+  type Limits,
+} from "./bounds.ts";
 import {
   conditionParts,
   countConditionParts,
@@ -27,6 +33,7 @@ import { completed, isPlacedChosen, type EntityKind } from "./context.ts";
 import { holdsDeclaration, type Declaration } from "./declared.ts";
 import { prepareEntityRequest } from "./fast-check.ts";
 import { FORBIDDEN_ACTOR_ID } from "./gen/index.ts";
+import { policiesEqual } from "./kept.ts";
 import { isFieldName, markField } from "./key.ts";
 import {
   keyedReadGives,
@@ -40,7 +47,15 @@ import { listingLimited } from "./limited.ts";
 import { isKindsWellNamed, noStarId, statesNoField } from "./pinned.ts";
 import type { Policy } from "./policy.ts";
 import { conditionWithQuery } from "./pushdown.ts";
-import type { Actor, Directory, Kinds, Scope } from "./reach.ts";
+import {
+  covers,
+  reachActors,
+  scopeEq,
+  type Actor,
+  type Directory,
+  type Kinds,
+  type Scope,
+} from "./reach.ts";
 import {
   helperAddAll,
   helperCarries,
@@ -383,8 +398,70 @@ export function pageLoop(
 
 // --- End-to-end switchable master pipelines (`FastPath.lean`, `OptimisationExamples §10`) ---
 
+function optScopeEq(a: Scope | undefined, b: Scope | undefined): boolean {
+  if (a === undefined && b === undefined) return true;
+  if (a === undefined || b === undefined) return false;
+  return scopeEq(a, b);
+}
+
+function isKeptFreshForPipeline(params: {
+  readonly dir: Directory;
+  readonly keptDir?: Directory;
+  readonly owned: (target: Actor) => Policy;
+  readonly keptOwned?: (target: Actor) => Policy;
+  readonly kinds: Kinds;
+  readonly who: Identification;
+  readonly context: Scope;
+  readonly entityKind: EntityKind;
+  readonly entities: readonly Query[];
+}): boolean {
+  const { dir, keptDir, owned, keptOwned, kinds, who, context, entityKind, entities } = params;
+  const activeDir = keptDir ?? dir;
+  const activeOwned = keptOwned ?? owned;
+  if (activeDir === dir && activeOwned === owned) {
+    return true;
+  }
+  if (activeDir !== dir) {
+    if (!covers(dir, who.user, activeDir.memberships)) return false;
+    // Check `sameScope` on all relevant actors (user reach, context places, and entity places + carried actors).
+    const actorsToCheck: Actor[] = [
+      ...reachActors(dir, who.user),
+      ...placesOf(kinds, completed(dir, context)),
+      who.user,
+    ];
+    if (who.staff !== undefined) actorsToCheck.push(who.staff);
+    for (const [k, id] of context) {
+      actorsToCheck.push({ kind: k, id });
+    }
+    for (const e of entities) {
+      actorsToCheck.push(...entityPlaces(dir, kinds, entityKind, e));
+      for (const kindName of entityKind.carries) {
+        const kd = kinds.find((k) => k.name === kindName);
+        if (kd?.sort.kind === "carried") {
+          const val = e.get(markField(kd.sort.field));
+          if (val !== undefined) actorsToCheck.push({ kind: kindName, id: val });
+        }
+      }
+    }
+    for (const a of actorsToCheck) {
+      if (!optScopeEq(activeDir.scope(a), dir.scope(a))) return false;
+    }
+  }
+  if (activeOwned !== owned) {
+    for (const reached of reachActors(dir, who.user)) {
+      if (!policiesEqual(activeOwned(reached), owned(reached))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function canRunFastBoundedPipeline(params: {
   readonly dir: Directory;
+  readonly keptDir?: Directory;
+  readonly owned: (target: Actor) => Policy;
+  readonly keptOwned?: (target: Actor) => Policy;
   readonly kinds: Kinds;
   readonly who: Identification;
   readonly context: Scope;
@@ -393,7 +470,7 @@ function canRunFastBoundedPipeline(params: {
   readonly appQuery: Condition;
   readonly entities: readonly Query[];
 }): boolean {
-  const { dir, kinds, who, context, entityKind, known, appQuery, entities } = params;
+  const { dir, keptDir, kinds, who, context, entityKind, known, appQuery, entities } = params;
   if (!isConditionWellNamed(appQuery) || !isKindsWellNamed(kinds)) return false;
   if (!noStarId(dir, who.user)) return false;
   if (
@@ -404,7 +481,10 @@ function canRunFastBoundedPipeline(params: {
   ) {
     return false;
   }
-  const comp = completed(dir, context);
+  const activeDir = keptDir ?? dir;
+  if (!isKeptFreshForPipeline(params)) return false;
+  if (activeDir !== dir && !noStarId(activeDir, who.user)) return false;
+  const comp = completed(activeDir, context);
   if (!isPlacedChosen(kinds, comp, known.actor)) return false;
   if (!statesNoField(kinds, entityKind, known.actor)) return false;
   return entities.every((e) => isKnownOf(known, e));
@@ -429,15 +509,17 @@ function selectValidPipelineExtras(
 
 /**
  * `Directory.fastVisibleBounded` (`FastPath.lean`, `Directory.fastVisibleBounded_eq_visibleBounded`):
- * switchable end-to-end bounded list pipeline (`useFastPath = false` runs plain check,
- * `true` runs mirrored condition pushdown + query conjunction + `.never` short-circuit +
- * prepared entity check).
+ * switchable end-to-end bounded list pipeline (`useFastPath = false` runs plain check on
+ * `(dir, owned)`; `true` runs mirrored condition pushdown + query conjunction + `.never`
+ * short-circuit + prepared entity check on `(keptDir ?? dir, keptOwned ?? owned)`).
  */
 export function fastVisibleBounded(params: {
   readonly useFastPath: boolean;
   readonly dir: Directory;
+  readonly keptDir?: Directory;
   readonly kinds: Kinds;
   readonly owned: (target: Actor) => Policy;
+  readonly keptOwned?: (target: Actor) => Policy;
   readonly limits: Limits;
   readonly who: Identification;
   readonly context: Scope;
@@ -477,15 +559,17 @@ export function fastVisibleBounded(params: {
       entities.filter((e) => holdsCondition(appQuery, e)),
     );
   }
+  const activeDir = params.keptDir ?? dir;
+  const activeOwned = params.keptOwned ?? owned;
   const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
     entities,
     params.declared,
     params.mirrors,
   );
   const cond = mirroredConditionBounded(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,
@@ -498,9 +582,9 @@ export function fastVisibleBounded(params: {
   const combined = conditionWithQuery(appQuery, cond, true);
   if (combined.kind === "never") return [];
   const prepared = prepareEntityRequest(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,
@@ -520,8 +604,10 @@ export function fastVisibleBounded(params: {
 export function fastLimitedBounded(params: {
   readonly useFastPath: boolean;
   readonly dir: Directory;
+  readonly keptDir?: Directory;
   readonly kinds: Kinds;
   readonly owned: (target: Actor) => Policy;
+  readonly keptOwned?: (target: Actor) => Policy;
   readonly limits: Limits;
   readonly who: Identification;
   readonly context: Scope;
@@ -564,15 +650,17 @@ export function fastLimitedBounded(params: {
     );
     return plainVisible.slice(0, clampNat(limit));
   }
+  const activeDir = params.keptDir ?? dir;
+  const activeOwned = params.keptOwned ?? owned;
   const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
     entities,
     params.declared,
     params.mirrors,
   );
   const cond = mirroredConditionBounded(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,
@@ -585,9 +673,9 @@ export function fastLimitedBounded(params: {
   const combined = conditionWithQuery(appQuery, cond, true);
   if (combined.kind === "never") return [];
   const prepared = prepareEntityRequest(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,
@@ -614,8 +702,10 @@ export function fastKeyedLimitedBounded(params: {
   readonly keys: StoreKeys;
   readonly helpers?: readonly Helper[];
   readonly dir: Directory;
+  readonly keptDir?: Directory;
   readonly kinds: Kinds;
   readonly owned: (target: Actor) => Policy;
+  readonly keptOwned?: (target: Actor) => Policy;
   readonly limits: Limits;
   readonly who: Identification;
   readonly context: Scope;
@@ -648,15 +738,17 @@ export function fastKeyedLimitedBounded(params: {
   if (!useFastPath || !canRunFastBoundedPipeline(params)) {
     return fastLimitedBounded({ ...params, useFastPath: false });
   }
+  const activeDir = params.keptDir ?? dir;
+  const activeOwned = params.keptOwned ?? owned;
   const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
     entities,
     params.declared,
     params.mirrors,
   );
   const cond = mirroredConditionBounded(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,
@@ -689,9 +781,9 @@ export function fastKeyedLimitedBounded(params: {
     return fastLimitedBounded({ ...params, useFastPath: false });
   }
   const prepared = prepareEntityRequest(
-    dir,
+    activeDir,
     kinds,
-    owned,
+    activeOwned,
     limits,
     who,
     context,

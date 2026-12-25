@@ -448,3 +448,349 @@ export function isMirrorHistoryFresh<T>(
     isHistoryUnchanged(history, stamp, use, eq)
   );
 }
+
+// --- E. Production Warm-Process Stamped Cache (`KeptAccessCache`, `StampedCounter`) ---
+
+/** Default maximum age (1 minute) bounding staleness if a writer stops before bumping (`Kept.History.written_le_of_age`). */
+export const DEFAULT_KEPT_MAX_AGE_MS = 60_000;
+
+/**
+ * Monotonic revision stamps carried by `@seneca/gateway` or read from a shared stamp store
+ * (`Kept.History.Rises.counted_le`, `Kept.freshFor_of_stamped`).
+ */
+export interface RevisionStamps {
+  /** Monotonic revision stamp for the acting user's membership reach copy. */
+  readonly reach: number;
+  /** Monotonic revision stamp for actor scopes & owned policies. */
+  readonly records: number;
+  /** Optional monotonic revision stamp for guard list & actor bounds (`Limits`). */
+  readonly bounds?: number;
+}
+
+/** Validate that a revision stamp is a non-negative safe integer. */
+export function isValidStamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Validate a full `RevisionStamps` payload. */
+export function areValidRevisionStamps(stamps: unknown): stamps is RevisionStamps {
+  if (stamps === null || stamps === undefined || typeof stamps !== "object") {
+    return false;
+  }
+  const s = stamps as Record<string, unknown>;
+  if (!isValidStamp(s["reach"]) || !isValidStamp(s["records"])) {
+    return false;
+  }
+  if (s["bounds"] !== undefined && !isValidStamp(s["bounds"])) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Monotonic writer-side revision counter enforcing `Kept.History.DataFirst` + `Rises` + `NeverFalls`:
+ * always mutates data FIRST, then strictly increments the counter LAST (never bumping on throw).
+ */
+export class StampedCounter {
+  private count: number;
+
+  constructor(initial = 0) {
+    if (!isValidStamp(initial)) {
+      throw new RangeError(`Initial stamp must be a non-negative safe integer, got ${String(initial)}`);
+    }
+    this.count = initial;
+  }
+
+  get current(): number {
+    return this.count;
+  }
+
+  /** Write data FIRST, then bump counter LAST (`Kept.History.DataFirst`). */
+  applyWrite<R>(mutateData: () => R): R {
+    const result = mutateData();
+    this.count += 1;
+    return result;
+  }
+
+  /** Async variant: await data write FIRST, then bump counter LAST (`Kept.History.DataFirst`). */
+  async applyWriteAsync<R>(mutateData: () => Promise<R>): Promise<R> {
+    const result = await mutateData();
+    this.count += 1;
+    return result;
+  }
+}
+
+/**
+ * Atomic per-user kept snapshot co-reading `(reach, records, bounds)` together so
+ * cross-history torn reads (`leavingReach` + `grantHistory`) cannot occur.
+ */
+export interface KeptUserSnapshot<TDomain = unknown> {
+  readonly user: Actor;
+  /** Faithful kept directory (`withMemberships(live.directory, keptCopy(live.directory.memberships, user))`). */
+  readonly directory: Directory;
+  /** Owned-policy map bound to `user` at snapshot read time. */
+  readonly owned: (target: Actor) => Policy;
+  /** Domain configuration snapshot captured alongside `directory` and `owned`. */
+  readonly domain: TDomain;
+  readonly reachStamp: number;
+  readonly recordsStamp: number;
+  readonly boundsStamp?: number;
+  readonly readAt: number;
+}
+
+export interface KeptCacheMetrics {
+  hits: number;
+  misses: number;
+  staleRejections: number;
+  ageExpirations: number;
+  invalidStampFallbacks: number;
+  behindStampRejections: number;
+  plainFallbacks: number;
+  evictions: number;
+}
+
+export type KeptLookupOutcome<TDomain> =
+  | { readonly status: "hit"; readonly snapshot: KeptUserSnapshot<TDomain> }
+  | { readonly status: "miss" }
+  | { readonly status: "stale" }
+  | { readonly status: "expired" }
+  | { readonly status: "invalid_stamp" };
+
+export interface KeptRefreshResult<TDomain> {
+  readonly snapshot: KeptUserSnapshot<TDomain>;
+  /** `true` iff freshly read stamps satisfy `requested` (`fresh.stamp >= requested.stamp`). */
+  readonly meetsRequested: boolean;
+}
+
+/**
+ * Warm-process stamped cache for `switches.keptReachStamps` (`Kept.freshFor_of_stamped`,
+ * `Kept.History.holds_of_numbered`, `Kept.History.written_le_of_age`).
+ *
+ * Enforces:
+ * - Reader order (`numbered <= read`): `refreshSync` / `refreshAsync` ALWAYS read stamps
+ *   BEFORE reading live domain data.
+ * - Atomic co-read snapshots: reach, records, and bounds are refreshed together so stale
+ *   reach can never be mixed with newer policies.
+ * - Max-age bound (`written_le_of_age`): entries older than `maxAgeMs` (or with negative
+ *   clock delta) are evicted even if stamps did not advance.
+ */
+export class KeptAccessCache<TDomain = unknown> {
+  private readonly snapshots = new Map<string, KeptUserSnapshot<TDomain>>();
+  private readonly maxUsers: number;
+  readonly metrics: KeptCacheMetrics = {
+    hits: 0,
+    misses: 0,
+    staleRejections: 0,
+    ageExpirations: 0,
+    invalidStampFallbacks: 0,
+    behindStampRejections: 0,
+    plainFallbacks: 0,
+    evictions: 0,
+  };
+
+  constructor(options?: { readonly maxUsers?: number }) {
+    this.maxUsers = Math.max(1, options?.maxUsers ?? 10_000);
+  }
+
+  /** Check whether a stored snapshot meets `reqStamps` and `maxAgeMs` at `nowMs` (without mutating metrics). */
+  isFresh(
+    user: Actor,
+    reqStamps: RevisionStamps | undefined,
+    nowMs: number,
+    maxAgeMs = DEFAULT_KEPT_MAX_AGE_MS,
+  ): boolean {
+    if (!areValidRevisionStamps(reqStamps) || !Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
+      return false;
+    }
+    const entry = this.snapshots.get(actorCacheKey(user));
+    if (entry === undefined) return false;
+    if (nowMs < entry.readAt || nowMs - entry.readAt > maxAgeMs) return false;
+    if (entry.reachStamp < reqStamps.reach) return false;
+    if (entry.recordsStamp < reqStamps.records) return false;
+    if (
+      reqStamps.bounds !== undefined &&
+      (entry.boundsStamp === undefined || entry.boundsStamp < reqStamps.bounds)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /** Look up a user's snapshot and classify hit / miss / stale / expired / invalid_stamp. */
+  lookup(
+    user: Actor,
+    reqStamps: RevisionStamps | undefined,
+    nowMs: number,
+    maxAgeMs = DEFAULT_KEPT_MAX_AGE_MS,
+  ): KeptLookupOutcome<TDomain> {
+    if (!areValidRevisionStamps(reqStamps)) {
+      this.metrics.invalidStampFallbacks += 1;
+      return { status: "invalid_stamp" };
+    }
+    if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) {
+      this.metrics.ageExpirations += 1;
+      return { status: "expired" };
+    }
+    const key = actorCacheKey(user);
+    const entry = this.snapshots.get(key);
+    if (entry === undefined) {
+      this.metrics.misses += 1;
+      return { status: "miss" };
+    }
+    if (nowMs < entry.readAt || nowMs - entry.readAt > maxAgeMs) {
+      this.snapshots.delete(key);
+      this.metrics.ageExpirations += 1;
+      return { status: "expired" };
+    }
+    if (
+      entry.reachStamp < reqStamps.reach ||
+      entry.recordsStamp < reqStamps.records ||
+      (reqStamps.bounds !== undefined &&
+        (entry.boundsStamp === undefined || entry.boundsStamp < reqStamps.bounds))
+    ) {
+      this.snapshots.delete(key);
+      this.metrics.staleRejections += 1;
+      return { status: "stale" };
+    }
+    this.metrics.hits += 1;
+    return { status: "hit", snapshot: entry };
+  }
+
+  private storeSnapshot(snapshot: KeptUserSnapshot<TDomain>): void {
+    const key = actorCacheKey(snapshot.user);
+    if (!this.snapshots.has(key) && this.snapshots.size >= this.maxUsers) {
+      const oldest = this.snapshots.keys().next().value;
+      if (oldest !== undefined) {
+        this.snapshots.delete(oldest);
+        this.metrics.evictions += 1;
+      }
+    }
+    this.snapshots.set(key, snapshot);
+  }
+
+  private static stampsMeet(
+    fresh: RevisionStamps,
+    requested: RevisionStamps | undefined,
+  ): boolean {
+    if (requested === undefined) return true;
+    if (fresh.reach < requested.reach) return false;
+    if (fresh.records < requested.records) return false;
+    if (
+      requested.bounds !== undefined &&
+      (fresh.bounds === undefined || fresh.bounds < requested.bounds)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Refresh a user's kept snapshot synchronously, strictly enforcing `Kept.History.holds_of_numbered`
+   * (`numbered <= read`): `readStampsFirst()` ALWAYS runs BEFORE `readLiveDataAfter()`!
+   */
+  refreshSync(params: {
+    readonly user: Actor;
+    readonly readStampsFirst: () => RevisionStamps | undefined;
+    readonly readLiveDataAfter: () => {
+      readonly directory: Directory;
+      readonly owned: (target: Actor) => Policy;
+      readonly domain: TDomain;
+    };
+    readonly nowMs: number;
+    readonly requestedStamps?: RevisionStamps;
+  }): KeptRefreshResult<TDomain> | undefined {
+    // 1. Read revision stamps FIRST (`numbered`).
+    const freshStamps = params.readStampsFirst();
+    if (!areValidRevisionStamps(freshStamps)) {
+      this.metrics.invalidStampFallbacks += 1;
+      return undefined;
+    }
+    // 2. Read live data AFTER (`read`, guaranteeing `numbered <= read`).
+    const live = params.readLiveDataAfter();
+    const keptDir = buildKeptDirectory(live.directory, params.user);
+    const snapshot: KeptUserSnapshot<TDomain> = {
+      user: params.user,
+      directory: keptDir,
+      owned: live.owned,
+      domain: live.domain,
+      reachStamp: freshStamps.reach,
+      recordsStamp: freshStamps.records,
+      ...(freshStamps.bounds !== undefined ? { boundsStamp: freshStamps.bounds } : {}),
+      readAt: params.nowMs,
+    };
+    const meetsRequested = KeptAccessCache.stampsMeet(freshStamps, params.requestedStamps);
+    if (!meetsRequested) {
+      this.metrics.behindStampRejections += 1;
+      // Do NOT poison cache under `requestedStamps`; only store under actual `freshStamps`
+      // (which will not satisfy `requestedStamps` on subsequent lookups).
+    }
+    this.storeSnapshot(snapshot);
+    return { snapshot, meetsRequested };
+  }
+
+  /**
+   * Async variant of `refreshSync` for gateway warming (`sys:access,cmd:warm`) and
+   * cold/stale diversion (`sys:access,cmd:divert`), strictly awaiting `readStampsFirst()`
+   * BEFORE invoking `readLiveDataAfter()`.
+   */
+  async refreshAsync(params: {
+    readonly user: Actor;
+    readonly readStampsFirst: () => Promise<RevisionStamps | undefined> | RevisionStamps | undefined;
+    readonly readLiveDataAfter: () => Promise<{
+      readonly directory: Directory;
+      readonly owned: (target: Actor) => Policy;
+      readonly domain: TDomain;
+    }> | {
+      readonly directory: Directory;
+      readonly owned: (target: Actor) => Policy;
+      readonly domain: TDomain;
+    };
+    readonly nowMs: () => number;
+    readonly requestedStamps?: RevisionStamps;
+  }): Promise<KeptRefreshResult<TDomain> | undefined> {
+    const freshStamps = await params.readStampsFirst();
+    if (!areValidRevisionStamps(freshStamps)) {
+      this.metrics.invalidStampFallbacks += 1;
+      return undefined;
+    }
+    const live = await params.readLiveDataAfter();
+    const keptDir = buildKeptDirectory(live.directory, params.user);
+    const snapshot: KeptUserSnapshot<TDomain> = {
+      user: params.user,
+      directory: keptDir,
+      owned: live.owned,
+      domain: live.domain,
+      reachStamp: freshStamps.reach,
+      recordsStamp: freshStamps.records,
+      ...(freshStamps.bounds !== undefined ? { boundsStamp: freshStamps.bounds } : {}),
+      readAt: params.nowMs(),
+    };
+    const meetsRequested = KeptAccessCache.stampsMeet(freshStamps, params.requestedStamps);
+    if (!meetsRequested) {
+      this.metrics.behindStampRejections += 1;
+    }
+    this.storeSnapshot(snapshot);
+    return { snapshot, meetsRequested };
+  }
+
+  recordPlainFallback(): void {
+    this.metrics.plainFallbacks += 1;
+  }
+
+  invalidateUser(user: Actor): boolean {
+    return this.snapshots.delete(actorCacheKey(user));
+  }
+
+  invalidateAll(): void {
+    this.snapshots.clear();
+  }
+
+  clear(): void {
+    this.snapshots.clear();
+  }
+
+  get size(): number {
+    return this.snapshots.size;
+  }
+}
+

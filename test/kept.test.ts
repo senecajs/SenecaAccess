@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ALWAYS,
+  EXACT_STORE,
   ImmutableVersionCache,
+  KeptAccessCache,
   NO_LIMITS,
   NOTHING,
   PLAIN,
+  StampedCounter,
   actor,
   actorCacheKey,
   actorEq,
   allowsEntityBounded,
   allowsOperationBounded,
+  areValidRevisionStamps,
   buildKeptDirectory,
   carried,
   checkedFacts,
@@ -17,6 +22,9 @@ import {
   currentVersion,
   directoryOfRecords,
   entityBoundsActors,
+  fastKeyedLimitedBounded,
+  fastLimitedBounded,
+  fastVisibleBounded,
   grant,
   historyHolds,
   historyStored,
@@ -30,8 +38,10 @@ import {
   isMirrorHistoryFresh,
   isNeverBack,
   isNeverFalls,
+  isValidStamp,
   isVersionsFixed,
   keptCopy,
+  knownOfPassed,
   lookupActorMap,
   mapHistory,
   messageBoundsActors,
@@ -48,6 +58,7 @@ import {
   type Policy,
   type PolicyVersions,
   type StampHistory,
+  type StoreKeys,
 } from "../src/index.ts";
 
 function makeKeptExamplesFixture() {
@@ -441,3 +452,166 @@ test("Stage 7A: StampHistory (steady, numberFirst, stopped + maxAge, putBack, Ri
   assert.equal(isMirrorHistoryFresh(steady, 4, 3, 5, [0, 1, 2, 3, 4, 5]), true);
   assert.equal(isMirrorHistoryFresh(steady, 1, 2, 5, [0, 1, 2, 3, 4, 5]), false);
 });
+
+test("Stage 7B: StampedCounter DataFirst writes, KeptAccessCache holds_of_numbered read order, max-age, behind-stamp, and eviction", async () => {
+  const f = makeKeptExamplesFixture();
+  assert.equal(isValidStamp(0), true);
+  assert.equal(isValidStamp(-1), false);
+  assert.equal(isValidStamp(1.5), false);
+  assert.equal(isValidStamp(Number.NaN), false);
+  assert.equal(areValidRevisionStamps({ reach: 1, records: 2 }), true);
+  assert.equal(areValidRevisionStamps({ reach: 1, records: 2, bounds: -1 }), false);
+
+  // StampedCounter enforces DataFirst (mutate data FIRST, bump LAST; never bump on throw)
+  const reachCounter = new StampedCounter(0);
+  const recordsCounter = new StampedCounter(0);
+  const writeEvents: string[] = [];
+  reachCounter.applyWrite(() => {
+    writeEvents.push(`write-at-${reachCounter.current}`);
+  });
+  assert.deepEqual(writeEvents, ["write-at-0"]);
+  assert.equal(reachCounter.current, 1);
+  assert.throws(() =>
+    reachCounter.applyWrite(() => {
+      throw new Error("boom");
+    }),
+  );
+  assert.equal(reachCounter.current, 1, "failed write must not bump revision stamp");
+
+  // KeptAccessCache enforces numbered <= read ordering, hit/stale/expired metrics, and eviction
+  const cache = new KeptAccessCache<{ readonly tag: string }>({ maxUsers: 2 });
+  const readOrder: string[] = [];
+  const res1 = cache.refreshSync({
+    user: f.alice,
+    readStampsFirst: () => {
+      readOrder.push("stamp");
+      return { reach: reachCounter.current, records: recordsCounter.current };
+    },
+    readLiveDataAfter: () => {
+      readOrder.push("data");
+      return { directory: f.dir, owned: f.forAlice, domain: { tag: "v1" } };
+    },
+    nowMs: 1_000,
+    requestedStamps: { reach: 1, records: 0 },
+  });
+  assert.deepEqual(readOrder, ["stamp", "data"], "must read stamps BEFORE data (holds_of_numbered)");
+  assert.equal(res1?.meetsRequested, true);
+  assert.equal(cache.isFresh(f.alice, { reach: 1, records: 0 }, 2_000, 60_000), true);
+
+  // Hit on same stamp within maxAge
+  const hit = cache.lookup(f.alice, { reach: 1, records: 0 }, 2_000, 60_000);
+  assert.equal(hit.status, "hit");
+  assert.equal(cache.metrics.hits, 1);
+
+  // Stale when stamp bumps
+  const stale = cache.lookup(f.alice, { reach: 2, records: 0 }, 2_000, 60_000);
+  assert.equal(stale.status, "stale");
+  assert.equal(cache.metrics.staleRejections, 1);
+
+  // Re-warm and verify max-age expiry (`written_le_of_age`) even when stamp did NOT advance!
+  await cache.refreshAsync({
+    user: f.alice,
+    readStampsFirst: async () => ({ reach: 1, records: 0 }),
+    readLiveDataAfter: async () => ({ directory: f.dir, owned: f.forAlice, domain: { tag: "v2" } }),
+    nowMs: () => 5_000,
+  });
+  assert.equal(cache.lookup(f.alice, { reach: 1, records: 0 }, 66_000, 60_000).status, "expired");
+  assert.equal(cache.metrics.ageExpirations, 1);
+
+  // Behind-requested stamp (replica lag) signals meetsRequested: false and does NOT poison cache under higher stamp!
+  const behind = cache.refreshSync({
+    user: f.alice,
+    readStampsFirst: () => ({ reach: 1, records: 0 }),
+    readLiveDataAfter: () => ({ directory: f.dir, owned: f.forAlice, domain: { tag: "lag" } }),
+    nowMs: 70_000,
+    requestedStamps: { reach: 5, records: 0 },
+  });
+  assert.equal(behind?.meetsRequested, false);
+  assert.equal(cache.metrics.behindStampRejections, 1);
+  assert.equal(cache.isFresh(f.alice, { reach: 5, records: 0 }, 70_001, 60_000), false);
+
+  // Bounded maxUsers eviction
+  cache.refreshSync({
+    user: f.bob,
+    readStampsFirst: () => ({ reach: 1, records: 0 }),
+    readLiveDataAfter: () => ({ directory: f.dir, owned: f.forAlice, domain: { tag: "bob" } }),
+    nowMs: 70_000,
+  });
+  cache.refreshSync({
+    user: actor("user", "carol"),
+    readStampsFirst: () => ({ reach: 1, records: 0 }),
+    readLiveDataAfter: () => ({ directory: f.dir, owned: f.forAlice, domain: { tag: "carol" } }),
+    nowMs: 70_000,
+  });
+  assert.equal(cache.size, 2);
+  assert.equal(cache.metrics.evictions, 1);
+});
+
+test("Stage 7B: fastVisibleBounded, fastLimitedBounded, fastKeyedLimitedBounded with fresh and stale keptDir/keptOwned", () => {
+  const f = makeKeptExamplesFixture();
+  const entities = [f.websiteIssue, f.secondIssue, f.apiIssue, f.initechIssue];
+  const rank = (e: ReadonlyMap<string, unknown>) => {
+    const id = String(e.get("@id"));
+    return id === "i1" ? 1 : id === "i2" ? 2 : id === "i3" ? 3 : 4;
+  };
+  const keys: StoreKeys = {
+    keyable: (v) => typeof v === "string" || typeof v === "number",
+    required: [],
+    indexes: [{ partition: ["org_id"] }],
+  };
+  const known = knownOfPassed(f.loadMsg, [], [], []);
+  const freshKeptDir = buildKeptDirectory(f.dir, f.alice);
+  const freshKeptOwned = (t: Actor): Policy => (actorEq(t, f.admins) ? NOTHING : f.forAlice(t));
+
+  // 1. Fresh keptDir + fresh keptOwned matches plain identically across all 3 master pipelines!
+  const freshParams = {
+    dir: f.dir,
+    keptDir: freshKeptDir,
+    kinds: f.kinds,
+    owned: f.forAlice,
+    keptOwned: freshKeptOwned,
+    limits: NO_LIMITS,
+    who: { user: f.alice },
+    context: [] as const,
+    entityKind: f.issue,
+    known,
+    appQuery: ALWAYS,
+    store: EXACT_STORE,
+    entities,
+  };
+  assert.deepEqual(
+    fastVisibleBounded({ ...freshParams, useFastPath: true }),
+    fastVisibleBounded({ ...freshParams, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastLimitedBounded({ ...freshParams, limit: 2, useFastPath: true }),
+    fastLimitedBounded({ ...freshParams, limit: 2, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastKeyedLimitedBounded({ ...freshParams, rank, keys, limit: 2, useFastPath: true }),
+    fastKeyedLimitedBounded({ ...freshParams, rank, keys, limit: 2, useFastPath: false }),
+  );
+
+  // 2. Stale keptDir (afterLeaving!) or stale keptOwned (`staleMembers`) safely falls back to plain!
+  const afterLeavingDir = withMemberships(f.dir, [[f.alice, f.websiteDevs], [f.bob, f.admins]]);
+  const staleOwned = (t: Actor): Policy => (actorEq(t, f.acmeMembers) ? NOTHING : f.forAlice(t));
+  for (const staleCase of [
+    { dir: afterLeavingDir, keptDir: freshKeptDir, owned: f.forAlice, keptOwned: f.forAlice },
+    { dir: f.dir, keptDir: freshKeptDir, owned: f.forAlice, keptOwned: staleOwned },
+  ]) {
+    const p = { ...freshParams, ...staleCase };
+    assert.deepEqual(
+      fastVisibleBounded({ ...p, useFastPath: true }),
+      fastVisibleBounded({ ...p, useFastPath: false }),
+    );
+    assert.deepEqual(
+      fastLimitedBounded({ ...p, limit: 2, useFastPath: true }),
+      fastLimitedBounded({ ...p, limit: 2, useFastPath: false }),
+    );
+    assert.deepEqual(
+      fastKeyedLimitedBounded({ ...p, rank, keys, limit: 2, useFastPath: true }),
+      fastKeyedLimitedBounded({ ...p, rank, keys, limit: 2, useFastPath: false }),
+    );
+  }
+});
+
