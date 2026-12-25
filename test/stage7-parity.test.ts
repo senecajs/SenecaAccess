@@ -1156,3 +1156,158 @@ test("Stage 7D regression: KeptAccessCache freezes stamped limits so mutable lim
     }
   }
 });
+
+test("Stage 7D regression: KeptAccessCache preserves limits.guard in frozen snapshots", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const orgReporters = actor("group", "org_reporters");
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [orgReporters, [["org_id", "acme"]]],
+  ]);
+  // Guard list requires `role: "report", cmd: "run"` to be granted by an actor held in the EMPTY scope (`[]`).
+  // `orgReporters` is held in `[org: "acme"]` (NOT empty scope!), so plain check MUST refuse!
+  const guardPerm = [[["role", "report"], ["cmd", "run"]] as const];
+  const domain: AccessDomainConfig = {
+    directory: directoryOfRecords(kinds, records, [[alice, orgReporters]]),
+    kinds,
+    entityKindFor: () => ({ carries: ["org"], closed: false }),
+    ownedFor: () => (a) =>
+      actorEq(a, orgReporters)
+        ? grant([[["role", "report"], ["cmd", "run"]]])
+        : NOTHING,
+    limits: {
+      guard: guardPerm,
+    },
+  };
+
+  for (const mode of [
+    { fastPath: false, keptReachStamps: false },
+    { fastPath: true, keptReachStamps: true },
+  ]) {
+    const si = createFullMockSeneca([]);
+    SenecaAccess.call(si, {
+      fastPath: mode.fastPath,
+      switches: { keptReachStamps: mode.keptReachStamps },
+      storeProfile: "memStore",
+      domain: () => domain,
+      readStamps: () => ({ reach: 1, records: 1, bounds: 1 }),
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [["org", "acme"]],
+        stamps: { reach: 1, records: 1, bounds: 1 },
+      }),
+    });
+
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      `fastPath=${String(mode.fastPath)}: guarded message must be denied when group is not held in empty scope`,
+    );
+  }
+});
+
+test("Stage 7D regression: late live scope reads cannot enter kept snapshots when an entity-carried project is created after warming", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const acmeReaders = actor("group", "acme_readers");
+  const docKind: EntityKind = { carries: ["project"], closed: false };
+
+  for (const asyncMode of [false, true]) {
+    // Opaque mutable scope map (NOT closed-world `lookupActorMap`): `project:p1` is initially MISSING!
+    const liveScopes = new Map<string, readonly (readonly [string, string])[]>([
+      ["user:alice", []],
+      ["org:acme", []],
+      ["group:acme_readers", [["org", "acme"]]],
+    ]);
+    let liveMemberships: Membership[] = [[alice, acmeReaders]];
+
+    const liveDomain: AccessDomainConfig = {
+      directory: {
+        scope: (a) => liveScopes.get(`${a.kind}:${String(a.id)}`),
+        get memberships() {
+          return liveMemberships;
+        },
+      },
+      kinds,
+      entityKindFor: (msg) => (msg["name"] === "doc" ? docKind : undefined),
+      ownedFor: () => (a) =>
+        actorEq(a, acmeReaders)
+          ? grant([[["sys", "entity"], ["cmd", "load"], ["name", "doc"]]])
+          : NOTHING,
+      limits: NO_LIMITS,
+    };
+
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca([{ id: "d1", project_id: "p1", title: "secret" }]);
+    let reqStamps: RevisionStamps = { reach: 1, records: 1, bounds: 1 };
+
+    SenecaAccess.call(si, {
+      fastPath: true,
+      storeProfile: "memStore",
+      ...(asyncMode
+        ? { loadDomainForUser: async () => liveDomain }
+        : { domain: () => liveDomain }),
+      keptCache: cache,
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [["org", "acme"]],
+        stamps: reqStamps,
+      }),
+    });
+
+    // 1. Warm snapshot while Alice IS in `acmeReaders` and `project:p1` is MISSING -> denied (returns [] / null)!
+    const beforeList = (await si.call({
+      sys: "entity",
+      cmd: "list",
+      name: "doc",
+      q: {},
+    })) as Record<string, unknown>[];
+    assert.deepEqual(beforeList, []);
+
+    // 2. Remove Alice from `acmeReaders` AND create `project:p1` under `org:acme`!
+    liveMemberships = [];
+    liveScopes.set("project:p1", [["org", "acme"]]);
+
+    // 3. In-flight requests carrying EARLIER stamps {1, 1, 1} MUST NOT combine old membership
+    //    with newly created `project:p1` scope! Both `list` and `load` must deny!
+    const afterList = (await si.call({
+      sys: "entity",
+      cmd: "list",
+      name: "doc",
+      q: {},
+    })) as Record<string, unknown>[];
+    assert.deepEqual(
+      afterList,
+      [],
+      `asyncMode=${String(asyncMode)}: list must not mix old membership with late live project scope`,
+    );
+
+    const afterLoad = await si.call({
+      sys: "entity",
+      cmd: "load",
+      name: "doc",
+      q: { id: "d1" },
+    });
+    assert.equal(
+      afterLoad,
+      null,
+      `asyncMode=${String(asyncMode)}: load must not mix old membership with late live project scope`,
+    );
+  }
+});

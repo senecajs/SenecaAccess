@@ -25,6 +25,8 @@ import { completed, completedFor, type EntityKind } from "./context.ts";
 import { ownershipKeys } from "./fast-check.ts";
 import type { Policy } from "./policy.ts";
 import {
+  ACTOR_MAP_ACTORS,
+  DIRECTORY_KNOWN_ACTORS,
   NOTHING,
   covers,
   keptCopy,
@@ -525,6 +527,25 @@ export class StampedCounter {
  * Atomic per-user kept snapshot co-reading `(reach, records, bounds)` together so
  * cross-history torn reads (`leavingReach` + `grantHistory`) cannot occur.
  */
+/**
+ * Thrown by a frozen `KeptUserSnapshot` when a check queries the scope or bound of an
+ * actor that was not captured at snapshot time (only possible when the source `Directory`
+ * or `Limits.bound` was an opaque closure rather than a closed-world actor map). Callers
+ * catch this and fall back for the entire check to a fresh atomic live evaluation so late
+ * live reads can never be mixed with an older kept snapshot.
+ */
+export class UncapturedSnapshotActorError extends Error {
+  readonly actor: Actor;
+  readonly field: "scope" | "bound";
+
+  constructor(target: Actor, field: "scope" | "bound") {
+    super(`Actor ${target.kind}:${String(target.id)} ${field} was not captured in kept snapshot`);
+    this.name = "UncapturedSnapshotActorError";
+    this.actor = target;
+    this.field = field;
+  }
+}
+
 export interface KeptUserSnapshot<TDomain = unknown> {
   readonly user: Actor;
   /** Faithful kept directory (`withMemberships(live.directory, keptCopy(live.directory.memberships, user))`). */
@@ -535,6 +556,10 @@ export interface KeptUserSnapshot<TDomain = unknown> {
   readonly limits?: Limits;
   /** Domain configuration snapshot captured alongside `directory` and `owned`. */
   readonly domain: TDomain;
+  /** `true` iff every actor's scope and bound in the source domain was captured closed-world. */
+  readonly isClosedWorld: boolean;
+  /** Returns `true` iff every listed actor's scope (and bound, if applicable) is frozen in this snapshot. */
+  readonly coversActors: (actors: readonly Actor[]) => boolean;
   readonly reachStamp: number;
   readonly recordsStamp: number;
   readonly boundsStamp?: number;
@@ -714,11 +739,22 @@ export class KeptAccessCache<TDomain = unknown> {
     return policy === undefined ? undefined : KeptAccessCache.clonePolicy(policy);
   }
 
+  /** Check whether a stored snapshot for `user` has captured all listed actors (or is closed-world). */
+  coversActors(user: Actor, actors: readonly Actor[]): boolean {
+    const entry = this.snapshots.get(actorCacheKey(user));
+    if (entry === undefined) return false;
+    return entry.coversActors(actors);
+  }
+
   /**
-   * Eagerly snapshot the user's kept memberships, reached actor scopes (and their
-   * transitive scope ancestors), reached actor policies, and stamped limits into immutable
-   * maps so mutable live lookup closures can never create a torn `(old reach, new grant/scope/bound)`
-   * read (`KeptExamples.lean`: `leavingReach + grantHistory`).
+   * Eagerly snapshot the user's kept memberships, actor scopes (and their transitive
+   * scope ancestors), reached actor policies, and stamped limits into immutable maps.
+   *
+   * NEVER reads live `liveDir.scope` or `liveLimits.bound` after snapshot time:
+   * - When backed by a closed-world actor map (`directoryOfRecords` + `lookupActorMap`),
+   *   every actor in the map is eagerly frozen and any absent actor returns `undefined`.
+   * - When backed by an opaque closure, querying an actor outside the frozen set throws
+   *   `UncapturedSnapshotActorError` so the caller falls back for the whole check atomically.
    */
   private static freezeUserSnapshot(
     liveDir: Directory,
@@ -730,6 +766,8 @@ export class KeptAccessCache<TDomain = unknown> {
     readonly directory: Directory;
     readonly owned: (target: Actor) => Policy;
     readonly limits?: Limits;
+    readonly isClosedWorld: boolean;
+    readonly coversActors: (actors: readonly Actor[]) => boolean;
   } {
     const keptMemberships = keptCopy(liveDir.memberships, user).map(
       ([m, j]) => [{ kind: m.kind, id: m.id }, { kind: j.kind, id: j.id }] as const,
@@ -737,11 +775,30 @@ export class KeptAccessCache<TDomain = unknown> {
     const rawKeptDir = withMemberships(liveDir, keptMemberships);
     const reached = reachActors(rawKeptDir, user);
 
+    const knownDirActorsFn = (
+      liveDir as { [DIRECTORY_KNOWN_ACTORS]?: () => readonly Actor[] }
+    )[DIRECTORY_KNOWN_ACTORS];
+    const scopeClosedWorld = typeof knownDirActorsFn === "function";
+
+    const knownBoundActorsFn = (
+      liveLimits?.bound as { [ACTOR_MAP_ACTORS]?: () => readonly Actor[] } | undefined
+    )?.[ACTOR_MAP_ACTORS];
+    const boundClosedWorld =
+      liveLimits === undefined ||
+      liveLimits.bound === undefined ||
+      typeof knownBoundActorsFn === "function";
+
     // Freeze scopes for user, all reached actors, all kept-membership endpoints,
-    // any extra context/staff/credential actors, and all transitive scope ancestors.
+    // all closed-world directory actors (when available), any extra context/staff/credential
+    // actors, and all transitive scope ancestors.
     const scopeMap = new Map<string, Scope | undefined>();
     const snapshottedActors: Actor[] = [];
-    const queue: Actor[] = [user, ...reached, ...(extraActors ?? [])];
+    const queue: Actor[] = [
+      user,
+      ...reached,
+      ...(scopeClosedWorld ? knownDirActorsFn() : []),
+      ...(extraActors ?? []),
+    ];
     for (const [m, j] of keptMemberships) {
       queue.push(m, j);
     }
@@ -766,14 +823,22 @@ export class KeptAccessCache<TDomain = unknown> {
       policyMap.set(actorCacheKey(a), KeptAccessCache.clonePolicy(liveOwned(a)));
     }
 
-    // Freeze stamped `Limits` (`guard`, `bound`, `system`) for all snapshotted actors so
-    // mutable `limits.bound` closures or `limits.guard` arrays cannot produce a torn read.
+    // Freeze stamped `Limits` (`guard`, `bound`, `system`) for all snapshotted actors
+    // (plus all closed-world bound actors when `limits.bound` was built via `lookupActorMap`).
     let frozenLimits: Limits | undefined;
+    const boundMap = new Map<string, Policy | undefined>();
     if (liveLimits !== undefined) {
-      const boundMap = new Map<string, Policy | undefined>();
       if (liveLimits.bound !== undefined) {
         for (const a of snapshottedActors) {
           boundMap.set(actorCacheKey(a), KeptAccessCache.cloneOptPolicy(liveLimits.bound(a)));
+        }
+        if (typeof knownBoundActorsFn === "function") {
+          for (const a of knownBoundActorsFn()) {
+            const k = actorCacheKey(a);
+            if (!boundMap.has(k)) {
+              boundMap.set(k, KeptAccessCache.cloneOptPolicy(liveLimits.bound(a)));
+            }
+          }
         }
       }
       const frozenGuard =
@@ -790,9 +855,10 @@ export class KeptAccessCache<TDomain = unknown> {
                 if (boundMap.has(k)) {
                   return boundMap.get(k);
                 }
-                const val = KeptAccessCache.cloneOptPolicy(liveLimits.bound!(target));
-                boundMap.set(k, val);
-                return val;
+                if (boundClosedWorld) {
+                  return undefined;
+                }
+                throw new UncapturedSnapshotActorError(target, "bound");
               },
             }
           : {}),
@@ -807,19 +873,29 @@ export class KeptAccessCache<TDomain = unknown> {
         if (scopeMap.has(k)) {
           return scopeMap.get(k);
         }
-        // Actors outside `user`'s membership reach (e.g. entity-carried places like
-        // `project` queried during `entityPlaces`) are read once and memoized per snapshot.
-        const sc = liveDir.scope(target);
-        const cloned = sc === undefined ? undefined : sc.map(([sk, sv]) => [sk, sv] as const);
-        scopeMap.set(k, cloned);
-        return cloned;
+        if (scopeClosedWorld) {
+          return undefined;
+        }
+        throw new UncapturedSnapshotActorError(target, "scope");
       },
     };
     const owned = (target: Actor): Policy => policyMap.get(actorCacheKey(target)) ?? NOTHING;
+    const isClosedWorld = scopeClosedWorld && boundClosedWorld;
+    const coversActors = (actors: readonly Actor[]): boolean => {
+      if (isClosedWorld) return true;
+      for (const a of actors) {
+        const k = actorCacheKey(a);
+        if (!scopeClosedWorld && !scopeMap.has(k)) return false;
+        if (!boundClosedWorld && !boundMap.has(k)) return false;
+      }
+      return true;
+    };
     return {
       directory,
       owned,
       ...(frozenLimits !== undefined ? { limits: frozenLimits } : {}),
+      isClosedWorld,
+      coversActors,
     };
   }
 
@@ -861,6 +937,8 @@ export class KeptAccessCache<TDomain = unknown> {
       owned: frozen.owned,
       ...(frozen.limits !== undefined ? { limits: frozen.limits } : {}),
       domain: live.domain,
+      isClosedWorld: frozen.isClosedWorld,
+      coversActors: frozen.coversActors,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,
       ...(freshStamps.bounds !== undefined ? { boundsStamp: freshStamps.bounds } : {}),
@@ -919,6 +997,8 @@ export class KeptAccessCache<TDomain = unknown> {
       owned: frozen.owned,
       ...(frozen.limits !== undefined ? { limits: frozen.limits } : {}),
       domain: live.domain,
+      isClosedWorld: frozen.isClosedWorld,
+      coversActors: frozen.coversActors,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,
       ...(freshStamps.bounds !== undefined ? { boundsStamp: freshStamps.bounds } : {}),
