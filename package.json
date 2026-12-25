@@ -34,13 +34,26 @@
   },
   "peerDependencies": {
     "seneca": ">=3",
-    "seneca-entity": ">=20"
+    "@seneca/entity": ">=29"
+  },
+  "peerDependenciesMeta": {
+    "@seneca/entity": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/util-dynamodb": "^3.0.0",
+    "@seneca/dynamo-store": "^7.0.0",
+    "@seneca/entity": "^29.0.0",
+    "@seneca/gateway": "^2.0.0",
+    "@seneca/jsonfile-store": "^2.0.0",
+    "@seneca/mem-store": "^10.0.0",
+    "@seneca/postgres-store": "^3.0.0",
+    "@seneca/user": "^7.0.0",
     "@types/node": ">=22.0.0",
-    "seneca": "^3.37.0",
-    "seneca-entity": "^28.1.0",
-    "seneca-mem-store": "^9.4.0",
+    "pg": "^8.0.0",
+    "seneca": "^4.0.0",
     "typescript": ">=5.8.0"
   },
   "license": "MIT"

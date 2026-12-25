@@ -8,13 +8,16 @@ async function loadRealSeneca(): Promise<{
   MemStore: unknown;
 } | null> {
   try {
-    const [senecaMod, entityMod, memMod] = await Promise.all([
-      import("seneca"),
-      import("seneca-entity"),
-      import("seneca-mem-store"),
-    ]);
+    const senecaMod = await import("seneca");
+    const entityMod = await import("@seneca/entity").catch(() => import("seneca-entity"));
+    const memMod = await import("@seneca/mem-store").catch(() => import("seneca-mem-store"));
+    const rawSeneca = (senecaMod.default ?? senecaMod) as (opts?: Record<string, unknown>) => any;
     return {
-      Seneca: (senecaMod.default ?? senecaMod) as (opts?: Record<string, unknown>) => any,
+      Seneca: (opts?: Record<string, unknown>) =>
+        rawSeneca({
+          default_plugins: { "mem-store": false },
+          ...(opts ?? {}),
+        }),
       Entity: entityMod.default ?? entityMod,
       MemStore: memMod.default ?? memMod,
     };
@@ -48,7 +51,7 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
 
   const si = deps
     .Seneca({ log: "silent", debug: { undead: true } })
-    .use(deps.Entity)
+    .use(deps.Entity, { mem_store: false })
     .use(deps.MemStore)
     .use(SenecaAccess, {
       resolveContext: () => ({ origin: "identified", policy: activePolicy }),
@@ -158,7 +161,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
   let activeContext: readonly (readonly [string, string])[] = [["project", "p1"]];
   const si = deps
     .Seneca({ log: "silent", debug: { undead: true } })
-    .use(deps.Entity)
+    .use(deps.Entity, { mem_store: false })
     .use(deps.MemStore)
     .use(SenecaAccess, {
       domain: {
@@ -277,7 +280,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
 
     const si = deps
       .Seneca({ log: "silent", debug: { undead: true } })
-      .use(deps.Entity)
+      .use(deps.Entity, { mem_store: false })
       .use(deps.MemStore)
       .use(SenecaAccess, {
         fastPath: useFastPath,
@@ -442,7 +445,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
 
     const si = deps
       .Seneca({ log: "silent", debug: { undead: true } })
-      .use(deps.Entity)
+      .use(deps.Entity, { mem_store: false })
       .use(deps.MemStore);
 
     // Count real mem-store list invocations underneath SenecaAccess (via plugin init order)!
@@ -633,7 +636,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
 
     const si = deps
       .Seneca({ log: "silent", debug: { undead: true } })
-      .use(deps.Entity)
+      .use(deps.Entity, { mem_store: false })
       .use(deps.MemStore);
 
     si.use(function spyListPlugin(this: any) {
@@ -802,7 +805,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
 
     const si = deps
       .Seneca({ log: "silent", debug: { undead: true } })
-      .use(deps.Entity)
+      .use(deps.Entity, { mem_store: false })
       .use(deps.MemStore);
 
     si.use(function spyListPlugin(this: any) {
@@ -945,7 +948,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
 
     const si = deps
       .Seneca({ log: "silent", debug: { undead: true } })
-      .use(deps.Entity)
+      .use(deps.Entity, { mem_store: false })
       .use(deps.MemStore)
       .use(SenecaAccess, {
         fastPath: mode.fastPath,
