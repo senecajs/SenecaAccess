@@ -1261,5 +1261,73 @@ test("Stage 6D regression: fastKeyedLimitedBounded bounds disjunctive clause exp
   assert.ok(elapsedMs < 200, `Expected bounded fallback in <200ms, took ${elapsedMs.toFixed(1)}ms`);
 });
 
+test("Stage 6D regression: exported master pipelines verify Known.Of when known.records disagrees with entity records", () => {
+  const { domain, entityKind } = makeMultiOrgDomain();
+  const alice = actor("user", "alice");
+  const orgA = actor("org", "a");
+  const ownedWithProject = (target: ReturnType<typeof actor>): Policy =>
+    actorEq(target, orgA)
+      ? grant([
+          [
+            ["sys", "entity"],
+            ["cmd", "load"],
+            ["name", "task"],
+            ["@org", "a"],
+            ["@project.archived", false],
+          ],
+        ])
+      : NOTHING;
+  const ent = queryOf(
+    checkedFacts(
+      [["id", "e1"], ["org", "a"], ["team", "t0"]],
+      [["project", [["archived", false]]]],
+      [],
+    ),
+  );
+  const msg = new Map<string, string>([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  // Disagrees with `ent`! `known` says project.archived=true while `ent` carries project.archived=false!
+  const staleKnown = knownOfPassed(msg, [], [], [["project", [["archived", true]]]]);
+  const keys: StoreKeys = {
+    keyable: (v) => typeof v === "string" || typeof v === "number",
+    required: [],
+    indexes: [{ partition: ["org"] }],
+  };
+  const base = {
+    dir: domain.directory,
+    kinds: domain.kinds,
+    owned: ownedWithProject,
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "a"]] as const,
+    entityKind,
+    known: staleKnown,
+    appQuery: ALWAYS,
+    store: EXACT_STORE,
+    entities: [ent],
+  };
+
+  assert.deepEqual(
+    fastVisibleBounded({ ...base, useFastPath: true }).map((e) => e.get("@id")),
+    ["e1"],
+  );
+  assert.deepEqual(
+    fastVisibleBounded({ ...base, useFastPath: true }),
+    fastVisibleBounded({ ...base, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastLimitedBounded({ ...base, limit: 5, useFastPath: true }),
+    fastLimitedBounded({ ...base, limit: 5, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastKeyedLimitedBounded({ ...base, rank: () => 1, keys, limit: 5, useFastPath: true }),
+    fastKeyedLimitedBounded({ ...base, rank: () => 1, keys, limit: 5, useFastPath: false }),
+  );
+});
+
+
 
 

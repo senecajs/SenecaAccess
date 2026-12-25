@@ -18,14 +18,16 @@ import {
   conditionParts,
   countConditionParts,
   holdsCondition,
+  isConditionWellNamed,
   storeRead,
   type Condition,
   type ConditionStore as Store,
 } from "./condition.ts";
-import type { EntityKind } from "./context.ts";
+import { completed, isPlacedChosen, type EntityKind } from "./context.ts";
 import { holdsDeclaration, type Declaration } from "./declared.ts";
 import { prepareEntityRequest } from "./fast-check.ts";
-import { markField } from "./key.ts";
+import { FORBIDDEN_ACTOR_ID } from "./gen/index.ts";
+import { isFieldName, markField } from "./key.ts";
 import {
   keyedReadGives,
   keysCarries,
@@ -33,8 +35,9 @@ import {
   type KeyedRead,
   type StoreKeys,
 } from "./keyed.ts";
-import type { Known } from "./known.ts";
+import { isKnownOf, type Known } from "./known.ts";
 import { listingLimited } from "./limited.ts";
+import { isKindsWellNamed, noStarId, statesNoField } from "./pinned.ts";
 import type { Policy } from "./policy.ts";
 import { conditionWithQuery } from "./pushdown.ts";
 import type { Actor, Directory, Kinds, Scope } from "./reach.ts";
@@ -42,6 +45,7 @@ import {
   helperAddAll,
   helperCarries,
   isMirrorSynced,
+  isMirrorWellNamed,
   mirroredConditionBounded,
   valueTag,
   type Helper,
@@ -379,6 +383,50 @@ export function pageLoop(
 
 // --- End-to-end switchable master pipelines (`FastPath.lean`, `OptimisationExamples §10`) ---
 
+function canRunFastBoundedPipeline(params: {
+  readonly dir: Directory;
+  readonly kinds: Kinds;
+  readonly who: Identification;
+  readonly context: Scope;
+  readonly entityKind: EntityKind;
+  readonly known: Known;
+  readonly appQuery: Condition;
+  readonly entities: readonly Query[];
+}): boolean {
+  const { dir, kinds, who, context, entityKind, known, appQuery, entities } = params;
+  if (!isConditionWellNamed(appQuery) || !isKindsWellNamed(kinds)) return false;
+  if (!noStarId(dir, who.user)) return false;
+  if (
+    who.credential !== undefined &&
+    !who.credential.every(([scope]) =>
+      scope.every(([, id]) => id !== FORBIDDEN_ACTOR_ID),
+    )
+  ) {
+    return false;
+  }
+  const comp = completed(dir, context);
+  if (!isPlacedChosen(kinds, comp, known.actor)) return false;
+  if (!statesNoField(kinds, entityKind, known.actor)) return false;
+  return entities.every((e) => isKnownOf(known, e));
+}
+
+function selectValidPipelineExtras(
+  entities: readonly Query[],
+  declared?: readonly Declaration[],
+  mirrors?: readonly Mirror[],
+): {
+  readonly validDeclared: Declaration[];
+  readonly syncedMirrors: Mirror[];
+} {
+  const validDeclared = (declared ?? []).filter(
+    (d) => isConditionWellNamed(d.condition) && entities.every((e) => holdsDeclaration(d, e)),
+  );
+  const syncedMirrors = (mirrors ?? []).filter(
+    (m) => isMirrorWellNamed(m) && entities.every((e) => isMirrorSynced(m, e)),
+  );
+  return { validDeclared, syncedMirrors };
+}
+
 /**
  * `Directory.fastVisibleBounded` (`FastPath.lean`, `Directory.fastVisibleBounded_eq_visibleBounded`):
  * switchable end-to-end bounded list pipeline (`useFastPath = false` runs plain check,
@@ -415,7 +463,7 @@ export function fastVisibleBounded(params: {
     store,
     entities,
   } = params;
-  if (!useFastPath) {
+  if (!useFastPath || !canRunFastBoundedPipeline(params)) {
     return visibleBounded(
       dir,
       kinds,
@@ -429,11 +477,10 @@ export function fastVisibleBounded(params: {
       entities.filter((e) => holdsCondition(appQuery, e)),
     );
   }
-  const validDeclared = (params.declared ?? []).filter((d) =>
-    entities.every((e) => holdsDeclaration(d, e)),
-  );
-  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
-    entities.every((e) => isMirrorSynced(m, e)),
+  const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
+    entities,
+    params.declared,
+    params.mirrors,
   );
   const cond = mirroredConditionBounded(
     dir,
@@ -502,7 +549,7 @@ export function fastLimitedBounded(params: {
     entities,
     limit,
   } = params;
-  if (!useFastPath) {
+  if (!useFastPath || !canRunFastBoundedPipeline(params)) {
     const plainVisible = visibleBounded(
       dir,
       kinds,
@@ -517,11 +564,10 @@ export function fastLimitedBounded(params: {
     );
     return plainVisible.slice(0, clampNat(limit));
   }
-  const validDeclared = (params.declared ?? []).filter((d) =>
-    entities.every((e) => holdsDeclaration(d, e)),
-  );
-  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
-    entities.every((e) => isMirrorSynced(m, e)),
+  const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
+    entities,
+    params.declared,
+    params.mirrors,
   );
   const cond = mirroredConditionBounded(
     dir,
@@ -599,14 +645,13 @@ export function fastKeyedLimitedBounded(params: {
     entities,
     limit,
   } = params;
-  if (!useFastPath) {
-    return fastLimitedBounded(params);
+  if (!useFastPath || !canRunFastBoundedPipeline(params)) {
+    return fastLimitedBounded({ ...params, useFastPath: false });
   }
-  const validDeclared = (params.declared ?? []).filter((d) =>
-    entities.every((e) => holdsDeclaration(d, e)),
-  );
-  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
-    entities.every((e) => isMirrorSynced(m, e)),
+  const { validDeclared, syncedMirrors } = selectValidPipelineExtras(
+    entities,
+    params.declared,
+    params.mirrors,
   );
   const cond = mirroredConditionBounded(
     dir,
@@ -631,8 +676,8 @@ export function fastKeyedLimitedBounded(params: {
     return fastLimitedBounded({ ...params, useFastPath: false });
   }
   const allCarryKeys = entities.every((e) => keysCarries(keys, e));
-  const helpers = (params.helpers ?? []).filter((h) =>
-    entities.every((e) => helperCarries(h, e)),
+  const helpers = (params.helpers ?? []).filter(
+    (h) => isFieldName(h.name) && entities.every((e) => helperCarries(h, e)),
   );
   const clauses =
     helpers.length > 0

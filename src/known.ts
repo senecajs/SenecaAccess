@@ -90,6 +90,34 @@ export function knownQuery(known: Known): Query {
 }
 
 /**
+ * `Known.Of` (`Known.lean`): every key belonging to a record settled by `known`
+ * (`"actor"` or any record in `known.passed`) has the exact same value on `entity`
+ * as on `knownStand(known)`.
+ */
+export function isKnownOf(known: Known, entity: Query): boolean {
+  const stand = knownStand(known);
+  for (const [key, expected] of stand) {
+    const rec = recordOf(key);
+    if (rec !== undefined && knownSettles(known, rec)) {
+      const actual = entity.get(key);
+      if (actual === undefined || !valuesEqual(actual, expected)) {
+        return false;
+      }
+    }
+  }
+  for (const [key, actual] of entity) {
+    const rec = recordOf(key);
+    if (rec !== undefined && knownSettles(known, rec)) {
+      const expected = stand.get(key);
+      if (expected === undefined || !valuesEqual(actual, expected)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
  * `Known.ofPassed` (`Known.lean`): construct a `Known` from raw message, system,
  * actor fields, and once-per-request named records (including `@rec.` presence marks).
  */
