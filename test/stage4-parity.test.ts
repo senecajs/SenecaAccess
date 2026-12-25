@@ -618,6 +618,50 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
     });
     assert.equal(loadExcluded, null, `fields$ load excluded MUST return null for ${m.label}`);
   }
+
+  // 4. `derivedFor` reading an omitted stored field (`internal`) MUST still see the full entity
+  //    even when `fields$: ["title"]` is requested!
+  const derivedPol = excluding(
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+    [[["%blocked", true]]],
+  );
+  for (const fastPath of [false, true]) {
+    const s = createInspectablePriorHarness(projRows);
+    SenecaAccess.call(s, {
+      fastPath,
+      policy: derivedPol,
+      resolveContext: () => ({
+        origin: "identified",
+        policy: derivedPol,
+        derivedFor: (e) => [["blocked", e["internal"] === true]],
+      }),
+    });
+    const res = await s.actAsync({
+      sys: "entity",
+      cmd: "list",
+      name: "task",
+      q: { fields$: ["title"] },
+    });
+    assert.deepEqual(
+      res,
+      [{ id: "r1", title: "hello" }],
+      `derivedFor + fields$ leaked or dropped row under fastPath=${String(fastPath)}`,
+    );
+  }
+
+  // 5. ID-based `load` with extra unverified query predicate `q: { id: "r1", org: "b" }`:
+  //    must NOT short-circuit to null when the stored row `r1` has `org: "a"`!
+  for (const fastPath of [false, true]) {
+    const s = createInspectablePriorHarness(projRows);
+    SenecaAccess.call(s, { fastPath, policy: projPol });
+    const loaded = (await s.actAsync({
+      sys: "entity",
+      cmd: "load",
+      name: "task",
+      q: { id: "r1", org: "b" },
+    })) as Record<string, unknown> | null;
+    assert.equal(loaded?.["id"], "r1", `load with extra q predicate diverged under fastPath=${String(fastPath)}`);
+  }
 });
 
 test("Stage 4E fuzz (500 cases): normalizeCondition, sqlOfCondition, weakenCondition (all 8 abilities), and conditionWithQuery match plain holdsCondition identically", () => {

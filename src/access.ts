@@ -915,9 +915,9 @@ export function SenecaAccess(
         const scope = ctx.context ?? [];
         const msgQuery = readQuery(msg);
 
-        // Zero-read short-circuit when `conditionBounded` folds to `NEVER`
+        // Zero-read short-circuit when `conditionBounded` itself folds to `NEVER`
         // (`Directory.not_allowsEntityBounded_of_conditionBounded_never`, only when
-        // `loadRefusal === "return_null"` so missing-vs-denied return identical `null`).
+        // `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
         if (useBoundsPushdown && opts.loadRefusal === "return_null") {
           const compiled: CompiledPushdown | undefined =
             origin.kind === "identified"
@@ -931,7 +931,6 @@ export function SenecaAccess(
                   entityKind,
                   message: msgQuery,
                   acting: actingRes.query,
-                  ...(origQ !== undefined ? { origQ } : {}),
                   ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
                   ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
                   normalize: useConditionNormalize,
@@ -943,7 +942,6 @@ export function SenecaAccess(
                     policy: limits.system ?? NOTHING,
                     message: msgQuery,
                     acting: actingRes.query,
-                    ...(origQ !== undefined ? { origQ } : {}),
                     ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
                     ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
                     normalize: useConditionNormalize,
@@ -1019,7 +1017,6 @@ export function SenecaAccess(
             message: readQuery(msg),
             ...(ctx.system !== undefined ? { system: ctx.system } : {}),
             ...(ctx.actorFields !== undefined ? { actorFields: ctx.actorFields } : {}),
-            ...(origQ !== undefined ? { origQ } : {}),
             ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
             ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
             normalize: useConditionNormalize,
@@ -1074,10 +1071,16 @@ export function SenecaAccess(
       const hasPagination =
         origQ !== undefined &&
         (origQ["skip$"] !== undefined || origQ["limit$"] !== undefined);
+      // Do not statically project away columns when opaque `derivedFor` / `recordsFor`
+      // callbacks may inspect arbitrary stored entity fields.
+      const canProjectFields =
+        useFieldProjection &&
+        ctx.derivedFor === undefined &&
+        ctx.recordsFor === undefined;
 
-      // Plain path (`useFieldProjection === false` or unproved projection) strips `fields$`
+      // Plain path (`canProjectFields === false` or unproved projection) strips `fields$`
       // before reading so authorization checks the full entity, then projects allowed entities
-      // back to `callerFields`. `useFieldProjection === true` pushes `callerFields ∪ staticBoundedKeys`
+      // back to `callerFields`. `canProjectFields === true` pushes `callerFields ∪ staticBoundedKeys`
       // to the store (`Directory.visibleBounded_onlyKeys_context`) and projects identically.
       const buildPriorMsg = (compiled: CompiledPushdown | undefined): Record<string, unknown> => {
         if (compiled !== undefined && useBoundsPushdown && !hasPagination) {
@@ -1085,7 +1088,7 @@ export function SenecaAccess(
           return { ...msg, q };
         }
         if (callerFields !== undefined && origQ !== undefined) {
-          if (useFieldProjection && compiled?.projectedFields !== undefined) {
+          if (canProjectFields && compiled?.projectedFields !== undefined) {
             const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
             return { ...msg, q: { ...origQ, fields$: merged } };
           }
@@ -1118,7 +1121,7 @@ export function SenecaAccess(
         const extraBoundKeys = ctx.extraBoundKeys ?? domain.extraBoundKeys;
 
         let compiled: CompiledPushdown | undefined;
-        if (useBoundsPushdown || useFieldProjection) {
+        if (useBoundsPushdown || canProjectFields) {
           if (origin.kind === "identified") {
             compiled = compileDomainPushdown({
               dir: domain.directory,
@@ -1135,7 +1138,7 @@ export function SenecaAccess(
               ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
               ...(extraBoundKeys !== undefined ? { extraBoundKeys } : {}),
               normalize: useConditionNormalize,
-              projectFields: useFieldProjection,
+              projectFields: canProjectFields,
               store: storeProfile,
             });
           } else if (origin.kind === "system") {
@@ -1147,7 +1150,7 @@ export function SenecaAccess(
               ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
               ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
               normalize: useConditionNormalize,
-              projectFields: useFieldProjection,
+              projectFields: canProjectFields,
               store: storeProfile,
             });
           }
@@ -1225,7 +1228,7 @@ export function SenecaAccess(
       }
       const loadQuery = toLoadMessageQuery(msg);
       let compiled: CompiledPushdown | undefined;
-      if (useBoundsPushdown || useFieldProjection) {
+      if (useBoundsPushdown || canProjectFields) {
         const actorNameErr = checkActorNames(ctx.actorFields ?? []);
         if (actorNameErr === undefined) {
           compiled = compileDirectPushdown({
@@ -1237,7 +1240,7 @@ export function SenecaAccess(
             ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
             ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
             normalize: useConditionNormalize,
-            projectFields: useFieldProjection,
+            projectFields: canProjectFields,
             store: storeProfile,
           });
           if (useBoundsPushdown && compiled?.shortCircuitNever === true) {
