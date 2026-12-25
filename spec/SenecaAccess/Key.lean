@@ -99,12 +99,12 @@ def isNameBody : List Char → Bool
 /-- The characters of a field name: an optional leading `_`, a letter, then field characters. -/
 def isFieldChars : List Char → Bool
   | [] => false
-  | first :: rest => if first == '_' then isFieldBody rest else isFieldBody (first :: rest)
+  | first :: rest => if first = '_' then isFieldBody rest else isFieldBody (first :: rest)
 
 /-- The characters of a name: an optional leading `_`, a letter, then field characters and `.`. -/
 def isNameChars : List Char → Bool
   | [] => false
-  | first :: rest => if first == '_' then isNameBody rest else isNameBody (first :: rest)
+  | first :: rest => if first = '_' then isNameBody rest else isNameBody (first :: rest)
 
 /--
 **A field name** of a Seneca entity: `/^_?[a-z][a-z_0-9]*$/`. It allows a
@@ -339,18 +339,16 @@ private theorem isFieldChars_all_isFieldChar {chars : List Char} (h : isFieldCha
   | nil => exact absurd h (by decide)
   | cons first rest =>
     simp only [isFieldChars] at h
-    by_cases hcond : (first == '_') = true
-    · simp only [hcond, if_true] at h
-      have heq : first = '_' := eq_of_beq hcond
-      subst heq
+    split at h
+    · rename_i hfirst
+      subst hfirst
       intro c hmem
       cases List.mem_cons.mp hmem with
-      | inl hfirst =>
-        subst hfirst
+      | inl hc =>
+        subst hc
         decide
       | inr hrest => exact isFieldBody_all_isFieldChar h c hrest
-    · simp only [hcond, if_false] at h
-      exact isFieldBody_all_isFieldChar h
+    · exact isFieldBody_all_isFieldChar h
 
 /-- A field name has no `.` in it. -/
 theorem not_dot_mem_of_isFieldChars {chars : List Char} (h : isFieldChars chars = true) :
@@ -566,10 +564,12 @@ theorem isNameChars_of_isFieldChars {chars : List Char} (h : isFieldChars chars 
   | cons first rest =>
     simp only [isFieldChars] at h
     simp only [isNameChars]
-    by_cases hcond : (first == '_') = true
-    · simp only [hcond, if_true] at h ⊢
+    split at h
+    · rename_i hfirst
+      rw [if_pos hfirst]
       exact isNameBody_of_isFieldBody h
-    · simp only [hcond, if_false] at h ⊢
+    · rename_i hne
+      rw [if_neg hne]
       exact isNameBody_of_isFieldBody h
 
 theorem isStoredKey_markField {field : String} (h : isFieldName field = true) :
@@ -607,10 +607,12 @@ theorem isNameChars_append_dot {record field : List Char}
   | cons first rest =>
     simp only [isFieldChars] at hrecord
     simp only [List.cons_append, isNameChars]
-    by_cases hcond : (first == '_') = true
-    · simp only [hcond, if_true] at hrecord ⊢
+    split at hrecord
+    · rename_i hfirst
+      rw [if_pos hfirst]
       exact isNameBody_append_dot hrecord hfieldAll
-    · simp only [hcond, if_false] at hrecord ⊢
+    · rename_i hne
+      rw [if_neg hne]
       exact isNameBody_append_dot (record := first :: rest) hrecord hfieldAll
 
 /-- The key of a field is a key by the grammar. -/

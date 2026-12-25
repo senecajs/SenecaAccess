@@ -445,10 +445,12 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
       .use(deps.Entity)
       .use(deps.MemStore);
 
-    // Count real mem-store list invocations underneath SenecaAccess!
-    si.add("sys:entity,cmd:list", function countList(this: any, msg: any, reply: any) {
-      if (!seeding) priorListCalls++;
-      this.prior(msg, reply);
+    // Count real mem-store list invocations underneath SenecaAccess (via plugin init order)!
+    si.use(function countListPlugin(this: any) {
+      this.add("sys:entity,cmd:list", function countList(this: any, msg: any, reply: any) {
+        if (!seeding) priorListCalls++;
+        this.prior(msg, reply);
+      });
     });
 
     si.use(SenecaAccess, {
@@ -631,9 +633,11 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
       .use(deps.Entity)
       .use(deps.MemStore);
 
-    si.add("sys:entity,cmd:list", function spyList(this: any, msg: any, reply: any) {
-      if (!seeding && msg?.q) seenListQs.push({ ...msg.q });
-      this.prior(msg, reply);
+    si.use(function spyListPlugin(this: any) {
+      this.add("sys:entity,cmd:list", function spyList(this: any, msg: any, reply: any) {
+        if (!seeding && msg?.q) seenListQs.push({ ...msg.q });
+        this.prior(msg, reply);
+      });
     });
 
     si.use(SenecaAccess, {
