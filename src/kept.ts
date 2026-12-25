@@ -25,6 +25,7 @@ import { completed, completedFor, type EntityKind } from "./context.ts";
 import { ownershipKeys } from "./fast-check.ts";
 import type { Policy } from "./policy.ts";
 import {
+  NOTHING,
   covers,
   keptCopy,
   reachActors,
@@ -684,6 +685,95 @@ export class KeptAccessCache<TDomain = unknown> {
     return true;
   }
 
+  private static clonePermission(perm: Permission): Permission {
+    return perm.map((pat) => pat.map(([k, v]) => [k, v] as const));
+  }
+
+  private static clonePolicy(policy: Policy): Policy {
+    switch (policy.kind) {
+      case "grant":
+        return { kind: "grant", permission: KeptAccessCache.clonePermission(policy.permission) };
+      case "union":
+        return {
+          kind: "union",
+          first: KeptAccessCache.clonePolicy(policy.first),
+          second: KeptAccessCache.clonePolicy(policy.second),
+        };
+      case "excluding":
+        return {
+          kind: "excluding",
+          base: KeptAccessCache.clonePolicy(policy.base),
+          excluded: KeptAccessCache.clonePermission(policy.excluded),
+        };
+    }
+  }
+
+  /**
+   * Eagerly snapshot the user's kept memberships, reached actor scopes (and their
+   * transitive scope ancestors), and reached actor policies into immutable maps so
+   * mutable live lookup closures can never create a torn `(old reach, new grant/scope)`
+   * read (`KeptExamples.lean`: `leavingReach + grantHistory`).
+   */
+  private static freezeUserSnapshot(
+    liveDir: Directory,
+    liveOwned: (target: Actor) => Policy,
+    user: Actor,
+  ): {
+    readonly directory: Directory;
+    readonly owned: (target: Actor) => Policy;
+  } {
+    const keptMemberships = keptCopy(liveDir.memberships, user).map(
+      ([m, j]) => [{ kind: m.kind, id: m.id }, { kind: j.kind, id: j.id }] as const,
+    );
+    const rawKeptDir = withMemberships(liveDir, keptMemberships);
+    const reached = reachActors(rawKeptDir, user);
+
+    // Freeze scopes for user, all reached actors, all kept-membership endpoints,
+    // and all transitive scope ancestors.
+    const scopeMap = new Map<string, Scope | undefined>();
+    const queue: Actor[] = [user, ...reached];
+    for (const [m, j] of keptMemberships) {
+      queue.push(m, j);
+    }
+    while (queue.length > 0) {
+      const a = queue.pop()!;
+      const k = actorCacheKey(a);
+      if (scopeMap.has(k)) continue;
+      const sc = liveDir.scope(a);
+      const cloned = sc === undefined ? undefined : sc.map(([sk, sv]) => [sk, sv] as const);
+      scopeMap.set(k, cloned);
+      if (cloned !== undefined) {
+        for (const [sk, sid] of cloned) {
+          queue.push({ kind: sk, id: sid });
+        }
+      }
+    }
+
+    // Freeze policies for every actor reached by `user` (`Directory.allowsEntityIn_congr_owned`).
+    const policyMap = new Map<string, Policy>();
+    for (const a of reached) {
+      policyMap.set(actorCacheKey(a), KeptAccessCache.clonePolicy(liveOwned(a)));
+    }
+
+    const directory: Directory = {
+      memberships: keptMemberships,
+      scope(target: Actor): Scope | undefined {
+        const k = actorCacheKey(target);
+        if (scopeMap.has(k)) {
+          return scopeMap.get(k);
+        }
+        // Actors outside `user`'s membership reach (e.g. entity-carried places like
+        // `project` queried during `entityPlaces`) are read once and memoized per snapshot.
+        const sc = liveDir.scope(target);
+        const cloned = sc === undefined ? undefined : sc.map(([sk, sv]) => [sk, sv] as const);
+        scopeMap.set(k, cloned);
+        return cloned;
+      },
+    };
+    const owned = (target: Actor): Policy => policyMap.get(actorCacheKey(target)) ?? NOTHING;
+    return { directory, owned };
+  }
+
   /**
    * Refresh a user's kept snapshot synchronously, strictly enforcing `Kept.History.holds_of_numbered`
    * (`numbered <= read`): `readStampsFirst()` ALWAYS runs BEFORE `readLiveDataAfter()`!
@@ -705,13 +795,13 @@ export class KeptAccessCache<TDomain = unknown> {
       this.metrics.invalidStampFallbacks += 1;
       return undefined;
     }
-    // 2. Read live data AFTER (`read`, guaranteeing `numbered <= read`).
+    // 2. Read live data AFTER (`read`, guaranteeing `numbered <= read`) and freeze atomically.
     const live = params.readLiveDataAfter();
-    const keptDir = buildKeptDirectory(live.directory, params.user);
+    const frozen = KeptAccessCache.freezeUserSnapshot(live.directory, live.owned, params.user);
     const snapshot: KeptUserSnapshot<TDomain> = {
       user: params.user,
-      directory: keptDir,
-      owned: live.owned,
+      directory: frozen.directory,
+      owned: frozen.owned,
       domain: live.domain,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,
@@ -754,11 +844,11 @@ export class KeptAccessCache<TDomain = unknown> {
       return undefined;
     }
     const live = await params.readLiveDataAfter();
-    const keptDir = buildKeptDirectory(live.directory, params.user);
+    const frozen = KeptAccessCache.freezeUserSnapshot(live.directory, live.owned, params.user);
     const snapshot: KeptUserSnapshot<TDomain> = {
       user: params.user,
-      directory: keptDir,
-      owned: live.owned,
+      directory: frozen.directory,
+      owned: frozen.owned,
       domain: live.domain,
       reachStamp: freshStamps.reach,
       recordsStamp: freshStamps.records,

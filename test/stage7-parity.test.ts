@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ALWAYS,
   AccessDeniedError,
   KeptAccessCache,
   NO_LIMITS,
@@ -12,11 +13,16 @@ import {
   actorEq,
   carried,
   directoryOfRecords,
+  fastVisibleBounded,
   grant,
   lookupActorMap,
+  markField,
+  queryOf,
+  visibleBounded,
   type AccessDomainConfig,
   type AccessRequestContext,
   type Actor,
+  type Directory,
   type EntityKind,
   type Kinds,
   type Limits,
@@ -649,4 +655,385 @@ test("Stage 7D fuzz (200 cases): mutating memberships/policies/bounds with monot
   assert.ok(cache.metrics.hits > 100, `expected >100 warm hits across 200 cases, got ${cache.metrics.hits}`);
   assert.ok(cache.metrics.staleRejections > 20);
   assert.ok(cache.metrics.ageExpirations > 5);
+});
+
+test("Stage 7D regression: KeptAccessCache freezes live owned/scope closures so in-flight requests cannot see torn (old reach, new grant)", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const secretGroup = actor("group", "secret");
+
+  // Mutable backing stores behind live closures (both sync and async paths!)
+  const liveScopes = new Map<string, readonly (readonly [string, string])[]>([
+    ["user:alice", []],
+    ["org:acme", []],
+    ["group:secret", [["org", "acme"]]],
+  ]);
+  const livePolicies = new Map<string, Policy>([["group:secret", NOTHING]]);
+  let liveMemberships: Membership[] = [[alice, secretGroup]];
+  const reachCounter = new StampedCounter(1);
+  const recordsCounter = new StampedCounter(1);
+  const boundsCounter = new StampedCounter(1);
+
+  const liveDomain: AccessDomainConfig = {
+    directory: {
+      scope: (a) => liveScopes.get(`${a.kind}:${String(a.id)}`),
+      get memberships() {
+        return liveMemberships;
+      },
+    },
+    kinds,
+    entityKindFor: () => ({ carries: ["org"], closed: false }),
+    ownedFor: () => (a) => livePolicies.get(`${a.kind}:${String(a.id)}`) ?? NOTHING,
+    limits: NO_LIMITS,
+  };
+
+  for (const asyncMode of [false, true]) {
+    // Reset mutable state for each run
+    liveScopes.set("group:secret", [["org", "acme"]]);
+    livePolicies.set("group:secret", NOTHING);
+    liveMemberships = [[alice, secretGroup]];
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca([]);
+
+    let reqStamps: RevisionStamps = {
+      reach: reachCounter.current,
+      records: recordsCounter.current,
+      bounds: boundsCounter.current,
+    };
+
+    SenecaAccess.call(si, {
+      fastPath: true,
+      storeProfile: "memStore",
+      ...(asyncMode
+        ? { loadDomainForUser: async () => liveDomain }
+        : { domain: () => liveDomain }),
+      readStamps: () => ({
+        reach: reachCounter.current,
+        records: recordsCounter.current,
+        bounds: boundsCounter.current,
+      }),
+      keptCache: cache,
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [["org", "acme"]],
+        stamps: reqStamps,
+      }),
+    });
+
+    // Warm snapshot while Alice is in `secretGroup` (which owns `NOTHING`) -> refused!
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+
+    // Now remove Alice from `secretGroup` AND grant `secretGroup` access to `report/run`!
+    const earlierStamps = { ...reqStamps };
+    reachCounter.applyWrite(() => {
+      liveMemberships = [];
+    });
+    recordsCounter.applyWrite(() => {
+      livePolicies.set("group:secret", grant([[["role", "report"], ["cmd", "run"]]]));
+    });
+
+    // In-flight request carrying earlier stamps MUST NOT combine old membership with new grant!
+    reqStamps = earlierStamps;
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      `asyncMode=${String(asyncMode)}: frozen snapshot must not leak later live grant`,
+    );
+
+    // Request with latest stamps also sees denial (Alice is no longer a member).
+    reqStamps = {
+      reach: reachCounter.current,
+      records: recordsCounter.current,
+      bounds: boundsCounter.current,
+    };
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+  }
+});
+
+test("Stage 7D regression: async-only loadDomainForUser refreshes unstamped limits immediately when bounds stamp is omitted", async () => {
+  const f = createMutableDomainFixture();
+  let asyncLoads = 0;
+  let userBound: Policy | undefined = undefined;
+  const cache = new KeptAccessCache<AccessDomainConfig>();
+  const rows = [{ id: "i1", org_id: "acme", project_id: "website", title: "web" }];
+  const si = createFullMockSeneca(rows);
+
+  SenecaAccess.call(si, {
+    fastPath: true,
+    storeProfile: "memStore",
+    loadDomainForUser: async () => {
+      asyncLoads += 1;
+      const base = f.buildDomain();
+      const snapBound = userBound;
+      return {
+        ...base,
+        limits:
+          snapBound !== undefined
+            ? { bound: (t) => (actorEq(t, f.alice) ? snapBound : undefined) }
+            : NO_LIMITS,
+      };
+    },
+    // Omit `bounds` stamp (`{ reach, records }` only)!
+    readStamps: () => f.getStamps(false),
+    keptCache: cache,
+    guardMessage: (msg) => msg["role"] === "report",
+    resolveContext: () => ({
+      origin: "identified",
+      identification: { user: f.alice },
+      context: [["org", "acme"]],
+      stamps: f.getStamps(false),
+    }),
+  });
+
+  // 1. Initially allowed (warms keptCache for reach/records, uses fresh limits).
+  const okReport = (await si.call({ role: "report", cmd: "run" })) as Record<string, unknown>;
+  assert.equal(okReport["generated"], true);
+  const okList = (await si.call({
+    sys: "entity",
+    cmd: "list",
+    name: "issue",
+    q: {},
+  })) as Record<string, unknown>[];
+  assert.deepEqual(
+    okList.map((r) => r["id"]),
+    ["i1"],
+  );
+
+  // 2. Apply a denying user bound WITHOUT bumping reach/records stamps!
+  userBound = NOTHING;
+
+  // 3. `direct$: true` with unstamped bounds MUST fail closed (cannot refresh limits synchronously).
+  await assert.rejects(
+    si.call({ role: "report", cmd: "run", direct$: true }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "cold_cache_direct_refused",
+  );
+
+  // 4. Async inward message and entity list MUST reload limits and immediately deny!
+  await assert.rejects(
+    si.call({ role: "report", cmd: "run" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  const deniedList = (await si.call({
+    sys: "entity",
+    cmd: "list",
+    name: "issue",
+    q: {},
+  })) as Record<string, unknown>[];
+  assert.deepEqual(deniedList, []);
+  assert.ok(asyncLoads >= 4, `expected async limits refresh on each unstamped request, got ${asyncLoads}`);
+});
+
+test("Stage 7D regression: async-only loadDomainForUser preserves uncached plain path when fastPath or keptReachStamps is disabled", async () => {
+  const initialRows = [
+    { id: "i1", org_id: "acme", project_id: "website", title: "web" },
+    { id: "i2", org_id: "acme", project_id: "api", title: "api" },
+  ];
+
+  const runMode = async (mode: {
+    readonly fastPath: boolean;
+    readonly keptReachStamps: boolean;
+  }) => {
+    const f = createMutableDomainFixture();
+    let asyncLoads = 0;
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca(initialRows);
+
+    SenecaAccess.call(si, {
+      fastPath: mode.fastPath,
+      switches: { keptReachStamps: mode.keptReachStamps },
+      storeProfile: "memStore",
+      loadDomainForUser: async () => {
+        asyncLoads += 1;
+        await Promise.resolve();
+        return f.buildDomain();
+      },
+      readStamps: () => f.getStamps(true),
+      keptCache: cache,
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: f.alice },
+        context: [["org", "acme"]],
+        stamps: f.getStamps(true),
+      }),
+    });
+
+    const report = (await si.call({ role: "report", cmd: "run" })) as Record<string, unknown>;
+    const list = (await si.call({
+      sys: "entity",
+      cmd: "list",
+      name: "issue",
+      q: {},
+    })) as Record<string, unknown>[];
+    const load1 = (await si.call({
+      sys: "entity",
+      cmd: "load",
+      name: "issue",
+      q: { id: "i1" },
+    })) as Record<string, unknown> | null;
+    await si.call({
+      sys: "entity",
+      cmd: "save",
+      name: "issue",
+      ent: { id: "i1", org_id: "acme", project_id: "website", title: "updated" },
+    });
+    await si.call({
+      sys: "entity",
+      cmd: "remove",
+      name: "issue",
+      q: { id: "i2" },
+    });
+    const listAfter = (await si.call({
+      sys: "entity",
+      cmd: "list",
+      name: "issue",
+      q: {},
+    })) as Record<string, unknown>[];
+
+    return {
+      generated: report["generated"],
+      listIds: list.map((r) => r["id"]),
+      load1Id: load1?.["id"] ?? null,
+      listAfterIds: listAfter.map((r) => r["id"]),
+      asyncLoads,
+      cacheSize: cache.size,
+    };
+  };
+
+  const plainOut = await runMode({ fastPath: false, keptReachStamps: false });
+  const noKeptOut = await runMode({ fastPath: true, keptReachStamps: false });
+  const withKeptOut = await runMode({ fastPath: true, keptReachStamps: true });
+
+  assert.equal(plainOut.generated, true);
+  assert.deepEqual(plainOut.listIds, ["i1", "i2"]);
+  assert.equal(plainOut.load1Id, "i1");
+  assert.deepEqual(plainOut.listAfterIds, ["i1"]);
+  assert.equal(plainOut.cacheSize, 0, "plain mode must not populate keptCache");
+  assert.equal(plainOut.asyncLoads, 6, "plain mode must load domain uncached on every operation");
+
+  assert.equal(noKeptOut.cacheSize, 0, "keptReachStamps:false must not populate keptCache");
+  assert.equal(noKeptOut.asyncLoads, 6, "keptReachStamps:false must load domain uncached on every operation");
+
+  assert.deepEqual(
+    {
+      generated: noKeptOut.generated,
+      listIds: noKeptOut.listIds,
+      load1Id: noKeptOut.load1Id,
+      listAfterIds: noKeptOut.listAfterIds,
+    },
+    {
+      generated: plainOut.generated,
+      listIds: plainOut.listIds,
+      load1Id: plainOut.load1Id,
+      listAfterIds: plainOut.listAfterIds,
+    },
+  );
+  assert.deepEqual(
+    {
+      generated: withKeptOut.generated,
+      listIds: withKeptOut.listIds,
+      load1Id: withKeptOut.load1Id,
+      listAfterIds: withKeptOut.listAfterIds,
+    },
+    {
+      generated: plainOut.generated,
+      listIds: plainOut.listIds,
+      load1Id: plainOut.load1Id,
+      listAfterIds: plainOut.listAfterIds,
+    },
+  );
+  assert.equal(withKeptOut.asyncLoads, 1, "keptReachStamps:true warms once and reuses across all 6 ops");
+});
+
+test("Stage 7D regression: fastVisibleBounded rejects keptDir when a group's live actor record was deleted", () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const deletedGroup = actor("group", "deleted");
+  const issueKind: EntityKind = { carries: ["org"], closed: false };
+
+  const memberships: Membership[] = [[alice, deletedGroup]];
+  // Live directory: `deletedGroup` actor record was deleted (`scope` returns `undefined`).
+  const liveDir: Directory = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+    ]),
+    memberships,
+  );
+  // Stale kept directory: still retains `deletedGroup` record with scope `[org: "acme"]`!
+  const staleKeptDir: Directory = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [deletedGroup, [["org_id", "acme"]]],
+    ]),
+    memberships,
+  );
+  const owned = (a: Actor): Policy =>
+    actorEq(a, deletedGroup)
+      ? grant([[["sys", "entity"], ["cmd", "load"], ["name", "issue"]]])
+      : NOTHING;
+  const loadMsg = queryOf([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "issue"],
+  ]);
+  const entities = [
+    queryOf([
+      [markField("id"), "i1"],
+      [markField("org_id"), "acme"],
+    ]),
+  ];
+
+  const plainRes = visibleBounded(
+    liveDir,
+    kinds,
+    owned,
+    NO_LIMITS,
+    { user: alice },
+    [["org", "acme"]],
+    issueKind,
+    loadMsg,
+    queryOf([]),
+    entities,
+  );
+  const fastRes = fastVisibleBounded({
+    useFastPath: true,
+    dir: liveDir,
+    keptDir: staleKeptDir,
+    kinds,
+    owned,
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "acme"]],
+    entityKind: issueKind,
+    loadMsg,
+    acting: queryOf([]),
+    known: { message: loadMsg, actor: queryOf([]), records: () => undefined },
+    appQuery: ALWAYS,
+    entities,
+  });
+
+  assert.deepEqual(plainRes, []);
+  assert.deepEqual(fastRes, plainRes, "stale keptDir with deleted group must fall back to plain check");
 });

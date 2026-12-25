@@ -752,9 +752,10 @@ export function SenecaAccess(
     meta: Record<string, unknown> | undefined,
     ctx: AccessRequestContext,
     origin: Origin,
+    ephemeralDomain?: AccessDomainConfig,
   ): ResolvedDomainSnapshot => {
     const liveFallback = (): ResolvedDomainSnapshot => {
-      const live = getFreshDomain();
+      const live = getFreshDomain() ?? ephemeralDomain;
       if (live === undefined) {
         return {
           ok: false,
@@ -797,10 +798,23 @@ export function SenecaAccess(
     const hit = keptCache.lookup(origin.who.user, reqStamps, nowMs, keptMaxAgeMs);
     if (hit.status === "hit") {
       // If `bounds` was NOT covered by a revision stamp (`reqStamps.bounds === undefined`),
-      // read fresh `limits` when a synchronous live domain is available so unstamped bound
-      // changes (e.g. freezing a project) take effect immediately (`allowsEntityBounded_congr_bound`).
-      const limitsSource =
-        reqStamps.bounds !== undefined ? hit.snapshot.domain : (getFreshDomain() ?? hit.snapshot.domain);
+      // NEVER silently reuse cached limits (`allowsEntityBounded_congr_bound`); require a
+      // fresh live domain (sync `opts.domain` or per-request async `ephemeralDomain`).
+      let limitsSource: AccessDomainConfig | undefined;
+      if (reqStamps.bounds !== undefined) {
+        limitsSource = hit.snapshot.domain;
+      } else {
+        limitsSource = getFreshDomain() ?? ephemeralDomain;
+        if (limitsSource === undefined) {
+          return {
+            ok: false,
+            error: new AccessDeniedError(
+              "cold_cache_still_cold",
+              "Unstamped bounds require a live domain to refresh limits",
+            ),
+          };
+        }
+      }
       return {
         ok: true,
         domain: hit.snapshot.domain,
@@ -860,70 +874,100 @@ export function SenecaAccess(
     };
   };
 
-  const needsAsyncKeptWarm = (
+  type AsyncDomainNeed =
+    | "none"
+    | "uncached_live"
+    | "refresh_kept"
+    | "refresh_limits_only"
+    | "refresh_kept_and_limits";
+
+  const classifyAsyncDomainNeed = (
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
-  ): boolean => {
-    if (!useKeptReachStamps || opts.domain !== undefined || opts.loadDomainForUser === undefined) {
-      return false;
+  ): AsyncDomainNeed => {
+    if (opts.domain !== undefined || opts.loadDomainForUser === undefined) {
+      return "none";
     }
     const ctx = resolveCtx(opts, msg, meta);
     const origin = toDomainOrigin(ctx);
-    if (origin.kind !== "identified") return false;
+    if (origin.kind !== "identified") return "none";
     const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
-    if (!areValidRevisionStamps(reqStamps)) return false;
-    return !keptCache.isFresh(origin.who.user, reqStamps, clock(), keptMaxAgeMs);
+    if (!useKeptReachStamps || !areValidRevisionStamps(reqStamps)) {
+      return "uncached_live";
+    }
+    const fresh = keptCache.isFresh(origin.who.user, reqStamps, clock(), keptMaxAgeMs);
+    if (reqStamps.bounds === undefined) {
+      return fresh ? "refresh_limits_only" : "refresh_kept_and_limits";
+    }
+    return fresh ? "none" : "refresh_kept";
   };
 
   const isEffectivelyWarm = (
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
+    ephemeralDomain?: AccessDomainConfig,
   ): boolean => {
     if (opts.isContextWarm !== undefined && !opts.isContextWarm(msg, meta)) {
       return false;
     }
-    return !needsAsyncKeptWarm(msg, meta);
+    const need = classifyAsyncDomainNeed(msg, meta);
+    if (need === "none") return true;
+    if (need === "uncached_live" || need === "refresh_limits_only") {
+      return ephemeralDomain !== undefined;
+    }
+    return false;
   };
 
   const canWarmAsync =
-    opts.warmContext !== undefined ||
-    (useKeptReachStamps && opts.loadDomainForUser !== undefined);
+    opts.warmContext !== undefined || opts.loadDomainForUser !== undefined;
 
   const warmEffectiveAsync = async (
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
-  ): Promise<void> => {
+  ): Promise<AccessDomainConfig | undefined> => {
     if (opts.warmContext !== undefined) {
       await opts.warmContext(msg, meta);
     }
-    if (useKeptReachStamps && opts.loadDomainForUser !== undefined) {
-      const ctx = resolveCtx(opts, msg, meta);
-      const origin = toDomainOrigin(ctx);
-      if (origin.kind === "identified") {
-        const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
-        await keptCache.refreshAsync({
-          user: origin.who.user,
-          readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
-          readLiveDataAfter: async () => {
-            const loaded = await opts.loadDomainForUser!(origin.who.user, msg, meta);
-            return {
-              directory: loaded.directory,
-              owned: loaded.ownedFor(origin.who.user),
-              domain: loaded,
-            };
-          },
-          nowMs: clock,
-          ...(reqStamps !== undefined ? { requestedStamps: reqStamps } : {}),
-        });
-      }
+    const need = classifyAsyncDomainNeed(msg, meta);
+    if (need === "none" || opts.loadDomainForUser === undefined) {
+      return undefined;
     }
+    const ctx = resolveCtx(opts, msg, meta);
+    const origin = toDomainOrigin(ctx);
+    if (origin.kind !== "identified") {
+      return undefined;
+    }
+    if (need === "uncached_live" || need === "refresh_limits_only") {
+      return await opts.loadDomainForUser(origin.who.user, msg, meta);
+    }
+    const reqStamps = ctx.stamps ?? opts.readStamps?.(origin.who.user, msg, meta);
+    const refreshed = await keptCache.refreshAsync({
+      user: origin.who.user,
+      readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
+      readLiveDataAfter: async () => {
+        const loaded = await opts.loadDomainForUser!(origin.who.user, msg, meta);
+        return {
+          directory: loaded.directory,
+          owned: loaded.ownedFor(origin.who.user),
+          domain: loaded,
+        };
+      },
+      nowMs: clock,
+      ...(reqStamps !== undefined ? { requestedStamps: reqStamps } : {}),
+    });
+    if (need === "refresh_kept_and_limits" && refreshed !== undefined && refreshed.meetsRequested) {
+      return refreshed.snapshot.domain;
+    }
+    return undefined;
   };
 
   const INTERNAL_LOAD_KEY = "seneca_access_internal_load$";
   const INTERNAL_DIVERT_KEY = "seneca_access_internal_divert$";
   const INTERNAL_WARMED_KEY = "seneca_access_internal_warmed$";
+  const INTERNAL_EPHEMERAL_DOMAIN_KEY = "seneca_access_internal_ephemeral_domain$";
   const internalLoadNonces = new Set<string>();
   const warmedNonces = new Set<string>();
+  const ephemeralDomains = new Map<string, AccessDomainConfig>();
   const pendingDiverts = new Map<
     string,
     {
@@ -951,10 +995,10 @@ export function SenecaAccess(
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
     reply: (err: Error | null, res?: unknown) => void,
-    proceed: () => void,
+    proceed: (ephemeralDomain?: AccessDomainConfig) => void,
   ) => {
     if (isEffectivelyWarm(msg, meta)) {
-      return proceed();
+      return proceed(undefined);
     }
     if (!canWarmAsync) {
       return reply(
@@ -967,8 +1011,8 @@ export function SenecaAccess(
     Promise.resolve()
       .then(() => warmEffectiveAsync(msg, meta))
       .then(
-        () => {
-          if (!isEffectivelyWarm(msg, meta)) {
+        (ephemeralDomain) => {
+          if (!isEffectivelyWarm(msg, meta, ephemeralDomain)) {
             return reply(
               new AccessDeniedError(
                 "cold_cache_still_cold",
@@ -976,7 +1020,7 @@ export function SenecaAccess(
               ),
             );
           }
-          proceed();
+          proceed(ephemeralDomain);
         },
         (err: unknown) => {
           reply(
@@ -1011,15 +1055,24 @@ export function SenecaAccess(
     Promise.resolve()
       .then(() => warmEffectiveAsync(entry.msg, entry.meta))
       .then(
-        () => {
+        (ephemeralDomain) => {
           const warmedNonce = randomUUID();
           warmedNonces.add(warmedNonce);
+          let ephemeralNonce: string | undefined;
           const rewarmedMsg: Record<string, unknown> = {
             ...entry.msg,
             [INTERNAL_WARMED_KEY]: warmedNonce,
           };
+          if (ephemeralDomain !== undefined) {
+            ephemeralNonce = randomUUID();
+            ephemeralDomains.set(ephemeralNonce, ephemeralDomain);
+            rewarmedMsg[INTERNAL_EPHEMERAL_DOMAIN_KEY] = ephemeralNonce;
+          }
           entry.seneca.act!(rewarmedMsg, (actErr, actRes) => {
             warmedNonces.delete(warmedNonce);
+            if (ephemeralNonce !== undefined) {
+              ephemeralDomains.delete(ephemeralNonce);
+            }
             entry.reply(actErr, actRes);
             reply(null, { ok: actErr === null });
           });
@@ -1182,8 +1235,17 @@ export function SenecaAccess(
           alreadyWarmed = true;
         }
       }
+      let ephemeralDomain: AccessDomainConfig | undefined;
+      if (INTERNAL_EPHEMERAL_DOMAIN_KEY in msg) {
+        const ephToken = msg[INTERNAL_EPHEMERAL_DOMAIN_KEY];
+        delete msg[INTERNAL_EPHEMERAL_DOMAIN_KEY];
+        if (typeof ephToken === "string") {
+          ephemeralDomain = ephemeralDomains.get(ephToken);
+          ephemeralDomains.delete(ephToken);
+        }
+      }
 
-      if (!isEffectivelyWarm(msg, spec.data.meta)) {
+      if (!isEffectivelyWarm(msg, spec.data.meta, ephemeralDomain)) {
         const isDirect =
           msg["direct$"] === true || spec.data.meta?.["direct"] === true;
         if (isDirect) {
@@ -1265,7 +1327,7 @@ export function SenecaAccess(
             },
           };
         }
-        const snapRes = resolveDomainSnapshot(msg, spec.data.meta, ctx, origin);
+        const snapRes = resolveDomainSnapshot(msg, spec.data.meta, ctx, origin, ephemeralDomain);
         if (!snapRes.ok) {
           return { op: "stop", out: { kind: "error", error: snapRes.error } };
         }
@@ -1367,7 +1429,7 @@ export function SenecaAccess(
       delete cleanMsg[INTERNAL_LOAD_KEY];
       return this.prior(cleanMsg, reply);
     }
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1394,7 +1456,7 @@ export function SenecaAccess(
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(null, null);
         }
-        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
         if (!snapRes.ok) return reply(snapRes.error);
         const { domain, directory, owned, limits } = snapRes;
         const entityKind = domain.entityKindFor(msg);
@@ -1561,7 +1623,7 @@ export function SenecaAccess(
   // 3. Prior-layered `sys:entity,cmd:list` (each returned entity checked as load).
   this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
     const selfInstance = this;
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1827,7 +1889,7 @@ export function SenecaAccess(
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(null, []);
         }
-        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
         if (!snapRes.ok) return reply(snapRes.error);
         const { domain, directory, owned, limits } = snapRes;
         const entityKind = domain.entityKindFor(msg);
@@ -2007,7 +2069,7 @@ export function SenecaAccess(
 
   // 4. Prior-layered `sys:entity,cmd:save` (create fills + checks; update fetches raw stored + checks both).
   this.add("sys:entity,cmd:save", function accessSave(msg, reply, meta) {
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const ent = msg["ent"];
       const saveQuery = readQuery(msg);
@@ -2017,7 +2079,7 @@ export function SenecaAccess(
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(new AccessDeniedError("access_denied", "Entity save denied"));
         }
-        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
         if (!snapRes.ok) return reply(snapRes.error);
         const { domain, directory, owned, limits } = snapRes;
         const entityKind = domain.entityKindFor(msg);
@@ -2331,7 +2393,7 @@ export function SenecaAccess(
 
   // 5. Prior-layered `sys:entity,cmd:remove` (fetches raw stored entity and checks placed remove policy).
   this.add("sys:entity,cmd:remove", function accessRemove(msg, reply, meta) {
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const q = msg["q"] as Record<string, unknown> | undefined;
 
@@ -2340,7 +2402,7 @@ export function SenecaAccess(
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
         }
-        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
         if (!snapRes.ok) return reply(snapRes.error);
         const { domain, directory, owned, limits } = snapRes;
         const entityKind = domain.entityKindFor(msg);
