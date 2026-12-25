@@ -212,6 +212,17 @@ export function actorScope(
 }
 
 /**
+ * Internal symbol attached by `lookupActorMap` exposing the closed-world list of actors
+ * in the table so `KeptAccessCache` can snapshot every actor atomically without late live reads.
+ */
+export const ACTOR_MAP_ACTORS: unique symbol = Symbol("seneca.access.actorMapActors");
+
+/**
+ * Internal symbol attached by `directoryOfRecords` when backed by a closed-world actor map.
+ */
+export const DIRECTORY_KNOWN_ACTORS: unique symbol = Symbol("seneca.access.directoryKnownActors");
+
+/**
  * `Directory.ofRecords`: construct a `Directory` from actor records and
  * memberships. Guaranteed `StarFree` by `Directory.starFree_ofRecords`.
  */
@@ -220,7 +231,7 @@ export function directoryOfRecords(
   records: (target: Actor) => readonly KeyValuePair[] | undefined,
   memberships: readonly Membership[],
 ): Directory {
-  return {
+  const dir: Directory = {
     scope(target: Actor): Scope | undefined {
       const rec = records(target);
       if (rec === undefined) return undefined;
@@ -228,18 +239,35 @@ export function directoryOfRecords(
     },
     memberships,
   };
+  const knownFn = (records as { [ACTOR_MAP_ACTORS]?: () => readonly Actor[] })[ACTOR_MAP_ACTORS];
+  if (typeof knownFn === "function") {
+    Object.defineProperty(dir, DIRECTORY_KNOWN_ACTORS, {
+      value: knownFn,
+      enumerable: false,
+      configurable: false,
+      writable: false,
+    });
+  }
+  return dir;
 }
 
 /** Lookup helper for table-backed actor records or policies. */
 export function lookupActorMap<V>(
   entries: readonly (readonly [Actor, V])[],
 ): (target: Actor) => V | undefined {
-  return (target: Actor): V | undefined => {
+  const fn = (target: Actor): V | undefined => {
     for (const [a, v] of entries) {
       if (actorEq(a, target)) return v;
     }
     return undefined;
   };
+  Object.defineProperty(fn, ACTOR_MAP_ACTORS, {
+    value: (): readonly Actor[] => entries.map(([a]) => ({ kind: a.kind, id: a.id })),
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
+  return fn;
 }
 
 // --- Membership walk & reach (`Reach.lean`) ---

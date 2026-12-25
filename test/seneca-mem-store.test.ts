@@ -894,3 +894,157 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
   assert.deepEqual(outcomes["dynKway"], outcomes["plain"]);
 });
 
+test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps warm reuse, stamp-bump revocation, and cmd:warm/cmd:invalidate parity", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/seneca-entity/seneca-mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+
+  const {
+    KeptAccessCache,
+    NOTHING,
+    PLAIN,
+    StampedCounter,
+    actor,
+    actorEq,
+    carried,
+    directoryOfRecords,
+    lookupActorMap,
+  } = await import("../src/index.ts");
+
+  const kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "user", sort: carried("user") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ] as const;
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const editors = actor("group", "editors");
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [editors, [["org", "acme"]]],
+  ]);
+
+  const outcomes: Record<string, unknown> = {};
+  for (const mode of [
+    { label: "plain", fastPath: false, kept: false },
+    { label: "noKept", fastPath: true, kept: false },
+    { label: "withKept", fastPath: true, kept: true },
+  ]) {
+    let seeding = true;
+    let memberships: Array<readonly [ReturnType<typeof actor>, ReturnType<typeof actor>]> = [
+      [alice, editors],
+    ];
+    const reachCounter = new StampedCounter(1);
+    const recordsCounter = new StampedCounter(1);
+    const boundsCounter = new StampedCounter(1);
+    let domainBuilds = 0;
+    const keptCache = new KeptAccessCache<any>();
+
+    const si = deps
+      .Seneca({ log: "silent", debug: { undead: true } })
+      .use(deps.Entity)
+      .use(deps.MemStore)
+      .use(SenecaAccess, {
+        fastPath: mode.fastPath,
+        switches: { keptReachStamps: mode.kept },
+        storeProfile: "memStore",
+        keptCache,
+        readStamps: () => ({
+          reach: reachCounter.current,
+          records: recordsCounter.current,
+          bounds: boundsCounter.current,
+        }),
+        domain: () => {
+          if (!seeding) domainBuilds += 1;
+          return {
+            directory: directoryOfRecords(kinds, records, [...memberships]),
+            kinds,
+            entityKindFor: (msg) =>
+              msg["name"] === "task" ? { carries: ["org"], closed: false } : undefined,
+            ownedFor: () => (target) =>
+              actorEq(target, editors)
+                ? grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"]]])
+                : NOTHING,
+            limits: { system: grant([[]]) },
+          };
+        },
+        resolveContext: () =>
+          seeding
+            ? { origin: "system", context: [] }
+            : {
+                origin: "identified",
+                identification: { user: alice },
+                context: [],
+                stamps: {
+                  reach: reachCounter.current,
+                  records: recordsCounter.current,
+                  bounds: boundsCounter.current,
+                },
+              },
+      });
+
+    await si.ready();
+
+    const saveAsync = (ent: any) =>
+      new Promise<any>((resolve, reject) =>
+        ent.save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+    const listAsync = (ent: any, q: Record<string, unknown>) =>
+      new Promise<any[]>((resolve, reject) =>
+        ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
+      );
+    const actAsync = (msg: Record<string, unknown>) =>
+      new Promise<any>((resolve, reject) =>
+        si.act(msg, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+
+    await saveAsync(si.make("task", { id: "t1", org: "acme", title: "one" }));
+    seeding = false;
+
+    // Pre-warm via `sys:access,cmd:warm`
+    const warmRes = await actAsync({ sys: "access", cmd: "warm", user: alice });
+    const buildsAfterWarm = domainBuilds;
+    const before1 = await listAsync(si.make("task"), {});
+    const before2 = await listAsync(si.make("task"), {});
+    const buildsAfterHits = domainBuilds;
+
+    if (mode.label === "withKept") {
+      assert.equal(warmRes.warmed, true);
+      assert.equal(buildsAfterWarm, 1);
+      assert.equal(buildsAfterHits, 1, "warm keptCache must serve list calls without rebuilding domain");
+      assert.ok(keptCache.metrics.hits >= 2);
+    }
+
+    // Revoke membership and bump reach stamp -> immediately returns []!
+    reachCounter.applyWrite(() => {
+      memberships = [];
+    });
+    const afterRevoke = await listAsync(si.make("task"), {});
+
+    // Explicit `sys:access,cmd:invalidate` clears cache
+    const invRes = await actAsync({ sys: "access", cmd: "invalidate", user: alice });
+    assert.equal(invRes.ok, true);
+    assert.equal(keptCache.size, 0);
+
+    outcomes[mode.label] = {
+      before1: before1.map((r) => r.id),
+      before2: before2.map((r) => r.id),
+      afterRevoke: afterRevoke.map((r) => r.id),
+    };
+
+    await si.close();
+  }
+
+  assert.deepEqual(outcomes["plain"], {
+    before1: ["t1"],
+    before2: ["t1"],
+    afterRevoke: [],
+  });
+  assert.deepEqual(outcomes["noKept"], outcomes["plain"]);
+  assert.deepEqual(outcomes["withKept"], outcomes["plain"]);
+});
+
+

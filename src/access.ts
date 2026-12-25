@@ -41,6 +41,13 @@ import {
   type RequestOrigin,
 } from "./gen/index.ts";
 import {
+  DEFAULT_KEPT_MAX_AGE_MS,
+  KeptAccessCache,
+  UncapturedSnapshotActorError,
+  areValidRevisionStamps,
+  type RevisionStamps,
+} from "./kept.ts";
+import {
   checkActorNames,
   checkNames,
   checkedFacts,
@@ -159,6 +166,8 @@ export interface AccessRequestContext {
   readonly declarations?: readonly Declaration[];
   /** Optional per-request superset of unfixed place bound keys for static `fields$` projection. */
   readonly extraBoundKeys?: readonly string[];
+  /** Optional gateway revision stamps for Stage 7 kept-copy freshness (`Kept.freshFor_of_stamped`). */
+  readonly stamps?: RevisionStamps;
 }
 
 export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownConfig {
@@ -199,6 +208,34 @@ export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownC
   readonly specialFieldsFor?: (
     msg: Record<string, unknown>,
   ) => EntitySpecialFieldsConfig | undefined;
+  /**
+   * Optional Stage 7 live revision-stamp reader (`Kept.History.Rises.counted_le`,
+   * `Kept.History.holds_of_numbered`). Read BEFORE live domain data on cache refresh.
+   */
+  readonly readStamps?: (
+    user: Actor | undefined,
+    msg: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ) => RevisionStamps | undefined;
+  /**
+   * Optional Stage 7 maximum age in milliseconds for kept copies (`Kept.History.written_le_of_age`).
+   * Defaults to 60_000 (1 minute).
+   */
+  readonly keptMaxAgeMs?: number;
+  /** Optional clock source in milliseconds (defaults to `Date.now`) for deterministic max-age testing. */
+  readonly now?: () => number;
+  /** Optional shared `KeptAccessCache` instance for warm-process reuse and observability. */
+  readonly keptCache?: KeptAccessCache<AccessDomainConfig>;
+  /**
+   * Optional async domain loader invoked during `sys:access,cmd:warm` and cold/stale
+   * diversion (`sys:access,cmd:divert` / `ensureWarmAsync`) when no synchronous `domain`
+   * satisfies the request stamps.
+   */
+  readonly loadDomainForUser?: (
+    user: Actor,
+    msg: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ) => Promise<AccessDomainConfig> | AccessDomainConfig;
 }
 
 export interface SenecaPriorHandler {
@@ -337,6 +374,13 @@ export function resolvePluginOptions(
     ...(raw?.specialFieldsFor !== undefined
       ? { specialFieldsFor: raw.specialFieldsFor }
       : {}),
+    ...(raw?.readStamps !== undefined ? { readStamps: raw.readStamps } : {}),
+    ...(raw?.keptMaxAgeMs !== undefined ? { keptMaxAgeMs: raw.keptMaxAgeMs } : {}),
+    ...(raw?.now !== undefined ? { now: raw.now } : {}),
+    ...(raw?.keptCache !== undefined ? { keptCache: raw.keptCache } : {}),
+    ...(raw?.loadDomainForUser !== undefined
+      ? { loadDomainForUser: raw.loadDomainForUser }
+      : {}),
   };
 }
 
@@ -461,6 +505,7 @@ function buildDomainActingQuery(
   domain: AccessDomainConfig,
   ctx: AccessRequestContext,
   origin: Origin,
+  directoryOverride?: Directory,
 ): { readonly ok: true; readonly query: Query } | { readonly ok: false; readonly error: AccessDeniedError } {
   const actorFields = ctx.actorFields ?? [];
   const nameErr = checkActorNames(actorFields);
@@ -470,11 +515,12 @@ function buildDomainActingQuery(
       error: new AccessDeniedError("name_error", `Invalid actor field name: ${nameErr.kind}`, nameErr),
     };
   }
+  const dir = directoryOverride ?? domain.directory;
   const scope = ctx.context ?? [];
   const comp =
     origin.kind === "identified"
-      ? completedFor(domain.directory, origin.who.user, scope)
-      : completed(domain.directory, scope);
+      ? completedFor(dir, origin.who.user, scope)
+      : completed(dir, scope);
   const placed = placeValues(domain.kinds, comp);
   const systemFacts = [...placed, ...(ctx.system ?? [])];
   return { ok: true, query: queryOf(requestFacts(systemFacts, actorFields)) };
@@ -639,7 +685,9 @@ export function SenecaAccess(
   rawOptions?: Partial<SenecaAccessOptions>,
 ) {
   const opts = resolvePluginOptions(rawOptions);
-  const domain: AccessDomainConfig | undefined =
+  const hasDomainConfig =
+    opts.domain !== undefined || opts.loadDomainForUser !== undefined;
+  const getFreshDomain = (): AccessDomainConfig | undefined =>
     typeof opts.domain === "function" ? opts.domain() : opts.domain;
   const selfSeneca = this;
 
@@ -665,6 +713,14 @@ export function SenecaAccess(
   // `PagedPlan.fastLimitedBounded_eq_visibleBounded`,
   // `PagedPlan.fastKeyedLimitedBounded_eq_visibleBounded`).
   const useKwayPagedPlan = Boolean(opts.fastPath && opts.switches.kwayPagedPlan);
+  // Stage 7 kept copies, revision stamps & gateway warm-process caching switch
+  // (see `OPTIMISATION_MANIFEST.keptReachStamps`: `Kept.freshFor_of_stamped`,
+  // `Kept.History.stored_eq_of_holds`, `Kept.History.holds_of_numbered`,
+  // `Kept.History.written_le_of_age`, `Directory.allowsEntityBounded_of_kept`).
+  const useKeptReachStamps = Boolean(opts.fastPath && opts.switches.keptReachStamps);
+  const keptCache = opts.keptCache ?? new KeptAccessCache<AccessDomainConfig>();
+  const keptMaxAgeMs = opts.keptMaxAgeMs ?? DEFAULT_KEPT_MAX_AGE_MS;
+  const clock = opts.now ?? Date.now;
   const storeProfile = resolveStoreProfile(opts);
   void OPTIMISATION_MANIFEST.preparedRouter;
   void OPTIMISATION_MANIFEST.conditionNormalizeSqlNull;
@@ -672,6 +728,7 @@ export function SenecaAccess(
   void OPTIMISATION_MANIFEST.fieldProjection;
   void OPTIMISATION_MANIFEST.specialPurposeFields;
   void OPTIMISATION_MANIFEST.kwayPagedPlan;
+  void OPTIMISATION_MANIFEST.keptReachStamps;
   const preparedPolicyCache = new WeakMap<Policy, PreparedPolicy>();
   const getPreparedPolicy = (policy: Policy): PreparedPolicy => {
     const cached = preparedPolicyCache.get(policy);
@@ -681,11 +738,345 @@ export function SenecaAccess(
     return prepared;
   };
 
+  type ResolvedDomainSnapshot =
+    | {
+        readonly ok: true;
+        readonly domain: AccessDomainConfig;
+        readonly directory: Directory;
+        readonly owned: (target: Actor) => Policy;
+        readonly limits: Limits;
+      }
+    | { readonly ok: false; readonly error: AccessDeniedError };
+
+  const mergeReqStamps = (
+    ctxStamps: RevisionStamps | undefined,
+    liveStamps: RevisionStamps | undefined,
+  ): RevisionStamps | undefined => {
+    if (ctxStamps === undefined) return liveStamps;
+    if (!areValidRevisionStamps(ctxStamps)) return ctxStamps;
+    if (!areValidRevisionStamps(liveStamps)) return ctxStamps;
+    const bounds =
+      ctxStamps.bounds === undefined
+        ? undefined
+        : liveStamps.bounds === undefined
+          ? ctxStamps.bounds
+          : Math.max(ctxStamps.bounds, liveStamps.bounds);
+    return {
+      reach: Math.max(ctxStamps.reach, liveStamps.reach),
+      records: Math.max(ctxStamps.records, liveStamps.records),
+      ...(bounds !== undefined ? { bounds } : {}),
+    };
+  };
+
+  const collectContextActors = (ctx: AccessRequestContext): Actor[] => {
+    const out: Actor[] = [];
+    if (ctx.identification?.staff !== undefined) {
+      out.push(ctx.identification.staff);
+    }
+    if (ctx.identification?.credential !== undefined) {
+      for (const [sc] of ctx.identification.credential) {
+        for (const [k, id] of sc) {
+          out.push({ kind: k, id });
+        }
+      }
+    }
+    if (ctx.context !== undefined) {
+      for (const [k, id] of ctx.context) {
+        out.push({ kind: k, id });
+      }
+    }
+    return out;
+  };
+
+  const resolveLimitsFromBase = (
+    base: Limits,
+    ctx: AccessRequestContext,
+  ): Limits => {
+    const sys = ctx.systemPolicy ?? base.system ?? opts.systemPolicy;
+    if (sys === undefined) return base;
+    return { ...base, system: sys };
+  };
+
+  const resolveDomainSnapshot = (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+    ctx: AccessRequestContext,
+    origin: Origin,
+    ephemeralDomain?: AccessDomainConfig,
+  ): ResolvedDomainSnapshot => {
+    const liveFallback = (): ResolvedDomainSnapshot => {
+      const live = getFreshDomain() ?? ephemeralDomain;
+      if (live === undefined) {
+        return {
+          ok: false,
+          error: new AccessDeniedError(
+            "cold_cache_still_cold",
+            "Domain configuration is unavailable without a warm kept snapshot",
+          ),
+        };
+      }
+      return {
+        ok: true,
+        domain: live,
+        directory: live.directory,
+        owned:
+          origin.kind === "identified"
+            ? live.ownedFor(origin.who.user)
+            : () => NOTHING,
+        limits: resolveDomainLimits(live, ctx, opts),
+      };
+    };
+
+    if (origin.kind !== "identified") {
+      return liveFallback();
+    }
+
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
+    if (!useKeptReachStamps) {
+      if (reqStamps !== undefined || opts.keptCache !== undefined) {
+        keptCache.recordPlainFallback();
+      }
+      return liveFallback();
+    }
+
+    if (reqStamps === undefined || reqStamps.bounds === undefined) {
+      // Never serve unstamped cached data or mix cached reach/policies with fresh unstamped
+      // live limits (`Kept.freshFor_of_stamped`, `allowsEntityBounded_congr_bound`):
+      // evaluate the complete live domain atomically when `bounds` is unstamped.
+      return liveFallback();
+    }
+
+    const nowMs = clock();
+    const hit = keptCache.lookup(origin.who.user, reqStamps, nowMs, keptMaxAgeMs);
+    if (hit.status === "hit") {
+      // If any context/staff/credential actor was not captured in an opaque-closure
+      // snapshot, fall back to a fresh atomic live evaluation rather than mixing
+      // old memberships with late live scope/bound reads.
+      if (!hit.snapshot.coversActors(collectContextActors(ctx))) {
+        return liveFallback();
+      }
+      // Serve the atomically frozen snapshot limits (`hit.snapshot.limits`) alongside
+      // frozen `directory` and `owned` so mutable closures cannot produce torn reads.
+      const resolvedLimits =
+        hit.snapshot.limits !== undefined
+          ? resolveLimitsFromBase(hit.snapshot.limits, ctx)
+          : resolveDomainLimits(hit.snapshot.domain, ctx, opts);
+      return {
+        ok: true,
+        domain: hit.snapshot.domain,
+        directory: hit.snapshot.directory,
+        owned: hit.snapshot.owned,
+        limits: resolvedLimits,
+      };
+    }
+
+    if (hit.status === "invalid_stamp") {
+      return liveFallback();
+    }
+
+    if (opts.domain !== undefined) {
+      const refreshed = keptCache.refreshSync({
+        user: origin.who.user,
+        // Strictly read stamps BEFORE live data (`Kept.History.holds_of_numbered`).
+        readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
+        readLiveDataAfter: () => {
+          const live = getFreshDomain()!;
+          return {
+            directory: live.directory,
+            owned: live.ownedFor(origin.who.user),
+            limits: live.limits ?? NO_LIMITS,
+            extraActors: collectContextActors(ctx),
+            domain: live,
+          };
+        },
+        nowMs,
+        requestedStamps: reqStamps,
+      });
+      if (refreshed === undefined) {
+        return liveFallback();
+      }
+      if (!refreshed.meetsRequested) {
+        return {
+          ok: false,
+          error: new AccessDeniedError(
+            "stale_stamp_after_refresh",
+            "Live revision stamps are behind the requested gateway stamps",
+          ),
+        };
+      }
+      return {
+        ok: true,
+        domain: refreshed.snapshot.domain,
+        directory: refreshed.snapshot.directory,
+        owned: refreshed.snapshot.owned,
+        limits:
+          refreshed.snapshot.limits !== undefined
+            ? resolveLimitsFromBase(refreshed.snapshot.limits, ctx)
+            : resolveDomainLimits(refreshed.snapshot.domain, ctx, opts),
+      };
+    }
+
+    return {
+      ok: false,
+      error: new AccessDeniedError(
+        "cold_cache_still_cold",
+        "Kept access snapshot remained cold or stale after warming",
+      ),
+    };
+  };
+
+  type OkDomainSnapshot = Extract<ResolvedDomainSnapshot, { ok: true }>;
+
+  const loadFreshLiveSnapshot = (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+    ctx: AccessRequestContext,
+    origin: Origin,
+    cb: (err: Error | null, snap?: OkDomainSnapshot) => void,
+  ) => {
+    const syncLive = getFreshDomain();
+    if (syncLive !== undefined) {
+      return cb(null, {
+        ok: true,
+        domain: syncLive,
+        directory: syncLive.directory,
+        owned:
+          origin.kind === "identified"
+            ? syncLive.ownedFor(origin.who.user)
+            : () => NOTHING,
+        limits: resolveDomainLimits(syncLive, ctx, opts),
+      });
+    }
+    if (origin.kind === "identified" && opts.loadDomainForUser !== undefined) {
+      Promise.resolve()
+        .then(() => opts.loadDomainForUser!(origin.who.user, msg, meta))
+        .then(
+          (loaded) =>
+            cb(null, {
+              ok: true,
+              domain: loaded,
+              directory: loaded.directory,
+              owned: loaded.ownedFor(origin.who.user),
+              limits: resolveDomainLimits(loaded, ctx, opts),
+            }),
+          (err: unknown) =>
+            cb(
+              err instanceof Error
+                ? err
+                : new AccessDeniedError("cold_cache_warm_failed", String(err)),
+            ),
+        );
+      return;
+    }
+    cb(
+      new AccessDeniedError(
+        "cold_cache_still_cold",
+        "Live domain is unavailable for uncaptured snapshot actor fallback",
+      ),
+    );
+  };
+
+  type AsyncDomainNeed = "none" | "uncached_live" | "refresh_kept";
+
+  const classifyAsyncDomainNeed = (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+  ): AsyncDomainNeed => {
+    if (opts.domain !== undefined || opts.loadDomainForUser === undefined) {
+      return "none";
+    }
+    const ctx = resolveCtx(opts, msg, meta);
+    const origin = toDomainOrigin(ctx);
+    if (origin.kind !== "identified") return "none";
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
+    if (
+      !useKeptReachStamps ||
+      !areValidRevisionStamps(reqStamps) ||
+      reqStamps.bounds === undefined
+    ) {
+      return "uncached_live";
+    }
+    const fresh = keptCache.isFresh(origin.who.user, reqStamps, clock(), keptMaxAgeMs);
+    if (fresh && !keptCache.coversActors(origin.who.user, collectContextActors(ctx))) {
+      return "uncached_live";
+    }
+    return fresh ? "none" : "refresh_kept";
+  };
+
+  const isEffectivelyWarm = (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+    ephemeralDomain?: AccessDomainConfig,
+  ): boolean => {
+    if (opts.isContextWarm !== undefined && !opts.isContextWarm(msg, meta)) {
+      return false;
+    }
+    const need = classifyAsyncDomainNeed(msg, meta);
+    if (need === "none") return true;
+    if (need === "uncached_live") {
+      return ephemeralDomain !== undefined;
+    }
+    return false;
+  };
+
+  const canWarmAsync =
+    opts.warmContext !== undefined || opts.loadDomainForUser !== undefined;
+
+  const warmEffectiveAsync = async (
+    msg: Record<string, unknown>,
+    meta: Record<string, unknown> | undefined,
+  ): Promise<AccessDomainConfig | undefined> => {
+    if (opts.warmContext !== undefined) {
+      await opts.warmContext(msg, meta);
+    }
+    const need = classifyAsyncDomainNeed(msg, meta);
+    if (need === "none" || opts.loadDomainForUser === undefined) {
+      return undefined;
+    }
+    const ctx = resolveCtx(opts, msg, meta);
+    const origin = toDomainOrigin(ctx);
+    if (origin.kind !== "identified") {
+      return undefined;
+    }
+    if (need === "uncached_live") {
+      return await opts.loadDomainForUser(origin.who.user, msg, meta);
+    }
+    const reqStamps = mergeReqStamps(
+      ctx.stamps,
+      opts.readStamps?.(origin.who.user, msg, meta),
+    );
+    await keptCache.refreshAsync({
+      user: origin.who.user,
+      readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
+      readLiveDataAfter: async () => {
+        const loaded = await opts.loadDomainForUser!(origin.who.user, msg, meta);
+        return {
+          directory: loaded.directory,
+          owned: loaded.ownedFor(origin.who.user),
+          limits: loaded.limits ?? NO_LIMITS,
+          extraActors: collectContextActors(ctx),
+          domain: loaded,
+        };
+      },
+      nowMs: clock,
+      ...(reqStamps !== undefined ? { requestedStamps: reqStamps } : {}),
+    });
+    return undefined;
+  };
+
   const INTERNAL_LOAD_KEY = "seneca_access_internal_load$";
   const INTERNAL_DIVERT_KEY = "seneca_access_internal_divert$";
   const INTERNAL_WARMED_KEY = "seneca_access_internal_warmed$";
+  const INTERNAL_EPHEMERAL_DOMAIN_KEY = "seneca_access_internal_ephemeral_domain$";
   const internalLoadNonces = new Set<string>();
   const warmedNonces = new Set<string>();
+  const ephemeralDomains = new Map<string, AccessDomainConfig>();
   const pendingDiverts = new Map<
     string,
     {
@@ -713,12 +1104,12 @@ export function SenecaAccess(
     msg: Record<string, unknown>,
     meta: Record<string, unknown> | undefined,
     reply: (err: Error | null, res?: unknown) => void,
-    proceed: () => void,
+    proceed: (ephemeralDomain?: AccessDomainConfig) => void,
   ) => {
-    if (opts.isContextWarm === undefined || opts.isContextWarm(msg, meta)) {
-      return proceed();
+    if (isEffectivelyWarm(msg, meta)) {
+      return proceed(undefined);
     }
-    if (opts.warmContext === undefined) {
+    if (!canWarmAsync) {
       return reply(
         new AccessDeniedError(
           "cold_cache_divert_unavailable",
@@ -727,10 +1118,10 @@ export function SenecaAccess(
       );
     }
     Promise.resolve()
-      .then(() => opts.warmContext!(msg, meta))
+      .then(() => warmEffectiveAsync(msg, meta))
       .then(
-        () => {
-          if (!opts.isContextWarm!(msg, meta)) {
+        (ephemeralDomain) => {
+          if (!isEffectivelyWarm(msg, meta, ephemeralDomain)) {
             return reply(
               new AccessDeniedError(
                 "cold_cache_still_cold",
@@ -738,7 +1129,7 @@ export function SenecaAccess(
               ),
             );
           }
-          proceed();
+          proceed(ephemeralDomain);
         },
         (err: unknown) => {
           reply(
@@ -761,7 +1152,7 @@ export function SenecaAccess(
       return reply(new AccessDeniedError("access_denied", "Unauthorized internal divert"));
     }
     pendingDiverts.delete(nonce);
-    if (opts.warmContext === undefined) {
+    if (!canWarmAsync) {
       entry.reply(
         new AccessDeniedError(
           "cold_cache_divert_unavailable",
@@ -771,17 +1162,26 @@ export function SenecaAccess(
       return reply(null, { ok: false });
     }
     Promise.resolve()
-      .then(() => opts.warmContext!(entry.msg, entry.meta))
+      .then(() => warmEffectiveAsync(entry.msg, entry.meta))
       .then(
-        () => {
+        (ephemeralDomain) => {
           const warmedNonce = randomUUID();
           warmedNonces.add(warmedNonce);
+          let ephemeralNonce: string | undefined;
           const rewarmedMsg: Record<string, unknown> = {
             ...entry.msg,
             [INTERNAL_WARMED_KEY]: warmedNonce,
           };
+          if (ephemeralDomain !== undefined) {
+            ephemeralNonce = randomUUID();
+            ephemeralDomains.set(ephemeralNonce, ephemeralDomain);
+            rewarmedMsg[INTERNAL_EPHEMERAL_DOMAIN_KEY] = ephemeralNonce;
+          }
           entry.seneca.act!(rewarmedMsg, (actErr, actRes) => {
             warmedNonces.delete(warmedNonce);
+            if (ephemeralNonce !== undefined) {
+              ephemeralDomains.delete(ephemeralNonce);
+            }
             entry.reply(actErr, actRes);
             reply(null, { ok: actErr === null });
           });
@@ -799,17 +1199,82 @@ export function SenecaAccess(
 
   // 0b. Standard gateway pre-warming action (`@seneca/gateway` integration).
   this.add("sys:access,cmd:warm", function accessWarm(msg, reply, meta) {
-    if (opts.warmContext === undefined) {
-      return reply(null, { ok: true, warmed: false });
-    }
     const target =
       msg["target"] !== null && typeof msg["target"] === "object"
         ? (msg["target"] as Record<string, unknown>)
         : msg;
+    const rawUser = msg["user"];
+    const explicitUser: Actor | undefined =
+      rawUser !== null &&
+      rawUser !== undefined &&
+      typeof rawUser === "object" &&
+      typeof (rawUser as Record<string, unknown>)["kind"] === "string" &&
+      readValue((rawUser as Record<string, unknown>)["id"]) !== undefined
+        ? {
+            kind: (rawUser as Record<string, unknown>)["kind"] as string,
+            id: readValue((rawUser as Record<string, unknown>)["id"])!,
+          }
+        : undefined;
+    const canWarmKept =
+      useKeptReachStamps &&
+      (opts.loadDomainForUser !== undefined || opts.domain !== undefined);
+    if (opts.warmContext === undefined && !canWarmKept) {
+      return reply(null, { ok: true, warmed: false });
+    }
     Promise.resolve()
-      .then(() => opts.warmContext!(target, meta))
+      .then(async () => {
+        if (opts.warmContext !== undefined) {
+          await opts.warmContext(target, meta);
+        }
+        let warmedStamps: RevisionStamps | undefined;
+        if (canWarmKept) {
+          const ctx = resolveCtx(opts, target, meta);
+          const user = explicitUser ?? ctx.identification?.user;
+          if (user !== undefined) {
+            const explicitStamps = areValidRevisionStamps(msg["stamps"])
+              ? (msg["stamps"] as RevisionStamps)
+              : undefined;
+            const reqStamps =
+              explicitStamps ?? ctx.stamps ?? opts.readStamps?.(user, target, meta);
+            const refreshed = await keptCache.refreshAsync({
+              user,
+              readStampsFirst: () => opts.readStamps?.(user, target, meta) ?? reqStamps,
+              readLiveDataAfter: async () => {
+                const loaded =
+                  opts.loadDomainForUser !== undefined
+                    ? await opts.loadDomainForUser(user, target, meta)
+                    : getFreshDomain()!;
+                return {
+                  directory: loaded.directory,
+                  owned: loaded.ownedFor(user),
+                  limits: loaded.limits ?? NO_LIMITS,
+                  extraActors: collectContextActors(ctx),
+                  domain: loaded,
+                };
+              },
+              nowMs: clock,
+              ...(reqStamps !== undefined ? { requestedStamps: reqStamps } : {}),
+            });
+            if (refreshed !== undefined) {
+              warmedStamps = {
+                reach: refreshed.snapshot.reachStamp,
+                records: refreshed.snapshot.recordsStamp,
+                ...(refreshed.snapshot.boundsStamp !== undefined
+                  ? { bounds: refreshed.snapshot.boundsStamp }
+                  : {}),
+              };
+            }
+          }
+        }
+        return warmedStamps;
+      })
       .then(
-        () => reply(null, { ok: true, warmed: true }),
+        (warmedStamps) =>
+          reply(null, {
+            ok: true,
+            warmed: true,
+            ...(warmedStamps !== undefined ? { stamps: warmedStamps } : {}),
+          }),
         (err: unknown) =>
           reply(
             err instanceof Error
@@ -817,6 +1282,26 @@ export function SenecaAccess(
               : new AccessDeniedError("cold_cache_warm_failed", String(err)),
           ),
       );
+  });
+
+  // 0c. Standard gateway kept-cache invalidation action (`sys:access,cmd:invalidate`).
+  this.add("sys:access,cmd:invalidate", function accessInvalidate(msg, reply) {
+    const rawUser = msg["user"];
+    if (
+      rawUser !== null &&
+      rawUser !== undefined &&
+      typeof rawUser === "object" &&
+      typeof (rawUser as Record<string, unknown>)["kind"] === "string" &&
+      readValue((rawUser as Record<string, unknown>)["id"]) !== undefined
+    ) {
+      const removed = keptCache.invalidateUser({
+        kind: (rawUser as Record<string, unknown>)["kind"] as string,
+        id: readValue((rawUser as Record<string, unknown>)["id"])!,
+      });
+      return reply(null, { ok: true, invalidated: "user", removed });
+    }
+    keptCache.invalidateAll();
+    return reply(null, { ok: true, invalidated: "all" });
   });
 
   // 1. Non-entity message interception via standard Seneca synchronous inward hook
@@ -861,8 +1346,17 @@ export function SenecaAccess(
           alreadyWarmed = true;
         }
       }
+      let ephemeralDomain: AccessDomainConfig | undefined;
+      if (INTERNAL_EPHEMERAL_DOMAIN_KEY in msg) {
+        const ephToken = msg[INTERNAL_EPHEMERAL_DOMAIN_KEY];
+        delete msg[INTERNAL_EPHEMERAL_DOMAIN_KEY];
+        if (typeof ephToken === "string") {
+          ephemeralDomain = ephemeralDomains.get(ephToken);
+          ephemeralDomains.delete(ephToken);
+        }
+      }
 
-      if (opts.isContextWarm !== undefined && !opts.isContextWarm(msg, spec.data.meta)) {
+      if (!isEffectivelyWarm(msg, spec.data.meta, ephemeralDomain)) {
         const isDirect =
           msg["direct$"] === true || spec.data.meta?.["direct"] === true;
         if (isDirect) {
@@ -895,7 +1389,7 @@ export function SenecaAccess(
         const divertRunner =
           typeof selfSeneca.act === "function" ? selfSeneca : actInstance;
         if (
-          opts.warmContext === undefined ||
+          !canWarmAsync ||
           typeof origReply !== "function" ||
           typeof actInstance.act !== "function" ||
           typeof divertRunner.act !== "function"
@@ -933,52 +1427,107 @@ export function SenecaAccess(
 
       const ctx = resolveCtx(opts, msg, spec.data.meta);
 
-      if (domain !== undefined) {
+      if (hasDomainConfig) {
         const origin = toDomainOrigin(ctx);
-        const actingRes = buildDomainActingQuery(domain, ctx, origin);
-        if (!actingRes.ok) {
-          return { op: "stop", out: { kind: "error", error: actingRes.error } };
+        if (ORIGINS[origin.kind].alwaysRefused) {
+          return {
+            op: "stop",
+            out: {
+              kind: "error",
+              error: new AccessDeniedError("access_denied", "Outside-origin message refused"),
+            },
+          };
         }
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const limits = resolveDomainLimits(domain, ctx, opts);
+        const snapRes = resolveDomainSnapshot(msg, spec.data.meta, ctx, origin, ephemeralDomain);
+        if (!snapRes.ok) {
+          return { op: "stop", out: { kind: "error", error: snapRes.error } };
+        }
         const scope = ctx.context ?? [];
         const msgQuery = readQuery(msg);
-        let allowed: boolean;
-        if (!usePreparedRouter) {
-          allowed = allowsMessageFrom(
-            domain.directory,
-            domain.kinds,
-            owned,
-            limits,
-            scope,
-            msgQuery,
-            actingRes.query,
-            origin,
+        const evaluateMessageWithSnap = (
+          snap: OkDomainSnapshot,
+          useFast: boolean,
+        ): { readonly ok: true; readonly allowed: boolean } | { readonly ok: false; readonly error: AccessDeniedError } => {
+          const { domain, directory, owned, limits } = snap;
+          const actingRes = buildDomainActingQuery(domain, ctx, origin, directory);
+          if (!actingRes.ok) {
+            return { ok: false, error: actingRes.error };
+          }
+          let allowed: boolean;
+          if (!useFast) {
+            allowed = allowsMessageFrom(
+              directory,
+              domain.kinds,
+              owned,
+              limits,
+              scope,
+              msgQuery,
+              actingRes.query,
+              origin,
+            );
+          } else if (origin.kind === "identified") {
+            allowed = checkMessageBoundedPrepared(
+              directory,
+              domain.kinds,
+              owned,
+              limits,
+              origin.who,
+              scope,
+              msgQuery,
+              actingRes.query,
+            );
+          } else if (origin.kind === "system") {
+            allowed = checkPreparedMessage(
+              getPreparedPolicy(limits.system ?? NOTHING),
+              msgQuery,
+              actingRes.query,
+            );
+          } else {
+            allowed = false;
+          }
+          return { ok: true, allowed };
+        };
+
+        let evalRes:
+          | { readonly ok: true; readonly allowed: boolean }
+          | { readonly ok: false; readonly error: AccessDeniedError };
+        try {
+          evalRes = evaluateMessageWithSnap(snapRes, usePreparedRouter);
+        } catch (err) {
+          if (!(err instanceof UncapturedSnapshotActorError)) {
+            throw err;
+          }
+          const live = getFreshDomain() ?? ephemeralDomain;
+          if (live === undefined) {
+            return {
+              op: "stop",
+              out: {
+                kind: "error",
+                error: new AccessDeniedError(
+                  "cold_cache_still_cold",
+                  "Live domain is unavailable for uncaptured snapshot actor fallback",
+                ),
+              },
+            };
+          }
+          evalRes = evaluateMessageWithSnap(
+            {
+              ok: true,
+              domain: live,
+              directory: live.directory,
+              owned:
+                origin.kind === "identified"
+                  ? live.ownedFor(origin.who.user)
+                  : () => NOTHING,
+              limits: resolveDomainLimits(live, ctx, opts),
+            },
+            false,
           );
-        } else if (origin.kind === "identified") {
-          allowed = checkMessageBoundedPrepared(
-            domain.directory,
-            domain.kinds,
-            owned,
-            limits,
-            origin.who,
-            scope,
-            msgQuery,
-            actingRes.query,
-          );
-        } else if (origin.kind === "system") {
-          allowed = checkPreparedMessage(
-            getPreparedPolicy(limits.system ?? NOTHING),
-            msgQuery,
-            actingRes.query,
-          );
-        } else {
-          allowed = false;
         }
-        if (!allowed) {
+        if (!evalRes.ok) {
+          return { op: "stop", out: { kind: "error", error: evalRes.error } };
+        }
+        if (!evalRes.allowed) {
           return {
             op: "stop",
             out: {
@@ -1037,7 +1586,7 @@ export function SenecaAccess(
       delete cleanMsg[INTERNAL_LOAD_KEY];
       return this.prior(cleanMsg, reply);
     }
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1059,123 +1608,169 @@ export function SenecaAccess(
             })()
           : msg;
 
-      if (domain !== undefined) {
+      if (hasDomainConfig) {
         const origin = toDomainOrigin(ctx);
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(null, null);
         }
-        const entityKind = domain.entityKindFor(msg);
-        if (entityKind === undefined) {
-          return reply(null, null);
-        }
-        const actingRes = buildDomainActingQuery(domain, ctx, origin);
-        if (!actingRes.ok) return reply(actingRes.error);
-
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const limits = resolveDomainLimits(domain, ctx, opts);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
+        if (!snapRes.ok) return reply(snapRes.error);
         const scope = ctx.context ?? [];
         const msgQuery = readQuery(msg);
+        const selfLoad = this;
 
-        // Zero-read short-circuit when `conditionBounded` / `mirroredConditionBounded` folds to `NEVER`
-        // or `requestScopeTokensBounded` is empty (`Directory.not_allowsEntityBounded_of_conditionBounded_never`,
-        // only when `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
-        if (useBoundsPushdown && opts.loadRefusal === "return_null") {
-          const sf = useSpecialFields
-            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
-            : undefined;
-          const directSf = withoutTokenField(sf);
-          const compiled: CompiledPushdown | undefined =
-            origin.kind === "identified"
-              ? compileDomainPushdown({
-                  dir: domain.directory,
-                  kinds: domain.kinds,
-                  owned,
-                  limits,
-                  who: origin.who,
-                  context: scope,
-                  entityKind,
-                  message: msgQuery,
-                  acting: actingRes.query,
-                  ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
-                  ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
-                  ...(sf !== undefined
-                    ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
-                    : {}),
-                  normalize: useConditionNormalize,
-                  projectFields: false,
-                  store: storeProfile,
-                })
-              : origin.kind === "system"
-                ? compileDirectPushdown({
-                    policy: limits.system ?? NOTHING,
-                    message: msgQuery,
-                    acting: actingRes.query,
-                    ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
-                    ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
-                    ...(directSf !== undefined
-                      ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
-                      : {}),
-                    normalize: useConditionNormalize,
-                    projectFields: false,
-                    store: storeProfile,
-                  })
-                : undefined;
-          if (compiled?.shortCircuitNever === true) {
+        const runDomainLoad = (
+          snap: OkDomainSnapshot,
+          allowFallback: boolean,
+          hasPrefetched: boolean,
+          prefetchedEntity?: unknown,
+        ) => {
+          const fallbackLive = (hasEnt: boolean, entVal?: unknown) => {
+            loadFreshLiveSnapshot(msg, meta, ctx, origin, (liveErr, liveSnap) => {
+              if (liveErr || liveSnap === undefined) return reply(liveErr);
+              runDomainLoad(liveSnap, false, hasEnt, entVal);
+            });
+          };
+
+          const { domain, directory, owned, limits } = snap;
+          const entityKind = domain.entityKindFor(msg);
+          if (entityKind === undefined) {
             return reply(null, null);
           }
-        }
 
-        this.prior(loadPriorMsg, (err, entity) => {
-          if (err) return reply(err);
-          if (entity === null || entity === undefined) return reply(null, null);
-          const entRes = buildDomainEntityQuery(ctx, entity);
-          if (!entRes.ok) return reply(entRes.error);
-          let allowed: boolean;
-          if (!usePreparedRouter) {
-            allowed = allowsOperationFrom(
-              domain.directory,
-              domain.kinds,
-              owned,
-              limits,
-              scope,
-              entityKind,
-              msgQuery,
-              actingRes.query,
-              { kind: "load", stored: entRes.query },
-              origin,
-            );
-          } else if (origin.kind === "identified") {
-            allowed = prepareEntityRequest(
-              domain.directory,
-              domain.kinds,
-              owned,
-              limits,
-              origin.who,
-              scope,
-              entityKind,
-              msgQuery,
-              actingRes.query,
-            ).check(entRes.query);
-          } else if (origin.kind === "system") {
-            allowed = checkPreparedEntity(
-              getPreparedPolicy(limits.system ?? NOTHING),
-              msgQuery,
-              actingRes.query,
-              entRes.query,
-            );
-          } else {
-            allowed = false;
+          let actingRes: ReturnType<typeof buildDomainActingQuery>;
+          try {
+            actingRes = buildDomainActingQuery(domain, ctx, origin, directory);
+          } catch (err) {
+            if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+              return fallbackLive(hasPrefetched, prefetchedEntity);
+            }
+            throw err;
           }
-          if (!allowed) {
-            return opts.loadRefusal === "return_null"
-              ? reply(null, null)
-              : reply(new AccessDeniedError("access_denied", "Entity load denied"));
+          if (!actingRes.ok) return reply(actingRes.error);
+
+          // Zero-read short-circuit when `conditionBounded` / `mirroredConditionBounded` folds to `NEVER`
+          // or `requestScopeTokensBounded` is empty (`Directory.not_allowsEntityBounded_of_conditionBounded_never`,
+          // only when `loadRefusal === "return_null"` and without assuming non-ID `origQ` filters).
+          if (!hasPrefetched && useBoundsPushdown && opts.loadRefusal === "return_null") {
+            let compiled: CompiledPushdown | undefined;
+            try {
+              const sf = useSpecialFields
+                ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+                : undefined;
+              const directSf = withoutTokenField(sf);
+              compiled =
+                origin.kind === "identified"
+                  ? compileDomainPushdown({
+                      dir: directory,
+                      kinds: domain.kinds,
+                      owned,
+                      limits,
+                      who: origin.who,
+                      context: scope,
+                      entityKind,
+                      message: msgQuery,
+                      acting: actingRes.query,
+                      ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                      ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                      ...(sf !== undefined
+                        ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
+                        : {}),
+                      normalize: useConditionNormalize,
+                      projectFields: false,
+                      store: storeProfile,
+                    })
+                  : origin.kind === "system"
+                    ? compileDirectPushdown({
+                        policy: limits.system ?? NOTHING,
+                        message: msgQuery,
+                        acting: actingRes.query,
+                        ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                        ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                        ...(directSf !== undefined
+                          ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+                          : {}),
+                        normalize: useConditionNormalize,
+                        projectFields: false,
+                        store: storeProfile,
+                      })
+                    : undefined;
+            } catch (err) {
+              if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+                return fallbackLive(false);
+              }
+              throw err;
+            }
+            if (compiled?.shortCircuitNever === true) {
+              return reply(null, null);
+            }
           }
-          return reply(null, projectEntityToFields(entity, callerFields));
-        });
+
+          const checkFetchedEntity = (entity: unknown) => {
+            if (entity === null || entity === undefined) return reply(null, null);
+            const entRes = buildDomainEntityQuery(ctx, entity);
+            if (!entRes.ok) return reply(entRes.error);
+            let allowed: boolean;
+            try {
+              if (!usePreparedRouter || !allowFallback) {
+                allowed = allowsOperationFrom(
+                  directory,
+                  domain.kinds,
+                  owned,
+                  limits,
+                  scope,
+                  entityKind,
+                  msgQuery,
+                  actingRes.query,
+                  { kind: "load", stored: entRes.query },
+                  origin,
+                );
+              } else if (origin.kind === "identified") {
+                allowed = prepareEntityRequest(
+                  directory,
+                  domain.kinds,
+                  owned,
+                  limits,
+                  origin.who,
+                  scope,
+                  entityKind,
+                  msgQuery,
+                  actingRes.query,
+                ).check(entRes.query);
+              } else if (origin.kind === "system") {
+                allowed = checkPreparedEntity(
+                  getPreparedPolicy(limits.system ?? NOTHING),
+                  msgQuery,
+                  actingRes.query,
+                  entRes.query,
+                );
+              } else {
+                allowed = false;
+              }
+            } catch (err) {
+              if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+                return fallbackLive(true, entity);
+              }
+              throw err;
+            }
+            if (!allowed) {
+              return opts.loadRefusal === "return_null"
+                ? reply(null, null)
+                : reply(new AccessDeniedError("access_denied", "Entity load denied"));
+            }
+            return reply(null, projectEntityToFields(entity, callerFields));
+          };
+
+          if (hasPrefetched) {
+            return checkFetchedEntity(prefetchedEntity);
+          }
+          selfLoad.prior(loadPriorMsg, (err, entity) => {
+            if (err) return reply(err);
+            return checkFetchedEntity(entity);
+          });
+        };
+
+        runDomainLoad(snapRes, true, false);
         return;
       }
 
@@ -1233,7 +1828,7 @@ export function SenecaAccess(
   // 3. Prior-layered `sys:entity,cmd:list` (each returned entity checked as load).
   this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
     const selfInstance = this;
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1323,6 +1918,7 @@ export function SenecaAccess(
       const runSingleStream = (
         compiled: CompiledPushdown | undefined,
         checkRow: (entity: unknown) => RowCheckResult,
+        onUncaptured?: () => void,
       ) => {
         const exactPushed =
           useKwayPagedPlan &&
@@ -1340,7 +1936,15 @@ export function SenecaAccess(
         selfInstance.prior(priorMsg, (err, list) => {
           if (err) return reply(err);
           const items = Array.isArray(list) ? list : [];
-          const filtered = filterAndPaginate(items, checkRow, exactPushed);
+          let filtered: ReturnType<typeof filterAndPaginate>;
+          try {
+            filtered = filterAndPaginate(items, checkRow, exactPushed);
+          } catch (filterErr) {
+            if (onUncaptured !== undefined && filterErr instanceof UncapturedSnapshotActorError) {
+              return onUncaptured();
+            }
+            throw filterErr;
+          }
           if (!filtered.ok) return reply(filtered.error);
           return reply(null, filtered.rows);
         });
@@ -1359,6 +1963,7 @@ export function SenecaAccess(
       const executeListPlan = (
         compiled: CompiledPushdown | undefined,
         checkRow: (entity: unknown) => RowCheckResult,
+        onUncaptured?: () => void,
       ) => {
         if ((useBoundsPushdown || useKwayPagedPlan) && compiled?.shortCircuitNever === true) {
           return reply(null, []);
@@ -1430,7 +2035,15 @@ export function SenecaAccess(
             selfInstance.prior({ ...msg, q: branchQ }, (err, list) => {
               if (err) return reply(err);
               const items = Array.isArray(list) ? list : [];
-              const filtered = filterAndPaginate(items, checkRow, false);
+              let filtered: ReturnType<typeof filterAndPaginate>;
+              try {
+                filtered = filterAndPaginate(items, checkRow, false);
+              } catch (filterErr) {
+                if (onUncaptured !== undefined && filterErr instanceof UncapturedSnapshotActorError) {
+                  return onUncaptured();
+                }
+                throw filterErr;
+              }
               if (!filtered.ok) return reply(filtered.error);
               return reply(null, filtered.rows);
             });
@@ -1457,9 +2070,20 @@ export function SenecaAccess(
                   // store, fall back to the single-stream read so store-native tie order
                   // matches the plain path identically!
                   if (opts.strictKeyedStore !== true && hasAdjacentTie(deduped, compare)) {
-                    return runSingleStream(compiled, checkRow);
+                    return runSingleStream(compiled, checkRow, onUncaptured);
                   }
-                  const filtered = filterAndPaginate(deduped, checkRow, false);
+                  let filtered: ReturnType<typeof filterAndPaginate>;
+                  try {
+                    filtered = filterAndPaginate(deduped, checkRow, false);
+                  } catch (filterErr) {
+                    if (
+                      onUncaptured !== undefined &&
+                      filterErr instanceof UncapturedSnapshotActorError
+                    ) {
+                      return onUncaptured();
+                    }
+                    throw filterErr;
+                  }
                   if (!filtered.ok) return reply(filtered.error);
                   return reply(null, filtered.rows);
                 }
@@ -1491,84 +2115,100 @@ export function SenecaAccess(
         // Single-stream path: push `skip$`/`limit$` ONLY when `canPushExactPagination`
         // proves `Store.readLimited_eq_limited`; otherwise strip `skip$`/`limit$` and
         // run early-stopping `filterAndPaginate`.
-        runSingleStream(compiled, checkRow);
+        runSingleStream(compiled, checkRow, onUncaptured);
       };
 
-      if (domain !== undefined) {
+      if (hasDomainConfig) {
         const origin = toDomainOrigin(ctx);
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(null, []);
         }
-        const entityKind = domain.entityKindFor(msg);
-        if (entityKind === undefined) {
-          return reply(null, []);
-        }
-        const actingRes = buildDomainActingQuery(domain, ctx, origin);
-        if (!actingRes.ok) return reply(actingRes.error);
-        if (pagination.standard && pagination.limit === 0) {
-          return reply(null, []);
-        }
-
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
+        if (!snapRes.ok) return reply(snapRes.error);
         const loadQuery = toLoadMessageQuery(msg);
-        const owned =
-          origin.kind === "identified"
-            ? domain.ownedFor(origin.who.user)
-            : () => NOTHING;
-        const limits = resolveDomainLimits(domain, ctx, opts);
         const scope = ctx.context ?? [];
-        const extraBoundKeys = ctx.extraBoundKeys ?? domain.extraBoundKeys;
 
-        let compiled: CompiledPushdown | undefined;
-        if (useBoundsPushdown || canProjectFields || useKwayPagedPlan) {
-          const sf = useSpecialFields
-            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
-            : undefined;
-          const directSf = withoutTokenField(sf);
-          if (origin.kind === "identified") {
-            compiled = compileDomainPushdown({
-              dir: domain.directory,
-              kinds: domain.kinds,
-              owned,
-              limits,
-              who: origin.who,
-              context: scope,
-              entityKind,
-              message: loadQuery,
-              acting: actingRes.query,
-              ...(origQ !== undefined ? { origQ } : {}),
-              ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
-              ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
-              ...(extraBoundKeys !== undefined ? { extraBoundKeys } : {}),
-              ...(sf !== undefined
-                ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
-                : {}),
-              normalize: useConditionNormalize,
-              projectFields: canProjectFields,
-              store: storeProfile,
+        const runDomainList = (snap: OkDomainSnapshot, allowFallback: boolean) => {
+          const fallbackLive = () => {
+            loadFreshLiveSnapshot(msg, meta, ctx, origin, (liveErr, liveSnap) => {
+              if (liveErr || liveSnap === undefined) return reply(liveErr);
+              runDomainList(liveSnap, false);
             });
-          } else if (origin.kind === "system") {
-            compiled = compileDirectPushdown({
-              policy: limits.system ?? NOTHING,
-              message: loadQuery,
-              acting: actingRes.query,
-              ...(origQ !== undefined ? { origQ } : {}),
-              ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
-              ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
-              ...(directSf !== undefined
-                ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
-                : {}),
-              normalize: useConditionNormalize,
-              projectFields: canProjectFields,
-              store: storeProfile,
-            });
+          };
+
+          const { domain, directory, owned, limits } = snap;
+          const entityKind = domain.entityKindFor(msg);
+          if (entityKind === undefined) {
+            return reply(null, []);
           }
-        }
 
-        // Compile pinned Patrun router + static bounds ONCE per list!
-        const preparedReq =
-          usePreparedRouter && origin.kind === "identified"
-            ? prepareEntityRequest(
-                domain.directory,
+          let actingRes: ReturnType<typeof buildDomainActingQuery>;
+          try {
+            actingRes = buildDomainActingQuery(domain, ctx, origin, directory);
+          } catch (err) {
+            if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+              return fallbackLive();
+            }
+            throw err;
+          }
+          if (!actingRes.ok) return reply(actingRes.error);
+          if (pagination.standard && pagination.limit === 0) {
+            return reply(null, []);
+          }
+
+          const extraBoundKeys = ctx.extraBoundKeys ?? domain.extraBoundKeys;
+          let compiled: CompiledPushdown | undefined;
+          let preparedReq: ReturnType<typeof prepareEntityRequest> | undefined;
+          try {
+            if (useBoundsPushdown || canProjectFields || useKwayPagedPlan) {
+              const sf = useSpecialFields
+                ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+                : undefined;
+              const directSf = withoutTokenField(sf);
+              if (origin.kind === "identified") {
+                compiled = compileDomainPushdown({
+                  dir: directory,
+                  kinds: domain.kinds,
+                  owned,
+                  limits,
+                  who: origin.who,
+                  context: scope,
+                  entityKind,
+                  message: loadQuery,
+                  acting: actingRes.query,
+                  ...(origQ !== undefined ? { origQ } : {}),
+                  ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                  ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                  ...(extraBoundKeys !== undefined ? { extraBoundKeys } : {}),
+                  ...(sf !== undefined
+                    ? { specialFields: sf, reservedPrefix: opts.reservedPrefix }
+                    : {}),
+                  normalize: useConditionNormalize,
+                  projectFields: canProjectFields,
+                  store: storeProfile,
+                });
+              } else if (origin.kind === "system") {
+                compiled = compileDirectPushdown({
+                  policy: limits.system ?? NOTHING,
+                  message: loadQuery,
+                  acting: actingRes.query,
+                  ...(origQ !== undefined ? { origQ } : {}),
+                  ...(ctx.onceRecords !== undefined ? { onceRecords: ctx.onceRecords } : {}),
+                  ...(ctx.declarations !== undefined ? { declarations: ctx.declarations } : {}),
+                  ...(directSf !== undefined
+                    ? { specialFields: directSf, reservedPrefix: opts.reservedPrefix }
+                    : {}),
+                  normalize: useConditionNormalize,
+                  projectFields: canProjectFields,
+                  store: storeProfile,
+                });
+              }
+            }
+
+            // Compile pinned Patrun router + static bounds ONCE per list!
+            if (usePreparedRouter && origin.kind === "identified") {
+              preparedReq = prepareEntityRequest(
+                directory,
                 domain.kinds,
                 owned,
                 limits,
@@ -1577,42 +2217,56 @@ export function SenecaAccess(
                 entityKind,
                 loadQuery,
                 actingRes.query,
-              )
-            : undefined;
-        const preparedSystem =
-          usePreparedRouter && origin.kind === "system"
-            ? getPreparedPolicy(limits.system ?? NOTHING)
-            : undefined;
-
-        executeListPlan(compiled, (entity) => {
-          const entRes = buildDomainEntityQuery(ctx, entity);
-          if (!entRes.ok) return { ok: false, error: entRes.error };
-          let allowed: boolean;
-          if (preparedReq !== undefined) {
-            allowed = preparedReq.check(entRes.query);
-          } else if (preparedSystem !== undefined) {
-            allowed = checkPreparedEntity(
-              preparedSystem,
-              loadQuery,
-              actingRes.query,
-              entRes.query,
-            );
-          } else {
-            allowed = allowsOperationFrom(
-              domain.directory,
-              domain.kinds,
-              owned,
-              limits,
-              scope,
-              entityKind,
-              loadQuery,
-              actingRes.query,
-              { kind: "load", stored: entRes.query },
-              origin,
-            );
+              );
+            }
+          } catch (err) {
+            if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+              return fallbackLive();
+            }
+            throw err;
           }
-          return { ok: true, allowed };
-        });
+
+          const preparedSystem =
+            usePreparedRouter && origin.kind === "system"
+              ? getPreparedPolicy(limits.system ?? NOTHING)
+              : undefined;
+
+          executeListPlan(
+            compiled,
+            (entity) => {
+              const entRes = buildDomainEntityQuery(ctx, entity);
+              if (!entRes.ok) return { ok: false, error: entRes.error };
+              let allowed: boolean;
+              if (preparedReq !== undefined) {
+                allowed = preparedReq.check(entRes.query);
+              } else if (preparedSystem !== undefined) {
+                allowed = checkPreparedEntity(
+                  preparedSystem,
+                  loadQuery,
+                  actingRes.query,
+                  entRes.query,
+                );
+              } else {
+                allowed = allowsOperationFrom(
+                  directory,
+                  domain.kinds,
+                  owned,
+                  limits,
+                  scope,
+                  entityKind,
+                  loadQuery,
+                  actingRes.query,
+                  { kind: "load", stored: entRes.query },
+                  origin,
+                );
+              }
+              return { ok: true, allowed };
+            },
+            allowFallback ? fallbackLive : undefined,
+          );
+        };
+
+        runDomainList(snapRes, true);
         return;
       }
 
@@ -1681,219 +2335,278 @@ export function SenecaAccess(
 
   // 4. Prior-layered `sys:entity,cmd:save` (create fills + checks; update fetches raw stored + checks both).
   this.add("sys:entity,cmd:save", function accessSave(msg, reply, meta) {
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const ent = msg["ent"];
       const saveQuery = readQuery(msg);
 
-      if (domain !== undefined) {
+      if (hasDomainConfig) {
         const origin = toDomainOrigin(ctx);
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(new AccessDeniedError("access_denied", "Entity save denied"));
         }
-        const entityKind = domain.entityKindFor(msg);
-        if (entityKind === undefined) {
-          return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
-        }
-        const actingRes = buildDomainActingQuery(domain, ctx, origin);
-        if (!actingRes.ok) return reply(actingRes.error);
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
+        if (!snapRes.ok) return reply(snapRes.error);
         const sentRes = buildDomainEntityQuery(ctx, ent);
         if (!sentRes.ok) return reply(sentRes.error);
+        const selfSave = this;
 
-        const finishDomainSave = (storedRaw: unknown) => {
-          let save: Save;
-          if (storedRaw !== null && storedRaw !== undefined) {
-            const storedRes = buildDomainEntityQuery(ctx, storedRaw);
-            if (!storedRes.ok) return reply(storedRes.error);
-            save = { kind: "update", stored: storedRes.query, sent: sentRes.query };
-          } else {
-            save = { kind: "create", sent: sentRes.query };
+        const priorSave = (saveMsg: Record<string, unknown>) => {
+          if (useKeptReachStamps && ctx.joined !== undefined) {
+            return selfSave.prior(saveMsg, (saveErr, savedRes) => {
+              if (!saveErr) {
+                keptCache.invalidateAll();
+              }
+              reply(saveErr, savedRes);
+            });
           }
-          const scope = ctx.context ?? [];
-          const owned =
-            origin.kind === "identified"
-              ? domain.ownedFor(origin.who.user)
-              : () => NOTHING;
-          const limits = resolveDomainLimits(domain, ctx, opts);
-          const policies = domain.policyFields ?? (() => undefined);
+          return selfSave.prior(saveMsg, reply);
+        };
 
-          const sf = useSpecialFields
-            ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
-            : undefined;
+        const runDomainSave = (
+          snap: OkDomainSnapshot,
+          allowFallback: boolean,
+          hasPrefetched: boolean,
+          prefetchedStored?: unknown,
+        ) => {
+          const fallbackLive = (hasStored: boolean, storedVal?: unknown) => {
+            loadFreshLiveSnapshot(msg, meta, ctx, origin, (liveErr, liveSnap) => {
+              if (liveErr || liveSnap === undefined) return reply(liveErr);
+              runDomainSave(liveSnap, false, hasStored, storedVal);
+            });
+          };
 
-          if (sf !== undefined) {
-            const sfValid = validateSpecialFieldsConfig(
-              domain.kinds,
-              entityKind,
-              sf,
-              opts.reservedPrefix,
-            );
-            if (!sfValid.ok) {
-              return reply(
-                new AccessDeniedError("invalid_special_fields_config", sfValid.reason),
-              );
+          const { domain, directory, owned, limits } = snap;
+          const entityKind = domain.entityKindFor(msg);
+          if (entityKind === undefined) {
+            return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
+          }
+          // `domain.policyFields` is not snapshotted in `KeptAccessCache`; evaluate the
+          // complete live domain atomically for saves of kinds that declare `names` so
+          // cached memberships can never mix with moved naming-policy scopes.
+          if (
+            allowFallback &&
+            useKeptReachStamps &&
+            (entityKind.names?.length ?? 0) > 0 &&
+            domain.policyFields !== undefined
+          ) {
+            return fallbackLive(hasPrefetched, prefetchedStored);
+          }
+
+          let actingRes: ReturnType<typeof buildDomainActingQuery>;
+          try {
+            actingRes = buildDomainActingQuery(domain, ctx, origin, directory);
+          } catch (err) {
+            if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+              return fallbackLive(hasPrefetched, prefetchedStored);
             }
-            const baseStored = storedFrom(
-              domain.directory,
-              domain.kinds,
-              scope,
-              entityKind,
-              save,
-              origin,
-            );
-            if (
-              !baseStored.has(markField("id")) &&
-              specialFieldsDependOnId(sf, domain.kinds, entityKind)
-            ) {
-              return reply(
-                new AccessDeniedError(
-                  "id_required_for_special_fields",
-                  "Entity save requires an explicit id when configured special fields depend on id",
-                ),
-              );
-            }
-            const entWithOwners = applyFilledOwnershipFields(domain.kinds, ent, baseStored);
-            const rawSentObj =
-              entWithOwners !== null && typeof entWithOwners === "object"
-                ? (entWithOwners as Record<string, unknown>)
-                : {};
-            const sentRecords = resolveEntityRecords(ctx, rawSentObj);
-            const stampedScalarQuery = stampSpecialFieldsQuery(baseStored, sf, sentRecords);
-            const tokenValues =
-              sf.tokenField !== undefined
-                ? entityScopeTokens(domain.kinds, entityKind, stampedScalarQuery)
-                : undefined;
-            const stampedEnt = applyStampedEntityFields(
-              domain.kinds,
-              ent,
-              stampedScalarQuery,
-              sf,
-              tokenValues,
-            );
-            // Rebuild record & derived authorization facts from the actual materialized
-            // stamped entity so client-spoofed special-field values cannot leak into
-            // `derivedFor` or `recordsFor` (`Helper.write_ignores_client`).
-            const rebuiltRes = buildDomainEntityQuery(ctx, stampedEnt);
-            if (!rebuiltRes.ok) return reply(rebuiltRes.error);
-            const stampedQuery = rebuiltRes.query;
+            throw err;
+          }
+          if (!actingRes.ok) return reply(actingRes.error);
 
-            const checkOp =
-              origin.kind === "identified"
-                ? (op: EntityOperation) =>
-                    allowsOperationPlaced(
-                      domain.directory,
+          const finishDomainSave = (storedRaw: unknown) => {
+            let save: Save;
+            if (storedRaw !== null && storedRaw !== undefined) {
+              const storedRes = buildDomainEntityQuery(ctx, storedRaw);
+              if (!storedRes.ok) return reply(storedRes.error);
+              save = { kind: "update", stored: storedRes.query, sent: sentRes.query };
+            } else {
+              save = { kind: "create", sent: sentRes.query };
+            }
+            const scope = ctx.context ?? [];
+            const policies = domain.policyFields ?? (() => undefined);
+
+            const sf = useSpecialFields
+              ? (domain.specialFieldsFor?.(entityKind, msg) ?? opts.specialFieldsFor?.(msg))
+              : undefined;
+
+            let entToPersist: unknown;
+            try {
+              if (sf !== undefined) {
+                const sfValid = validateSpecialFieldsConfig(
+                  domain.kinds,
+                  entityKind,
+                  sf,
+                  opts.reservedPrefix,
+                );
+                if (!sfValid.ok) {
+                  return reply(
+                    new AccessDeniedError("invalid_special_fields_config", sfValid.reason),
+                  );
+                }
+                const baseStored = storedFrom(
+                  directory,
+                  domain.kinds,
+                  scope,
+                  entityKind,
+                  save,
+                  origin,
+                );
+                if (
+                  !baseStored.has(markField("id")) &&
+                  specialFieldsDependOnId(sf, domain.kinds, entityKind)
+                ) {
+                  return reply(
+                    new AccessDeniedError(
+                      "id_required_for_special_fields",
+                      "Entity save requires an explicit id when configured special fields depend on id",
+                    ),
+                  );
+                }
+                const entWithOwners = applyFilledOwnershipFields(domain.kinds, ent, baseStored);
+                const rawSentObj =
+                  entWithOwners !== null && typeof entWithOwners === "object"
+                    ? (entWithOwners as Record<string, unknown>)
+                    : {};
+                const sentRecords = resolveEntityRecords(ctx, rawSentObj);
+                const stampedScalarQuery = stampSpecialFieldsQuery(baseStored, sf, sentRecords);
+                const tokenValues =
+                  sf.tokenField !== undefined
+                    ? entityScopeTokens(domain.kinds, entityKind, stampedScalarQuery)
+                    : undefined;
+                const stampedEnt = applyStampedEntityFields(
+                  domain.kinds,
+                  ent,
+                  stampedScalarQuery,
+                  sf,
+                  tokenValues,
+                );
+                // Rebuild record & derived authorization facts from the actual materialized
+                // stamped entity so client-spoofed special-field values cannot leak into
+                // `derivedFor` or `recordsFor` (`Helper.write_ignores_client`).
+                const rebuiltRes = buildDomainEntityQuery(ctx, stampedEnt);
+                if (!rebuiltRes.ok) return reply(rebuiltRes.error);
+                const stampedQuery = rebuiltRes.query;
+
+                const checkOp =
+                  origin.kind === "identified"
+                    ? (op: EntityOperation) =>
+                        allowsOperationPlaced(
+                          directory,
+                          domain.kinds,
+                          owned,
+                          limits,
+                          origin.who,
+                          scope,
+                          entityKind,
+                          saveQuery,
+                          actingRes.query,
+                          op,
+                        )
+                    : (op: EntityOperation) =>
+                        allowsOperation(limits.system ?? NOTHING, saveQuery, actingRes.query, op);
+                const membershipOk =
+                  ctx.joined === undefined ||
+                  carriesScopeOf(directory, domain.kinds, entityKind, stampedQuery, ctx.joined);
+                const keysOk = sf.keys === undefined || keysCarries(sf.keys, stampedQuery);
+                const allowed =
+                  membershipOk &&
+                  allowsSaveWith(
+                    directory,
+                    domain.kinds,
+                    policies,
+                    entityKind,
+                    stampedQuery,
+                    save,
+                    checkOp,
+                  ) &&
+                  keysOk;
+                if (!allowed) {
+                  return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+                }
+                entToPersist = stampedEnt;
+              } else {
+                let allowed: boolean;
+                if (ctx.joined !== undefined) {
+                  if (origin.kind === "identified") {
+                    allowed = allowsMembershipSave(
+                      directory,
                       domain.kinds,
                       owned,
                       limits,
+                      policies,
                       origin.who,
                       scope,
                       entityKind,
                       saveQuery,
                       actingRes.query,
-                      op,
-                    )
-                : (op: EntityOperation) =>
-                    allowsOperation(limits.system ?? NOTHING, saveQuery, actingRes.query, op);
-            const membershipOk =
-              ctx.joined === undefined ||
-              carriesScopeOf(domain.directory, domain.kinds, entityKind, stampedQuery, ctx.joined);
-            const keysOk = sf.keys === undefined || keysCarries(sf.keys, stampedQuery);
-            const allowed =
-              membershipOk &&
-              allowsSaveWith(
-                domain.directory,
-                domain.kinds,
-                policies,
-                entityKind,
-                stampedQuery,
-                save,
-                checkOp,
-              ) &&
-              keysOk;
-            if (!allowed) {
-              return reply(new AccessDeniedError("access_denied", "Entity save denied"));
-            }
-            return this.prior({ ...msg, ent: stampedEnt }, reply);
-          }
+                      save,
+                      ctx.joined,
+                    );
+                  } else if (origin.kind === "system") {
+                    allowed = allowsSystemMembershipSave(
+                      directory,
+                      domain.kinds,
+                      limits,
+                      policies,
+                      scope,
+                      entityKind,
+                      saveQuery,
+                      actingRes.query,
+                      save,
+                      ctx.joined,
+                    );
+                  } else {
+                    allowed = false;
+                  }
+                } else {
+                  allowed = allowsSaveFrom(
+                    directory,
+                    domain.kinds,
+                    owned,
+                    limits,
+                    policies,
+                    scope,
+                    entityKind,
+                    saveQuery,
+                    actingRes.query,
+                    save,
+                    origin,
+                  );
+                }
 
-          let allowed: boolean;
-          if (ctx.joined !== undefined) {
-            if (origin.kind === "identified") {
-              allowed = allowsMembershipSave(
-                domain.directory,
-                domain.kinds,
-                owned,
-                limits,
-                policies,
-                origin.who,
-                scope,
-                entityKind,
-                saveQuery,
-                actingRes.query,
-                save,
-                ctx.joined,
-              );
-            } else if (origin.kind === "system") {
-              allowed = allowsSystemMembershipSave(
-                domain.directory,
-                domain.kinds,
-                limits,
-                policies,
-                scope,
-                entityKind,
-                saveQuery,
-                actingRes.query,
-                save,
-                ctx.joined,
-              );
-            } else {
-              allowed = false;
+                if (!allowed) {
+                  return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+                }
+                const finalQuery = storedFrom(
+                  directory,
+                  domain.kinds,
+                  scope,
+                  entityKind,
+                  save,
+                  origin,
+                );
+                entToPersist = applyFilledOwnershipFields(domain.kinds, ent, finalQuery);
+              }
+            } catch (err) {
+              if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+                return fallbackLive(true, storedRaw);
+              }
+              throw err;
             }
-          } else {
-            allowed = allowsSaveFrom(
-              domain.directory,
-              domain.kinds,
-              owned,
-              limits,
-              policies,
-              scope,
-              entityKind,
-              saveQuery,
-              actingRes.query,
-              save,
-              origin,
-            );
-          }
+            return priorSave({ ...msg, ent: entToPersist });
+          };
 
-          if (!allowed) {
-            return reply(new AccessDeniedError("access_denied", "Entity save denied"));
+          if (hasPrefetched) {
+            return finishDomainSave(prefetchedStored);
           }
-          const finalQuery = storedFrom(
-            domain.directory,
-            domain.kinds,
-            scope,
-            entityKind,
-            save,
-            origin,
-          );
-          const filledEnt = applyFilledOwnershipFields(domain.kinds, ent, finalQuery);
-          return this.prior({ ...msg, ent: filledEnt }, reply);
+          const idPair = sentRes.fields.find(([k]) => k === "id");
+          if (idPair === undefined || typeof selfSave.act !== "function") {
+            return finishDomainSave(null);
+          }
+          const loadMsg: Record<string, unknown> = {
+            ...msg,
+            cmd: "load",
+            q: { id: idPair[1] },
+          };
+          delete loadMsg["ent"];
+          loadStoredRaw(selfSave, loadMsg, (loadErr, stored) => {
+            if (loadErr) return reply(loadErr);
+            return finishDomainSave(stored);
+          });
         };
 
-        const idPair = sentRes.fields.find(([k]) => k === "id");
-        if (idPair === undefined || typeof this.act !== "function") {
-          return finishDomainSave(null);
-        }
-        const loadMsg: Record<string, unknown> = {
-          ...msg,
-          cmd: "load",
-          q: { id: idPair[1] },
-        };
-        delete loadMsg["ent"];
-        loadStoredRaw(this, loadMsg, (loadErr, stored) => {
-          if (loadErr) return reply(loadErr);
-          return finishDomainSave(stored);
-        });
+        runDomainSave(snapRes, true, false);
         return;
       }
 
@@ -1995,86 +2708,135 @@ export function SenecaAccess(
 
   // 5. Prior-layered `sys:entity,cmd:remove` (fetches raw stored entity and checks placed remove policy).
   this.add("sys:entity,cmd:remove", function accessRemove(msg, reply, meta) {
-    ensureWarmAsync(msg, meta, reply, () => {
+    ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const q = msg["q"] as Record<string, unknown> | undefined;
 
-      if (domain !== undefined) {
+      if (hasDomainConfig) {
         const origin = toDomainOrigin(ctx);
         if (ORIGINS[origin.kind].alwaysRefused) {
           return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
         }
-        const entityKind = domain.entityKindFor(msg);
-        if (entityKind === undefined) {
-          return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
-        }
+        const snapRes = resolveDomainSnapshot(msg, meta, ctx, origin, ephemeralDomain);
+        if (!snapRes.ok) return reply(snapRes.error);
         if (typeof this.act !== "function" || q === undefined) {
           return reply(new AccessDeniedError("access_denied", "Entity remove requires queryable stored check"));
         }
-        const actingRes = buildDomainActingQuery(domain, ctx, origin);
-        if (!actingRes.ok) return reply(actingRes.error);
+        const selfRemove = this;
 
-        const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
-        loadStoredRaw(this, loadMsg, (loadErr, stored) => {
-          if (loadErr) return reply(loadErr);
-          if (stored === null || stored === undefined) {
-            return reply(null, null);
+        const runDomainRemove = (
+          snap: OkDomainSnapshot,
+          allowFallback: boolean,
+          hasPrefetched: boolean,
+          prefetchedStored?: unknown,
+        ) => {
+          const fallbackLive = (hasStored: boolean, storedVal?: unknown) => {
+            loadFreshLiveSnapshot(msg, meta, ctx, origin, (liveErr, liveSnap) => {
+              if (liveErr || liveSnap === undefined) return reply(liveErr);
+              runDomainRemove(liveSnap, false, hasStored, storedVal);
+            });
+          };
+
+          const { domain, directory, owned, limits } = snap;
+          const entityKind = domain.entityKindFor(msg);
+          if (entityKind === undefined) {
+            return reply(new AccessDeniedError("access_denied", "Unknown entity kind"));
           }
-          const entRes = buildDomainEntityQuery(ctx, stored);
-          if (!entRes.ok) return reply(entRes.error);
-          const op: EntityOperation = { kind: "remove", stored: entRes.query };
-          const limits = resolveDomainLimits(domain, ctx, opts);
-          const msgQuery = readQuery(msg);
-          let allowed: boolean;
-          if (!usePreparedRouter) {
-            if (origin.kind === "system") {
-              allowed = allowsOperation(limits.system ?? NOTHING, msgQuery, actingRes.query, op);
-            } else if (origin.kind === "identified") {
-              allowed = allowsOperationPlaced(
-                domain.directory,
-                domain.kinds,
-                domain.ownedFor(origin.who.user),
-                limits,
-                origin.who,
-                ctx.context ?? [],
-                entityKind,
-                msgQuery,
-                actingRes.query,
-                op,
-              );
-            } else {
-              allowed = false;
+
+          let actingRes: ReturnType<typeof buildDomainActingQuery>;
+          try {
+            actingRes = buildDomainActingQuery(domain, ctx, origin, directory);
+          } catch (err) {
+            if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+              return fallbackLive(hasPrefetched, prefetchedStored);
             }
-          } else if (origin.kind === "system") {
-            allowed = checkPreparedEntity(
-              getPreparedPolicy(limits.system ?? NOTHING),
-              msgQuery,
-              actingRes.query,
-              entRes.query,
-            );
-          } else if (origin.kind === "identified") {
-            const placedKind = placedFor(entityKind, domain.kinds, op);
-            allowed =
-              !isBarred(origin.who, placedKind) &&
-              prepareEntityRequest(
-                domain.directory,
-                domain.kinds,
-                domain.ownedFor(origin.who.user),
-                limits,
-                origin.who,
-                ctx.context ?? [],
-                placedKind,
-                msgQuery,
-                actingRes.query,
-              ).check(entRes.query);
-          } else {
-            allowed = false;
+            throw err;
           }
-          if (!allowed) {
-            return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
+          if (!actingRes.ok) return reply(actingRes.error);
+
+          const finishDomainRemove = (stored: unknown) => {
+            if (stored === null || stored === undefined) {
+              return reply(null, null);
+            }
+            const entRes = buildDomainEntityQuery(ctx, stored);
+            if (!entRes.ok) return reply(entRes.error);
+            const op: EntityOperation = { kind: "remove", stored: entRes.query };
+            const msgQuery = readQuery(msg);
+            let allowed: boolean;
+            try {
+              if (!usePreparedRouter || !allowFallback) {
+                if (origin.kind === "system") {
+                  allowed = allowsOperation(limits.system ?? NOTHING, msgQuery, actingRes.query, op);
+                } else if (origin.kind === "identified") {
+                  allowed = allowsOperationPlaced(
+                    directory,
+                    domain.kinds,
+                    owned,
+                    limits,
+                    origin.who,
+                    ctx.context ?? [],
+                    entityKind,
+                    msgQuery,
+                    actingRes.query,
+                    op,
+                  );
+                } else {
+                  allowed = false;
+                }
+              } else if (origin.kind === "system") {
+                allowed = checkPreparedEntity(
+                  getPreparedPolicy(limits.system ?? NOTHING),
+                  msgQuery,
+                  actingRes.query,
+                  entRes.query,
+                );
+              } else if (origin.kind === "identified") {
+                const placedKind = placedFor(entityKind, domain.kinds, op);
+                allowed =
+                  !isBarred(origin.who, placedKind) &&
+                  prepareEntityRequest(
+                    directory,
+                    domain.kinds,
+                    owned,
+                    limits,
+                    origin.who,
+                    ctx.context ?? [],
+                    placedKind,
+                    msgQuery,
+                    actingRes.query,
+                  ).check(entRes.query);
+              } else {
+                allowed = false;
+              }
+            } catch (err) {
+              if (allowFallback && err instanceof UncapturedSnapshotActorError) {
+                return fallbackLive(true, stored);
+              }
+              throw err;
+            }
+            if (!allowed) {
+              return reply(new AccessDeniedError("access_denied", "Entity remove denied"));
+            }
+            if (useKeptReachStamps && ctx.joined !== undefined) {
+              return selfRemove.prior(msg, (remErr, remRes) => {
+                if (!remErr) keptCache.invalidateAll();
+                reply(remErr, remRes);
+              });
+            }
+            return selfRemove.prior(msg, reply);
+          };
+
+          if (hasPrefetched) {
+            return finishDomainRemove(prefetchedStored);
           }
-          return this.prior(msg, reply);
-        });
+          const loadMsg: Record<string, unknown> = { ...msg, cmd: "load", q };
+          loadStoredRaw(selfRemove, loadMsg, (loadErr, stored) => {
+            if (loadErr) return reply(loadErr);
+            return finishDomainRemove(stored);
+          });
+        };
+
+        runDomainRemove(snapRes, true, false);
         return;
       }
 
@@ -2144,6 +2906,11 @@ SenecaAccess.defaults = (
     base["strictKeyedStore"] = valid.Skip(valid.Any());
     base["rankEntity"] = valid.Skip(valid.Any());
     base["specialFieldsFor"] = valid.Skip(valid.Any());
+    base["readStamps"] = valid.Skip(valid.Any());
+    base["keptMaxAgeMs"] = valid.Skip(valid.Any());
+    base["now"] = valid.Skip(valid.Any());
+    base["keptCache"] = valid.Skip(valid.Any());
+    base["loadDomainForUser"] = valid.Skip(valid.Any());
   }
   return base;
 };
