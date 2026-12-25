@@ -92,6 +92,7 @@ import {
   buildKeyedReadQuery,
   buildPriorListQuery,
   canPushExactPagination,
+  cloneQueryPreservingOwn,
   comparatorFromSortQuery,
   compareEntityById,
   compileDirectPushdown,
@@ -1305,10 +1306,11 @@ export function SenecaAccess(
           if (callerFields !== undefined) {
             if (canProjectFields && compiled?.projectedFields !== undefined) {
               const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
-              return { ...msg, q: { ...baseQ, fields$: merged } };
+              const qWithFields = cloneQueryPreservingOwn(baseQ);
+              qWithFields["fields$"] = merged;
+              return { ...msg, q: qWithFields };
             }
-            const qWithoutFields = { ...baseQ };
-            delete qWithoutFields["fields$"];
+            const qWithoutFields = cloneQueryPreservingOwn(baseQ, new Set(["fields$"]));
             return { ...msg, q: qWithoutFields };
           }
           if (baseQ !== origQ) {

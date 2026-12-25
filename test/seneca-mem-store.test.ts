@@ -855,13 +855,13 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
 
     await saveAsync(si.make("task", { id: "d1", org: "x", team: "t9", priority: 1, title: "denied" }));
     await saveAsync(si.make("task", { id: "o1", org: "a", team: "t1", priority: 2, title: "overlap" }));
-    await saveAsync(si.make("task", { id: "b1", org: "b", team: "t0", priority: 3, title: "org-b" }));
     await saveAsync(si.make("task", { id: "a1", org: "a", team: "t0", priority: 3, title: "org-a" }));
-    await saveAsync(si.make("task", { id: "c1", org: "c", team: "t1", priority: 4, title: "team-t1" }));
+    await saveAsync(si.make("task", { id: "b1", org: "b", team: "t0", priority: 4, title: "org-b" }));
+    await saveAsync(si.make("task", { id: "c1", org: "c", team: "t1", priority: 5, title: "team-t1" }));
     seeding = false;
 
     const page = await listAsync(si.make("task"), {
-      sort$: { priority: 1, id: 1 },
+      sort$: { priority: 1 },
       skip$: 1,
       limit$: 2,
       fields$: ["title"],

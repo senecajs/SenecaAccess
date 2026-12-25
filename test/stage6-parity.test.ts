@@ -21,6 +21,8 @@ import {
   directoryOfRecords,
   excluding,
   fastKeyedLimitedBounded,
+  fastLimitedBounded,
+  fastVisibleBounded,
   grant,
   isFixedOnlyCondition,
   knownOfPassed,
@@ -34,6 +36,7 @@ import {
   type EntitySpecialFieldsConfig,
   type FlagHelper,
   type Kinds,
+  type Mirror,
   type Policy,
   type SenecaLike,
   type SenecaPriorHandler,
@@ -999,4 +1002,164 @@ test("Stage 6D regression: fastKeyedLimitedBounded checks Keys.Carries so legacy
   );
   assert.deepEqual(fastOut, plainOut);
 });
+
+test("Stage 6D regression: exported master pipelines verify Mirror.Synced so stale mirrors never drop plain-allowed rows", () => {
+  const { domain, entityKind } = makeMultiOrgDomain();
+  const alice = actor("user", "alice");
+  const orgA = actor("org", "a");
+  const ownedWithProject = (target: ReturnType<typeof actor>): Policy =>
+    actorEq(target, orgA)
+      ? excluding(
+          grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+          [[["@project.archived", true]]],
+        )
+      : NOTHING;
+  const staleMirror: Mirror = {
+    field: "_sa_proj_archived",
+    record: "project",
+    sourceField: "archived",
+  };
+  // Stale mirror: source `@project.archived` is false (allowed!), but stale `@_sa_proj_archived` is true!
+  const staleEnt = queryOf(
+    checkedFacts(
+      [["id", "t1"], ["org", "a"], ["team", "t0"], ["_sa_proj_archived", true]],
+      [["project", [["archived", false]]]],
+      [],
+    ),
+  );
+  const entities = [staleEnt];
+  const rank = () => 1;
+  const keys: StoreKeys = {
+    keyable: (v) => typeof v === "string" || typeof v === "number",
+    required: [],
+    indexes: [{ partition: ["org"] }],
+  };
+  const msg = new Map<string, string>([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const known = knownOfPassed(msg, [], [], []);
+  const base = {
+    dir: domain.directory,
+    kinds: domain.kinds,
+    owned: ownedWithProject,
+    limits: NO_LIMITS,
+    who: { user: alice },
+    context: [["org", "a"]] as const,
+    entityKind,
+    known,
+    mirrors: [staleMirror],
+    appQuery: ALWAYS,
+    store: EXACT_STORE,
+    entities,
+  };
+
+  assert.deepEqual(
+    fastVisibleBounded({ ...base, useFastPath: true }).map((e) => e.get("@id")),
+    ["t1"],
+  );
+  assert.deepEqual(
+    fastVisibleBounded({ ...base, useFastPath: true }),
+    fastVisibleBounded({ ...base, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastLimitedBounded({ ...base, limit: 5, useFastPath: true }),
+    fastLimitedBounded({ ...base, limit: 5, useFastPath: false }),
+  );
+  assert.deepEqual(
+    fastKeyedLimitedBounded({ ...base, rank, keys, limit: 5, useFastPath: true }),
+    fastKeyedLimitedBounded({ ...base, rank, keys, limit: 5, useFastPath: false }),
+  );
+});
+
+test("Stage 6D regression: stripping pagination preserves non-enumerable own query filters on plain and fast paths", async () => {
+  const rows: Record<string, unknown>[] = [
+    { id: "b1", org: "b", title: "other" },
+    { id: "a1", org: "a", title: "target" },
+  ];
+  const openPol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"]]]);
+
+  // Custom own-property-honoring store matching `Object.getOwnPropertyNames(q)`
+  const makeOwnPropStore = () => {
+    const seen: Record<string, unknown>[] = [];
+    const handlers = new Map<string, SenecaPriorHandler[]>();
+    handlers.set("cmd:list,sys:entity", [
+      function baseList(msg, reply) {
+        const q = (msg["q"] as Record<string, unknown> | undefined) ?? {};
+        seen.push(q);
+        const filtered = rows.filter((row) => {
+          for (const key of Object.getOwnPropertyNames(q)) {
+            if (key.endsWith("$")) continue;
+            if (row[key] !== q[key]) return false;
+          }
+          return true;
+        });
+        const limit = typeof q["limit$"] === "number" ? q["limit$"] : undefined;
+        reply(null, limit !== undefined ? filtered.slice(0, limit) : filtered);
+      },
+    ]);
+    const dispatch = (
+      k: string,
+      idx: number,
+      msg: Record<string, unknown>,
+      reply: (err: Error | null, res?: unknown) => void,
+    ) => {
+      const fn = handlers.get(k)![idx]!;
+      const ctx: SenecaLike = {
+        add: api.add,
+        act: api.act,
+        prior: (pMsg, pReply) => dispatch(k, idx - 1, pMsg, pReply),
+      };
+      fn.call(ctx, msg, reply, {});
+    };
+    const api: SenecaLike & {
+      call: (m: Record<string, unknown>) => Promise<unknown>;
+      seen: Record<string, unknown>[];
+    } = {
+      seen,
+      add(pat, fn) {
+        const k =
+          typeof pat === "string"
+            ? pat.split(",").map((s) => s.trim()).sort().join(",")
+            : Object.entries(pat).map(([a, b]) => `${a}:${String(b)}`).sort().join(",");
+        const stack = handlers.get(k) ?? [];
+        stack.push(fn);
+        handlers.set(k, stack);
+        return api;
+      },
+      prior(_m, r) {
+        r(new Error("prior"));
+      },
+      act(msg, reply) {
+        const k = `cmd:${String(msg["cmd"])},sys:${String(msg["sys"])}`;
+        dispatch(k, handlers.get(k)!.length - 1, msg, reply);
+      },
+      call(msg) {
+        return new Promise((res, rej) =>
+          api.act!(msg, (e, v) => (e ? rej(e) : res(v))),
+        );
+      },
+    };
+    return api;
+  };
+
+  const q: Record<string, unknown> = { limit$: 1 };
+  Object.defineProperty(q, "org", { value: "a", enumerable: false, configurable: true });
+
+  for (const fastPath of [false, true]) {
+    const s = makeOwnPropStore();
+    SenecaAccess.call(s, { fastPath, policy: openPol });
+    const res = (await s.call({ sys: "entity", cmd: "list", name: "task", q })) as Record<
+      string,
+      unknown
+    >[];
+    assert.deepEqual(
+      res.map((r) => r["id"]),
+      ["a1"],
+      `non-enumerable org='a' filter must be preserved under fastPath=${String(fastPath)}`,
+    );
+  }
+});
+
 

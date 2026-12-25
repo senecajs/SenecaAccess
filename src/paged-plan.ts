@@ -22,7 +22,7 @@ import {
   type ConditionStore as Store,
 } from "./condition.ts";
 import type { EntityKind } from "./context.ts";
-import type { Declaration } from "./declared.ts";
+import { holdsDeclaration, type Declaration } from "./declared.ts";
 import { prepareEntityRequest } from "./fast-check.ts";
 import { markField } from "./key.ts";
 import {
@@ -40,6 +40,7 @@ import type { Actor, Directory, Kinds, Scope } from "./reach.ts";
 import {
   helperAddAll,
   helperCarries,
+  isMirrorSynced,
   mirroredConditionBounded,
   valueTag,
   type Helper,
@@ -427,6 +428,12 @@ export function fastVisibleBounded(params: {
       entities.filter((e) => holdsCondition(appQuery, e)),
     );
   }
+  const validDeclared = (params.declared ?? []).filter((d) =>
+    entities.every((e) => holdsDeclaration(d, e)),
+  );
+  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
+    entities.every((e) => isMirrorSynced(m, e)),
+  );
   const cond = mirroredConditionBounded(
     dir,
     kinds,
@@ -436,8 +443,8 @@ export function fastVisibleBounded(params: {
     context,
     entityKind,
     known,
-    params.declared ?? [],
-    params.mirrors ?? [],
+    validDeclared,
+    syncedMirrors,
     true,
   );
   const combined = conditionWithQuery(appQuery, cond, true);
@@ -509,6 +516,12 @@ export function fastLimitedBounded(params: {
     );
     return plainVisible.slice(0, clampNat(limit));
   }
+  const validDeclared = (params.declared ?? []).filter((d) =>
+    entities.every((e) => holdsDeclaration(d, e)),
+  );
+  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
+    entities.every((e) => isMirrorSynced(m, e)),
+  );
   const cond = mirroredConditionBounded(
     dir,
     kinds,
@@ -518,8 +531,8 @@ export function fastLimitedBounded(params: {
     context,
     entityKind,
     known,
-    params.declared ?? [],
-    params.mirrors ?? [],
+    validDeclared,
+    syncedMirrors,
     true,
   );
   const combined = conditionWithQuery(appQuery, cond, true);
@@ -588,6 +601,12 @@ export function fastKeyedLimitedBounded(params: {
   if (!useFastPath) {
     return fastLimitedBounded(params);
   }
+  const validDeclared = (params.declared ?? []).filter((d) =>
+    entities.every((e) => holdsDeclaration(d, e)),
+  );
+  const syncedMirrors = (params.mirrors ?? []).filter((m) =>
+    entities.every((e) => isMirrorSynced(m, e)),
+  );
   const cond = mirroredConditionBounded(
     dir,
     kinds,
@@ -597,8 +616,8 @@ export function fastKeyedLimitedBounded(params: {
     context,
     entityKind,
     known,
-    params.declared ?? [],
-    params.mirrors ?? [],
+    validDeclared,
+    syncedMirrors,
     true,
   );
   const combined = conditionWithQuery(appQuery, cond, true);

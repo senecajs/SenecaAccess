@@ -697,6 +697,29 @@ export function compileDirectPushdown(params: {
 }
 
 /**
+ * Shallow-clone a query object preserving all own property descriptors (including
+ * non-enumerable own filters recognized by `appQueryToCondition`), optionally
+ * omitting keys in `skipKeys`.
+ */
+export function cloneQueryPreservingOwn(
+  origQ: Record<string, unknown> | undefined,
+  skipKeys?: ReadonlySet<string>,
+): Record<string, unknown> {
+  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
+    return {};
+  }
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.getOwnPropertyNames(origQ)) {
+    if (skipKeys?.has(key)) continue;
+    const desc = Object.getOwnPropertyDescriptor(origQ, key);
+    if (desc !== undefined) {
+      Object.defineProperty(copy, key, desc);
+    }
+  }
+  return copy;
+}
+
+/**
  * Default safe query translator for any standard Seneca store plugin:
  * pushes top-level fixed scalar equalities (`compiled.fixed`) into `msg.q`
  * without clobbering existing operator objects, and augments caller-supplied
@@ -710,14 +733,13 @@ export function buildPriorListQuery(
     compiled: CompiledPushdown,
   ) => Record<string, unknown>,
 ): { readonly q: Record<string, unknown>; readonly extraProjectedFields: readonly string[] } {
-  const baseQ: Record<string, unknown> =
-    origQ !== undefined && origQ !== null && typeof origQ === "object" ? { ...origQ } : {};
+  const baseQ: Record<string, unknown> = cloneQueryPreservingOwn(origQ);
 
   let nextQ: Record<string, unknown>;
   if (customApply !== undefined) {
     nextQ = customApply(baseQ, compiled);
   } else {
-    nextQ = { ...baseQ };
+    nextQ = cloneQueryPreservingOwn(baseQ);
     for (const [field, val] of compiled.fixed) {
       if (!(field in nextQ)) {
         nextQ[field] = val;
@@ -875,17 +897,13 @@ export function parseListPagination(
   };
 }
 
-/** Return a shallow copy of `origQ` with `skip$` and `limit$` removed. */
+const PAGINATION_KEYS = new Set(["skip$", "limit$"]);
+
+/** Return a shallow copy of `origQ` with `skip$` and `limit$` removed, preserving all other own properties. */
 export function stripPaginationFromQuery(
   origQ: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
-  if (origQ === undefined || origQ === null || typeof origQ !== "object") {
-    return {};
-  }
-  const copy: Record<string, unknown> = { ...origQ };
-  delete copy["skip$"];
-  delete copy["limit$"];
-  return copy;
+  return cloneQueryPreservingOwn(origQ, PAGINATION_KEYS);
 }
 
 function fixedMatchesOrAbsentInOrigQ(
@@ -1097,7 +1115,7 @@ export function buildKeyedReadQuery(
   if (options?.customKeyedToQuery !== undefined) {
     nextQ = options.customKeyedToQuery(baseQ, read, compiled);
   } else {
-    nextQ = { ...baseQ };
+    nextQ = cloneQueryPreservingOwn(baseQ);
     for (const [field, val] of read.key) {
       nextQ[field] = val;
     }
