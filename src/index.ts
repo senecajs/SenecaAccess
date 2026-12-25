@@ -13,5 +13,7 @@ export * from "./saves.ts";
 export * from "./pinned.ts";
 export * from "./prepared.ts";
 export * from "./fast-check.ts";
+export * from "./reads.ts";
+export * from "./condition.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";
