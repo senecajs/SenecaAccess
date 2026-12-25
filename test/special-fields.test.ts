@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  GLOBAL_SCOPE_TOKEN,
   NO_LIMITS,
   PLAIN,
   actor,
@@ -15,6 +16,9 @@ import {
   condOneOf,
   condPresent,
   directoryOfRecords,
+  entityScopeTokens,
+  excluding,
+  flagCarries,
   grant,
   helperAdd,
   helperAddAll,
@@ -23,18 +27,32 @@ import {
   helperTokenFor,
   helperValueOf,
   holdsCondition,
+  isFlagHelperValid,
   isHelperSelfIndependent,
   keysCanServe,
   keysCarries,
   keysHolds,
+  knownFromActing,
   lookupActorMap,
+  makeExactTokenStore,
   markField,
+  pairScopeToken,
   queryOf,
+  readTokens,
+  requestScopeTokens,
+  requestScopeTokensBounded,
   rewriteWithExactHelper,
+  rewriteWithFlagHelper,
+  scopeRepresentativeToken,
   toStoreWithHelpers,
+  valueTag,
+  visibleBounded,
+  writeAllFlagHelpers,
   writeAllHelpers,
+  writeFlagHelper,
   writeHelper,
   type EntityKind,
+  type FlagHelper,
   type Helper,
   type Identification,
   type Kinds,
@@ -64,8 +82,8 @@ const dir = directoryOfRecords(
   lookupActorMap([
     [alice, []],
     [acme, []],
-    [p1, [["org", "acme"]]],
-    [acmeEditor, [["org", "acme"]]],
+    [p1, [["org_id", "acme"]]],
+    [acmeEditor, [["org_id", "acme"]]],
   ]),
   [[alice, acmeEditor]],
 );
@@ -330,4 +348,285 @@ test("Stage 5A: exact/injective/total helper rewriting vs colliding/partial coun
   // Prove why: naive rewrite of not(equals("tier", "secret")) onto colliding bucket1 would FALSELY drop eStd!
   assert.equal(holdsCondition(condNotSecret, eStd), true);
   assert.equal(holdsCondition(condNot(condEquals("_sa_bucket", "bucket1")), eStd), false);
+});
+
+test("Stage 5B: FlagHelper write, Carries, validation, rewrite, and partition-key canServe (OptimisationExamples §6)", () => {
+  const notConfFlag: FlagHelper = {
+    name: "_sa_not_conf",
+    flagValue: "yes",
+    predicate: condNot(condEquals("confidential", true)),
+  };
+  const notConfWithAbsent: FlagHelper = {
+    name: "_sa_not_conf_explicit",
+    flagValue: "yes",
+    absentValue: "no",
+    predicate: condNot(condEquals("confidential", true)),
+  };
+
+  assert.equal(isFlagHelperValid(notConfFlag), true);
+  assert.equal(isFlagHelperValid(notConfWithAbsent), true);
+  // Self-referencing flag is invalid.
+  assert.equal(
+    isFlagHelperValid({
+      name: "_sa_self",
+      flagValue: "yes",
+      predicate: condEquals("_sa_self", "yes"),
+    }),
+    false,
+  );
+  // absentValue === flagValue is invalid.
+  assert.equal(
+    isFlagHelperValid({
+      name: "_sa_bad",
+      flagValue: "yes",
+      absentValue: "yes",
+      predicate: condEquals("status", "open"),
+    }),
+    false,
+  );
+
+  // t1 has NO @confidential (missing -> not(equals("confidential", true)) is TRUE!)
+  const t1 = writeAllFlagHelpers(
+    [notConfFlag, notConfWithAbsent],
+    queryOf([
+      ["@id", "t1"],
+      ["@org_id", "acme"],
+      ["@_sa_not_conf", "spoofed_bad"],
+    ]),
+  );
+  // t2 has @confidential = true (excluded -> flag cleared / absentValue="no")
+  const t2 = writeAllFlagHelpers(
+    [notConfFlag, notConfWithAbsent],
+    queryOf([
+      ["@id", "t2"],
+      ["@org_id", "acme"],
+      ["@confidential", true],
+      ["@_sa_not_conf", "yes"], // client spoofed "yes"!
+    ]),
+  );
+  // t3 has @confidential = false
+  const t3 = writeAllFlagHelpers(
+    [notConfFlag, notConfWithAbsent],
+    queryOf([
+      ["@id", "t3"],
+      ["@org_id", "acme"],
+      ["@confidential", false],
+    ]),
+  );
+
+  assert.equal(t1.get(markField("_sa_not_conf")), "yes");
+  assert.equal(t2.get(markField("_sa_not_conf")), undefined);
+  assert.equal(t2.get(markField("_sa_not_conf_explicit")), "no");
+  assert.equal(t3.get(markField("_sa_not_conf")), "yes");
+
+  const tasks = [t1, t2, t3];
+  for (const e of tasks) {
+    assert.equal(flagCarries(notConfFlag, e), true);
+    assert.equal(flagCarries(notConfWithAbsent, e), true);
+  }
+
+  // FlagHelper.rewrite turns an unindexable exclusion into a direct partition-key lookup!
+  const flagKeys: StoreKeys = {
+    indexes: [{ partition: ["_sa_not_conf"] }],
+    required: ["id"],
+  };
+  const rewritten = rewriteWithFlagHelper(notConfFlag, notConfFlag.predicate);
+  assert.deepEqual(rewritten, condEquals("_sa_not_conf", "yes"));
+  assert.equal(keysCanServe(flagKeys, { partition: ["_sa_not_conf"] }, notConfFlag.predicate), false);
+  assert.equal(keysCanServe(flagKeys, { partition: ["_sa_not_conf"] }, rewritten), true);
+
+  // Nested rewrite inside compound condition preserves exact semantics across all tasks.
+  const compound = condAnd(condEquals("org_id", "acme"), notConfFlag.predicate);
+  const rewrittenCompound = rewriteWithFlagHelper(notConfFlag, compound);
+  assert.deepEqual(
+    rewrittenCompound,
+    condAnd(condEquals("org_id", "acme"), condEquals("_sa_not_conf", "yes")),
+  );
+  for (const e of tasks) {
+    assert.equal(holdsCondition(rewrittenCompound, e), holdsCondition(compound, e));
+  }
+
+  // writeFlagHelper with explicit absentValue override
+  const overridden = writeFlagHelper(notConfFlag, t2, "blocked");
+  assert.equal(overridden.get(markField("_sa_not_conf")), "blocked");
+  assert.equal(flagCarries(notConfFlag, overridden), true);
+});
+
+test("Stage 5B: multi-valued scope tokens prune unrelated global roles and match visibleBounded (OptimisationExamples §7)", () => {
+  assert.equal(valueTag("acme"), "t:acme");
+  assert.equal(valueTag(42), "n:42");
+  assert.equal(valueTag(true), "b:true");
+  assert.equal(pairScopeToken("org", "acme"), "org:t:acme");
+
+  const initech = actor("org", "initech");
+  const globNotesAdmin = actor("role", "global_notes_admin");
+  const initechReader = actor("role", "initech_reader");
+
+  const tokDir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [initech, []],
+      [p1, [["org_id", "acme"]]],
+      [acmeEditor, [["org_id", "acme"]]],
+      [initechReader, [["org_id", "initech"]]],
+      [globNotesAdmin, []],
+    ]),
+    [
+      [alice, acmeEditor],
+      [alice, initechReader],
+      [alice, globNotesAdmin],
+    ],
+  );
+
+  const tokOwned = (a: { kind: string; id: unknown }): Policy => {
+    if (a.kind === "role" && a.id === "acme_editor") {
+      return excluding(
+        grant([
+          [
+            ["sys", "entity"],
+            ["cmd", "load"],
+            ["name", "task"],
+          ],
+        ]),
+        [[["@confidential", true]]],
+      );
+    }
+    if (a.kind === "role" && a.id === "initech_reader") {
+      return grant([
+        [
+          ["sys", "entity"],
+          ["cmd", "load"],
+          ["name", "task"],
+          ["@status", "open"],
+        ],
+      ]);
+    }
+    if (a.kind === "role" && a.id === "global_notes_admin") {
+      // Global role (scope []) ONLY grants on name=note, NOT name=task!
+      return grant([
+        [
+          ["sys", "entity"],
+          ["cmd", "load"],
+          ["name", "note"],
+        ],
+      ]);
+    }
+    return grant([]);
+  };
+
+  const loadTask = queryOf([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const knownTask = knownFromActing(loadTask, actorFacts);
+
+  assert.equal(scopeRepresentativeToken(kinds, taskKind, []), GLOBAL_SCOPE_TOKEN);
+  assert.equal(
+    scopeRepresentativeToken(kinds, taskKind, [["org", "acme"]]),
+    pairScopeToken("org", "acme"),
+  );
+
+  // requestScopeTokens prunes global_notes_admin because its policy folds to NEVER on load task!
+  const reqTokens = requestScopeTokens(
+    tokDir,
+    kinds,
+    tokOwned,
+    alice,
+    taskKind,
+    knownTask,
+    [],
+  );
+  assert.equal(reqTokens.includes(GLOBAL_SCOPE_TOKEN), false);
+  assert.equal(reqTokens.includes(pairScopeToken("org", "acme")), true);
+  assert.equal(reqTokens.includes(pairScopeToken("org", "initech")), true);
+
+  // Bounded variant also prunes org-scoped roles when Limits.guard matches the message!
+  const reqTokensGuarded = requestScopeTokensBounded(
+    tokDir,
+    kinds,
+    tokOwned,
+    {
+      guard: [[["sys", "entity"], ["cmd", "load"], ["name", "task"]]],
+    },
+    whoAlice,
+    taskKind,
+    knownTask,
+    [],
+  );
+  assert.deepEqual(reqTokensGuarded, []);
+
+  const e1 = queryOf([
+    ["@id", "t1"],
+    ["@org_id", "acme"],
+    ["@project_id", "p1"],
+    ["@status", "open"],
+  ]);
+  const e2 = queryOf([
+    ["@id", "t2"],
+    ["@org_id", "acme"],
+    ["@project_id", "p1"],
+    ["@confidential", true],
+  ]);
+  const e3 = queryOf([
+    ["@id", "t3"],
+    ["@org_id", "initech"],
+    ["@status", "open"],
+  ]);
+  const eOtherOrg = queryOf([
+    ["@id", "t4"],
+    ["@org_id", "globex"],
+    ["@status", "open"],
+  ]);
+  const all = [e1, e2, e3, eOtherOrg];
+
+  assert.deepEqual(entityScopeTokens(kinds, taskKind, e1), [
+    "*",
+    "org:t:acme",
+    "project:t:p1",
+  ]);
+
+  const tstore = makeExactTokenStore((e) => entityScopeTokens(kinds, taskKind, e));
+  const candidates = readTokens(tstore, all, reqTokens);
+  // eOtherOrg ("globex") is pruned at the store level!
+  assert.deepEqual(
+    candidates.map((e) => e.get("@id")),
+    ["t1", "t2", "t3"],
+  );
+
+  // Post-filtering candidates with visibleBounded equals plain visibleBounded over all entities!
+  const fastVisible = visibleBounded(
+    tokDir,
+    kinds,
+    tokOwned,
+    NO_LIMITS,
+    whoAlice,
+    [],
+    taskKind,
+    loadTask,
+    actorFacts,
+    candidates,
+  );
+  const plainVisible = visibleBounded(
+    tokDir,
+    kinds,
+    tokOwned,
+    NO_LIMITS,
+    whoAlice,
+    [],
+    taskKind,
+    loadTask,
+    actorFacts,
+    all,
+  );
+  assert.deepEqual(
+    fastVisible.map((e) => e.get("@id")),
+    plainVisible.map((e) => e.get("@id")),
+  );
+  assert.deepEqual(
+    fastVisible.map((e) => e.get("@id")),
+    ["t1", "t3"],
+  );
 });

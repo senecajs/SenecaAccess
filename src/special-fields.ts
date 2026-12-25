@@ -14,8 +14,12 @@
 //   - Helper.holds_equals_iff_exact, Helper.holds_not_equals_iff_exact,
 //     Helper.holds_oneOf_iff_exact, Helper.holds_not_oneOf_iff_exact,
 //     Helper.holds_present_iff_total
+//   - FlagHelper.carries_write, FlagHelper.holds_rewrite_iff, FlagHelper.canServe_rewrite
+//   - TokenStore.filter_readTokens, TokenStore.readTokens_eq_filter_of_exact
+//   - Directory.requestScopeTokens_covers, Directory.visibleIn_readTokens_scopeTokens,
+//     Directory.visibleBounded_readTokens_scopeTokens
 
-import type { Identification, Limits, Origin } from "./bounds.ts";
+import { guarded, type Identification, type Limits, type Origin } from "./bounds.ts";
 import {
   condAnd,
   condEquals,
@@ -23,15 +27,29 @@ import {
   condOneOf,
   condOr,
   condPresent,
+  conditionFields,
   conditionFixed,
+  conditionsEqual,
+  holdsCondition,
   type Condition,
 } from "./condition.ts";
-import type { EntityKind } from "./context.ts";
+import { carriedId, fieldOf, type EntityKind } from "./context.ts";
+import { policyDeclaredCondition, type Declaration } from "./declared.ts";
 import { allowsOperation } from "./entity.ts";
 import { ORIGINS } from "./gen/vocab.ts";
 import { markField } from "./key.ts";
+import type { Known } from "./known.ts";
+import { normalizeCondition } from "./normalize.ts";
 import type { Policy } from "./policy.ts";
-import { NOTHING, type Actor, type Directory, type Kinds, type Scope } from "./reach.ts";
+import {
+  NOTHING,
+  findKind,
+  reach,
+  type Actor,
+  type Directory,
+  type Kinds,
+  type Scope,
+} from "./reach.ts";
 import {
   allowsOperationPlaced,
   allowsSaveWith,
@@ -552,4 +570,249 @@ export function rewriteWithAllExactHelpers(
     acc = rewriteWithExactHelper(h, acc);
   }
   return acc;
+}
+
+// --- Part 2b: Dedicated exclusion / boolean flag helpers (`SpecialFields.FlagHelper`) ---
+
+/**
+ * `FlagHelper` (`SpecialFields.lean`): dedicated stored flag column materializing an
+ * arbitrary `Condition` (e.g. `not(equals("confidential", true))`) as an indexable
+ * equality `equals(name, flagValue)` (`FlagHelper.holds_rewrite_iff`, `FlagHelper.canServe_rewrite`).
+ */
+export interface FlagHelper {
+  readonly name: string;
+  readonly flagValue: AccessValue;
+  readonly predicate: Condition;
+  /** Optional stored value written when `predicate` is false; clears key when omitted. */
+  readonly absentValue?: AccessValue;
+}
+
+/**
+ * Preconditions of `FlagHelper.carries_write`:
+ * `flag.name` is not read by `flag.predicate`, and `absentValue !== flag.flagValue`.
+ */
+export function isFlagHelperValid(
+  flag: FlagHelper,
+  absentValue: AccessValue | undefined = flag.absentValue,
+): boolean {
+  if (conditionFields(flag.predicate).includes(flag.name)) {
+    return false;
+  }
+  if (absentValue !== undefined && valuesEqual(absentValue, flag.flagValue)) {
+    return false;
+  }
+  return true;
+}
+
+/** `FlagHelper.Carries` (`SpecialFields.lean`): `@name = flagValue ↔ predicate.Holds(entity)`. */
+export function flagCarries(flag: FlagHelper, entity: Query): boolean {
+  const actual = entity.get(markField(flag.name));
+  const hasFlag = actual !== undefined && valuesEqual(actual, flag.flagValue);
+  return hasFlag === holdsCondition(flag.predicate, entity);
+}
+
+/**
+ * `FlagHelper.write` (`SpecialFields.lean`, `FlagHelper.carries_write`):
+ * writes `flagValue` when `predicate` holds, else writes `absentValue` (or clears `@name`).
+ */
+export function writeFlagHelper(
+  flag: FlagHelper,
+  entity: Query,
+  absentValue: AccessValue | undefined = flag.absentValue,
+): Query {
+  const key = markField(flag.name);
+  if (holdsCondition(flag.predicate, entity)) {
+    return setKey(entity, key, flag.flagValue);
+  }
+  return absentValue !== undefined ? setKey(entity, key, absentValue) : clearKey(entity, key);
+}
+
+/** Apply `writeFlagHelper` across a list of flag helpers in order. */
+export function writeAllFlagHelpers(flags: readonly FlagHelper[], entity: Query): Query {
+  let acc = entity;
+  for (const f of flags) {
+    acc = writeFlagHelper(f, acc);
+  }
+  return acc;
+}
+
+/**
+ * `FlagHelper.rewrite` (`SpecialFields.lean`, `FlagHelper.holds_rewrite_iff`,
+ * `FlagHelper.wellNamed_rewrite`, `FlagHelper.canServe_rewrite`):
+ * replace exact structural occurrences of `flag.predicate` with `equals(flag.name, flag.flagValue)`.
+ */
+export function rewriteWithFlagHelper(flag: FlagHelper, cond: Condition): Condition {
+  if (conditionsEqual(cond, flag.predicate)) {
+    return condEquals(flag.name, flag.flagValue);
+  }
+  switch (cond.kind) {
+    case "and":
+      return condAnd(
+        rewriteWithFlagHelper(flag, cond.first),
+        rewriteWithFlagHelper(flag, cond.second),
+      );
+    case "or":
+      return condOr(
+        rewriteWithFlagHelper(flag, cond.first),
+        rewriteWithFlagHelper(flag, cond.second),
+      );
+    case "not":
+      return condNot(rewriteWithFlagHelper(flag, cond.inner));
+    default:
+      return cond;
+  }
+}
+
+/** Apply `rewriteWithFlagHelper` across a list of flag helpers in order. */
+export function rewriteWithAllFlagHelpers(
+  flags: readonly FlagHelper[],
+  cond: Condition,
+): Condition {
+  let acc = cond;
+  for (const f of flags) {
+    acc = rewriteWithFlagHelper(f, acc);
+  }
+  return acc;
+}
+
+// --- Part 3: Multi-valued access / ACL token fields (`SpecialFields.TokenStore`) ---
+
+/** Multi-valued set of access tokens (`SpecialFields.TokenSet`). */
+export type TokenSet = readonly AccessValue[];
+
+/**
+ * `TokenStore` (`SpecialFields.lean`): store with a multi-valued token index
+ * (Postgres GIN `&&`, MongoDB multikey `$in`, inverted ACL index).
+ */
+export interface TokenStore {
+  readonly entityTokens: (entity: Query) => TokenSet;
+  readonly gives: (reqTokens: TokenSet, entity: Query) => boolean;
+}
+
+/** Check whether two token sets overlap (`∃ t ∈ a, t ∈ b`). */
+export function tokenSetsOverlap(a: TokenSet, b: TokenSet): boolean {
+  return a.some((t) => b.some((u) => valuesEqual(t, u)));
+}
+
+/** Construct an exact `TokenStore` (`TokenStore.Exact`) for a given `entityTokens` extractor. */
+export function makeExactTokenStore(entityTokens: (entity: Query) => TokenSet): TokenStore {
+  return {
+    entityTokens,
+    gives(reqTokens, entity) {
+      return tokenSetsOverlap(reqTokens, entityTokens(entity));
+    },
+  };
+}
+
+/** `TokenStore.readTokens` (`SpecialFields.lean`, `TokenStore.filter_readTokens`). */
+export function readTokens(
+  tstore: TokenStore,
+  entities: readonly Query[],
+  reqTokens: TokenSet,
+): Query[] {
+  return entities.filter((e) => tstore.gives(reqTokens, e));
+}
+
+/** `valueTag` (`SpecialFields.lean`): canonical type-tagged string encoding of an `AccessValue`. */
+export function valueTag(value: AccessValue): string {
+  if (typeof value === "string") return `t:${value}`;
+  if (typeof value === "number") return `n:${String(value)}`;
+  return `b:${String(value)}`;
+}
+
+/** `pairScopeToken` (`SpecialFields.lean`): canonical token for a carried `(kind, id)` pair. */
+export function pairScopeToken(kindName: string, id: AccessValue): string {
+  return `${kindName}:${valueTag(id)}`;
+}
+
+/** `globalScopeToken` (`SpecialFields.lean`): `"*"` token carried by every entity for global grants. */
+export const GLOBAL_SCOPE_TOKEN = "*";
+
+/**
+ * `entityScopeTokens` (`SpecialFields.lean`): `O(#ownership fields) + 1` scope tokens
+ * stored on an entity (`GLOBAL_SCOPE_TOKEN` plus one `pairScopeToken(k, id)` per carried kind).
+ */
+export function entityScopeTokens(
+  kinds: Kinds,
+  entityKind: EntityKind,
+  entity: Query,
+): string[] {
+  const out: string[] = [GLOBAL_SCOPE_TOKEN];
+  for (const kind of kinds) {
+    if (kind.sort.kind === "carried") {
+      const id = carriedId(kinds, entityKind, entity, kind.name);
+      if (id !== undefined) {
+        out.push(pairScopeToken(kind.name, id));
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * `scopeRepresentativeToken` (`SpecialFields.lean`, `mem_entityScopeTokens_representative`):
+ * first `(k, id) ∈ scope` where `k` is a carried kind of `entityKind`, else `GLOBAL_SCOPE_TOKEN`.
+ */
+export function scopeRepresentativeToken(
+  kinds: Kinds,
+  entityKind: EntityKind,
+  scope: Scope,
+): string {
+  for (const [kindName, id] of scope) {
+    const k = findKind(kinds, kindName);
+    if (k?.sort.kind === "carried" && fieldOf(kinds, entityKind, kindName) !== undefined) {
+      return pairScopeToken(kindName, id);
+    }
+  }
+  return GLOBAL_SCOPE_TOKEN;
+}
+
+/**
+ * `Directory.requestScopeTokens` (`SpecialFields.lean`, `Directory.requestScopeTokens_covers`,
+ * `Directory.visibleIn_readTokens_scopeTokens`):
+ * emit the deduplicated representative scope tokens of every `(actor, scope)` in `reach(dir, user)`
+ * whose normalized `policyDeclaredCondition` is not `NEVER` (pruning actors that cannot grant
+ * this message, such as a global role for a different entity kind!).
+ */
+export function requestScopeTokens(
+  dir: Directory,
+  kinds: Kinds,
+  owned: (target: Actor) => Policy,
+  user: Actor,
+  entityKind: EntityKind,
+  known: Known,
+  declared: readonly Declaration[] = [],
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const [target, scope] of reach(dir, user)) {
+    const cond = normalizeCondition(policyDeclaredCondition(owned(target), known, declared));
+    if (cond.kind !== "never") {
+      const tok = scopeRepresentativeToken(kinds, entityKind, scope);
+      if (!seen.has(tok)) {
+        seen.add(tok);
+        out.push(tok);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Bounded counterpart of `requestScopeTokens` (`Directory.visibleBounded_readTokens_scopeTokens`):
+ * uses `guarded(dir, limits.guard, owned, who.user, known.message)` so guarded-out actors are
+ * pruned before querying the token index.
+ */
+export function requestScopeTokensBounded(
+  dir: Directory,
+  kinds: Kinds,
+  owned: (target: Actor) => Policy,
+  limits: Limits,
+  who: Identification,
+  entityKind: EntityKind,
+  known: Known,
+  declared: readonly Declaration[] = [],
+): string[] {
+  const guardedOwned = guarded(dir, limits.guard, owned, who.user, known.message);
+  return requestScopeTokens(dir, kinds, guardedOwned, who.user, entityKind, known, declared);
 }
