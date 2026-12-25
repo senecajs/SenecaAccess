@@ -1,0 +1,652 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  AccessDeniedError,
+  KeptAccessCache,
+  NO_LIMITS,
+  NOTHING,
+  PLAIN,
+  SenecaAccess,
+  StampedCounter,
+  actor,
+  actorEq,
+  carried,
+  directoryOfRecords,
+  grant,
+  lookupActorMap,
+  type AccessDomainConfig,
+  type AccessRequestContext,
+  type Actor,
+  type EntityKind,
+  type Kinds,
+  type Limits,
+  type Membership,
+  type Policy,
+  type RevisionStamps,
+  type SenecaLike,
+  type SenecaPriorHandler,
+} from "../src/index.ts";
+
+interface FullMockSeneca extends SenecaLike {
+  call(msg: Record<string, unknown>, meta?: Record<string, unknown>): Promise<unknown>;
+}
+
+function createFullMockSeneca(initialRows: readonly Record<string, unknown>[]): FullMockSeneca {
+  const rows = initialRows.map((r) => ({ ...r }));
+  const handlers = new Map<string, SenecaPriorHandler[]>();
+  const inwardHooks: Array<
+    (spec: {
+      ctx: Record<string, unknown>;
+      data: {
+        msg: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+        reply?: (err: Error | null, res?: unknown) => void;
+      };
+    }) => unknown
+  > = [];
+
+  const keyOf = (pat: string | Record<string, unknown>): string => {
+    if (typeof pat === "string") {
+      return pat
+        .split(",")
+        .map((s) => s.trim())
+        .sort()
+        .join(",");
+    }
+    const parts: string[] = [];
+    if ("sys" in pat && "cmd" in pat) {
+      parts.push(`cmd:${String(pat["cmd"])}`, `sys:${String(pat["sys"])}`);
+    } else if ("role" in pat && "cmd" in pat) {
+      parts.push(`cmd:${String(pat["cmd"])}`, `role:${String(pat["role"])}`);
+    } else {
+      for (const [k, v] of Object.entries(pat)) {
+        if (!k.endsWith("$")) parts.push(`${k}:${String(v)}`);
+      }
+      parts.sort();
+    }
+    return parts.join(",");
+  };
+
+  handlers.set(keyOf("sys:entity,cmd:load"), [
+    function baseLoad(msg, reply) {
+      const q = (msg["q"] as Record<string, unknown> | undefined) ?? {};
+      const found = rows.find((r) => r["id"] === q["id"]);
+      reply(null, found !== undefined ? { ...found } : null);
+    },
+  ]);
+  handlers.set(keyOf("sys:entity,cmd:list"), [
+    function baseList(msg, reply) {
+      const q = (msg["q"] as Record<string, unknown> | undefined) ?? {};
+      const out = rows
+        .filter((row) =>
+          Object.entries(q).every(([k, v]) => (k.endsWith("$") ? true : row[k] === v)),
+        )
+        .map((r) => ({ ...r }));
+      reply(null, out);
+    },
+  ]);
+  handlers.set(keyOf("sys:entity,cmd:save"), [
+    function baseSave(msg, reply) {
+      const ent = { ...((msg["ent"] as Record<string, unknown> | undefined) ?? {}) };
+      const idx = rows.findIndex((r) => r["id"] === ent["id"]);
+      if (idx >= 0) rows[idx] = ent;
+      else rows.push(ent);
+      reply(null, { ...ent });
+    },
+  ]);
+  handlers.set(keyOf("sys:entity,cmd:remove"), [
+    function baseRemove(msg, reply) {
+      const q = (msg["q"] as Record<string, unknown> | undefined) ?? {};
+      const idx = rows.findIndex((r) => r["id"] === q["id"]);
+      if (idx >= 0) rows.splice(idx, 1);
+      reply(null, null);
+    },
+  ]);
+  handlers.set(keyOf("role:report,cmd:run"), [
+    function runReport(_msg, reply) {
+      reply(null, { ok: true, generated: true });
+    },
+  ]);
+
+  const dispatch = (
+    k: string,
+    idx: number,
+    msg: Record<string, unknown>,
+    reply: (err: Error | null, res?: unknown) => void,
+    meta?: Record<string, unknown>,
+  ) => {
+    const stack = handlers.get(k);
+    if (stack === undefined || idx < 0 || idx >= stack.length) {
+      return reply(new Error(`No handler for ${k}`));
+    }
+    const fn = stack[idx]!;
+    const ctx: SenecaLike = {
+      add: api.add,
+      act: api.act,
+      inward: api.inward,
+      prior(pMsg, pReply) {
+        dispatch(k, idx - 1, pMsg, pReply, meta);
+      },
+    };
+    fn.call(ctx, msg, reply, meta);
+  };
+
+  const api: FullMockSeneca = {
+    add(pat, fn) {
+      const k = keyOf(pat);
+      const stack = handlers.get(k) ?? [];
+      stack.push(fn);
+      handlers.set(k, stack);
+      return api;
+    },
+    inward(hook) {
+      inwardHooks.push(hook);
+      return api;
+    },
+    prior(_m, r) {
+      r(new Error("prior called outside action"));
+    },
+    act(msg, reply) {
+      const k = keyOf(msg);
+      const data: {
+        msg: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+        reply: (err: Error | null, res?: unknown) => void;
+      } = { msg: { ...msg }, meta: {}, reply };
+      for (const hook of inwardHooks) {
+        const res = hook({ ctx: { actdef: { pattern: k }, seneca: api }, data }) as
+          | { op?: string; out?: { kind?: string; error?: Error; result?: unknown } }
+          | undefined;
+        if (res?.op === "stop") {
+          if (res.out?.kind === "error") {
+            return data.reply(res.out.error ?? new Error("stopped"));
+          }
+          return data.reply(null, res.out?.result);
+        }
+      }
+      const stack = handlers.get(k) ?? [];
+      dispatch(k, stack.length - 1, data.msg, data.reply, data.meta);
+    },
+    call(msg) {
+      return new Promise((resolve, reject) => {
+        api.act!(msg, (err, res) => (err ? reject(err) : resolve(res)));
+      });
+    },
+  };
+  return api;
+}
+
+function createMutableDomainFixture() {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const issueKind: EntityKind = { carries: ["org", "project"], closed: false };
+  const membershipKind: EntityKind = { carries: ["org"], closed: false };
+
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const website = actor("project", "website");
+  const api = actor("project", "api");
+  const acmeMembers = actor("group", "acme_members");
+  const websiteDevs = actor("group", "website_developers");
+
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [website, [["org_id", "acme"]]],
+    [api, [["org_id", "acme"]]],
+    [acmeMembers, [["org_id", "acme"]]],
+    [websiteDevs, [["org_id", "acme"], ["project_id", "website"]]],
+  ]);
+
+  const reachCounter = new StampedCounter(1);
+  const recordsCounter = new StampedCounter(1);
+  const boundsCounter = new StampedCounter(1);
+
+  let memberships: Membership[] = [
+    [alice, acmeMembers],
+    [alice, websiteDevs],
+  ];
+  let membersPolicy: Policy = grant([
+    [["sys", "entity"], ["cmd", "load"], ["name", "issue"]],
+    [["sys", "entity"], ["cmd", "save"], ["name", "issue"]],
+    [["sys", "entity"], ["cmd", "remove"], ["name", "issue"]],
+    [["sys", "entity"], ["cmd", "save"], ["name", "membership"]],
+    [["role", "report"], ["cmd", "run"]],
+  ]);
+  let websiteBound: Policy | undefined = undefined;
+  let domainBuilds = 0;
+
+  const getStamps = (includeBounds = true): RevisionStamps => ({
+    reach: reachCounter.current,
+    records: recordsCounter.current,
+    ...(includeBounds ? { bounds: boundsCounter.current } : {}),
+  });
+
+  const buildDomain = (): AccessDomainConfig => {
+    domainBuilds += 1;
+    const snapMemberships = [...memberships];
+    const snapMembersPol = membersPolicy;
+    const snapWebsiteBound = websiteBound;
+    const limits: Limits =
+      snapWebsiteBound !== undefined
+        ? { bound: (t) => (actorEq(t, website) ? snapWebsiteBound : undefined) }
+        : NO_LIMITS;
+    return {
+      directory: directoryOfRecords(kinds, records, snapMemberships),
+      kinds,
+      entityKindFor: (msg) =>
+        msg["name"] === "issue"
+          ? issueKind
+          : msg["name"] === "membership"
+            ? membershipKind
+            : undefined,
+      ownedFor: () => (t) => (actorEq(t, acmeMembers) ? snapMembersPol : NOTHING),
+      limits,
+    };
+  };
+
+  return {
+    alice,
+    acme,
+    website,
+    api,
+    acmeMembers,
+    websiteDevs,
+    reachCounter,
+    recordsCounter,
+    boundsCounter,
+    getStamps,
+    buildDomain,
+    getDomainBuilds: () => domainBuilds,
+    resetDomainBuilds: () => {
+      domainBuilds = 0;
+    },
+    setMemberships: (next: Membership[], bump = true) => {
+      if (bump) {
+        reachCounter.applyWrite(() => {
+          memberships = [...next];
+        });
+      } else {
+        memberships = [...next];
+      }
+    },
+    setMembersPolicy: (next: Policy, bump = true) => {
+      if (bump) {
+        recordsCounter.applyWrite(() => {
+          membersPolicy = next;
+        });
+      } else {
+        membersPolicy = next;
+      }
+    },
+    setWebsiteBound: (next: Policy | undefined, bump = true) => {
+      if (bump) {
+        boundsCounter.applyWrite(() => {
+          websiteBound = next;
+        });
+      } else {
+        websiteBound = next;
+      }
+    },
+  };
+}
+
+test("Stage 7D: 3-way parity across load/list/save/remove/inward, warm reuse, stamp bumps, and unstamped bound changes", async () => {
+  const initialRows = [
+    { id: "i1", org_id: "acme", project_id: "website", title: "web-issue" },
+    { id: "i2", org_id: "acme", project_id: "api", title: "api-issue" },
+  ];
+
+  const runScenario = async (mode: {
+    readonly label: string;
+    readonly fastPath: boolean;
+    readonly keptReachStamps: boolean;
+  }) => {
+    const f = createMutableDomainFixture();
+    let nowMs = 1_000;
+    let includeBoundsStamp = true;
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca(initialRows);
+
+    SenecaAccess.call(si, {
+      fastPath: mode.fastPath,
+      switches: { keptReachStamps: mode.keptReachStamps },
+      storeProfile: "memStore",
+      domain: () => f.buildDomain(),
+      readStamps: () => f.getStamps(includeBoundsStamp),
+      keptCache: cache,
+      keptMaxAgeMs: 60_000,
+      now: () => nowMs,
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: f.alice },
+        context: [["org", "acme"]],
+        stamps: f.getStamps(includeBoundsStamp),
+      }),
+    });
+
+    const probe = async () => {
+      const list = (await si.call({
+        sys: "entity",
+        cmd: "list",
+        name: "issue",
+        q: {},
+      })) as Record<string, unknown>[];
+      const loadI1 = (await si.call({
+        sys: "entity",
+        cmd: "load",
+        name: "issue",
+        q: { id: "i1" },
+      })) as Record<string, unknown> | null;
+      let reportAllowed = false;
+      try {
+        await si.call({ role: "report", cmd: "run" });
+        reportAllowed = true;
+      } catch {
+        reportAllowed = false;
+      }
+      return {
+        ids: list.map((r) => r["id"]),
+        loadI1: loadI1?.["id"] ?? null,
+        reportAllowed,
+      };
+    };
+
+    // Phase 1: Warm reuse (multiple calls at same stamp should reuse keptCache when keptReachStamps=true!)
+    const p1a = await probe();
+    const buildsAfterFirst = f.getDomainBuilds();
+    const p1b = await probe();
+    const buildsAfterSecond = f.getDomainBuilds();
+    if (mode.label === "withKept") {
+      assert.equal(buildsAfterFirst, 1, "first request builds domain once");
+      assert.equal(buildsAfterSecond, 1, "warm cache hits must perform 0 additional domain builds");
+      assert.ok(cache.metrics.hits >= 5);
+    } else if (mode.label === "noKept" || mode.label === "plain") {
+      assert.ok(buildsAfterSecond > buildsAfterFirst, "plain/noKept must read live domain every time");
+      assert.ok(cache.metrics.plainFallbacks >= 6);
+    }
+
+    // Phase 2: Freeze `website` project bound WITH bounds stamp bump -> i1 hidden, i2 visible!
+    f.setWebsiteBound(NOTHING, true);
+    const p2 = await probe();
+
+    // Phase 3: Unfreeze `website` WITHOUT bounds stamp in request (`reqStamps.bounds === undefined`)!
+    // Even without a bounds stamp, unstamped bound changes must take effect immediately!
+    includeBoundsStamp = false;
+    await probe(); // caches snapshot without boundsStamp
+    f.setWebsiteBound(undefined, false); // mutate limits WITHOUT bumping any stamp!
+    const p3 = await probe();
+    includeBoundsStamp = true;
+
+    // Phase 4: Revoke `acmeMembers` policy (records stamp bumps) -> all refused!
+    f.setMembersPolicy(NOTHING, true);
+    const p4 = await probe();
+
+    // Phase 5: Restore policy, then remove alice from `acmeMembers` (`afterLeaving`, reach stamp bumps) -> all refused!
+    f.setMembersPolicy(
+      grant([
+        [["sys", "entity"], ["cmd", "load"], ["name", "issue"]],
+        [["role", "report"], ["cmd", "run"]],
+      ]),
+      true,
+    );
+    const p5a = await probe();
+    f.setMemberships([[f.alice, f.websiteDevs]], true);
+    const p5b = await probe();
+
+    // Phase 6: `stopped` writer (restores membership WITHOUT bumping stamp!) -> maxAge expires at +61s!
+    f.setMemberships(
+      [
+        [f.alice, f.acmeMembers],
+        [f.alice, f.websiteDevs],
+      ],
+      false,
+    );
+    nowMs += 61_000;
+    const p6 = await probe();
+    if (mode.label === "withKept") {
+      assert.ok(cache.metrics.ageExpirations >= 1, "stopped writer must expire after keptMaxAgeMs");
+    }
+
+    return { p1a, p1b, p2, p3, p4, p5a, p5b, p6 };
+  };
+
+  const plain = await runScenario({ label: "plain", fastPath: false, keptReachStamps: false });
+  const noKept = await runScenario({ label: "noKept", fastPath: true, keptReachStamps: false });
+  const withKept = await runScenario({ label: "withKept", fastPath: true, keptReachStamps: true });
+
+  assert.deepEqual(plain.p1a, { ids: ["i1", "i2"], loadI1: "i1", reportAllowed: true });
+  assert.deepEqual(plain.p2, { ids: ["i2"], loadI1: null, reportAllowed: true });
+  assert.deepEqual(plain.p3, { ids: ["i1", "i2"], loadI1: "i1", reportAllowed: true });
+  assert.deepEqual(plain.p4, { ids: [], loadI1: null, reportAllowed: false });
+  assert.deepEqual(plain.p5a, { ids: ["i1", "i2"], loadI1: "i1", reportAllowed: true });
+  assert.deepEqual(plain.p5b, { ids: [], loadI1: null, reportAllowed: false });
+  assert.deepEqual(plain.p6, { ids: ["i1", "i2"], loadI1: "i1", reportAllowed: true });
+
+  assert.deepEqual(noKept, plain);
+  assert.deepEqual(withKept, plain);
+});
+
+test("Stage 7D: gateway cmd:warm, cmd:invalidate, async loadDomainForUser cold divert, direct$ refusal, lagging stamp, and membership-save auto-invalidation", async () => {
+  const f = createMutableDomainFixture();
+  let nowMs = 5_000;
+  let laggingReplica = false;
+  let asyncLoads = 0;
+  const cache = new KeptAccessCache<AccessDomainConfig>();
+  const rows = [{ id: "i1", org_id: "acme", project_id: "website", title: "web" }];
+  const si = createFullMockSeneca(rows);
+
+  SenecaAccess.call(si, {
+    fastPath: true,
+    storeProfile: "memStore",
+    // Async-only domain mode (no sync `domain` — must warm via gateway `cmd:warm` or `cmd:divert`!)
+    loadDomainForUser: async () => {
+      asyncLoads += 1;
+      await Promise.resolve();
+      return f.buildDomain();
+    },
+    readStamps: () =>
+      laggingReplica ? { reach: 0, records: 0, bounds: 0 } : f.getStamps(true),
+    keptCache: cache,
+    keptMaxAgeMs: 60_000,
+    now: () => nowMs,
+    guardMessage: (msg) => msg["role"] === "report",
+    resolveContext: (msg): AccessRequestContext => ({
+      origin: "identified",
+      identification: { user: f.alice },
+      context: [["org", "acme"]],
+      stamps: f.getStamps(true),
+      ...(msg["name"] === "membership" ? { joined: f.acmeMembers } : {}),
+    }),
+  });
+
+  // 1. Cold `direct$: true` inward message fails closed with `cold_cache_direct_refused`!
+  await assert.rejects(
+    si.call({ role: "report", cmd: "run", direct$: true }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "cold_cache_direct_refused",
+  );
+  assert.equal(asyncLoads, 0);
+
+  // 2. Cold async inward message automatically diverts via `sys:access,cmd:divert` and succeeds!
+  const reportRes = (await si.call({ role: "report", cmd: "run" })) as Record<string, unknown>;
+  assert.equal(reportRes["generated"], true);
+  assert.equal(asyncLoads, 1);
+
+  // 3. Subsequent `direct$: true` message NOW hits warm cache synchronously without diverting!
+  const directRes = (await si.call({ role: "report", cmd: "run", direct$: true })) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(directRes["generated"], true);
+  assert.equal(asyncLoads, 1);
+
+  // 4. `sys:access,cmd:invalidate` evicts alice; `sys:access,cmd:warm` pre-warms cleanly with returned stamps!
+  const invRes = (await si.call({
+    sys: "access",
+    cmd: "invalidate",
+    user: f.alice,
+  })) as Record<string, unknown>;
+  assert.equal(invRes["removed"], true);
+  assert.equal(cache.size, 0);
+
+  const warmRes = (await si.call({
+    sys: "access",
+    cmd: "warm",
+    user: f.alice,
+  })) as Record<string, unknown>;
+  assert.equal(warmRes["warmed"], true);
+  assert.deepEqual(warmRes["stamps"], f.getStamps(true));
+  assert.equal(asyncLoads, 2);
+
+  // 5. Membership save (`ctx.joined`) automatically invalidates `keptCache` after store write succeeds!
+  await si.call({
+    sys: "entity",
+    cmd: "save",
+    name: "membership",
+    ent: { id: "m1", org_id: "acme" },
+  });
+  assert.equal(cache.size, 0, "successful membership save must invalidate local keptCache");
+
+  // 6. Replica lag (`readStamps` < gateway `ctx.stamps`) fails closed with `cold_cache_still_cold`!
+  laggingReplica = true;
+  await assert.rejects(
+    si.call({ sys: "entity", cmd: "list", name: "issue", q: {} }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "cold_cache_still_cold",
+  );
+  // Sync lagging replica fails closed with `stale_stamp_after_refresh`!
+  const syncSi = createFullMockSeneca(rows);
+  SenecaAccess.call(syncSi, {
+    fastPath: true,
+    domain: () => f.buildDomain(),
+    readStamps: () => ({ reach: 0, records: 0, bounds: 0 }),
+    resolveContext: () => ({
+      origin: "identified",
+      identification: { user: f.alice },
+      context: [["org", "acme"]],
+      stamps: { reach: 5, records: 5, bounds: 5 },
+    }),
+  });
+  await assert.rejects(
+    syncSi.call({ sys: "entity", cmd: "list", name: "issue", q: {} }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "stale_stamp_after_refresh",
+  );
+});
+
+test("Stage 7D fuzz (200 cases): mutating memberships/policies/bounds with monotonic stamps maintains 3-way parity", async () => {
+  let seed = 0x5eed7d01;
+  const nextRand = (): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed;
+  };
+
+  const rows = [
+    { id: "i1", org_id: "acme", project_id: "website", title: "w1" },
+    { id: "i2", org_id: "acme", project_id: "api", title: "a1" },
+  ];
+  const f = createMutableDomainFixture();
+  let nowMs = 1_000;
+  const cache = new KeptAccessCache<AccessDomainConfig>();
+
+  const makeHarness = (fastPath: boolean, keptReachStamps: boolean) => {
+    const si = createFullMockSeneca(rows);
+    SenecaAccess.call(si, {
+      fastPath,
+      switches: { keptReachStamps },
+      storeProfile: "memStore",
+      domain: () => f.buildDomain(),
+      readStamps: () => f.getStamps(true),
+      ...(keptReachStamps ? { keptCache: cache } : {}),
+      keptMaxAgeMs: 10_000,
+      now: () => nowMs,
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: f.alice },
+        context: [],
+        stamps: f.getStamps(true),
+      }),
+    });
+    return si;
+  };
+
+  const plainS = makeHarness(false, false);
+  const noKeptS = makeHarness(true, false);
+  const withKeptS = makeHarness(true, true);
+
+  const policyPool: Policy[] = [
+    NOTHING,
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "issue"]]]),
+    grant([
+      [["sys", "entity"], ["cmd", "load"], ["name", "issue"]],
+      [["role", "report"], ["cmd", "run"]],
+    ]),
+    grant([
+      [["sys", "entity"], ["cmd", "load"], ["name", "issue"], ["@project_id", "website"]],
+      [["role", "report"], ["cmd", "run"]],
+    ]),
+  ];
+
+  for (let i = 0; i < 200; i++) {
+    const op = nextRand() % 5;
+    if (op === 0) {
+      // Toggle membership with stamp bump
+      const inMembers = nextRand() % 2 === 0;
+      f.setMemberships(
+        inMembers
+          ? [
+              [f.alice, f.acmeMembers],
+              [f.alice, f.websiteDevs],
+            ]
+          : [[f.alice, f.websiteDevs]],
+        true,
+      );
+    } else if (op === 1) {
+      // Mutate policy with stamp bump
+      f.setMembersPolicy(policyPool[nextRand() % policyPool.length]!, true);
+    } else if (op === 2) {
+      // Mutate website bound with stamp bump
+      f.setWebsiteBound(nextRand() % 2 === 0 ? undefined : NOTHING, true);
+    } else if (op === 3) {
+      // Advance clock (sometimes past maxAge = 10s, sometimes within)
+      nowMs += (nextRand() % 3 === 0 ? 12_000 : 1_500);
+    }
+    // op === 4: no mutation -> tests warm cache hit!
+
+    const evalMode = async (si: FullMockSeneca) => {
+      const list = (await si.call({
+        sys: "entity",
+        cmd: "list",
+        name: "issue",
+        q: {},
+      })) as Record<string, unknown>[];
+      const load1 = (await si.call({
+        sys: "entity",
+        cmd: "load",
+        name: "issue",
+        q: { id: "i1" },
+      })) as Record<string, unknown> | null;
+      let rep = false;
+      try {
+        await si.call({ role: "report", cmd: "run" });
+        rep = true;
+      } catch {
+        rep = false;
+      }
+      return { ids: list.map((r) => r["id"]), load1: load1?.["id"] ?? null, rep };
+    };
+
+    const pOut = await evalMode(plainS);
+    const nOut = await evalMode(noKeptS);
+    const kOut = await evalMode(withKeptS);
+    assert.deepEqual(nOut, pOut, `case ${i}: noKept diverged`);
+    assert.deepEqual(kOut, pOut, `case ${i}: withKept diverged`);
+  }
+  assert.ok(cache.metrics.hits > 100, `expected >100 warm hits across 200 cases, got ${cache.metrics.hits}`);
+  assert.ok(cache.metrics.staleRejections > 20);
+  assert.ok(cache.metrics.ageExpirations > 5);
+});
