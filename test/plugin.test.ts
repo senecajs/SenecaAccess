@@ -21,7 +21,14 @@ function createPriorHarness(initialRows: Record<string, Record<string, unknown>>
   );
   const chains = new Map<string, SenecaPriorHandler[]>();
   const inwards: Array<
-    (spec: { ctx: Record<string, unknown>; data: { msg: Record<string, unknown>; meta?: Record<string, unknown> } }) => unknown
+    (spec: {
+      ctx: Record<string, unknown>;
+      data: {
+        msg: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+        reply?: (err: Error | null, res?: unknown) => void;
+      };
+    }) => unknown
   > = [];
 
   const keyFor = (pattern: string | Record<string, unknown>) =>
@@ -68,17 +75,27 @@ function createPriorHarness(initialRows: Record<string, Record<string, unknown>>
       return seneca;
     },
     act(msg, reply) {
+      const data: {
+        msg: Record<string, unknown>;
+        meta?: Record<string, unknown>;
+        reply: (err: Error | null, res?: unknown) => void;
+      } = { msg, reply };
       for (const hook of inwards) {
-        const res = hook({ ctx: {}, data: { msg } }) as
-          | { op?: string; out?: { kind?: string; error?: Error } }
+        const res = hook({ ctx: { seneca }, data }) as
+          | { op?: string; out?: { kind?: string; error?: Error; result?: unknown } }
           | undefined;
-        if (res?.op === "stop" && res.out?.error) {
-          return reply(res.out.error);
+        if (res?.op === "stop") {
+          if (res.out?.kind === "error" && res.out.error) {
+            return data.reply(res.out.error);
+          }
+          if (res.out?.kind === "result") {
+            return data.reply(null, res.out.result);
+          }
         }
       }
       const k = `sys:${String(msg["sys"])},cmd:${String(msg["cmd"])}`;
       const list = chains.get(k) ?? [];
-      invokeChain(k, list.length - 1, msg, reply);
+      invokeChain(k, list.length - 1, msg, data.reply);
     },
     actAsync(msg) {
       return new Promise((resolve, reject) => {
@@ -280,4 +297,250 @@ test("save-only cannot overwrite unreadable record by ID, remove-only works with
     (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
   );
   assert.equal(rows.has("t3"), true);
+});
+
+test("Stage 3D: cold-cache async divert, direct$ fail-closed, forged divert refusal, and sys:access,cmd:warm", async () => {
+  for (const usePrepared of [true, false]) {
+    const { seneca } = createPriorHarness({
+      t1: { org: "acme", project: "p1", owner: "alice" },
+      t2: { org: "initech", project: "x1", owner: "bob" },
+    });
+
+    let warm = false;
+    let warmCalls = 0;
+    let pingCalls = 0;
+
+    seneca.add("sys:undefined,cmd:ping", (_m, cb) => {
+      pingCalls++;
+      cb(null, { pong: true });
+    });
+    seneca.add("sys:undefined,cmd:secret", (_m, cb) => cb(null, { secret: 42 }));
+
+    const pol = grant([
+      [["role", "app"], ["cmd", "ping"]],
+      [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "acme"]],
+    ]);
+
+    SenecaAccess.call(seneca, {
+      fastPath: usePrepared,
+      switches: { preparedRouter: usePrepared },
+      policy: pol,
+      guardMessage: (msg) => msg["role"] === "app",
+      isContextWarm: () => warm,
+      warmContext: async () => {
+        warmCalls++;
+        await new Promise((r) => setTimeout(r, 5));
+        warm = true;
+      },
+    });
+
+    // 1. Cold `direct$: true` message MUST fail closed immediately without calling warmContext!
+    await assert.rejects(
+      () => seneca.actAsync({ role: "app", cmd: "ping", direct$: true }),
+      (err: unknown) =>
+        err instanceof AccessDeniedError && err.code === "cold_cache_direct_refused",
+    );
+    assert.equal(warmCalls, 0);
+    assert.equal(pingCalls, 0);
+
+    // 2. Forged `sys:access,cmd:divert` is rejected!
+    await assert.rejects(
+      () =>
+        seneca.actAsync({
+          sys: "access",
+          cmd: "divert",
+          seneca_access_internal_divert$: "forged-nonce",
+        }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+
+    // 3. Cold normal message diverts asynchronously, warms cache, and succeeds!
+    const pong = (await seneca.actAsync({ role: "app", cmd: "ping" })) as { pong: boolean };
+    assert.deepEqual(pong, { pong: true });
+    assert.equal(warmCalls, 1);
+    assert.equal(pingCalls, 1);
+
+    // 4. Subsequent warm message runs synchronously without re-warming.
+    const pong2 = (await seneca.actAsync({ role: "app", cmd: "ping" })) as { pong: boolean };
+    assert.deepEqual(pong2, { pong: true });
+    assert.equal(warmCalls, 1);
+    assert.equal(pingCalls, 2);
+
+    // 5. Cold DENIED message warms cache and STILL fails closed with access_denied!
+    warm = false;
+    await assert.rejects(
+      () => seneca.actAsync({ role: "app", cmd: "secret" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+    assert.equal(warmCalls, 2);
+
+    // 6. Gateway pre-warm action (`sys:access,cmd:warm`) warms before entity/message checks.
+    warm = false;
+    const prewarmRes = (await seneca.actAsync({
+      sys: "access",
+      cmd: "warm",
+      target: { role: "app", cmd: "ping" },
+    })) as { ok: boolean; warmed: boolean };
+    assert.deepEqual(prewarmRes, { ok: true, warmed: true });
+    assert.equal(warm, true);
+    assert.equal(warmCalls, 3);
+
+    // 7. Cold `sys:entity,cmd:list` warms asynchronously and filters identically under both paths.
+    warm = false;
+    const listed = (await seneca.actAsync({
+      sys: "entity",
+      cmd: "list",
+      name: "task",
+      q: {},
+    })) as Array<Record<string, unknown>>;
+    assert.deepEqual(
+      listed.map((r) => r["id"]),
+      ["t1"],
+    );
+    assert.equal(warmCalls, 4);
+  }
+});
+
+test("Stage 3D: cold-cache loop guard fails closed if warmContext leaves cache cold, and NameError preserved on prepared path", async () => {
+  const { seneca } = createPriorHarness({
+    t1: { org: "acme" },
+  });
+  seneca.add("sys:undefined,cmd:ping", (_m, cb) => cb(null, { pong: true }));
+
+  let warmAttempts = 0;
+  SenecaAccess.call(seneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[["role", "app"], ["cmd", "ping"]]]),
+    guardMessage: (msg) => msg["role"] === "app",
+    isContextWarm: () => false,
+    warmContext: async () => {
+      warmAttempts++;
+      // Intentionally does NOT warm the cache!
+    },
+  });
+
+  await assert.rejects(
+    () => seneca.actAsync({ role: "app", cmd: "ping" }),
+    (err: unknown) =>
+      err instanceof AccessDeniedError && err.code === "cold_cache_still_cold",
+  );
+  assert.equal(warmAttempts, 1);
+
+  // NameError is preserved identically when preparedRouter is enabled.
+  const { seneca: badNameSeneca } = createPriorHarness({ t1: { org: "acme" } });
+  SenecaAccess.call(badNameSeneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[]]),
+    resolveContext: () => ({
+      origin: "identified",
+      actorFields: [["BadKey", "x"]],
+    }),
+  });
+  await assert.rejects(
+    () => badNameSeneca.actAsync({ sys: "entity", cmd: "load", name: "task", q: { id: "t1" } }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "name_error",
+  );
+});
+
+test("Stage 3D security & reliability: spoofed sys:access cannot bypass inward, and synchronous warmContext throw relays to caller", async () => {
+  // 1. Adding sys: "access" (or sys: "entity" on a non-entity command) MUST NOT bypass inward!
+  const { seneca } = createPriorHarness({});
+  let secretCalls = 0;
+  seneca.add("sys:access,cmd:secret", (_m, cb) => {
+    secretCalls++;
+    cb(null, { leaked: true });
+  });
+  seneca.add("sys:entity,cmd:secret", (_m, cb) => {
+    secretCalls++;
+    cb(null, { leaked: true });
+  });
+
+  SenecaAccess.call(seneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[["role", "app"], ["cmd", "ping"]]]),
+    guardMessage: (msg) => msg["role"] === "app",
+  });
+
+  await assert.rejects(
+    () => seneca.actAsync({ role: "app", cmd: "secret", sys: "access" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  await assert.rejects(
+    () => seneca.actAsync({ role: "app", cmd: "secret", sys: "entity" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  assert.equal(secretCalls, 0);
+
+  // 2. Synchronous throw inside warmContext MUST relay the error to the diverted caller (not hang)!
+  const { seneca: syncFailSeneca } = createPriorHarness({ t1: { org: "acme" } });
+  syncFailSeneca.add("sys:undefined,cmd:ping", (_m, cb) => cb(null, { pong: true }));
+
+  SenecaAccess.call(syncFailSeneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[["role", "app"], ["cmd", "ping"]]]),
+    guardMessage: (msg) => msg["role"] === "app",
+    isContextWarm: () => false,
+    warmContext: () => {
+      throw new Error("sync cache failure");
+    },
+  });
+
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ role: "app", cmd: "ping" }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ sys: "entity", cmd: "list", name: "task", q: {} }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ sys: "access", cmd: "warm" }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+
+  // 3. Substring namespaces like `sys:entity-report` and unguarded `sys:entity,cmd:custom`
+  //    MUST NOT be exempted by `actdef.pattern` under `guardMessage: () => true`!
+  const hooked: Array<
+    (spec: {
+      ctx: Record<string, unknown>;
+      data: { msg: Record<string, unknown>; reply?: (e: Error | null, r?: unknown) => void };
+    }) => unknown
+  > = [];
+  const patternSeneca: SenecaLike = {
+    add: () => patternSeneca,
+    prior: () => {},
+    inward: (fn) => {
+      hooked.push(fn as (typeof hooked)[number]);
+      return patternSeneca;
+    },
+  };
+  SenecaAccess.call(patternSeneca, {
+    policy: grant([]),
+    guardMessage: () => true,
+  });
+  assert.equal(hooked.length, 1);
+
+  const r1 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:denied,sys:entity-report" } },
+    data: { msg: { sys: "entity-report", cmd: "denied" } },
+  }) as { op?: string; out?: { error?: Error } } | undefined;
+  assert.equal(r1?.op, "stop");
+  assert.ok(r1?.out?.error instanceof AccessDeniedError);
+
+  const r2 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:custom,sys:entity" } },
+    data: { msg: { sys: "entity", cmd: "custom" } },
+  }) as { op?: string; out?: { error?: Error } } | undefined;
+  assert.equal(r2?.op, "stop");
+  assert.ok(r2?.out?.error instanceof AccessDeniedError);
+
+  const r3 = hooked[0]!({
+    ctx: { actdef: { pattern: "cmd:load,sys:entity" } },
+    data: { msg: { sys: "entity", cmd: "load" } },
+  });
+  assert.equal(r3, undefined);
 });

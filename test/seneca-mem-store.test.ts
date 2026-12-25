@@ -207,3 +207,171 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
   await si.close();
 });
 
+test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedRouter and cold-cache divert", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/seneca-entity/seneca-mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+
+  const {
+    NOTHING,
+    PLAIN,
+    TRACKER_ENTITIES,
+    actor,
+    actorEq,
+    carried,
+    directoryOfRecords,
+    isUsingNativePatrun,
+    lookupActorMap,
+  } = await import("../src/index.ts");
+
+  assert.equal(isUsingNativePatrun(), true, "CI must load native patrun@11");
+
+  const kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "project", sort: carried("project"), requires: ["org"] },
+    { name: "user", sort: carried("user") },
+    { name: "team", sort: PLAIN, requires: ["org"] },
+    { name: "role", sort: PLAIN, requires: ["org"] },
+  ] as const;
+
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const initech = actor("org", "initech");
+  const p1 = actor("project", "p1");
+  const x1 = actor("project", "x1");
+  const eng = actor("team", "eng");
+  const acmeEditor = actor("role", "acmeEditor");
+
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [initech, []],
+      [p1, [["org", "acme"]]],
+      [x1, [["org", "initech"]]],
+      [eng, [["org", "acme"]]],
+      [acmeEditor, [["org", "acme"]]],
+    ]),
+    [[alice, eng], [eng, acmeEditor], [acmeEditor, acme]],
+  );
+
+  const editorPol = excluding(
+    grant([
+      [["sys", "entity"], ["cmd", "load"], ["name", "task"]],
+      [["sys", "entity"], ["cmd", "save"], ["name", "task"]],
+      [["sys", "entity"], ["cmd", "remove"], ["name", "task"]],
+      [["role", "report"], ["cmd", "summary"]],
+    ]),
+    [[["cmd", "load"], ["@secret", true]]],
+  );
+
+  const resultsByMode: Record<string, unknown> = {};
+
+  for (const useFastPath of [false, true]) {
+    let warm = false;
+    let warmCalls = 0;
+    let seeding = true;
+
+    const si = deps
+      .Seneca({ log: "silent", debug: { undead: true } })
+      .use(deps.Entity)
+      .use(deps.MemStore)
+      .use(SenecaAccess, {
+        fastPath: useFastPath,
+        switches: { preparedRouter: useFastPath },
+        guardMessage: (msg) => msg["role"] === "report" || msg["sys"] === "entity-report",
+        isContextWarm: () => seeding || warm,
+        warmContext: async () => {
+          warmCalls++;
+          await new Promise((r) => setTimeout(r, 5));
+          warm = true;
+        },
+        domain: {
+          directory: dir,
+          kinds,
+          entityKindFor: (msg) =>
+            msg["name"] === "task"
+              ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+              : undefined,
+          ownedFor: () => (target) => (actorEq(target, acmeEditor) ? editorPol : NOTHING),
+          limits: { system: grant([[]]) },
+        },
+        resolveContext: () =>
+          seeding
+            ? { origin: "system", context: [] }
+            : {
+                origin: "identified",
+                identification: { user: alice },
+                context: [["org", "acme"]],
+              },
+      });
+
+    si.add("role:report,cmd:summary", (_msg: unknown, reply: (err: Error | null, res?: unknown) => void) => {
+      reply(null, { total: 2 });
+    });
+    si.add("role:report,cmd:denied", (_msg: unknown, reply: (err: Error | null, res?: unknown) => void) => {
+      reply(null, { nope: true });
+    });
+    si.add("sys:entity-report,cmd:denied", (_msg: unknown, reply: (err: Error | null, res?: unknown) => void) => {
+      reply(null, { nope: true });
+    });
+
+    await si.ready();
+
+    const saveAsync = (ent: any) =>
+      new Promise<any>((resolve, reject) =>
+        ent.save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+    const listAsync = (ent: any, q: Record<string, unknown>) =>
+      new Promise<any[]>((resolve, reject) =>
+        ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
+      );
+    const postAsync = (msg: Record<string, unknown>) =>
+      new Promise<any>((resolve, reject) =>
+        si.act(msg, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+
+    await saveAsync(si.make("task", { id: "a1", org: "acme", project: "p1", secret: false }));
+    await saveAsync(si.make("task", { id: "a2", org: "acme", project: "p1", secret: true }));
+    await saveAsync(si.make("task", { id: "b1", org: "initech", project: "x1", secret: false }));
+    seeding = false;
+
+    // 1. Cold direct$ message fails closed on real Seneca 3.37!
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "summary", org: "acme", direct$: true }),
+    );
+    assert.equal(warmCalls, 0);
+
+    // 2. Cold normal message diverts asynchronously, warms, and succeeds!
+    const summary = await postAsync({ role: "report", cmd: "summary", org: "acme" });
+    assert.deepEqual(summary, { total: 2 });
+    assert.equal(warmCalls, 1);
+
+    // 3. Denied non-entity message fails closed — even with spoofed sys: "access" or sys: "entity"!
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "denied", org: "acme" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "denied", org: "acme", sys: "access" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "denied", org: "acme", sys: "entity" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ sys: "entity-report", cmd: "denied", org: "acme" }),
+    );
+
+    // 4. Entity list filters identically (only a1: in acme and not secret).
+    const listed = await listAsync(si.make("task"), {});
+    resultsByMode[String(useFastPath)] = listed.map((r) => r.id).sort();
+
+    await si.close();
+  }
+
+  assert.deepEqual(resultsByMode["true"], ["a1"]);
+  assert.deepEqual(resultsByMode["true"], resultsByMode["false"]);
+});
+
