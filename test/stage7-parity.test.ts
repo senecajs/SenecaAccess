@@ -1311,3 +1311,128 @@ test("Stage 7D regression: late live scope reads cannot enter kept snapshots whe
     );
   }
 });
+
+test("Stage 7D regression: omitting bounds stamp evaluates the complete live domain rather than mixing cached membership with relaxed live bounds", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const reporters = actor("group", "reporters");
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [reporters, [["org_id", "acme"]]],
+  ]);
+
+  for (const asyncMode of [false, true]) {
+    let liveMemberships: Membership[] = [[alice, reporters]];
+    let aliceBound: Policy | undefined = NOTHING;
+    const cache = new KeptAccessCache<AccessDomainConfig>();
+    const si = createFullMockSeneca([]);
+
+    const buildLive = (): AccessDomainConfig => ({
+      directory: directoryOfRecords(kinds, records, [...liveMemberships]),
+      kinds,
+      entityKindFor: () => ({ carries: ["org"], closed: false }),
+      ownedFor: () => (a) =>
+        actorEq(a, reporters)
+          ? grant([[["role", "report"], ["cmd", "run"]]])
+          : NOTHING,
+      limits: {
+        bound: (a) => (actorEq(a, alice) ? aliceBound : undefined),
+      },
+    });
+
+    // 1. Pre-warm snapshot while Alice is in `reporters` and Alice's bound denies (`NOTHING`).
+    let stamps: RevisionStamps = { reach: 1, records: 1, bounds: 1 };
+    SenecaAccess.call(si, {
+      fastPath: true,
+      storeProfile: "memStore",
+      ...(asyncMode
+        ? { loadDomainForUser: async () => buildLive() }
+        : { domain: () => buildLive() }),
+      keptCache: cache,
+      guardMessage: (msg) => msg["role"] === "report",
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [["org", "acme"]],
+        stamps,
+      }),
+    });
+
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    );
+    assert.equal(cache.size, 1);
+
+    // 2. Remove Alice from `reporters` AND relax Alice's bound!
+    liveMemberships = [];
+    aliceBound = undefined;
+
+    // 3. In-flight request with earlier reach/records stamps and OMITTED `bounds` stamp
+    //    must evaluate the complete live domain (denied!), never old membership + relaxed bound!
+    stamps = { reach: 1, records: 1 };
+    await assert.rejects(
+      si.call({ role: "report", cmd: "run" }),
+      (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+      `asyncMode=${String(asyncMode)}: unstamped bounds must not mix cached membership with fresh relaxed bound`,
+    );
+  }
+});
+
+test("Stage 7D regression: lookupActorMap preserves live in-place table updates on plain path while KeptAccessCache freezes snapshots", async () => {
+  const kinds: Kinds = [
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
+    { name: "group", sort: PLAIN, requires: ["org"] },
+  ];
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const reporters = actor("group", "reporters");
+  const records = lookupActorMap([
+    [alice, []],
+    [acme, []],
+    [reporters, [["org_id", "acme"]]],
+  ]);
+  const policyEntries: Array<[Actor, Policy]> = [
+    [reporters, grant([[["role", "report"], ["cmd", "run"]]])],
+  ];
+  const ownedTable = lookupActorMap<Policy>(policyEntries);
+
+  const domain: AccessDomainConfig = {
+    directory: directoryOfRecords(kinds, records, [[alice, reporters]]),
+    kinds,
+    entityKindFor: () => ({ carries: ["org"], closed: false }),
+    ownedFor: () => (a) => ownedTable(a) ?? NOTHING,
+    limits: NO_LIMITS,
+  };
+
+  const plainSi = createFullMockSeneca([]);
+  SenecaAccess.call(plainSi, {
+    fastPath: false,
+    domain,
+    guardMessage: (msg) => msg["role"] === "report",
+    resolveContext: () => ({
+      origin: "identified",
+      identification: { user: alice },
+      context: [["org", "acme"]],
+    }),
+  });
+
+  // Initially allowed via live table entry.
+  const okRes = (await plainSi.call({ role: "report", cmd: "run" })) as Record<string, unknown>;
+  assert.equal(okRes["generated"], true);
+
+  // Remove the granting entry from `policyEntries` in place -> plain path must immediately deny!
+  policyEntries.length = 0;
+  await assert.rejects(
+    plainSi.call({ role: "report", cmd: "run" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+    "lookupActorMap must observe in-place removal on plain path",
+  );
+});

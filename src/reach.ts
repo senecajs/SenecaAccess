@@ -255,17 +255,14 @@ export function directoryOfRecords(
 export function lookupActorMap<V>(
   entries: readonly (readonly [Actor, V])[],
 ): (target: Actor) => V | undefined {
-  const snapEntries = entries.map(
-    ([a, v]) => [{ kind: a.kind, id: a.id } as Actor, v] as const,
-  );
   const fn = (target: Actor): V | undefined => {
-    for (const [a, v] of snapEntries) {
+    for (const [a, v] of entries) {
       if (actorEq(a, target)) return v;
     }
     return undefined;
   };
   Object.defineProperty(fn, ACTOR_MAP_ACTORS, {
-    value: (): readonly Actor[] => snapEntries.map(([a]) => a),
+    value: (): readonly Actor[] => entries.map(([a]) => ({ kind: a.kind, id: a.id })),
     enumerable: false,
     configurable: false,
     writable: false,

@@ -842,8 +842,10 @@ export function SenecaAccess(
       return liveFallback();
     }
 
-    if (reqStamps === undefined) {
-      // Never serve unstamped cached data (`Kept.freshFor_of_stamped`).
+    if (reqStamps === undefined || reqStamps.bounds === undefined) {
+      // Never serve unstamped cached data or mix cached reach/policies with fresh unstamped
+      // live limits (`Kept.freshFor_of_stamped`, `allowsEntityBounded_congr_bound`):
+      // evaluate the complete live domain atomically when `bounds` is unstamped.
       return liveFallback();
     }
 
@@ -856,30 +858,12 @@ export function SenecaAccess(
       if (!hit.snapshot.coversActors(collectContextActors(ctx))) {
         return liveFallback();
       }
-      // If `bounds` was covered by a revision stamp, serve the atomically frozen
-      // snapshot limits (`hit.snapshot.limits`) so mutable `domain.limits.bound` closures
-      // cannot produce a torn `(old reach, new relaxed bound)` read.
-      // If `bounds` was NOT covered (`reqStamps.bounds === undefined`), NEVER silently
-      // reuse cached limits (`allowsEntityBounded_congr_bound`); require a fresh live domain.
-      let resolvedLimits: Limits;
-      if (reqStamps.bounds !== undefined) {
-        resolvedLimits =
-          hit.snapshot.limits !== undefined
-            ? resolveLimitsFromBase(hit.snapshot.limits, ctx)
-            : resolveDomainLimits(hit.snapshot.domain, ctx, opts);
-      } else {
-        const limitsSource = getFreshDomain() ?? ephemeralDomain;
-        if (limitsSource === undefined) {
-          return {
-            ok: false,
-            error: new AccessDeniedError(
-              "cold_cache_still_cold",
-              "Unstamped bounds require a live domain to refresh limits",
-            ),
-          };
-        }
-        resolvedLimits = resolveDomainLimits(limitsSource, ctx, opts);
-      }
+      // Serve the atomically frozen snapshot limits (`hit.snapshot.limits`) alongside
+      // frozen `directory` and `owned` so mutable closures cannot produce torn reads.
+      const resolvedLimits =
+        hit.snapshot.limits !== undefined
+          ? resolveLimitsFromBase(hit.snapshot.limits, ctx)
+          : resolveDomainLimits(hit.snapshot.domain, ctx, opts);
       return {
         ok: true,
         domain: hit.snapshot.domain,
@@ -995,12 +979,7 @@ export function SenecaAccess(
     );
   };
 
-  type AsyncDomainNeed =
-    | "none"
-    | "uncached_live"
-    | "refresh_kept"
-    | "refresh_limits_only"
-    | "refresh_kept_and_limits";
+  type AsyncDomainNeed = "none" | "uncached_live" | "refresh_kept";
 
   const classifyAsyncDomainNeed = (
     msg: Record<string, unknown>,
@@ -1016,15 +995,16 @@ export function SenecaAccess(
       ctx.stamps,
       opts.readStamps?.(origin.who.user, msg, meta),
     );
-    if (!useKeptReachStamps || !areValidRevisionStamps(reqStamps)) {
+    if (
+      !useKeptReachStamps ||
+      !areValidRevisionStamps(reqStamps) ||
+      reqStamps.bounds === undefined
+    ) {
       return "uncached_live";
     }
     const fresh = keptCache.isFresh(origin.who.user, reqStamps, clock(), keptMaxAgeMs);
     if (fresh && !keptCache.coversActors(origin.who.user, collectContextActors(ctx))) {
       return "uncached_live";
-    }
-    if (reqStamps.bounds === undefined) {
-      return fresh ? "refresh_limits_only" : "refresh_kept_and_limits";
     }
     return fresh ? "none" : "refresh_kept";
   };
@@ -1039,7 +1019,7 @@ export function SenecaAccess(
     }
     const need = classifyAsyncDomainNeed(msg, meta);
     if (need === "none") return true;
-    if (need === "uncached_live" || need === "refresh_limits_only") {
+    if (need === "uncached_live") {
       return ephemeralDomain !== undefined;
     }
     return false;
@@ -1064,14 +1044,14 @@ export function SenecaAccess(
     if (origin.kind !== "identified") {
       return undefined;
     }
-    if (need === "uncached_live" || need === "refresh_limits_only") {
+    if (need === "uncached_live") {
       return await opts.loadDomainForUser(origin.who.user, msg, meta);
     }
     const reqStamps = mergeReqStamps(
       ctx.stamps,
       opts.readStamps?.(origin.who.user, msg, meta),
     );
-    const refreshed = await keptCache.refreshAsync({
+    await keptCache.refreshAsync({
       user: origin.who.user,
       readStampsFirst: () => opts.readStamps?.(origin.who.user, msg, meta) ?? reqStamps,
       readLiveDataAfter: async () => {
@@ -1087,9 +1067,6 @@ export function SenecaAccess(
       nowMs: clock,
       ...(reqStamps !== undefined ? { requestedStamps: reqStamps } : {}),
     });
-    if (need === "refresh_kept_and_limits" && refreshed !== undefined && refreshed.meetsRequested) {
-      return refreshed.snapshot.domain;
-    }
     return undefined;
   };
 
