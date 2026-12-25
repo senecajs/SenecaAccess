@@ -34,4 +34,16 @@ jobs:
             exit 1
           fi
       - name: Run unit and plugin test suite
-        run: npm test
+        run: |
+          set +e
+          output=$(npm test 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | grep -A 25 -E '✖ failing tests:|not ok' | head -n 45 | tr '\n' ' ')
+            if [ -z "$summary" ]; then
+              summary=$(printf '%s\n' "$output" | tail -n 35 | tr '\n' ' ')
+            fi
+            echo "::error::${summary}"
+            exit $status
+          fi
