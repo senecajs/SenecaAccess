@@ -617,6 +617,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
       },
     ],
     tokenField: "_sa_scope_tokens",
+    isHelperBackfilled: () => true,
+    isFlagBackfilled: () => true,
+    isTokenFieldBackfilled: () => true,
   };
 
   const results: Record<string, string[]> = {};

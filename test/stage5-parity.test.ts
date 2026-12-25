@@ -265,6 +265,9 @@ test("Stage 5D: save-side special-field stamping, spoof erasure, Keys.required r
     flags: [notConfFlag],
     mirrors: [archivedMirror],
     tokenField: "_sa_scope_tokens",
+    isHelperBackfilled: () => true,
+    isFlagBackfilled: () => true,
+    isTokenFieldBackfilled: () => true,
     isMirrorSynced: () => mirrorSynced,
   };
 
@@ -622,6 +625,9 @@ test("Stage 5D fuzz (250 cases): stamped helpers/flags/mirrors/tokens preserve e
     flags: [notConfFlag],
     mirrors: [archivedMirror],
     tokenField: "_sa_scope_tokens",
+    isHelperBackfilled: () => true,
+    isFlagBackfilled: () => true,
+    isTokenFieldBackfilled: () => true,
     isMirrorSynced: () => true,
   };
 
@@ -796,4 +802,192 @@ test("Stage 5D fuzz (250 cases): stamped helpers/flags/mirrors/tokens preserve e
       }
     }
   }
+});
+
+test("Stage 5D regression: unbackfilled helper/flag/token fields never drop legacy rows on read", async () => {
+  const kinds: Kinds = [
+    { name: "user", sort: PLAIN },
+    { name: "role", sort: PLAIN },
+    { name: "org", sort: carried("org_id") },
+  ];
+  const taskKind: EntityKind = { carries: ["org"], closed: false };
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const acmeEditor = actor("role", "acme_editor");
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [acmeEditor, [["org_id", "acme"]]],
+    ]),
+    [[alice, acmeEditor]],
+  );
+  const pol = excluding(
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@status", "open"]]]),
+    [[["@confidential", true]]],
+  );
+
+  // Legacy row saved BEFORE special fields were enabled (NO _sa_* fields present!).
+  const backing = new Map<string, Record<string, unknown>>([
+    ["legacy1", { id: "legacy1", org_id: "acme", status: "open" }],
+    ["legacy_conf", { id: "legacy_conf", org_id: "acme", status: "open", confidential: true }],
+  ]);
+
+  // Configure injective identity helper + flag + tokenField WITHOUT backfill attestations!
+  const unbackfilledSf: EntitySpecialFieldsConfig = {
+    helpers: [
+      {
+        name: "_sa_status",
+        fields: ["status"],
+        injective: true,
+        total: true,
+        token: (vs) => vs[0],
+      },
+    ],
+    flags: [
+      {
+        name: "_sa_not_conf",
+        flagValue: "yes",
+        predicate: condNot(condEquals("confidential", true)),
+      },
+    ],
+    tokenField: "_sa_scope_tokens",
+    // isHelperBackfilled / isFlagBackfilled / isTokenFieldBackfilled omitted -> default false!
+  };
+
+  const domain: AccessDomainConfig = {
+    directory: dir,
+    kinds,
+    entityKindFor: () => taskKind,
+    ownedFor: () => (t) => (actorEq(t, acmeEditor) ? pol : NOTHING),
+    specialFieldsFor: () => unbackfilledSf,
+  };
+  const resolveContext = (): AccessRequestContext => ({
+    origin: "identified",
+    identification: { user: alice },
+    context: [["org", "acme"]],
+  });
+
+  const seenQs: Record<string, unknown>[] = [];
+  const fastSi = createMockSeneca(backing, (q) => seenQs.push({ ...q }));
+  SenecaAccess.call(fastSi, {
+    fastPath: true,
+    switches: { specialFields: true },
+    domain,
+    resolveContext,
+  });
+
+  const plainSi = createMockSeneca(backing);
+  SenecaAccess.call(plainSi, {
+    fastPath: false,
+    domain,
+    resolveContext,
+  });
+
+  const fastList = (await fastSi.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: {},
+  })) as Record<string, unknown>[];
+  const plainList = (await plainSi.call({
+    sys: "entity",
+    cmd: "list",
+    name: "task",
+    q: {},
+  })) as Record<string, unknown>[];
+
+  assert.deepEqual(
+    fastList.map((r) => r["id"]),
+    ["legacy1"],
+  );
+  assert.deepEqual(
+    fastList.map((r) => r["id"]),
+    plainList.map((r) => r["id"]),
+  );
+  // Confirm unbackfilled special fields were NOT pushed into the store query!
+  assert.equal(seenQs.length, 1);
+  assert.equal("_sa_status" in seenQs[0]!, false);
+  assert.equal("_sa_not_conf" in seenQs[0]!, false);
+  assert.equal("_sa_scope_tokens" in seenQs[0]!, false);
+});
+
+test("Stage 5D regression: domain save recomputes derivedFor on materialized stamped entity", async () => {
+  const kinds: Kinds = [
+    { name: "user", sort: PLAIN },
+    { name: "role", sort: PLAIN },
+    { name: "org", sort: carried("org_id") },
+  ];
+  const taskKind: EntityKind = { carries: ["org"], closed: false };
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const acmeEditor = actor("role", "acme_editor");
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [acmeEditor, [["org_id", "acme"]]],
+    ]),
+    [[alice, acmeEditor]],
+  );
+  // Policy requires derived %permitted = true on save!
+  const pol = grant([
+    [["sys", "entity"], ["cmd", "save"], ["name", "task"], ["%permitted", true]],
+  ]);
+
+  const sfConfig: EntitySpecialFieldsConfig = {
+    helpers: [
+      {
+        name: "_sa_permission",
+        fields: ["permission"],
+        injective: true,
+        total: true,
+        token: (vs) => vs[0],
+      },
+    ],
+  };
+
+  const backing = new Map<string, Record<string, unknown>>();
+  const si = createMockSeneca(backing);
+  SenecaAccess.call(si, {
+    fastPath: true,
+    switches: { specialFields: true },
+    domain: {
+      directory: dir,
+      kinds,
+      entityKindFor: () => taskKind,
+      ownedFor: () => (t) => (actorEq(t, acmeEditor) ? pol : NOTHING),
+      specialFieldsFor: () => sfConfig,
+    },
+    resolveContext: () => ({
+      origin: "identified",
+      identification: { user: alice },
+      context: [["org", "acme"]],
+      derivedFor: (ent) => [["permitted", ent["_sa_permission"] === true]],
+    }),
+  });
+
+  // Spoofed _sa_permission: true with permission: false MUST be stamped to false BEFORE derivedFor runs -> DENIED!
+  await assert.rejects(
+    () =>
+      si.call({
+        sys: "entity",
+        cmd: "save",
+        name: "task",
+        ent: { id: "d1", org_id: "acme", permission: false, _sa_permission: true },
+      }),
+    /Entity save denied/,
+  );
+  assert.equal(backing.has("d1"), false);
+
+  // Genuine permission: true (even if client sent stale _sa_permission: false) stamps to true -> ALLOWED!
+  await si.call({
+    sys: "entity",
+    cmd: "save",
+    name: "task",
+    ent: { id: "d2", org_id: "acme", permission: true, _sa_permission: false },
+  });
+  assert.equal(backing.get("d2")?.["_sa_permission"], true);
 });

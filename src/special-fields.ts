@@ -1161,6 +1161,25 @@ export interface EntitySpecialFieldsConfig {
   /** Optional multi-valued scope token field name (e.g. `"_sa_scope_tokens"`). */
   readonly tokenField?: string;
   /**
+   * Read-side backfill/invariant oracle (`Helper.Exact` / `Helper.Carries`):
+   * ONLY helpers for which this returns `true` are used for read-side condition
+   * rewriting (`rewriteWithExactHelper`) and enrichment (`helperAddAll`).
+   * Defaults safely to `() => false` so legacy/unbackfilled rows are never dropped.
+   */
+  readonly isHelperBackfilled?: (helper: Helper) => boolean;
+  /**
+   * Read-side backfill/invariant oracle (`FlagHelper.Carries`):
+   * ONLY flag helpers for which this returns `true` are used for read-side
+   * `rewriteWithFlagHelper`. Defaults safely to `() => false`.
+   */
+  readonly isFlagBackfilled?: (flag: FlagHelper) => boolean;
+  /**
+   * Read-side backfill/invariant oracle for `tokenField` (`entityScopeTokens`):
+   * ONLY when this returns `true` are `tokenFieldName` and `requestScopeTokens`
+   * exposed for store-side token-index pushdown. Defaults safely to `() => false`.
+   */
+  readonly isTokenFieldBackfilled?: () => boolean;
+  /**
    * Read-side freshness oracle (`Mirror.Synced`): ONLY mirrors for which this returns `true`
    * are pushed into `mirroredConditionBounded`. Defaults safely to `() => false` so unverified
    * or potentially stale mirrors never drop plain-allowed entities on reads.
@@ -1297,6 +1316,27 @@ export function validateDirectSpecialFieldsConfig(
     return { ok: false, reason: "tokenField requires domain mode (kinds + entityKind)" };
   }
   return validateSpecialFieldsCore(config, reservedPrefix, new Set<string>(["id"]));
+}
+
+/** Return only those helpers explicitly verified as backfilled (`Helper.Exact`/`Helper.Carries`). */
+export function selectBackfilledHelpers(config?: EntitySpecialFieldsConfig): Helper[] {
+  if (config?.helpers === undefined || config.isHelperBackfilled === undefined) {
+    return [];
+  }
+  return config.helpers.filter((h) => config.isHelperBackfilled!(h) === true);
+}
+
+/** Return only those flag helpers explicitly verified as backfilled (`FlagHelper.Carries`). */
+export function selectBackfilledFlags(config?: EntitySpecialFieldsConfig): FlagHelper[] {
+  if (config?.flags === undefined || config.isFlagBackfilled === undefined) {
+    return [];
+  }
+  return config.flags.filter((f) => config.isFlagBackfilled!(f) === true);
+}
+
+/** Return true iff `tokenField` is configured and explicitly verified as backfilled (`entityScopeTokens`). */
+export function isTokenFieldBackfilledReady(config?: EntitySpecialFieldsConfig): boolean {
+  return config?.tokenField !== undefined && config.isTokenFieldBackfilled?.() === true;
 }
 
 /** Return only those mirrors explicitly verified as synced (`Mirror.Synced`) for read pushdown. */

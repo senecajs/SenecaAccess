@@ -70,11 +70,14 @@ import {
   helperAddAll,
   isMirroredConditionBoundedExact,
   isPolicyMirroredCovered,
+  isTokenFieldBackfilledReady,
   mirroredConditionBounded,
   policyMirroredCondition,
   requestScopeTokensBounded,
   rewriteWithAllExactHelpers,
   rewriteWithAllFlagHelpers,
+  selectBackfilledFlags,
+  selectBackfilledHelpers,
   selectSyncedMirrors,
   validateDirectSpecialFieldsConfig,
   validateSpecialFieldsConfig,
@@ -182,8 +185,11 @@ function applySpecialFieldRewrites(
   if (specialFields === undefined) {
     return { combined: rawCombined };
   }
-  const flags = specialFields.flags ?? [];
-  const helpers = specialFields.helpers ?? [];
+  const flags = selectBackfilledFlags(specialFields);
+  const helpers = selectBackfilledHelpers(specialFields);
+  if (flags.length === 0 && helpers.length === 0) {
+    return { combined: rawCombined };
+  }
   let cur = rawCombined;
   if (flags.length > 0) {
     cur = rewriteWithAllFlagHelpers(flags, cur);
@@ -299,7 +305,8 @@ export function compileDomainPushdown(params: {
   const sent = weakenCondition(params.store.abilities, combined);
   const rawFixed = conditionFixed(sent);
 
-  const tokenFieldName = params.specialFields?.tokenField;
+  const tokenReady = isTokenFieldBackfilledReady(params.specialFields);
+  const tokenFieldName = tokenReady ? params.specialFields?.tokenField : undefined;
   const reqTokens =
     tokenFieldName !== undefined
       ? requestScopeTokensBounded(

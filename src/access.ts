@@ -1460,7 +1460,24 @@ export function SenecaAccess(
                 ? (entWithOwners as Record<string, unknown>)
                 : {};
             const sentRecords = resolveEntityRecords(ctx, rawSentObj);
-            const stampedQuery = stampSpecialFieldsQuery(baseStored, sf, sentRecords);
+            const stampedScalarQuery = stampSpecialFieldsQuery(baseStored, sf, sentRecords);
+            const tokenValues =
+              sf.tokenField !== undefined
+                ? entityScopeTokens(domain.kinds, entityKind, stampedScalarQuery)
+                : undefined;
+            const stampedEnt = applyStampedEntityFields(
+              domain.kinds,
+              ent,
+              stampedScalarQuery,
+              sf,
+              tokenValues,
+            );
+            // Rebuild record & derived authorization facts from the actual materialized
+            // stamped entity so client-spoofed special-field values cannot leak into
+            // `derivedFor` or `recordsFor` (`Helper.write_ignores_client`).
+            const rebuiltRes = buildDomainEntityQuery(ctx, stampedEnt);
+            if (!rebuiltRes.ok) return reply(rebuiltRes.error);
+            const stampedQuery = rebuiltRes.query;
 
             const checkOp =
               origin.kind === "identified"
@@ -1498,17 +1515,6 @@ export function SenecaAccess(
             if (!allowed) {
               return reply(new AccessDeniedError("access_denied", "Entity save denied"));
             }
-            const tokenValues =
-              sf.tokenField !== undefined
-                ? entityScopeTokens(domain.kinds, entityKind, stampedQuery)
-                : undefined;
-            const stampedEnt = applyStampedEntityFields(
-              domain.kinds,
-              ent,
-              stampedQuery,
-              sf,
-              tokenValues,
-            );
             return this.prior({ ...msg, ent: stampedEnt }, reply);
           }
 
