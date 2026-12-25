@@ -125,3 +125,19 @@ test("Prepared StoredPolicy router serves every user once and forbids '*' on ope
     }
   }
 });
+
+test("Prepared router does not collide on delimiter-bearing string values", () => {
+  const pol = union(
+    excluding(grant([[["a", 'x&"b"=string:y']]]), [[]]),
+    grant([[["a", "x"], ["b", "y"]]]),
+  );
+  const prep = preparePolicy(pol);
+  const empty = queryOf([]);
+  const q1 = queryOf([["a", 'x&"b"=string:y']]);
+  const q2 = queryOf([["a", "x"], ["b", "y"]]);
+
+  assert.equal(allowsEntity(pol, q1, empty, empty), false);
+  assert.equal(checkPreparedEntity(prep, q1, empty, empty), false);
+  assert.equal(allowsEntity(pol, q2, empty, empty), true);
+  assert.equal(checkPreparedEntity(prep, q2, empty, empty), true);
+});

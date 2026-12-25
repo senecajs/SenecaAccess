@@ -94,10 +94,6 @@ function queryToObject(query: Query): Record<string, AccessValue> {
   return obj;
 }
 
-function typedKey(v: AccessValue): string {
-  return `${typeof v}:${String(v)}`;
-}
-
 /**
  * Exact offline fallback implementing patrun@11's typed-value + `*` decision
  * tree semantics when `node_modules/patrun` is not installed in an offline VM.
@@ -116,7 +112,13 @@ class FallbackRouter<Data> implements PatrunRouterLike<Data> {
   } {
     const keys = Object.keys(pattern).sort();
     const pairs: KeyValuePair[] = keys.map((k) => [k, pattern[k]!]);
-    const canonicalKey = pairs.map(([k, v]) => `${JSON.stringify(k)}=${typedKey(v)}`).join("&");
+    const canonicalKey = JSON.stringify(
+      pairs.map(([k, v]) => [
+        k,
+        typeof v,
+        typeof v === "number" ? (Object.is(v, -0) ? "0" : String(v)) : v,
+      ]),
+    );
     return { canonicalKey, pairs };
   }
 

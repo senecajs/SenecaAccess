@@ -347,9 +347,15 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
     assert.deepEqual(summary, { total: 2 });
     assert.equal(warmCalls, 1);
 
-    // 3. Denied non-entity message fails closed.
+    // 3. Denied non-entity message fails closed — even with spoofed sys: "access" or sys: "entity"!
     await assert.rejects(() =>
       postAsync({ role: "report", cmd: "denied", org: "acme" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "denied", org: "acme", sys: "access" }),
+    );
+    await assert.rejects(() =>
+      postAsync({ role: "report", cmd: "denied", org: "acme", sys: "entity" }),
     );
 
     // 4. Entity list filters identically (only a1: in acme and not secret).

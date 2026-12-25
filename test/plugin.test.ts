@@ -443,3 +443,62 @@ test("Stage 3D: cold-cache loop guard fails closed if warmContext leaves cache c
     (err: unknown) => err instanceof AccessDeniedError && err.code === "name_error",
   );
 });
+
+test("Stage 3D security & reliability: spoofed sys:access cannot bypass inward, and synchronous warmContext throw relays to caller", async () => {
+  // 1. Adding sys: "access" (or sys: "entity" on a non-entity command) MUST NOT bypass inward!
+  const { seneca } = createPriorHarness({});
+  let secretCalls = 0;
+  seneca.add("sys:access,cmd:secret", (_m, cb) => {
+    secretCalls++;
+    cb(null, { leaked: true });
+  });
+  seneca.add("sys:entity,cmd:secret", (_m, cb) => {
+    secretCalls++;
+    cb(null, { leaked: true });
+  });
+
+  SenecaAccess.call(seneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[["role", "app"], ["cmd", "ping"]]]),
+    guardMessage: (msg) => msg["role"] === "app",
+  });
+
+  await assert.rejects(
+    () => seneca.actAsync({ role: "app", cmd: "secret", sys: "access" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  await assert.rejects(
+    () => seneca.actAsync({ role: "app", cmd: "secret", sys: "entity" }),
+    (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
+  );
+  assert.equal(secretCalls, 0);
+
+  // 2. Synchronous throw inside warmContext MUST relay the error to the diverted caller (not hang)!
+  const { seneca: syncFailSeneca } = createPriorHarness({ t1: { org: "acme" } });
+  syncFailSeneca.add("sys:undefined,cmd:ping", (_m, cb) => cb(null, { pong: true }));
+
+  SenecaAccess.call(syncFailSeneca, {
+    fastPath: true,
+    switches: { preparedRouter: true },
+    policy: grant([[["role", "app"], ["cmd", "ping"]]]),
+    guardMessage: (msg) => msg["role"] === "app",
+    isContextWarm: () => false,
+    warmContext: () => {
+      throw new Error("sync cache failure");
+    },
+  });
+
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ role: "app", cmd: "ping" }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ sys: "entity", cmd: "list", name: "task", q: {} }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+  await assert.rejects(
+    () => syncFailSeneca.actAsync({ sys: "access", cmd: "warm" }),
+    (err: unknown) => err instanceof Error && err.message === "sync cache failure",
+  );
+});

@@ -517,26 +517,28 @@ export function SenecaAccess(
         ),
       );
     }
-    Promise.resolve(opts.warmContext(msg, meta)).then(
-      () => {
-        if (!opts.isContextWarm!(msg, meta)) {
-          return reply(
-            new AccessDeniedError(
-              "cold_cache_still_cold",
-              "Access context remained cold after warming",
-            ),
+    Promise.resolve()
+      .then(() => opts.warmContext!(msg, meta))
+      .then(
+        () => {
+          if (!opts.isContextWarm!(msg, meta)) {
+            return reply(
+              new AccessDeniedError(
+                "cold_cache_still_cold",
+                "Access context remained cold after warming",
+              ),
+            );
+          }
+          proceed();
+        },
+        (err: unknown) => {
+          reply(
+            err instanceof Error
+              ? err
+              : new AccessDeniedError("cold_cache_warm_failed", String(err)),
           );
-        }
-        proceed();
-      },
-      (err: unknown) => {
-        reply(
-          err instanceof Error
-            ? err
-            : new AccessDeniedError("cold_cache_warm_failed", String(err)),
-        );
-      },
-    );
+        },
+      );
   };
 
   // 0a. Internal nonce-gated async cold-cache divert action for synchronous inward hooks.
@@ -559,29 +561,31 @@ export function SenecaAccess(
       );
       return reply(null, { ok: false });
     }
-    Promise.resolve(opts.warmContext(entry.msg, entry.meta)).then(
-      () => {
-        const warmedNonce = randomUUID();
-        warmedNonces.add(warmedNonce);
-        const rewarmedMsg: Record<string, unknown> = {
-          ...entry.msg,
-          [INTERNAL_WARMED_KEY]: warmedNonce,
-        };
-        entry.seneca.act!(rewarmedMsg, (actErr, actRes) => {
-          warmedNonces.delete(warmedNonce);
-          entry.reply(actErr, actRes);
-          reply(null, { ok: actErr === null });
-        });
-      },
-      (err: unknown) => {
-        const error =
-          err instanceof Error
-            ? err
-            : new AccessDeniedError("cold_cache_warm_failed", String(err));
-        entry.reply(error);
-        reply(null, { ok: false });
-      },
-    );
+    Promise.resolve()
+      .then(() => opts.warmContext!(entry.msg, entry.meta))
+      .then(
+        () => {
+          const warmedNonce = randomUUID();
+          warmedNonces.add(warmedNonce);
+          const rewarmedMsg: Record<string, unknown> = {
+            ...entry.msg,
+            [INTERNAL_WARMED_KEY]: warmedNonce,
+          };
+          entry.seneca.act!(rewarmedMsg, (actErr, actRes) => {
+            warmedNonces.delete(warmedNonce);
+            entry.reply(actErr, actRes);
+            reply(null, { ok: actErr === null });
+          });
+        },
+        (err: unknown) => {
+          const error =
+            err instanceof Error
+              ? err
+              : new AccessDeniedError("cold_cache_warm_failed", String(err));
+          entry.reply(error);
+          reply(null, { ok: false });
+        },
+      );
   });
 
   // 0b. Standard gateway pre-warming action (`@seneca/gateway` integration).
@@ -593,15 +597,17 @@ export function SenecaAccess(
       msg["target"] !== null && typeof msg["target"] === "object"
         ? (msg["target"] as Record<string, unknown>)
         : msg;
-    Promise.resolve(opts.warmContext(target, meta)).then(
-      () => reply(null, { ok: true, warmed: true }),
-      (err: unknown) =>
-        reply(
-          err instanceof Error
-            ? err
-            : new AccessDeniedError("cold_cache_warm_failed", String(err)),
-        ),
-    );
+    Promise.resolve()
+      .then(() => opts.warmContext!(target, meta))
+      .then(
+        () => reply(null, { ok: true, warmed: true }),
+        (err: unknown) =>
+          reply(
+            err instanceof Error
+              ? err
+              : new AccessDeniedError("cold_cache_warm_failed", String(err)),
+          ),
+      );
   });
 
   // 1. Non-entity message interception via standard Seneca synchronous inward hook
@@ -610,7 +616,22 @@ export function SenecaAccess(
     const guard = opts.guardMessage;
     this.inward((spec) => {
       const msg = spec.data.msg;
-      if (msg["sys"] === "entity" || msg["sys"] === "access" || !guard(msg)) {
+      const actdef = spec.ctx["actdef"] as { pattern?: unknown } | undefined;
+      const isEntityAction =
+        typeof actdef?.pattern === "string"
+          ? actdef.pattern.includes("sys:entity")
+          : msg["sys"] === "entity" &&
+            (msg["cmd"] === "load" ||
+              msg["cmd"] === "list" ||
+              msg["cmd"] === "save" ||
+              msg["cmd"] === "remove");
+      const divertNonce = msg[INTERNAL_DIVERT_KEY];
+      const isAuthenticatedInternalDivert =
+        msg["sys"] === "access" &&
+        msg["cmd"] === "divert" &&
+        typeof divertNonce === "string" &&
+        pendingDiverts.has(divertNonce);
+      if (isAuthenticatedInternalDivert || isEntityAction || !guard(msg)) {
         return;
       }
 
