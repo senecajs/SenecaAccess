@@ -17,5 +17,6 @@ export * from "./reads.ts";
 export * from "./condition.ts";
 export * from "./known.ts";
 export * from "./declared.ts";
+export * from "./normalize.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";
