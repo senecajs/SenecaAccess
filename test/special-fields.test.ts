@@ -5,9 +5,11 @@ import {
   NO_LIMITS,
   PLAIN,
   actor,
+  allowsEntityBounded,
   allowsSaveWithHelpers,
   areHelpersDisjointFromSave,
   areHelpersIndependent,
+  areMirrorsWellNamed,
   carried,
   clearKey,
   condAnd,
@@ -18,6 +20,7 @@ import {
   directoryOfRecords,
   entityScopeTokens,
   excluding,
+  EXACT_SQL_STORE,
   flagCarries,
   grant,
   helperAdd,
@@ -29,6 +32,9 @@ import {
   holdsCondition,
   isFlagHelperValid,
   isHelperSelfIndependent,
+  isMirrorSynced,
+  isMirrorWellNamed,
+  isMirroredConditionBoundedExact,
   keysCanServe,
   keysCarries,
   keysHolds,
@@ -36,6 +42,8 @@ import {
   lookupActorMap,
   makeExactTokenStore,
   markField,
+  mirrorSourceKey,
+  mirroredConditionBounded,
   pairScopeToken,
   queryOf,
   readTokens,
@@ -44,18 +52,23 @@ import {
   rewriteWithExactHelper,
   rewriteWithFlagHelper,
   scopeRepresentativeToken,
+  sqlStoreToStore,
+  storeRead,
   toStoreWithHelpers,
   valueTag,
   visibleBounded,
   writeAllFlagHelpers,
   writeAllHelpers,
+  writeAllMirrors,
   writeFlagHelper,
   writeHelper,
+  writeMirror,
   type EntityKind,
   type FlagHelper,
   type Helper,
   type Identification,
   type Kinds,
+  type Mirror,
   type Policy,
   type Save,
   type Scope,
@@ -628,5 +641,185 @@ test("Stage 5B: multi-valued scope tokens prune unrelated global roles and match
   assert.deepEqual(
     fastVisible.map((e) => e.get("@id")),
     ["t1", "t3"],
+  );
+});
+
+test("Stage 5C: cross-record Mirror pushdown, exactness, save-side stamping, and stale-mirror counterexample (OptimisationExamples §8)", () => {
+  const archivedMirror: Mirror = {
+    field: "_sa_proj_archived",
+    record: "project",
+    sourceField: "archived",
+  };
+
+  assert.equal(mirrorSourceKey(archivedMirror), "@project.archived");
+  assert.equal(isMirrorWellNamed(archivedMirror), true);
+  assert.equal(areMirrorsWellNamed([archivedMirror]), true);
+  assert.equal(
+    isMirrorWellNamed({ field: "__bad", record: "project", sourceField: "archived" }),
+    false,
+  );
+
+  const ownedMirrored = (a: { kind: string; id: unknown }): Policy => {
+    if (a.kind === "role" && a.id === "acme_editor") {
+      return excluding(
+        grant([
+          [
+            ["sys", "entity"],
+            ["cmd", "load"],
+            ["name", "task"],
+          ],
+        ]),
+        [
+          [["@confidential", true]],
+          [["@project.archived", true]],
+        ],
+      );
+    }
+    return grant([]);
+  };
+
+  const loadTask = queryOf([
+    ["sys", "entity"],
+    ["cmd", "load"],
+    ["name", "task"],
+  ]);
+  const knownTask = knownFromActing(loadTask, actorFacts);
+
+  // Synced entities: t1 (open, archived=false), t2 (confidential=true), t4 (archived=true).
+  const t1 = writeAllMirrors(
+    [archivedMirror],
+    queryOf([
+      ["@id", "t1"],
+      ["@org_id", "acme"],
+      ["@project_id", "p1"],
+      ["@status", "open"],
+      ["@project.", true],
+      ["@project.archived", false],
+      ["@_sa_proj_archived", true], // spoofed by client -> overwritten to false!
+    ]),
+  );
+  const t2 = writeMirror(
+    archivedMirror,
+    queryOf([
+      ["@id", "t2"],
+      ["@org_id", "acme"],
+      ["@project_id", "p1"],
+      ["@confidential", true],
+      ["@project.", true],
+      ["@project.archived", false],
+    ]),
+    [["project", [["archived", false]]]],
+  );
+  const t4 = writeMirror(
+    archivedMirror,
+    queryOf([
+      ["@id", "t4"],
+      ["@org_id", "acme"],
+      ["@project_id", "p1"],
+      ["@status", "open"],
+      ["@project.", true],
+      ["@project.archived", true],
+    ]),
+    [["project", [["archived", true]]]],
+  );
+  const syncedTasks = [t1, t2, t4];
+
+  assert.equal(t1.get(markField("_sa_proj_archived")), false);
+  for (const e of syncedTasks) {
+    assert.equal(isMirrorSynced(archivedMirror, e), true);
+  }
+
+  // Missing @project. record mark -> NOT synced even if values match!
+  const missingRecordMark = queryOf([
+    ["@id", "t_no_mark"],
+    ["@org_id", "acme"],
+    ["@project_id", "p1"],
+    ["@project.archived", false],
+    ["@_sa_proj_archived", false],
+  ]);
+  assert.equal(isMirrorSynced(archivedMirror, missingRecordMark), false);
+
+  const mirCond = mirroredConditionBounded(
+    dir,
+    kinds,
+    ownedMirrored,
+    NO_LIMITS,
+    whoAlice,
+    p1Ctx,
+    taskKind,
+    knownTask,
+    [],
+    [archivedMirror],
+  );
+
+  // Under synced mirrors + ContextFixesPlaces, mirroredConditionBounded is EXACT!
+  assert.equal(
+    isMirroredConditionBoundedExact(
+      dir,
+      kinds,
+      ownedMirrored,
+      NO_LIMITS,
+      whoAlice,
+      p1Ctx,
+      taskKind,
+      knownTask,
+      [],
+      [archivedMirror],
+    ),
+    true,
+  );
+
+  // SQL store pushdown with mirCond excludes t4 (archived=true) and t2 (confidential=true) at the store level!
+  const sqlRead = storeRead(sqlStoreToStore(EXACT_SQL_STORE), syncedTasks, mirCond);
+  const plainVis = visibleBounded(
+    dir,
+    kinds,
+    ownedMirrored,
+    NO_LIMITS,
+    whoAlice,
+    p1Ctx,
+    taskKind,
+    loadTask,
+    actorFacts,
+    syncedTasks,
+  );
+  assert.deepEqual(
+    sqlRead.map((e) => e.get("@id")),
+    ["t1"],
+  );
+  assert.deepEqual(
+    plainVis.map((e) => e.get("@id")),
+    ["t1"],
+  );
+
+  // Stale mirror counterexample (OptimisationExamples §8):
+  // @project.archived = true (excluded!) while @_sa_proj_archived = false (stale!).
+  const tStale = queryOf([
+    ["@id", "t_stale"],
+    ["@org_id", "acme"],
+    ["@project_id", "p1"],
+    ["@status", "open"],
+    ["@project.", true],
+    ["@project.archived", true],
+    ["@_sa_proj_archived", false],
+  ]);
+  assert.equal(isMirrorSynced(archivedMirror, tStale), false);
+  // Stale mirrored condition would wrongly admit tStale...
+  assert.equal(holdsCondition(mirCond, tStale), true);
+  // ...whereas the plain check refuses it!
+  assert.equal(
+    allowsEntityBounded(
+      dir,
+      kinds,
+      ownedMirrored,
+      NO_LIMITS,
+      whoAlice,
+      p1Ctx,
+      taskKind,
+      loadTask,
+      actorFacts,
+      tStale,
+    ),
+    false,
   );
 });

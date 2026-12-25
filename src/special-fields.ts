@@ -18,28 +18,56 @@
 //   - TokenStore.filter_readTokens, TokenStore.readTokens_eq_filter_of_exact
 //   - Directory.requestScopeTokens_covers, Directory.visibleIn_readTokens_scopeTokens,
 //     Directory.visibleBounded_readTokens_scopeTokens
+//   - Mirror.synced_of_history_unchanged, Policy.holds_mirroredCondition_of_allowsEntity,
+//     Policy.allowsEntity_iff_holds_mirroredCondition, Policy.wellNamed_mirroredCondition,
+//     Directory.holds_mirroredConditionBounded_of_allowsEntityBounded,
+//     Directory.allowsEntityBounded_iff_holds_mirroredConditionBounded,
+//     Directory.visibleBounded_read_mirroredConditionBounded
 
 import { guarded, type Identification, type Limits, type Origin } from "./bounds.ts";
 import {
+  ALWAYS,
+  NEVER,
+  condAll,
   condAnd,
   condEquals,
   condNot,
+  condOfPair,
   condOneOf,
   condOr,
   condPresent,
   conditionFields,
   conditionFixed,
   conditionsEqual,
+  givenCondition,
   holdsCondition,
+  simplifyCondition,
+  withinCondition,
   type Condition,
 } from "./condition.ts";
-import { carriedId, fieldOf, type EntityKind } from "./context.ts";
-import { policyDeclaredCondition, type Declaration } from "./declared.ts";
+import { carriedId, fieldOf, withinContext, type EntityKind } from "./context.ts";
+import { declaredTests, policyDeclaredCondition, type Declaration } from "./declared.ts";
 import { allowsOperation } from "./entity.ts";
+import { contextFixesPlaces, requestBounds } from "./fast-check.ts";
 import { ORIGINS } from "./gen/vocab.ts";
-import { markField } from "./key.ts";
-import type { Known } from "./known.ts";
+import {
+  isFieldName,
+  markDerived,
+  markField,
+  markRecord,
+  markRecordField,
+  type NamedRecord,
+} from "./key.ts";
+import {
+  factOf,
+  patternBites,
+  patternLeft,
+  policyConditionOf,
+  type Known,
+  type KnownFact,
+} from "./known.ts";
 import { normalizeCondition } from "./normalize.ts";
+import { directoryPinnedEntity } from "./pinned.ts";
 import type { Policy } from "./policy.ts";
 import {
   NOTHING,
@@ -60,7 +88,7 @@ import {
   toStore,
   type Save,
 } from "./saves.ts";
-import { valuesEqual, type AccessValue, type Query } from "./value.ts";
+import { valuesEqual, type AccessValue, type Pattern, type Query } from "./value.ts";
 
 // --- Shared query helper (`SpecialFields.clearKey`) ---
 
@@ -815,4 +843,301 @@ export function requestScopeTokensBounded(
 ): string[] {
   const guardedOwned = guarded(dir, limits.guard, owned, who.user, known.message);
   return requestScopeTokens(dir, kinds, guardedOwned, who.user, entityKind, known, declared);
+}
+
+// --- Part 4: Cross-record mirrored helper fields (`SpecialFields.Mirror`) ---
+
+/**
+ * `Mirror` (`SpecialFields.lean`): copies `@record.sourceField` from a related record
+ * (e.g. `@project.archived`, `@org.plan`) onto a stored child field `field` so queries
+ * on `@record.sourceField` can push down into the child entity's store query.
+ */
+export interface Mirror {
+  readonly field: string;
+  readonly record: string;
+  readonly sourceField: string;
+}
+
+/** `Mirror.sourceKey` (`SpecialFields.lean`): `@record.sourceField`. */
+export function mirrorSourceKey(mirror: Mirror): string {
+  return markRecordField(mirror.record, mirror.sourceField);
+}
+
+/** `Mirror.WellNamed` (`SpecialFields.lean`): field, record, and sourceField are valid field names. */
+export function isMirrorWellNamed(mirror: Mirror): boolean {
+  return (
+    isFieldName(mirror.field) &&
+    isFieldName(mirror.record) &&
+    isFieldName(mirror.sourceField)
+  );
+}
+
+/** Check `Mirror.WellNamed` across a list of mirrors. */
+export function areMirrorsWellNamed(mirrors: readonly Mirror[]): boolean {
+  return mirrors.every(isMirrorWellNamed);
+}
+
+/**
+ * `Mirror.Synced` (`SpecialFields.lean`): child stored field `@field` equals `@record.sourceField`
+ * AND the source record mark `@record.` is present on `entity`.
+ */
+export function isMirrorSynced(mirror: Mirror, entity: Query): boolean {
+  if (!entity.has(markRecord(mirror.record))) return false;
+  const mirrored = entity.get(markField(mirror.field));
+  const live = entity.get(mirrorSourceKey(mirror));
+  if (mirrored === undefined || live === undefined) {
+    return mirrored === live;
+  }
+  return valuesEqual(mirrored, live);
+}
+
+/**
+ * Save-side write of a cross-record mirror field: reads `@record.sourceField` from `records`
+ * (or from `entity` when `records` is omitted) and writes or clears `@field`, overwriting any
+ * client-supplied value in `@field`.
+ */
+export function writeMirror(
+  mirror: Mirror,
+  entity: Query,
+  records?: readonly NamedRecord[],
+): Query {
+  let sourceValue: AccessValue | undefined;
+  if (records !== undefined) {
+    const rec = records.find(([name]) => name === mirror.record);
+    if (rec !== undefined) {
+      const pair = rec[1].find(([k]) => k === mirror.sourceField);
+      sourceValue = pair?.[1];
+    }
+  } else {
+    sourceValue = entity.get(mirrorSourceKey(mirror));
+  }
+  const key = markField(mirror.field);
+  return sourceValue !== undefined ? setKey(entity, key, sourceValue) : clearKey(entity, key);
+}
+
+/** Apply `writeMirror` across a list of mirrors in order. */
+export function writeAllMirrors(
+  mirrors: readonly Mirror[],
+  entity: Query,
+  records?: readonly NamedRecord[],
+): Query {
+  let acc = entity;
+  for (const m of mirrors) {
+    acc = writeMirror(m, acc, records);
+  }
+  return acc;
+}
+
+/**
+ * `Known.mirroredFactOf` (`SpecialFields.lean`): promotes any `.unread` key matching
+ * `m.sourceKey` for some `m ∈ mirrors` to `{ kind: "field", field: m.field }`.
+ */
+export function mirroredFactOf(
+  known: Known,
+  mirrors: readonly Mirror[],
+  key: string,
+): KnownFact {
+  const base = factOf(known, key);
+  if (base.kind !== "unread") return base;
+  const found = mirrors.find((m) => mirrorSourceKey(m) === key);
+  return found !== undefined ? { kind: "field", name: found.field } : base;
+}
+
+/** `Known.mirroredTests` (`SpecialFields.lean`): field tests of a pattern using `mirroredFactOf`. */
+export function mirroredTests(
+  known: Known,
+  mirrors: readonly Mirror[],
+  pattern: Pattern,
+): Condition[] {
+  const out: Condition[] = [];
+  for (const [k, v] of pattern) {
+    const f = mirroredFactOf(known, mirrors, k);
+    if (f.kind === "field") {
+      out.push(condOfPair(f.name, v));
+    }
+  }
+  return out;
+}
+
+/** `Known.mirroredCoversWith` (`SpecialFields.lean`): grant coverage with declarations + mirrors. */
+export function mirroredCoversWith(
+  known: Known,
+  declared: readonly Declaration[],
+  mirrors: readonly Mirror[],
+  pattern: Pattern,
+): boolean {
+  return pattern.every(([k, v]) => {
+    if (mirroredFactOf(known, mirrors, k).kind !== "unread") return true;
+    return declared.some(
+      (d) => d.exactly === true && markDerived(d.name) === k && valuesEqual(d.value, v),
+    );
+  });
+}
+
+/** `Known.mirroredCovers` (`SpecialFields.lean`): exclusion coverage with mirrors. */
+export function mirroredCovers(
+  known: Known,
+  mirrors: readonly Mirror[],
+  pattern: Pattern,
+): boolean {
+  return pattern.every(([k]) => mirroredFactOf(known, mirrors, k).kind !== "unread");
+}
+
+/** `Known.mirroredGranted` (`SpecialFields.lean`): compile a granted pattern using declarations + mirrors. */
+export function compileMirroredGranted(
+  known: Known,
+  declared: readonly Declaration[],
+  mirrors: readonly Mirror[],
+  sure: boolean,
+  pattern: Pattern,
+): Condition {
+  if (patternLeft(known, pattern) && (!sure || mirroredCoversWith(known, declared, mirrors, pattern))) {
+    return condAll([...mirroredTests(known, mirrors, pattern), ...declaredTests(declared, pattern)]);
+  }
+  return NEVER;
+}
+
+/** `Known.mirroredExcluded` (`SpecialFields.lean`): compile an excluded pattern using mirrors. */
+export function compileMirroredExcluded(
+  known: Known,
+  mirrors: readonly Mirror[],
+  sure: boolean,
+  pattern: Pattern,
+): Condition {
+  if (patternBites(known, pattern) && (sure || mirroredCovers(known, mirrors, pattern))) {
+    return condNot(condAll(mirroredTests(known, mirrors, pattern)));
+  }
+  return ALWAYS;
+}
+
+/**
+ * `Policy.mirroredCondition` (`SpecialFields.lean`, `Policy.holds_mirroredCondition_of_allowsEntity`,
+ * `Policy.wellNamed_mirroredCondition`): sound store condition using declarations and mirrors.
+ */
+export function policyMirroredCondition(
+  policy: Policy,
+  known: Known,
+  declared: readonly Declaration[],
+  mirrors: readonly Mirror[],
+  normalize = true,
+): Condition {
+  const raw = policyConditionOf(
+    policy,
+    (p) => compileMirroredGranted(known, declared, mirrors, false, p),
+    (p) => compileMirroredExcluded(known, mirrors, false, p),
+  );
+  return normalize ? normalizeCondition(raw) : simplifyCondition(raw);
+}
+
+/**
+ * `Policy.mirroredSufficient` (`SpecialFields.lean`, `Policy.allowsEntity_of_holds_mirroredSufficient`):
+ * sufficient store condition using declarations and mirrors.
+ */
+export function policyMirroredSufficient(
+  policy: Policy,
+  known: Known,
+  declared: readonly Declaration[],
+  mirrors: readonly Mirror[],
+  normalize = true,
+): Condition {
+  const raw = policyConditionOf(
+    policy,
+    (p) => compileMirroredGranted(known, declared, mirrors, true, p),
+    (p) => compileMirroredExcluded(known, mirrors, true, p),
+  );
+  return normalize ? normalizeCondition(raw) : simplifyCondition(raw);
+}
+
+/**
+ * `Policy.MirroredCovered` (`SpecialFields.lean`, `Policy.allowsEntity_iff_holds_mirroredCondition`):
+ * every left granted pattern is covered by `mirroredCoversWith` and every biting excluded pattern
+ * is covered by `mirroredCovers`.
+ */
+export function isPolicyMirroredCovered(
+  policy: Policy,
+  known: Known,
+  declared: readonly Declaration[],
+  mirrors: readonly Mirror[],
+): boolean {
+  switch (policy.kind) {
+    case "grant":
+      return policy.permission.every(
+        (p) => !patternLeft(known, p) || mirroredCoversWith(known, declared, mirrors, p),
+      );
+    case "union":
+      return (
+        isPolicyMirroredCovered(policy.first, known, declared, mirrors) &&
+        isPolicyMirroredCovered(policy.second, known, declared, mirrors)
+      );
+    case "excluding":
+      return (
+        isPolicyMirroredCovered(policy.base, known, declared, mirrors) &&
+        policy.excluded.every(
+          (p) => !patternBites(known, p) || mirroredCovers(known, mirrors, p),
+        )
+      );
+  }
+}
+
+/**
+ * `Directory.mirroredConditionBounded` (`SpecialFields.lean`,
+ * `Directory.holds_mirroredConditionBounded_of_allowsEntityBounded`,
+ * `Directory.visibleBounded_read_mirroredConditionBounded`):
+ * normalized bounded store condition combining `withinCondition`, guarded pinned reach policy's
+ * `mirroredCondition`, and every request bound's `mirroredCondition`.
+ */
+export function mirroredConditionBounded(
+  dir: Directory,
+  kinds: Kinds,
+  owned: (target: Actor) => Policy,
+  limits: Limits,
+  who: Identification,
+  context: Scope,
+  entityKind: EntityKind,
+  known: Known,
+  declared: readonly Declaration[] = [],
+  mirrors: readonly Mirror[] = [],
+  normalize = true,
+): Condition {
+  const within = withinCondition(kinds, withinContext(dir, context), entityKind);
+  const fixed = conditionFixed(within);
+  const guardedOwned = guarded(dir, limits.guard, owned, who.user, known.message);
+  const pinned = directoryPinnedEntity(dir, kinds, guardedOwned, who.user, entityKind);
+  const reachCond = policyMirroredCondition(pinned, known, declared, mirrors, normalize);
+  const boundConds = requestBounds(dir, kinds, limits, who, context, entityKind).map((b) =>
+    givenCondition(fixed, policyMirroredCondition(b, known, declared, mirrors, normalize)),
+  );
+  const combined = condAnd(within, condAnd(givenCondition(fixed, reachCond), condAll(boundConds)));
+  return normalize ? normalizeCondition(combined) : simplifyCondition(combined);
+}
+
+/**
+ * Exactness detector (`Directory.allowsEntityBounded_iff_holds_mirroredConditionBounded`):
+ * true when `contextFixesPlaces` holds and both the guarded pinned reach policy and every
+ * request bound satisfy `Policy.MirroredCovered`.
+ */
+export function isMirroredConditionBoundedExact(
+  dir: Directory,
+  kinds: Kinds,
+  owned: (target: Actor) => Policy,
+  limits: Limits,
+  who: Identification,
+  context: Scope,
+  entityKind: EntityKind,
+  known: Known,
+  declared: readonly Declaration[] = [],
+  mirrors: readonly Mirror[] = [],
+): boolean {
+  const within = withinContext(dir, context);
+  if (!contextFixesPlaces(kinds, within, entityKind)) {
+    return false;
+  }
+  const guardedOwned = guarded(dir, limits.guard, owned, who.user, known.message);
+  const pinned = directoryPinnedEntity(dir, kinds, guardedOwned, who.user, entityKind);
+  if (!isPolicyMirroredCovered(pinned, known, declared, mirrors)) {
+    return false;
+  }
+  return requestBounds(dir, kinds, limits, who, context, entityKind).every((b) =>
+    isPolicyMirroredCovered(b, known, declared, mirrors),
+  );
 }
