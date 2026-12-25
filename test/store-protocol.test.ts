@@ -5,6 +5,7 @@ import {
   NEVER,
   SQL_FALSE,
   SQL_TRUE,
+  SenecaAccess,
   applySqlConditionToQuery,
   compileDirectPushdown,
   condAnd,
@@ -23,6 +24,8 @@ import {
   sqlConditionToSenecaQuery,
   sqlOfCondition,
   type Condition,
+  type SenecaLike,
+  type SenecaPriorHandler,
   type SqlCondition,
 } from "../src/index.ts";
 
@@ -272,3 +275,140 @@ test("Stage 8A: applySqlConditionToQuery preserves directives, caller operator f
     }
   }
 });
+
+test("Stage 8E: multi-store auto-discovery layers mapped entity patterns and applies per-store storeConfigFor", async () => {
+  const registered = new Map<string, SenecaPriorHandler[]>();
+  const patternObjects: Record<string, unknown>[] = [];
+  const keyOf = (pat: string | Record<string, unknown>): string => {
+    if (typeof pat === "string") {
+      const obj: Record<string, unknown> = {};
+      for (const part of pat.split(",")) {
+        const [k, v] = part.split(":");
+        if (k && v !== undefined) obj[k.trim()] = v.trim();
+      }
+      return keyOf(obj);
+    }
+    return JSON.stringify(
+      Object.keys(pat)
+        .sort()
+        .map((k) => [k, pat[k]]),
+    );
+  };
+
+  const fakeSeneca: SenecaLike & {
+    callPattern: (pat: Record<string, unknown>, msg: Record<string, unknown>) => Promise<unknown>;
+  } = {
+    add(pat, fn) {
+      const obj =
+        typeof pat === "string"
+          ? Object.fromEntries(
+              pat.split(",").map((p) => {
+                const [k, v] = p.split(":");
+                return [k!.trim(), v!.trim()];
+              }),
+            )
+          : { ...pat };
+      const k = keyOf(obj);
+      const stack = registered.get(k) ?? [];
+      if (stack.length === 0) patternObjects.push(obj);
+      stack.push(fn);
+      registered.set(k, stack);
+      return this;
+    },
+    list(filter) {
+      const fObj =
+        typeof filter === "object" && filter !== null ? filter : {};
+      return patternObjects.filter((p) =>
+        Object.entries(fObj).every(([k, v]) => p[k] === v),
+      );
+    },
+    prior() {
+      throw new Error("prior must be invoked through callPattern");
+    },
+    async callPattern(pat, msg) {
+      const stack = registered.get(keyOf(pat));
+      assert.ok(stack && stack.length > 0, `no handler registered for ${JSON.stringify(pat)}`);
+      const runAt = (idx: number, curMsg: Record<string, unknown>, reply: (e: Error | null, r?: unknown) => void) => {
+        const fn = stack[idx]!;
+        const self: SenecaLike = {
+          add: fakeSeneca.add.bind(fakeSeneca),
+          list: fakeSeneca.list!.bind(fakeSeneca),
+          prior(nextMsg, nextReply) {
+            if (idx <= 0) return nextReply(new Error("no prior"));
+            runAt(idx - 1, nextMsg, nextReply);
+          },
+        };
+        fn.call(self, curMsg, reply);
+      };
+      return new Promise((resolve, reject) => {
+        runAt(stack.length - 1, msg, (err, res) => (err ? reject(err) : resolve(res)));
+      });
+    },
+  };
+
+  const pgQueries: Record<string, unknown>[] = [];
+  const fileQueries: Record<string, unknown>[] = [];
+  fakeSeneca.add({ sys: "entity", cmd: "list", base: "pg" }, (msg, reply) => {
+    pgQueries.push((msg["q"] as Record<string, unknown>) ?? {});
+    reply(null, [
+      { id: "p1", org: "acme", classification: "public" },
+      { id: "p2", org: "acme", classification: "secret" },
+      { id: "p3", org: "initech", classification: "public" },
+    ]);
+  });
+  fakeSeneca.add({ sys: "entity", cmd: "list", base: "file" }, (msg, reply) => {
+    fileQueries.push((msg["q"] as Record<string, unknown>) ?? {});
+    reply(null, [
+      { id: "f1", org: "acme", classification: "public" },
+      { id: "f2", org: "acme", classification: "secret" },
+      { id: "f3", org: "initech", classification: "public" },
+    ]);
+  });
+
+  const policy = excluding(
+    grant([
+      [["sys", "entity"], ["cmd", "load"], ["base", "pg"], [markField("org"), "acme"]],
+      [["sys", "entity"], ["cmd", "load"], ["base", "file"], [markField("org"), "acme"]],
+    ]),
+    [[[markField("classification"), "secret"]]],
+  );
+
+  SenecaAccess.call(fakeSeneca, {
+    fastPath: true,
+    resolveContext: () => ({ origin: "identified", policy }),
+    storeConfigFor: (msg) =>
+      msg["base"] === "pg"
+        ? {
+            storeProfile: "postgresStore",
+            applyConditionToQuery: applySqlConditionToQuery,
+            storeQueryExact: true,
+          }
+        : {},
+  });
+
+  // Mapped `base: "pg"` was auto-discovered and received SQL pushdown + exact pagination!
+  const pgRows = (await fakeSeneca.callPattern(
+    { sys: "entity", cmd: "list", base: "pg" },
+    { sys: "entity", cmd: "list", base: "pg", name: "task", q: { skip$: 0, limit$: 5 } },
+  )) as { id: string }[];
+  assert.deepEqual(
+    pgRows.map((r) => r.id),
+    ["p1"],
+  );
+  assert.ok(pgQueries.length === 1);
+  assert.ok(JSON.stringify(pgQueries[0]).includes('"classification":null'));
+  assert.equal(pgQueries[0]!["limit$"], 5);
+
+  // Mapped `base: "file"` was auto-discovered and used minimal abilities (strips limit$ before prior)!
+  const fileRows = (await fakeSeneca.callPattern(
+    { sys: "entity", cmd: "list", base: "file" },
+    { sys: "entity", cmd: "list", base: "file", name: "note", q: { skip$: 0, limit$: 5 } },
+  )) as { id: string }[];
+  assert.deepEqual(
+    fileRows.map((r) => r.id),
+    ["f1"],
+  );
+  assert.ok(fileQueries.length === 1);
+  assert.equal(fileQueries[0]!["limit$"], undefined);
+});
+
