@@ -766,24 +766,23 @@ export class KeptAccessCache<TDomain = unknown> {
       policyMap.set(actorCacheKey(a), KeptAccessCache.clonePolicy(liveOwned(a)));
     }
 
-    // Freeze stamped `Limits` (`bound`, `staff`, `system`) for all snapshotted actors so
-    // mutable `limits.bound` / `limits.staff` closures cannot produce a torn read.
+    // Freeze stamped `Limits` (`guard`, `bound`, `system`) for all snapshotted actors so
+    // mutable `limits.bound` closures or `limits.guard` arrays cannot produce a torn read.
     let frozenLimits: Limits | undefined;
     if (liveLimits !== undefined) {
       const boundMap = new Map<string, Policy | undefined>();
-      const staffMap = new Map<string, Policy | undefined>();
       if (liveLimits.bound !== undefined) {
         for (const a of snapshottedActors) {
           boundMap.set(actorCacheKey(a), KeptAccessCache.cloneOptPolicy(liveLimits.bound(a)));
         }
       }
-      if (liveLimits.staff !== undefined) {
-        for (const a of snapshottedActors) {
-          staffMap.set(actorCacheKey(a), KeptAccessCache.cloneOptPolicy(liveLimits.staff(a)));
-        }
-      }
+      const frozenGuard =
+        liveLimits.guard !== undefined
+          ? KeptAccessCache.clonePermission(liveLimits.guard)
+          : undefined;
       const frozenSystem = KeptAccessCache.cloneOptPolicy(liveLimits.system);
       frozenLimits = {
+        ...(frozenGuard !== undefined ? { guard: frozenGuard } : {}),
         ...(liveLimits.bound !== undefined
           ? {
               bound(target: Actor): Policy | undefined {
@@ -793,19 +792,6 @@ export class KeptAccessCache<TDomain = unknown> {
                 }
                 const val = KeptAccessCache.cloneOptPolicy(liveLimits.bound!(target));
                 boundMap.set(k, val);
-                return val;
-              },
-            }
-          : {}),
-        ...(liveLimits.staff !== undefined
-          ? {
-              staff(target: Actor): Policy | undefined {
-                const k = actorCacheKey(target);
-                if (staffMap.has(k)) {
-                  return staffMap.get(k);
-                }
-                const val = KeptAccessCache.cloneOptPolicy(liveLimits.staff!(target));
-                staffMap.set(k, val);
                 return val;
               },
             }
