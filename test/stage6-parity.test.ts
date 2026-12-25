@@ -1160,6 +1160,16 @@ test("Stage 6D regression: stripping pagination preserves non-enumerable own que
       `non-enumerable org='a' filter must be preserved under fastPath=${String(fastPath)}`,
     );
   }
+
+  // Frozen query with `fields$` and `limit$` must not throw TypeError during query translation!
+  const frozenQ = Object.freeze({ fields$: ["org"], limit$: 1 });
+  const frozenPlain = createInspectableStore(rows, { honorFields: true });
+  SenecaAccess.call(frozenPlain, { fastPath: false, policy: openPol });
+  const frozenFast = createInspectableStore(rows, { honorFields: true });
+  SenecaAccess.call(frozenFast, { fastPath: true, storeProfile: "memStore", policy: openPol });
+  const fpRes = await frozenPlain.call({ sys: "entity", cmd: "list", name: "task", q: frozenQ });
+  const ffRes = await frozenFast.call({ sys: "entity", cmd: "list", name: "task", q: frozenQ });
+  assert.deepEqual(ffRes, fpRes);
 });
 
 

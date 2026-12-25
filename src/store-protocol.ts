@@ -713,7 +713,12 @@ export function cloneQueryPreservingOwn(
     if (skipKeys?.has(key)) continue;
     const desc = Object.getOwnPropertyDescriptor(origQ, key);
     if (desc !== undefined) {
-      Object.defineProperty(copy, key, desc);
+      Object.defineProperty(copy, key, {
+        value: origQ[key],
+        enumerable: Boolean(desc.enumerable),
+        writable: true,
+        configurable: true,
+      });
     }
   }
   return copy;
