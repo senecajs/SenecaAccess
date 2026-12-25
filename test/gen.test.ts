@@ -52,15 +52,25 @@ test("generated vocab marks and refusal contracts match spec & rulings", () => {
 test("generated key grammar regexes match Key.lean", () => {
   assert.equal(FIELD_NAME_RE.test("org"), true);
   assert.equal(FIELD_NAME_RE.test("two_factor"), true);
+  assert.equal(FIELD_NAME_RE.test("_sa_org_project"), true);
+  assert.equal(FIELD_NAME_RE.test("_not_conf"), true);
+  assert.equal(FIELD_NAME_RE.test(""), false);
+  assert.equal(FIELD_NAME_RE.test("_"), false);
+  assert.equal(FIELD_NAME_RE.test("__proto__"), false);
+  assert.equal(FIELD_NAME_RE.test("_1"), false);
   assert.equal(FIELD_NAME_RE.test("userId"), false);
   assert.equal(FIELD_NAME_RE.test("org.plan"), false);
 
   assert.equal(NAME_RE.test("org.plan"), true);
+  assert.equal(NAME_RE.test("_sa_org.plan"), true);
+  assert.equal(NAME_RE.test("__bad.plan"), false);
   assert.equal(NAME_RE.test("User"), false);
 
   assert.equal(ACCESS_KEY_RE.test("@org.plan"), true);
+  assert.equal(ACCESS_KEY_RE.test("@_sa_org_project"), true);
   assert.equal(ACCESS_KEY_RE.test("%member"), true);
   assert.equal(ACCESS_KEY_RE.test("$sign_in"), true);
+  assert.equal(ACCESS_KEY_RE.test("@__proto__"), false);
   assert.equal(ACCESS_KEY_RE.test("!bad"), false);
 
   assert.equal(RESERVED_PREFIX_RE.test("_sa_"), true);

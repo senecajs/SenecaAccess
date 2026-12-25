@@ -129,9 +129,17 @@ test("keys, round-trip parse/render, fact marking, and 7 NameError checks (Entit
   }
 
   assert.equal(isFieldName("owner"), true);
+  assert.equal(isFieldName("_sa_org_project"), true);
+  assert.equal(isFieldName("_not_conf"), true);
+  assert.equal(isFieldName(""), false);
+  assert.equal(isFieldName("_"), false);
+  assert.equal(isFieldName("__proto__"), false);
+  assert.equal(isFieldName("_1"), false);
   assert.equal(isPolicyKey("@owner"), true);
+  assert.equal(isPolicyKey("@_sa_org_project"), true);
   assert.equal(isPolicyKey("@org.plan"), true);
   assert.equal(isPolicyKey("$sign_in"), true);
+  assert.equal(isPolicyKey("@__proto__"), false);
   assert.equal(isPolicyKey("userId"), false);
   assert.equal(isPolicyKey("@org.owner.name"), false);
   assert.equal(isPolicyKey("@org."), false);
