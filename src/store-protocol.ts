@@ -1139,3 +1139,186 @@ export function buildKeyedReadQuery(
   return nextQ;
 }
 
+function flattenAndTerms(terms: Record<string, unknown>[]): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const term of terms) {
+    const keys = Object.keys(term);
+    if (keys.length === 0) continue;
+    if (keys.length === 1 && keys[0] === "and$" && Array.isArray(term["and$"])) {
+      out.push(...flattenAndTerms(term["and$"] as Record<string, unknown>[]));
+    } else {
+      out.push(term);
+    }
+  }
+  return out;
+}
+
+function flattenOrTerms(terms: Record<string, unknown>[]): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const term of terms) {
+    const keys = Object.keys(term);
+    if (keys.length === 1 && keys[0] === "or$" && Array.isArray(term["or$"])) {
+      out.push(...flattenOrTerms(term["or$"] as Record<string, unknown>[]));
+    } else {
+      out.push(term);
+    }
+  }
+  return out;
+}
+
+type SqlQueryConv =
+  | { readonly kind: "true" }
+  | { readonly kind: "false" }
+  | { readonly kind: "query"; readonly q: Record<string, unknown> }
+  | { readonly kind: "unsupported" };
+
+function convertSqlCondition(sql: SqlCondition): SqlQueryConv {
+  switch (sql.kind) {
+    case "true":
+      return { kind: "true" };
+    case "false":
+      return { kind: "false" };
+    case "eq":
+      return { kind: "query", q: { [sql.field]: sql.value } };
+    case "neq":
+      return { kind: "query", q: { [sql.field]: { ne$: sql.value } } };
+    case "isNull":
+      return { kind: "query", q: { [sql.field]: null } };
+    case "isNotNull":
+      return { kind: "query", q: { [sql.field]: { ne$: null } } };
+    case "inList": {
+      if (sql.values.length === 0) return { kind: "false" };
+      if (sql.values.length === 1) {
+        return { kind: "query", q: { [sql.field]: sql.values[0]! } };
+      }
+      return { kind: "query", q: { [sql.field]: { in$: [...sql.values] } } };
+    }
+    case "notInList": {
+      // Under SQL 3-valued logic, `col NOT IN ()` is TRUE only when `col IS NOT NULL`.
+      if (sql.values.length === 0) {
+        return { kind: "query", q: { [sql.field]: { ne$: null } } };
+      }
+      if (sql.values.length === 1) {
+        return { kind: "query", q: { [sql.field]: { ne$: sql.values[0]! } } };
+      }
+      return { kind: "query", q: { [sql.field]: { nin$: [...sql.values] } } };
+    }
+    case "and": {
+      const a = convertSqlCondition(sql.first);
+      const b = convertSqlCondition(sql.second);
+      if (a.kind === "unsupported" || b.kind === "unsupported") return { kind: "unsupported" };
+      if (a.kind === "false" || b.kind === "false") return { kind: "false" };
+      if (a.kind === "true") return b;
+      if (b.kind === "true") return a;
+      const flat = flattenAndTerms([a.q, b.q]);
+      if (flat.length === 0) return { kind: "true" };
+      if (flat.length === 1) return { kind: "query", q: flat[0]! };
+      return { kind: "query", q: { and$: flat } };
+    }
+    case "or": {
+      const a = convertSqlCondition(sql.first);
+      const b = convertSqlCondition(sql.second);
+      if (a.kind === "unsupported" || b.kind === "unsupported") return { kind: "unsupported" };
+      if (a.kind === "true" || b.kind === "true") return { kind: "true" };
+      if (a.kind === "false") return b;
+      if (b.kind === "false") return a;
+      const flat = flattenOrTerms([a.q, b.q]);
+      if (flat.length === 1) return { kind: "query", q: flat[0]! };
+      return { kind: "query", q: { or$: flat } };
+    }
+    case "not":
+      // `sqlOfCondition` pushes all negations to leaves (`SqlCondition.eval3_ofCondition`);
+      // refuse raw `not` rather than risking SQL 3-valued NULL distortion.
+      return { kind: "unsupported" };
+  }
+}
+
+/**
+ * Translate a Lean-verified `SqlCondition` (`SqlCondition.holds_ofCondition_iff`,
+ * `SqlStore.keeps_toStore`) into a standard Seneca query object (`and$`, `or$`, `in$`,
+ * `nin$`, `ne$`, `null`) understood by `@seneca/postgres-store` and other SQL Seneca
+ * stores — with zero database driver imports or raw SQL strings.
+ *
+ * Returns `undefined` if `sql` contains an unsupported raw `not` node or folds to `false`
+ * (top-level `false` is already short-circuited by `compiled.shortCircuitNever`).
+ */
+export function sqlConditionToSenecaQuery(
+  sql: SqlCondition,
+): Record<string, unknown> | undefined {
+  const conv = convertSqlCondition(sql);
+  if (conv.kind === "true") return {};
+  if (conv.kind === "query") return conv.q;
+  return undefined;
+}
+
+/**
+ * Standard `applyConditionToQuery` translator for SQL-backed Seneca store plugins such as
+ * `@seneca/postgres-store` (`SqlCondition.holds_ofCondition_iff`).
+ *
+ * Preserves all `$`-directives (`sort$`, `skip$`, `limit$`, `fields$`) at the top level and
+ * conjoins caller non-directive filters with `compiled.sql` via `and$` so multi-field
+ * operators never collide inside store query normalizers.
+ */
+export function applySqlConditionToQuery(
+  origQ: Record<string, unknown>,
+  compiled: CompiledPushdown,
+): Record<string, unknown> {
+  const fallbackFixed = (): Record<string, unknown> => {
+    const nextQ = cloneQueryPreservingOwn(origQ);
+    for (const [field, val] of compiled.fixed) {
+      if (!Object.hasOwn(nextQ, field)) {
+        Object.defineProperty(nextQ, field, {
+          value: val,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+    return nextQ;
+  };
+
+  if (compiled.sql === undefined || hasUnknownDollarDirective(origQ)) {
+    return fallbackFixed();
+  }
+  const sqlQuery = sqlConditionToSenecaQuery(compiled.sql);
+  if (sqlQuery === undefined) {
+    return fallbackFixed();
+  }
+
+  const directives: Record<string, unknown> = {};
+  const callerTerms: Record<string, unknown>[] = [];
+  for (const key of Object.getOwnPropertyNames(origQ)) {
+    if (STANDARD_DOLLAR_DIRECTIVES.has(key)) {
+      directives[key] = origQ[key];
+    } else if (key === "and$" && Array.isArray(origQ[key])) {
+      for (const sub of origQ[key] as unknown[]) {
+        if (sub !== null && typeof sub === "object" && !Array.isArray(sub)) {
+          callerTerms.push(sub as Record<string, unknown>);
+        }
+      }
+    } else if (key === "or$" && Array.isArray(origQ[key])) {
+      callerTerms.push({ or$: origQ[key] });
+    } else if (!key.endsWith("$")) {
+      // Keep each caller field as its own term so operators on distinct fields never collide.
+      const term: Record<string, unknown> = {};
+      Object.defineProperty(term, key, {
+        value: origQ[key],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      callerTerms.push(term);
+    }
+  }
+
+  const combinedTerms = flattenAndTerms([...callerTerms, sqlQuery]);
+  if (combinedTerms.length === 0) {
+    return directives;
+  }
+  if (combinedTerms.length === 1) {
+    return { ...combinedTerms[0]!, ...directives };
+  }
+  return { and$: combinedTerms, ...directives };
+}
+
