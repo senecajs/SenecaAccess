@@ -358,24 +358,64 @@ export function buildPriorListQuery(
   const callerFields = baseQ["fields$"];
   if (
     Array.isArray(callerFields) &&
-    compiled.projectedFields !== undefined &&
     callerFields.every((f): f is string => typeof f === "string")
   ) {
-    const merged = [...callerFields];
-    for (const f of compiled.projectedFields) {
-      if (!merged.includes(f)) {
-        merged.push(f);
-        if (f !== "id") {
-          extraProjectedFields.push(f);
+    if (compiled.projectedFields !== undefined) {
+      const merged = [...callerFields];
+      for (const f of compiled.projectedFields) {
+        if (!merged.includes(f)) {
+          merged.push(f);
+          if (f !== "id") {
+            extraProjectedFields.push(f);
+          }
         }
       }
-    }
-    if (merged.length !== callerFields.length) {
       nextQ["fields$"] = merged;
+    } else {
+      // Static projection is not proved safe; fetch full entities for authorization
+      // and project back to callerFields afterwards.
+      delete nextQ["fields$"];
     }
   }
 
   return { q: nextQ, extraProjectedFields };
+}
+
+/**
+ * Project an authorized entity down to caller-requested `fields$` (preserving
+ * `id` and `$`-suffixed Seneca metadata keys).
+ */
+export function projectEntityToFields(
+  entity: unknown,
+  callerFields: readonly string[] | undefined,
+): unknown {
+  if (
+    callerFields === undefined ||
+    entity === null ||
+    entity === undefined ||
+    typeof entity !== "object"
+  ) {
+    return entity;
+  }
+  const keep = new Set<string>(["id", ...callerFields]);
+  const maybeEnt = entity as { clone$?: () => Record<string, unknown> };
+  if (typeof maybeEnt.clone$ === "function") {
+    const cloned = maybeEnt.clone$();
+    for (const key of Object.getOwnPropertyNames(cloned)) {
+      if (!key.endsWith("$") && !keep.has(key)) {
+        delete cloned[key];
+      }
+    }
+    return cloned;
+  }
+  const src = entity as Record<string, unknown>;
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.getOwnPropertyNames(src)) {
+    if (key.endsWith("$") || keep.has(key)) {
+      copy[key] = src[key];
+    }
+  }
+  return copy;
 }
 
 /**

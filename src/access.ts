@@ -76,8 +76,8 @@ import {
   buildPriorListQuery,
   compileDirectPushdown,
   compileDomainPushdown,
+  projectEntityToFields,
   resolveStoreProfile,
-  stripExtraProjectedFields,
   type CompiledPushdown,
   type StorePushdownConfig,
 } from "./store-protocol.ts";
@@ -879,6 +879,21 @@ export function SenecaAccess(
         msg["q"] !== null && typeof msg["q"] === "object"
           ? (msg["q"] as Record<string, unknown>)
           : undefined;
+      const callerFields =
+        origQ !== undefined &&
+        Array.isArray(origQ["fields$"]) &&
+        origQ["fields$"].every((f): f is string => typeof f === "string")
+          ? (origQ["fields$"] as string[])
+          : undefined;
+      // Plain load always fetches full entity for authorization before projecting to callerFields.
+      const loadPriorMsg =
+        callerFields !== undefined && origQ !== undefined
+          ? (() => {
+              const qWithoutFields = { ...origQ };
+              delete qWithoutFields["fields$"];
+              return { ...msg, q: qWithoutFields };
+            })()
+          : msg;
 
       if (domain !== undefined) {
         const origin = toDomainOrigin(ctx);
@@ -941,7 +956,7 @@ export function SenecaAccess(
           }
         }
 
-        this.prior(msg, (err, entity) => {
+        this.prior(loadPriorMsg, (err, entity) => {
           if (err) return reply(err);
           if (entity === null || entity === undefined) return reply(null, null);
           const entRes = buildDomainEntityQuery(ctx, entity);
@@ -987,7 +1002,7 @@ export function SenecaAccess(
               ? reply(null, null)
               : reply(new AccessDeniedError("access_denied", "Entity load denied"));
           }
-          return reply(null, entity);
+          return reply(null, projectEntityToFields(entity, callerFields));
         });
         return;
       }
@@ -1016,7 +1031,7 @@ export function SenecaAccess(
           }
         }
       }
-      this.prior(msg, (err, entity) => {
+      this.prior(loadPriorMsg, (err, entity) => {
         if (err) return reply(err);
         if (entity === null || entity === undefined) return reply(null, null);
         const res = checkOneEntityDirect(
@@ -1035,7 +1050,7 @@ export function SenecaAccess(
             ? reply(null, null)
             : reply(new AccessDeniedError("access_denied", "Entity load denied"));
         }
-        return reply(null, entity);
+        return reply(null, projectEntityToFields(entity, callerFields));
       });
     });
   });
@@ -1048,51 +1063,37 @@ export function SenecaAccess(
         msg["q"] !== null && typeof msg["q"] === "object"
           ? (msg["q"] as Record<string, unknown>)
           : undefined;
+      const callerFields =
+        origQ !== undefined &&
+        Array.isArray(origQ["fields$"]) &&
+        origQ["fields$"].every((f): f is string => typeof f === "string")
+          ? (origQ["fields$"] as string[])
+          : undefined;
       // Do not move access predicates across store-side pagination (`skip$`/`limit$`)
       // before Stage 6 verified paging; otherwise offsets/limits could drop plain-allowed rows.
       const hasPagination =
         origQ !== undefined &&
         (origQ["skip$"] !== undefined || origQ["limit$"] !== undefined);
 
-      const buildPriorMsg = (
-        compiled: CompiledPushdown | undefined,
-      ): { readonly priorMsg: Record<string, unknown>; readonly extraProjectedFields: readonly string[] } => {
-        if (compiled === undefined) {
-          return { priorMsg: msg, extraProjectedFields: [] };
+      // Plain path (`useFieldProjection === false` or unproved projection) strips `fields$`
+      // before reading so authorization checks the full entity, then projects allowed entities
+      // back to `callerFields`. `useFieldProjection === true` pushes `callerFields ∪ staticBoundedKeys`
+      // to the store (`Directory.visibleBounded_onlyKeys_context`) and projects identically.
+      const buildPriorMsg = (compiled: CompiledPushdown | undefined): Record<string, unknown> => {
+        if (compiled !== undefined && useBoundsPushdown && !hasPagination) {
+          const { q } = buildPriorListQuery(origQ, compiled, opts.applyConditionToQuery);
+          return { ...msg, q };
         }
-        if (useBoundsPushdown && !hasPagination) {
-          const { q, extraProjectedFields } = buildPriorListQuery(
-            origQ,
-            compiled,
-            opts.applyConditionToQuery,
-          );
-          return { priorMsg: { ...msg, q }, extraProjectedFields };
-        }
-        if (useFieldProjection && compiled.projectedFields !== undefined && origQ !== undefined) {
-          const callerFields = origQ["fields$"];
-          if (
-            Array.isArray(callerFields) &&
-            callerFields.every((f): f is string => typeof f === "string")
-          ) {
-            const merged = [...callerFields];
-            const extraProjectedFields: string[] = [];
-            for (const f of compiled.projectedFields) {
-              if (!merged.includes(f)) {
-                merged.push(f);
-                if (f !== "id") {
-                  extraProjectedFields.push(f);
-                }
-              }
-            }
-            if (merged.length !== callerFields.length) {
-              return {
-                priorMsg: { ...msg, q: { ...origQ, fields$: merged } },
-                extraProjectedFields,
-              };
-            }
+        if (callerFields !== undefined && origQ !== undefined) {
+          if (useFieldProjection && compiled?.projectedFields !== undefined) {
+            const merged = [...new Set([...callerFields, ...compiled.projectedFields])];
+            return { ...msg, q: { ...origQ, fields$: merged } };
           }
+          const qWithoutFields = { ...origQ };
+          delete qWithoutFields["fields$"];
+          return { ...msg, q: qWithoutFields };
         }
-        return { priorMsg: msg, extraProjectedFields: [] };
+        return msg;
       };
 
       if (domain !== undefined) {
@@ -1155,7 +1156,7 @@ export function SenecaAccess(
           }
         }
 
-        const { priorMsg, extraProjectedFields } = buildPriorMsg(compiled);
+        const priorMsg = buildPriorMsg(compiled);
 
         this.prior(priorMsg, (err, list) => {
           if (err) return reply(err);
@@ -1210,7 +1211,7 @@ export function SenecaAccess(
               );
             }
             if (allowed) {
-              out.push(stripExtraProjectedFields(entity, extraProjectedFields));
+              out.push(projectEntityToFields(entity, callerFields));
             }
           }
           return reply(null, out);
@@ -1244,7 +1245,7 @@ export function SenecaAccess(
           }
         }
       }
-      const { priorMsg, extraProjectedFields } = buildPriorMsg(compiled);
+      const priorMsg = buildPriorMsg(compiled);
 
       this.prior(priorMsg, (err, list) => {
         if (err) return reply(err);
@@ -1263,7 +1264,7 @@ export function SenecaAccess(
             return reply(new AccessDeniedError("name_error", `Invalid check name: ${res.error.kind}`, res.error));
           }
           if (res.value) {
-            out.push(stripExtraProjectedFields(entity, extraProjectedFields));
+            out.push(projectEntityToFields(entity, callerFields));
           }
         }
         return reply(null, out);

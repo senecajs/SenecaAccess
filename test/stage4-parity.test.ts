@@ -566,6 +566,58 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
     })) as Record<string, unknown> | null;
     assert.equal(loadRes?.["id"], "allowed");
   }
+
+  // 3. `fields$` authorization-input parity on projecting stores:
+  //    plain (`fastPath: false`) and fast (`fastPath: true`) MUST return identical membership
+  //    AND exact projected response shape even when `fields$` omits `@org` or excluded `@internal`!
+  const projRows: Record<string, unknown>[] = [
+    { id: "r1", org: "a", internal: false, title: "hello", extra: "drop-me" },
+    { id: "r2", org: "a", internal: true, title: "secret", extra: "drop-me" },
+    { id: "r3", org: "b", internal: false, title: "other-org", extra: "drop-me" },
+  ];
+  const projPol = excluding(
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+    [[["@internal", true]]],
+  );
+
+  const modes = [
+    { label: "plain", opts: { fastPath: false } },
+    { label: "fast", opts: { fastPath: true } },
+    {
+      label: "projOnly",
+      opts: {
+        fastPath: true,
+        switches: { preparedRouter: true, boundsPushdown: false, conditionNormalize: false, fieldProjection: true },
+      },
+    },
+  ];
+  for (const m of modes) {
+    const s = createInspectablePriorHarness(projRows);
+    SenecaAccess.call(s, { ...m.opts, policy: projPol });
+    const res = await s.actAsync({
+      sys: "entity",
+      cmd: "list",
+      name: "task",
+      q: { fields$: ["title"] },
+    });
+    assert.deepEqual(res, [{ id: "r1", title: "hello" }], `fields$ list parity failed for ${m.label}`);
+
+    const loadAllowed = await s.actAsync({
+      sys: "entity",
+      cmd: "load",
+      name: "task",
+      q: { id: "r1", fields$: ["title"] },
+    });
+    assert.deepEqual(loadAllowed, { id: "r1", title: "hello" }, `fields$ load allowed failed for ${m.label}`);
+
+    const loadExcluded = await s.actAsync({
+      sys: "entity",
+      cmd: "load",
+      name: "task",
+      q: { id: "r2", fields$: ["title"] },
+    });
+    assert.equal(loadExcluded, null, `fields$ load excluded MUST return null for ${m.label}`);
+  }
 });
 
 test("Stage 4E fuzz (500 cases): normalizeCondition, sqlOfCondition, weakenCondition (all 8 abilities), and conditionWithQuery match plain holdsCondition identically", () => {
