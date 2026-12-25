@@ -41,6 +41,7 @@ import {
   conditionsEqual,
   givenCondition,
   holdsCondition,
+  isConditionWellNamed,
   simplifyCondition,
   withinCondition,
   type Condition,
@@ -1140,4 +1141,187 @@ export function isMirroredConditionBoundedExact(
   return requestBounds(dir, kinds, limits, who, context, entityKind).every((b) =>
     isPolicyMirroredCovered(b, known, declared, mirrors),
   );
+}
+
+// --- Part 5: Plugin configuration & validation (`EntitySpecialFieldsConfig`) ---
+
+/**
+ * Per-entity-kind special-purpose field configuration wired into `SenecaAccess`
+ * under `switches.specialFields` (`OPTIMISATION_MANIFEST.specialPurposeFields`).
+ */
+export interface EntitySpecialFieldsConfig {
+  /** Declared store indexes and `required` attributes (`Keys.required` enforced on save). */
+  readonly keys?: StoreKeys;
+  /** Declared deterministic helper fields (`Helper.writeAll`, `Helper.addAll`, exact rewriting). */
+  readonly helpers?: readonly Helper[];
+  /** Declared exclusion/boolean flag helper fields (`FlagHelper.write`, `FlagHelper.rewrite`). */
+  readonly flags?: readonly FlagHelper[];
+  /** Declared cross-record mirror fields (`Mirror`). */
+  readonly mirrors?: readonly Mirror[];
+  /** Optional multi-valued scope token field name (e.g. `"_sa_scope_tokens"`). */
+  readonly tokenField?: string;
+  /**
+   * Read-side freshness oracle (`Mirror.Synced`): ONLY mirrors for which this returns `true`
+   * are pushed into `mirroredConditionBounded`. Defaults safely to `() => false` so unverified
+   * or potentially stale mirrors never drop plain-allowed entities on reads.
+   */
+  readonly isMirrorSynced?: (mirror: Mirror) => boolean;
+}
+
+export type SpecialFieldsValidationResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string };
+
+function validateSpecialFieldsCore(
+  config: EntitySpecialFieldsConfig,
+  reservedPrefix: string,
+  forbiddenNames: ReadonlySet<string>,
+): SpecialFieldsValidationResult {
+  const helpers = config.helpers ?? [];
+  const flags = config.flags ?? [];
+  const mirrors = config.mirrors ?? [];
+
+  const outputs = new Set<string>();
+  const registerOutput = (name: string, label: string): string | undefined => {
+    if (!isFieldName(name)) {
+      return `${label} "${name}" is not a valid field name`;
+    }
+    if (!name.startsWith(reservedPrefix)) {
+      return `${label} "${name}" must start with reservedPrefix "${reservedPrefix}"`;
+    }
+    if (name === "id" || forbiddenNames.has(name)) {
+      return `${label} "${name}" overlaps a save-structural field`;
+    }
+    if (outputs.has(name)) {
+      return `Duplicate special field output name "${name}"`;
+    }
+    outputs.add(name);
+    return undefined;
+  };
+
+  for (const h of helpers) {
+    const err = registerOutput(h.name, "Helper");
+    if (err !== undefined) return { ok: false, reason: err };
+    for (const f of h.fields) {
+      if (!isFieldName(f)) {
+        return { ok: false, reason: `Helper "${h.name}" references invalid input field "${f}"` };
+      }
+    }
+  }
+  if (!areHelpersIndependent(helpers)) {
+    return { ok: false, reason: "Helpers violate Helper.Independent" };
+  }
+
+  for (const f of flags) {
+    const err = registerOutput(f.name, "FlagHelper");
+    if (err !== undefined) return { ok: false, reason: err };
+    if (!isConditionWellNamed(f.predicate)) {
+      return { ok: false, reason: `FlagHelper "${f.name}" predicate is not well-named` };
+    }
+    if (!isFlagHelperValid(f)) {
+      return { ok: false, reason: `FlagHelper "${f.name}" violates FlagHelper.carries_write preconditions` };
+    }
+  }
+
+  for (const m of mirrors) {
+    const err = registerOutput(m.field, "Mirror");
+    if (err !== undefined) return { ok: false, reason: err };
+    if (!isMirrorWellNamed(m)) {
+      return { ok: false, reason: `Mirror "${m.field}" violates Mirror.WellNamed` };
+    }
+  }
+
+  if (config.tokenField !== undefined) {
+    const err = registerOutput(config.tokenField, "Token field");
+    if (err !== undefined) return { ok: false, reason: err };
+  }
+
+  // Ensure no helper or flag reads from any special-field output so stamping order is invariant.
+  for (const h of helpers) {
+    for (const input of h.fields) {
+      if (outputs.has(input)) {
+        return {
+          ok: false,
+          reason: `Helper "${h.name}" cannot read from special field output "${input}"`,
+        };
+      }
+    }
+  }
+  for (const f of flags) {
+    for (const input of conditionFields(f.predicate)) {
+      if (outputs.has(input)) {
+        return {
+          ok: false,
+          reason: `FlagHelper "${f.name}" cannot read from special field output "${input}"`,
+        };
+      }
+    }
+  }
+
+  if (config.keys?.required !== undefined) {
+    for (const reqField of config.keys.required) {
+      if (!isFieldName(reqField)) {
+        return { ok: false, reason: `Keys.required contains invalid field name "${reqField}"` };
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Validate a domain-mode `EntitySpecialFieldsConfig` against `reservedPrefix`,
+ * `Helper.Independent`, `Helper.DisjointFromSave`, `FlagHelper.carries_write`,
+ * and `Mirror.WellNamed`.
+ */
+export function validateSpecialFieldsConfig(
+  kinds: Kinds,
+  entityKind: EntityKind,
+  config: EntitySpecialFieldsConfig,
+  reservedPrefix: string,
+): SpecialFieldsValidationResult {
+  const forbidden = new Set<string>([
+    "id",
+    ...ownershipFields(kinds),
+    ...(entityKind.names ?? []),
+  ]);
+  return validateSpecialFieldsCore(config, reservedPrefix, forbidden);
+}
+
+/** Validate a direct-mode `EntitySpecialFieldsConfig` (where no domain `kinds` exist). */
+export function validateDirectSpecialFieldsConfig(
+  config: EntitySpecialFieldsConfig,
+  reservedPrefix: string,
+): SpecialFieldsValidationResult {
+  if (config.tokenField !== undefined) {
+    return { ok: false, reason: "tokenField requires domain mode (kinds + entityKind)" };
+  }
+  return validateSpecialFieldsCore(config, reservedPrefix, new Set<string>(["id"]));
+}
+
+/** Return only those mirrors explicitly verified as synced (`Mirror.Synced`) for read pushdown. */
+export function selectSyncedMirrors(config?: EntitySpecialFieldsConfig): Mirror[] {
+  if (config?.mirrors === undefined || config.isMirrorSynced === undefined) {
+    return [];
+  }
+  return config.mirrors.filter((m) => config.isMirrorSynced!(m) === true);
+}
+
+/** Deterministically stamp helpers, flags, and mirrors onto a stored entity `Query`. */
+export function stampSpecialFieldsQuery(
+  entity: Query,
+  config: EntitySpecialFieldsConfig,
+  records?: readonly NamedRecord[],
+): Query {
+  let acc = entity;
+  if (config.helpers !== undefined && config.helpers.length > 0) {
+    acc = writeAllHelpers(config.helpers, acc);
+  }
+  if (config.flags !== undefined && config.flags.length > 0) {
+    acc = writeAllFlagHelpers(config.flags, acc);
+  }
+  if (config.mirrors !== undefined && config.mirrors.length > 0) {
+    acc = writeAllMirrors(config.mirrors, acc, records ?? []);
+  }
+  return acc;
 }

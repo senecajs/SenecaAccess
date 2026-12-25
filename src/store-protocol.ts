@@ -9,12 +9,16 @@
 //   - Directory.visibleBounded_eq_nil_of_conditionBounded_never
 //   - Directory.allowsEntityBounded_iff_holds_conditionBounded
 //   - Directory.visibleBounded_onlyKeys_context, Directory.visibleBounded_onlyKeys_of_superset
+//   - Helper.holds_addAll_iff, Helper.list_addAll_eq_some, FlagHelper.holds_rewrite_iff
+//   - Directory.visibleBounded_readTokens_scopeTokens
+//   - Directory.visibleBounded_read_mirroredConditionBounded
 
 import type { Identification, Limits } from "./bounds.ts";
 import {
   abilitiesFromList,
   condAnd,
   conditionFixed,
+  conditionParts,
   fitsAbilities,
   givenCondition,
   isConditionWellNamed,
@@ -35,9 +39,13 @@ import {
   type KnownStoreName,
   type StoreProfileSpec,
 } from "./gen/stores.ts";
-import type { StoreAbility } from "./gen/vocab.ts";
+import {
+  FORBIDDEN_ACTOR_ID,
+  RESERVED_PREFIX_DEFAULT,
+  type StoreAbility,
+} from "./gen/index.ts";
 import type { NamedRecord } from "./key.ts";
-import { isPolicyCovered, knownFromActing, knownOfPassed } from "./known.ts";
+import { knownFromActing, knownOfPassed } from "./known.ts";
 import {
   normalizeCondition,
   sqlOfCondition,
@@ -59,8 +67,19 @@ import {
 import type { Actor, Directory, Kinds, Scope } from "./reach.ts";
 import { ownFieldsOfKeys, policyReads } from "./reads.ts";
 import {
-  FORBIDDEN_ACTOR_ID,
-} from "./gen/vocab.ts";
+  helperAddAll,
+  isMirroredConditionBoundedExact,
+  isPolicyMirroredCovered,
+  mirroredConditionBounded,
+  policyMirroredCondition,
+  requestScopeTokensBounded,
+  rewriteWithAllExactHelpers,
+  rewriteWithAllFlagHelpers,
+  selectSyncedMirrors,
+  validateDirectSpecialFieldsConfig,
+  validateSpecialFieldsConfig,
+  type EntitySpecialFieldsConfig,
+} from "./special-fields.ts";
 import { valuesEqual, type KeyValuePair, type Query } from "./value.ts";
 
 export interface StorePushdownConfig {
@@ -96,6 +115,12 @@ export interface CompiledPushdown {
   readonly shortCircuitNever: boolean;
   readonly exact: boolean;
   readonly projectedFields?: readonly string[];
+  /** Disjunctive clauses of `combined` enriched with `Helper.addAll` (`Helper.list_addAll_eq_some`). */
+  readonly helperEnrichedParts?: readonly Condition[];
+  /** Multi-valued scope token query set (`Directory.visibleBounded_readTokens_scopeTokens`). */
+  readonly requestScopeTokens?: readonly string[];
+  /** Name of the entity's multi-valued scope token field (when configured). */
+  readonly tokenFieldName?: string;
 }
 
 /** Resolve target store abilities from `STORE_PROFILES`, defaulting safely to `MINIMAL_STORE_ABILITIES`. */
@@ -149,6 +174,35 @@ function credentialHasNoStar(who: Identification): boolean {
   );
 }
 
+function applySpecialFieldRewrites(
+  rawCombined: Condition,
+  specialFields: EntitySpecialFieldsConfig | undefined,
+  normalize: boolean,
+): { readonly combined: Condition; readonly helperEnrichedParts?: readonly Condition[] } {
+  if (specialFields === undefined) {
+    return { combined: rawCombined };
+  }
+  const flags = specialFields.flags ?? [];
+  const helpers = specialFields.helpers ?? [];
+  let cur = rawCombined;
+  if (flags.length > 0) {
+    cur = rewriteWithAllFlagHelpers(flags, cur);
+  }
+  if (helpers.length > 0) {
+    cur = rewriteWithAllExactHelpers(helpers, cur);
+  }
+  cur = normalize ? normalizeCondition(cur) : simplifyCondition(cur);
+  const enriched = helpers.length > 0 ? helperAddAll(helpers, cur) : cur;
+  const enrichedParts =
+    helpers.length > 0
+      ? conditionParts(enriched).map((p) => helperAddAll(helpers, p))
+      : undefined;
+  return {
+    combined: enriched,
+    ...(enrichedParts !== undefined ? { helperEnrichedParts: enrichedParts } : {}),
+  };
+}
+
 /**
  * Compile a domain-mode list/load pushdown plan, verifying EVERY Lean theorem
  * side-condition first. Returns `undefined` (plain fallback) if any precondition fails.
@@ -167,6 +221,8 @@ export function compileDomainPushdown(params: {
   readonly onceRecords?: readonly NamedRecord[];
   readonly declarations?: readonly Declaration[];
   readonly extraBoundKeys?: readonly string[];
+  readonly specialFields?: EntitySpecialFieldsConfig;
+  readonly reservedPrefix?: string;
   readonly normalize: boolean;
   readonly projectFields: boolean;
   readonly store: ResolvedStoreProfile;
@@ -184,28 +240,84 @@ export function compileDomainPushdown(params: {
     return undefined;
   }
 
+  if (params.specialFields !== undefined) {
+    const sfValid = validateSpecialFieldsConfig(
+      params.kinds,
+      params.entityKind,
+      params.specialFields,
+      params.reservedPrefix ?? RESERVED_PREFIX_DEFAULT,
+    );
+    if (!sfValid.ok) {
+      return undefined;
+    }
+  }
+
+  const syncedMirrors = selectSyncedMirrors(params.specialFields);
   const known = knownFromActing(params.message, params.acting, params.onceRecords ?? []);
-  const accessCondition = conditionBounded(
-    params.dir,
-    params.kinds,
-    params.owned,
-    params.limits,
-    params.who,
-    params.context,
-    params.entityKind,
-    known,
-    declarations,
-    params.normalize,
-  );
+  const accessCondition =
+    syncedMirrors.length > 0
+      ? mirroredConditionBounded(
+          params.dir,
+          params.kinds,
+          params.owned,
+          params.limits,
+          params.who,
+          params.context,
+          params.entityKind,
+          known,
+          declarations,
+          syncedMirrors,
+          params.normalize,
+        )
+      : conditionBounded(
+          params.dir,
+          params.kinds,
+          params.owned,
+          params.limits,
+          params.who,
+          params.context,
+          params.entityKind,
+          known,
+          declarations,
+          params.normalize,
+        );
   if (!isConditionWellNamed(accessCondition)) {
     return undefined;
   }
 
   const app = appQueryToCondition(params.origQ);
-  const combined = conditionWithQuery(app.condition, accessCondition, params.normalize);
+  const rawCombined = conditionWithQuery(app.condition, accessCondition, params.normalize);
+  const { combined, helperEnrichedParts } = applySpecialFieldRewrites(
+    rawCombined,
+    params.specialFields,
+    params.normalize,
+  );
+  if (!isConditionWellNamed(combined)) {
+    return undefined;
+  }
+
   const sent = weakenCondition(params.store.abilities, combined);
   const rawFixed = conditionFixed(sent);
-  const shortCircuitNever = combined.kind === "never" || hasFixedConflict(rawFixed);
+
+  const tokenFieldName = params.specialFields?.tokenField;
+  const reqTokens =
+    tokenFieldName !== undefined
+      ? requestScopeTokensBounded(
+          params.dir,
+          params.kinds,
+          params.owned,
+          params.limits,
+          params.who,
+          params.entityKind,
+          known,
+          declarations,
+        )
+      : undefined;
+
+  const shortCircuitNever =
+    combined.kind === "never" ||
+    hasFixedConflict(rawFixed) ||
+    (reqTokens !== undefined && reqTokens.length === 0);
   const fixed = shortCircuitNever ? [] : dedupFixed(rawFixed);
 
   const sql = params.store.sqlThreeValuedNull
@@ -217,17 +329,30 @@ export function compileDomainPushdown(params: {
     params.store.supportsExact &&
     app.full &&
     fitsAbilities(params.store.abilities, combined) &&
-    isConditionBoundedExact(
-      params.dir,
-      params.kinds,
-      params.owned,
-      params.limits,
-      params.who,
-      params.context,
-      params.entityKind,
-      known,
-      declarations,
-    );
+    (syncedMirrors.length > 0
+      ? isMirroredConditionBoundedExact(
+          params.dir,
+          params.kinds,
+          params.owned,
+          params.limits,
+          params.who,
+          params.context,
+          params.entityKind,
+          known,
+          declarations,
+          syncedMirrors,
+        )
+      : isConditionBoundedExact(
+          params.dir,
+          params.kinds,
+          params.owned,
+          params.limits,
+          params.who,
+          params.context,
+          params.entityKind,
+          known,
+          declarations,
+        ));
 
   const projectedFields = params.projectFields
     ? computeStaticProjectedFields(
@@ -251,6 +376,9 @@ export function compileDomainPushdown(params: {
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
+    ...(helperEnrichedParts !== undefined ? { helperEnrichedParts } : {}),
+    ...(reqTokens !== undefined ? { requestScopeTokens: reqTokens } : {}),
+    ...(tokenFieldName !== undefined ? { tokenFieldName } : {}),
   };
 }
 
@@ -267,6 +395,8 @@ export function compileDirectPushdown(params: {
   readonly origQ?: Record<string, unknown>;
   readonly onceRecords?: readonly NamedRecord[];
   readonly declarations?: readonly Declaration[];
+  readonly specialFields?: EntitySpecialFieldsConfig;
+  readonly reservedPrefix?: string;
   readonly normalize: boolean;
   readonly projectFields: boolean;
   readonly store: ResolvedStoreProfile;
@@ -275,6 +405,17 @@ export function compileDirectPushdown(params: {
   if (!definePolicy(params.policy).ok || !areDeclarationsWellNamed(declarations)) {
     return undefined;
   }
+  if (params.specialFields !== undefined) {
+    const sfValid = validateDirectSpecialFieldsConfig(
+      params.specialFields,
+      params.reservedPrefix ?? RESERVED_PREFIX_DEFAULT,
+    );
+    if (!sfValid.ok) {
+      return undefined;
+    }
+  }
+
+  const syncedMirrors = selectSyncedMirrors(params.specialFields);
   const known =
     params.acting !== undefined
       ? knownFromActing(params.message, params.acting, params.onceRecords ?? [])
@@ -284,18 +425,38 @@ export function compileDirectPushdown(params: {
           params.actorFields ?? [],
           params.onceRecords ?? [],
         );
-  const rawAccess = policyDeclaredCondition(params.policy, known, declarations);
-  const accessCondition = params.normalize ? normalizeCondition(rawAccess) : rawAccess;
+  const accessCondition =
+    syncedMirrors.length > 0
+      ? policyMirroredCondition(
+          params.policy,
+          known,
+          declarations,
+          syncedMirrors,
+          params.normalize,
+        )
+      : (() => {
+          const rawAccess = policyDeclaredCondition(params.policy, known, declarations);
+          return params.normalize ? normalizeCondition(rawAccess) : rawAccess;
+        })();
   if (!isConditionWellNamed(accessCondition)) {
     return undefined;
   }
 
   const app = appQueryToCondition(params.origQ);
-  const combined = params.normalize
+  const rawCombined = params.normalize
     ? conditionWithQuery(app.condition, accessCondition, true)
     : simplifyCondition(
         condAnd(app.condition, givenCondition(conditionFixed(app.condition), accessCondition)),
       );
+  const { combined, helperEnrichedParts } = applySpecialFieldRewrites(
+    rawCombined,
+    params.specialFields,
+    params.normalize,
+  );
+  if (!isConditionWellNamed(combined)) {
+    return undefined;
+  }
+
   const sent = weakenCondition(params.store.abilities, combined);
   const rawFixed = conditionFixed(sent);
   const shortCircuitNever = combined.kind === "never" || hasFixedConflict(rawFixed);
@@ -308,7 +469,7 @@ export function compileDirectPushdown(params: {
     params.store.supportsExact &&
     app.full &&
     fitsAbilities(params.store.abilities, combined) &&
-    isPolicyCovered(params.policy, known);
+    isPolicyMirroredCovered(params.policy, known, declarations, syncedMirrors);
   const projectedFields = params.projectFields
     ? ownFieldsOfKeys(policyReads(params.policy))
     : undefined;
@@ -322,6 +483,7 @@ export function compileDirectPushdown(params: {
     shortCircuitNever,
     exact,
     ...(projectedFields !== undefined ? { projectedFields } : {}),
+    ...(helperEnrichedParts !== undefined ? { helperEnrichedParts } : {}),
   };
 }
 
