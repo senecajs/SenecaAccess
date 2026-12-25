@@ -732,3 +732,161 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
   assert.deepEqual(results["noSpecial"], ["a1"]);
   assert.deepEqual(results["withSpecial"], ["a1"]);
 });
+
+test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact pushdown, and K-way keyed merge parity", async (t) => {
+  const deps = await loadRealSeneca();
+  if (deps === null) {
+    t.skip("seneca/seneca-entity/seneca-mem-store not installed in offline sandbox (enforced in CI)");
+    return;
+  }
+
+  const {
+    NOTHING,
+    actor,
+    actorEq,
+    carried,
+    directoryOfRecords,
+    lookupActorMap,
+  } = await import("../src/index.ts");
+
+  const kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "team", sort: carried("team") },
+    { name: "user", sort: carried("user") },
+  ] as const;
+
+  const alice = actor("user", "alice");
+  const orgA = actor("org", "a");
+  const orgB = actor("org", "b");
+  const orgC = actor("org", "c");
+  const teamT0 = actor("team", "t0");
+  const teamT1 = actor("team", "t1");
+
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [orgA, []],
+      [orgB, []],
+      [orgC, []],
+      [teamT0, []],
+      [teamT1, []],
+    ]),
+    [
+      [alice, orgA],
+      [alice, orgB],
+      [alice, teamT1],
+    ],
+  );
+
+  const sfConfig = {
+    keys: {
+      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+      required: ["id"],
+    },
+  };
+
+  const outcomes: Record<string, unknown> = {};
+  for (const mode of [
+    { label: "plain", fastPath: false, kway: false, profile: "memStore" as const },
+    { label: "noKway", fastPath: true, kway: false, profile: "memStore" as const },
+    { label: "memKway", fastPath: true, kway: true, profile: "memStore" as const },
+    { label: "dynKway", fastPath: true, kway: true, profile: "dynamoStore" as const },
+  ]) {
+    let seeding = true;
+    const seenListQs: Record<string, unknown>[] = [];
+
+    const si = deps
+      .Seneca({ log: "silent", debug: { undead: true } })
+      .use(deps.Entity)
+      .use(deps.MemStore);
+
+    si.use(function spyListPlugin(this: any) {
+      this.add("sys:entity,cmd:list", function spyList(this: any, msg: any, reply: any) {
+        if (!seeding && msg?.q) seenListQs.push({ ...msg.q });
+        this.prior(msg, reply);
+      });
+    });
+
+    si.use(SenecaAccess, {
+      fastPath: mode.fastPath,
+      switches: { kwayPagedPlan: mode.kway },
+      storeProfile: mode.profile,
+      domain: {
+        directory: dir,
+        kinds,
+        entityKindFor: (msg) =>
+          msg["name"] === "task" ? { carries: ["org", "team"], closed: false } : undefined,
+        ownedFor: () => (target) => {
+          if (actorEq(target, orgA)) {
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]);
+          }
+          if (actorEq(target, orgB)) {
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "b"]]]);
+          }
+          if (actorEq(target, teamT1)) {
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@team", "t1"]]]);
+          }
+          return NOTHING;
+        },
+        limits: { system: grant([[]]) },
+        specialFieldsFor: () => sfConfig,
+      },
+      resolveContext: () =>
+        seeding
+          ? { origin: "system", context: [] }
+          : { origin: "identified", identification: { user: alice }, context: [] },
+    });
+
+    await si.ready();
+
+    const saveAsync = (ent: any) =>
+      new Promise<any>((resolve, reject) =>
+        ent.save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
+      );
+    const listAsync = (ent: any, q: Record<string, unknown>) =>
+      new Promise<any[]>((resolve, reject) =>
+        ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
+      );
+
+    await saveAsync(si.make("task", { id: "d1", org: "x", team: "t9", priority: 1, title: "denied" }));
+    await saveAsync(si.make("task", { id: "o1", org: "a", team: "t1", priority: 2, title: "overlap" }));
+    await saveAsync(si.make("task", { id: "b1", org: "b", team: "t0", priority: 3, title: "org-b" }));
+    await saveAsync(si.make("task", { id: "a1", org: "a", team: "t0", priority: 3, title: "org-a" }));
+    await saveAsync(si.make("task", { id: "c1", org: "c", team: "t1", priority: 4, title: "team-t1" }));
+    seeding = false;
+
+    const page = await listAsync(si.make("task"), {
+      sort$: { priority: 1, id: 1 },
+      skip$: 1,
+      limit$: 2,
+      fields$: ["title"],
+    });
+    const zero = await listAsync(si.make("task"), { limit$: 0 });
+
+    if (mode.label === "dynKway") {
+      // K-way keyed dispatch runs 3 keyed branch queries for `page`, and 0 for `limit$: 0`!
+      assert.equal(seenListQs.length, 3);
+    }
+
+    outcomes[mode.label] = {
+      pageIds: page.map((r) => r.id),
+      pageTitles: page.map((r) => r.title),
+      pageHasOrg: page.some((r) => r.org !== undefined),
+      zeroLen: zero.length,
+    };
+
+    await si.close();
+  }
+
+  assert.deepEqual(outcomes["plain"], {
+    pageIds: ["a1", "b1"],
+    pageTitles: ["org-a", "org-b"],
+    pageHasOrg: false,
+    zeroLen: 0,
+  });
+  assert.deepEqual(outcomes["noKway"], outcomes["plain"]);
+  assert.deepEqual(outcomes["memKway"], outcomes["plain"]);
+  assert.deepEqual(outcomes["dynKway"], outcomes["plain"]);
+});
+

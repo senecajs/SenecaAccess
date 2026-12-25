@@ -1180,6 +1180,13 @@ export interface EntitySpecialFieldsConfig {
    */
   readonly isTokenFieldBackfilled?: () => boolean;
   /**
+   * Read-side backfill/invariant oracle for `keys.required` (`Keys.Carries`):
+   * ONLY when this returns `true` may keyed index planning select an index whose
+   * sort key contains an unfixed attribute relying on `keys.required`. Indexes
+   * without unfixed sort attributes work without backfill. Defaults safely to `() => false`.
+   */
+  readonly isKeysRequiredBackfilled?: () => boolean;
+  /**
    * Read-side freshness oracle (`Mirror.Synced`): ONLY mirrors for which this returns `true`
    * are pushed into `mirroredConditionBounded`. Defaults safely to `() => false` so unverified
    * or potentially stale mirrors never drop plain-allowed entities on reads.

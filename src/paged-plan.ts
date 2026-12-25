@@ -121,6 +121,55 @@ export function mergeManyBy<T>(
 }
 
 /**
+ * Stable non-dropping two-way merge for runtime store streams where distinct entities
+ * may share a sort key (`compare(a, b) === 0`). Pair with `dedupRawById` so true
+ * duplicates across overlapping keyed branches are removed without ever dropping
+ * distinct entities that tie on sort key.
+ */
+export function mergeTwoOrdered<T>(
+  compare: (a: T, b: T) => number,
+  as: readonly T[],
+  bs: readonly T[],
+): T[] {
+  const out: T[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < as.length && j < bs.length) {
+    const a = as[i]!;
+    const b = bs[j]!;
+    if (compare(a, b) <= 0) {
+      out.push(a);
+      i++;
+    } else {
+      out.push(b);
+      j++;
+    }
+  }
+  while (i < as.length) {
+    out.push(as[i]!);
+    i++;
+  }
+  while (j < bs.length) {
+    out.push(bs[j]!);
+    j++;
+  }
+  return out;
+}
+
+/** Stable non-dropping K-way ordered merge (paired with `dedupRawById`). */
+export function mergeManyOrdered<T>(
+  compare: (a: T, b: T) => number,
+  streams: readonly (readonly T[])[],
+): T[] {
+  if (streams.length === 0) return [];
+  let acc: T[] = [...streams[streams.length - 1]!];
+  for (let i = streams.length - 2; i >= 0; i--) {
+    acc = mergeTwoOrdered(compare, streams[i]!, acc);
+  }
+  return acc;
+}
+
+/**
  * Iterative type-tagged ID deduplication (`PagedPlan.dedupById`):
  * preserves first occurrence of each scalar `id` (keyed by `valueTag(id)` so `"1"` and `1`
  * never collide), and always keeps items with `undefined` ID.
