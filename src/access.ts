@@ -2978,6 +2978,10 @@ export function SenecaAccess(
     });
   });
 
+  // Register explicit plugin init handler so Seneca's `plugin:init,init:seneca-access`
+  // message never falls through to generic `role:seneca` handlers on Seneca 3.
+  this.add({ init: PLUGIN_CONTRACT.name }, (_msg, reply) => reply(null));
+
   return { name: PLUGIN_CONTRACT.name };
 }
 

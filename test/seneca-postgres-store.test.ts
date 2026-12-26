@@ -100,16 +100,11 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
   };
 
   const fastListQueries: Record<string, unknown>[] = [];
-  const pgCloseTrace: string[] = [];
-  const pgActErrs: string[] = [];
 
   try {
     await resetSchema();
     await runStoreConformanceSuite({
       mountStore: (seneca, { fastPath }) => {
-        seneca.on?.("act-err", (_msg: unknown, err: any) => {
-          pgActErrs.push(String(err?.message ?? err));
-        });
         seneca.use(pgDeps.PostgresStore, {
           name: pgEnv.database,
           host: pgEnv.host,
@@ -117,19 +112,13 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
           username: pgEnv.user,
           password: pgEnv.password,
         });
-        seneca.add("sys:seneca,cmd:close", function (this: any, msg: any, reply: any, meta: any) {
-          pgCloseTrace.push(JSON.stringify({ fastPath, msg, metaPattern: meta?.pattern, closed: seneca.flags?.closed }));
-          return this.prior(msg, reply);
-        });
         if (fastPath) {
           // Spy between `@seneca/postgres-store` and `SenecaAccess` to verify pushed SQL query shapes.
-          seneca.use(function spyPostgresList(this: any) {
-            this.add("sys:entity,cmd:list", function (this: any, msg: any, reply: any) {
-              if (msg.name === "sa_task" && msg.q && typeof msg.q === "object") {
-                fastListQueries.push(msg.q as Record<string, unknown>);
-              }
-              return this.prior(msg, reply);
-            });
+          seneca.add("sys:entity,cmd:list", function (this: any, msg: any, reply: any) {
+            if (msg.name === "sa_task" && msg.q && typeof msg.q === "object") {
+              fastListQueries.push(msg.q as Record<string, unknown>);
+            }
+            return this.prior(msg, reply);
           });
         }
       },
@@ -141,11 +130,6 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
         applyConditionToQuery: applySqlConditionToQuery,
         storeQueryExact: true,
       },
-    }).catch((err) => {
-      throw new Error(
-        `${err instanceof Error ? err.message : String(err)} | pgCloseTrace=${JSON.stringify(pgCloseTrace)} | pgActErrs=${JSON.stringify(pgActErrs)}`,
-        { cause: err },
-      );
     });
 
     // Verify `applySqlConditionToQuery` pushed polarity-aware SQL NULL exclusion guards
