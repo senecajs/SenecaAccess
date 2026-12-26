@@ -25,5 +25,6 @@ export * from "./limited.ts";
 export * from "./paged-plan.ts";
 export * from "./kept.ts";
 export * from "./store-protocol.ts";
+export * from "./validate.ts";
 export * from "./access.ts";
 export { SenecaAccess as default } from "./access.ts";

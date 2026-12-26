@@ -77,11 +77,11 @@ export function ownField(key: string): string | undefined {
 }
 
 export function isFieldName(name: string): boolean {
-  return FIELD_NAME_RE.test(name);
+  return typeof name === "string" && FIELD_NAME_RE.test(name);
 }
 
 export function isName(name: string): boolean {
-  return NAME_RE.test(name);
+  return typeof name === "string" && NAME_RE.test(name);
 }
 
 export function isAccessKey(key: string): boolean {
