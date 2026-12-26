@@ -122,6 +122,16 @@ export function bridgeLegacyStoreApi(si: any): void {
       }
     }
   }
+  // `seneca-jsonfile-store@1.1.0` logs `seneca.log.debug(args.actid$, ...)` (fixed on v2 `main`).
+  // Under `legacy: false`, `args.actid$` is `undefined`, which crashes `seneca/lib/logging.js`.
+  if (typeof si.inward === "function") {
+    si.inward((spec: { data?: { msg?: Record<string, unknown>; meta?: { id?: string } } }) => {
+      const msg = spec?.data?.msg;
+      if (msg && msg["sys"] === "entity" && msg["actid$"] === undefined) {
+        msg["actid$"] = spec?.data?.meta?.id ?? "legacy-act";
+      }
+    });
+  }
 }
 
 export function createTrackerTaskSpecialFields(
@@ -269,8 +279,10 @@ export async function runStoreConformanceSuite(
 
     let activeCtx: () => AccessRequestContext = () => ({ origin: "system", context: [] });
 
+    const senecaErrors: string[] = [];
     const si = base
       .Seneca({ log: "silent", debug: { undead: true } })
+      .error((err: any) => senecaErrors.push(String(err?.message ?? err)))
       .use(base.Entity, { mem_store: false });
 
     bridgeLegacyStoreApi(si);
@@ -567,6 +579,11 @@ export async function runStoreConformanceSuite(
           domainBuildsAfterHits: buildsAfterHits,
         });
       }
+    } catch (err) {
+      if (err instanceof Error && senecaErrors.length > 0) {
+        err.message = `[mode=${mode.label}] ${err.message} | senecaErrors=${JSON.stringify(senecaErrors)}`;
+      }
+      throw err;
     } finally {
       await si.close();
       if (config.cleanup !== undefined) {
