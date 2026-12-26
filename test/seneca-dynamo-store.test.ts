@@ -230,9 +230,8 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
     keys: {
       indexes: [
         {
-          name: "sa_org_proj_priority",
-          partition: "_sa_org_project",
-          sort: "priority",
+          partition: ["_sa_org_project"],
+          sort: ["priority"],
         },
       ],
       required: ["_sa_org_project", "priority"],

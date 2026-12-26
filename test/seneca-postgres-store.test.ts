@@ -149,13 +149,25 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
       true,
       `expected SQL NULL exclusion or backfilled flag pushdown in @seneca/postgres-store queries: ${JSON.stringify(fastListQueries)}`,
     );
-    const hasExactPagedPush = fastListQueries.some(
+    // Cross-project paginated list (`skip$: 1, limit$: 2` with unfixed `project`) MUST NOT push
+    // pagination to SQL because unfixed place bounds require post-filtering.
+    const pushedCrossProjectPage = fastListQueries.some(
       (q) => q["skip$"] === 1 && q["limit$"] === 2,
+    );
+    assert.equal(
+      pushedCrossProjectPage,
+      false,
+      `cross-project pagination with unfixed place must remain post-filtered: ${JSON.stringify(fastListQueries)}`,
+    );
+    // Exact-context paginated list (`org: "acme", project: "p1"`, `skip$: 1, limit$: 1`) fixes all
+    // carried places and MUST push `skip$/limit$` directly to `@seneca/postgres-store`!
+    const hasExactPagedPush = fastListQueries.some(
+      (q) => q["skip$"] === 1 && q["limit$"] === 1,
     );
     assert.equal(
       hasExactPagedPush,
       true,
-      `expected exact skip$/limit$ pushdown to @seneca/postgres-store: ${JSON.stringify(fastListQueries)}`,
+      `expected exact skip$:1/limit$:1 pushdown to @seneca/postgres-store: ${JSON.stringify(fastListQueries)}`,
     );
   } finally {
     await pool.query("DROP TABLE IF EXISTS sa_task").catch(() => {});

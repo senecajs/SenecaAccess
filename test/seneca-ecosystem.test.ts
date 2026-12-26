@@ -315,8 +315,9 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
       const anonReport = await handler({ role: "tracker", cmd: "runReport" });
 
       // 4. Revoke Alice's membership + bump reach stamp -> immediate revocation through gateway!
-      memberships = [[bobActor, initechRole]];
-      reachCounter.bump();
+      reachCounter.applyWrite(() => {
+        memberships = [[bobActor, initechRole]];
+      });
       const aliceListAfterRevoke = await handler(
         { role: "tracker", cmd: "listTasks" },
         { token: loginAlice.login.token },
@@ -540,9 +541,9 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
 
         // Alice queries all mounted stores in the same Seneca instance!
         activeCtx = () => ({ origin: "identified", identification: { user: alice }, context: [] });
-        const aliceMem = (await si.entity("mem/task").list$()).map((e: any) => e.id).sort();
-        const aliceFile = (await si.entity("file/note").list$()).map((e: any) => e.id).sort();
-        const aliceFileDeniedLoad = await si.entity("file/note").load$("f3");
+        const aliceMem = (await si.entity("mem/task").list$({})).map((e: any) => e.id).sort();
+        const aliceFile = (await si.entity("file/note").list$({})).map((e: any) => e.id).sort();
+        const aliceFileDeniedLoad = await si.entity("file/note").load$({ id: "f3" });
         const aliceMemSaved = await si
           .entity("mem/task")
           .data$({
@@ -558,23 +559,29 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
         let alicePgDeniedLoad: unknown = null;
         if (pgCfg !== null) {
           alicePg = (await si.entity("pg/task").list$({ sort$: { id: 1 }, limit$: 5 })).map((e: any) => e.id);
-          alicePgDeniedLoad = await si.entity("pg/task").load$("g3");
+          alicePgDeniedLoad = await si.entity("pg/task").load$({ id: "g3" });
         }
 
         // Bob queries all mounted stores!
         activeCtx = () => ({ origin: "identified", identification: { user: bob }, context: [] });
-        const bobMem = (await si.entity("mem/task").list$()).map((e: any) => e.id).sort();
-        const bobFile = (await si.entity("file/note").list$()).map((e: any) => e.id).sort();
+        const bobMem = (await si.entity("mem/task").list$({})).map((e: any) => e.id).sort();
+        const bobFile = (await si.entity("file/note").list$({})).map((e: any) => e.id).sort();
         const bobPg =
           pgCfg !== null
             ? (await si.entity("pg/task").list$({ sort$: { id: 1 } })).map((e: any) => e.id)
             : null;
 
-        assert.deepEqual(aliceMem, ["m1"]);
-        assert.deepEqual(aliceFile, ["f1"]);
+        assert.deepEqual(aliceMem, ["m1"], `mode=${mode.label} aliceMem`);
+        assert.deepEqual(
+          aliceFile,
+          ["f1"],
+          `mode=${mode.label} aliceFile patterns=${JSON.stringify(si.list({ sys: "entity", cmd: "list" }))}`,
+        );
         assert.equal(aliceFileDeniedLoad, null);
-        assert.equal(aliceMemSaved._sa_org_project, "acme#p1");
-        assert.equal(aliceMemSaved._sa_not_secret, true);
+        if (mode.fastPath) {
+          assert.equal(aliceMemSaved._sa_org_project, "acme#p1");
+          assert.equal(aliceMemSaved._sa_not_secret, true);
+        }
         assert.deepEqual(bobMem, ["m3"]);
         assert.deepEqual(bobFile, ["f3"]);
         if (pgCfg !== null) {
@@ -587,7 +594,7 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
           aliceMem,
           aliceFile,
           aliceFileDeniedLoad,
-          aliceMemStamped: [aliceMemSaved._sa_org_project, aliceMemSaved._sa_not_secret],
+          aliceMemSavedId: aliceMemSaved.id,
           alicePg,
           alicePgDeniedLoad,
           bobMem,

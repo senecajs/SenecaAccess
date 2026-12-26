@@ -105,25 +105,19 @@ export function createTrackerTaskSpecialFields(
   return {
     helpers: [
       {
-        field: "_sa_org_project",
-        sourceFields: ["org", "project"],
-        exact: true,
-        compute: (entity) => {
-          const o = entity.get(markField("org"));
-          const p = entity.get(markField("project"));
-          return typeof o === "string" && typeof p === "string" ? `${o}#${p}` : undefined;
-        },
-        valueFor: (fixed) => {
-          const o = fixed.find(([k]) => k === "org")?.[1];
-          const p = fixed.find(([k]) => k === "project")?.[1];
-          return typeof o === "string" && typeof p === "string" ? `${o}#${p}` : undefined;
-        },
+        name: "_sa_org_project",
+        fields: ["org", "project"],
+        injective: true,
+        token: ([o, p]) =>
+          typeof o === "string" && typeof p === "string" ? `${o}#${p}` : undefined,
       },
     ],
     flags: [
       {
-        field: "_sa_not_secret",
-        condition: { kind: "not", inner: condEquals("classification", "secret") },
+        name: "_sa_not_secret",
+        flagValue: true,
+        absentValue: false,
+        predicate: { kind: "not", inner: condEquals("classification", "secret") },
       },
     ],
     isHelperBackfilled: () => true,
@@ -385,6 +379,23 @@ export async function runStoreConformanceSuite(
         skip$: 1,
         limit$: 2,
       });
+      // Exact-context paginated list fixing BOTH carried places (`org` + `project: "p1"`):
+      // enables exact SQL `skip$/limit$` pushdown while cross-project `alicePage` stays post-filtered!
+      activeCtx = () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [
+          ["org", "acme"],
+          ["project", "p1"],
+        ],
+        stamps: stampsNow(),
+      });
+      const aliceExactP1Page = await listAsync(si.entity(taskName), {
+        sort$: { priority: 1 },
+        skip$: 1,
+        limit$: 1,
+      });
+      asAlice();
       const aliceProjected = await listAsync(si.entity(taskName), {
         sort$: { priority: 1 },
         fields$: ["title"],
@@ -503,6 +514,10 @@ export async function runStoreConformanceSuite(
           config.supportsSort === false
             ? alicePage.length
             : alicePage.map((r) => String(r.id)),
+        aliceExactP1Page:
+          config.supportsSort === false
+            ? aliceExactP1Page.length
+            : aliceExactP1Page.map((r) => String(r.id)),
         aliceProjected: projectedRows,
         loadAllowed: loadAllowed?.id ?? null,
         loadSecret,
@@ -541,6 +556,7 @@ export async function runStoreConformanceSuite(
   assert.deepEqual(plain["aliceAll"], ["t1", "t2", "t4", "t5"]);
   if (config.supportsSort !== false) {
     assert.deepEqual(plain["alicePage"], ["t2", "t4"]);
+    assert.deepEqual(plain["aliceExactP1Page"], ["t2"]);
   }
   assert.equal(plain["loadAllowed"], "t2");
   assert.equal(plain["loadSecret"], null);

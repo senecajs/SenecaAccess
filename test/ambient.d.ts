@@ -1,0 +1,10 @@
+declare module "seneca";
+declare module "seneca-entity";
+declare module "seneca-mem-store";
+declare module "seneca-jsonfile-store";
+declare module "seneca-postgres-store";
+declare module "seneca-promisify";
+declare module "@seneca/dynamo-store";
+declare module "@seneca/gateway";
+declare module "@seneca/user";
+declare module "pg";
