@@ -30,6 +30,11 @@ test("Stage 8C: real Seneca 4 + @seneca/entity + @seneca/jsonfile-store (minimal
   await runStoreConformanceSuite({
     mountStore: (seneca) => {
       folder = mkdtempSync(join(tmpdir(), "seneca-access-jsonfile-"));
+      // `seneca-jsonfile-store@1.1.0` calls `seneca.util.deepextend` (replaced by `seneca.util.deep`
+      // in `@seneca/jsonfile-store@2.0.0`). Alias in test setup when running on `seneca@3.37+`.
+      if (typeof seneca.util?.deepextend !== "function" && typeof seneca.util?.deep === "function") {
+        seneca.util.deepextend = seneca.util.deep;
+      }
       seneca.use(JsonFileStore, { folder });
     },
     cleanup: () => {

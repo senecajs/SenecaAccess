@@ -484,8 +484,13 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
       const si = base
         .Seneca({ log: "silent", debug: { undead: true } })
         .use(base.Entity, { mem_store: false })
-        .use(eco.MemStore, { map: { "mem/-": "*" } })
-        .use(eco.JsonFileStore, { folder, map: { "file/-": "*" } });
+        .use(eco.MemStore, { map: { "mem/-": "*" } });
+
+      // `seneca-jsonfile-store@1.1.0` calls `seneca.util.deepextend` (fixed on `@seneca/jsonfile-store@2`).
+      if (typeof si.util?.deepextend !== "function" && typeof si.util?.deep === "function") {
+        si.util.deepextend = si.util.deep;
+      }
+      si.use(eco.JsonFileStore, { folder, map: { "file/-": "*" } });
 
       if (pgCfg !== null) {
         si.use(pgCfg.PostgresStore, {

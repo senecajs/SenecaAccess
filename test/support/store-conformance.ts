@@ -79,6 +79,7 @@ export async function loadSeneca4Base(): Promise<{
     return {
       Seneca: (opts?: Record<string, unknown>) => {
         const si = rawSeneca({
+          legacy: false,
           default_plugins: { "mem-store": false },
           ...(opts ?? {}),
         });
