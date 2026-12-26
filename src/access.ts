@@ -3010,12 +3010,24 @@ export function SenecaAccess(
     if (opts.validateOnInit === true) {
       const dom = getFreshDomain();
       if (dom !== undefined) {
+        const effectiveSystemPolicy = dom.limits?.system ?? opts.systemPolicy;
+        const domainPolicies: (Policy | { readonly name?: string; readonly policy: Policy })[] = [
+          ...(effectiveSystemPolicy !== undefined
+            ? [
+                {
+                  name: dom.limits?.system !== undefined ? "limits.system" : "systemPolicy",
+                  policy: effectiveSystemPolicy,
+                },
+              ]
+            : []),
+          ...(opts.validatePolicies ?? []),
+        ];
         const res = validateAccessDomainConfig({
           kinds: dom.kinds,
           ...(opts.validateEntityKinds !== undefined
             ? { entityKinds: opts.validateEntityKinds }
             : {}),
-          ...(opts.validatePolicies !== undefined ? { policies: opts.validatePolicies } : {}),
+          ...(domainPolicies.length > 0 ? { policies: domainPolicies } : {}),
           reservedPrefix: opts.reservedPrefix,
         });
         if (!res.ok) {

@@ -28,7 +28,7 @@ import {
   type SenecaPriorHandler,
 } from "../src/index.ts";
 
-test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, acyclic requires, and Kinds.FieldsApart", () => {
+test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, and known requires (with per-EntityKind FieldsApart)", () => {
   const good: Kinds = [
     { name: "org", sort: carried("org") },
     { name: "project", sort: carried("project"), requires: ["org"] },
@@ -43,31 +43,31 @@ test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, acyclic re
   assert.equal(badNames.ok, false);
   assert.ok(badNames.issues.some((i) => i.rule === "Kinds.WellNamed"));
 
-  // Duplicate carried field (`Saves.Kinds.FieldsApart`)
-  const dupField = validateKinds([
-    { name: "org", sort: carried("tenant") },
-    { name: "dept", sort: carried("tenant") },
-  ]);
-  assert.equal(dupField.ok, false);
-  assert.ok(dupField.issues.some((i) => i.rule === "Kinds.FieldsApart"));
-
-  // Reserved `"id"` carried field
-  const idField = validateKinds([{ name: "org", sort: carried("id") }]);
-  assert.equal(idField.ok, false);
-  assert.ok(idField.issues.some((i) => i.rule === "Kinds.FieldsApart"));
-
   // Unknown requires target
   const unknownReq = validateKinds([{ name: "project", sort: carried("project"), requires: ["org"] }]);
   assert.equal(unknownReq.ok, false);
   assert.ok(unknownReq.issues.some((i) => i.rule === "Kinds.RequiresKnown"));
 
-  // Cyclic requires graph
-  const cyclic = validateKinds([
-    { name: "a", sort: PLAIN, requires: ["b"] },
-    { name: "b", sort: PLAIN, requires: ["a"] },
+  // Satisfiable self-requirement / mutual requires cycles are valid in `Reach.lean` (`Kinds.recordScope`)
+  const selfReq = validateKinds([
+    { name: "org", sort: carried("org"), requires: ["org"] },
   ]);
-  assert.equal(cyclic.ok, false);
-  assert.ok(cyclic.issues.some((i) => i.rule === "Kinds.RequiresAcyclic"));
+  assert.equal(selfReq.ok, true);
+
+  // Shared ownership field across disjoint entity kinds is valid (`Saves.lean` `Kinds.FieldsApart` is per-EntityKind)
+  const sharedFieldKinds: Kinds = [
+    { name: "org", sort: carried("owner") },
+    { name: "project", sort: carried("owner") },
+  ];
+  assert.equal(validateKinds(sharedFieldKinds).ok, true);
+  assert.equal(validateEntityKind(sharedFieldKinds, { carries: ["org"], closed: false }).ok, true);
+  assert.equal(validateEntityKind(sharedFieldKinds, { carries: ["project"], closed: false }).ok, true);
+  const collidingEntity = validateEntityKind(sharedFieldKinds, {
+    carries: ["org", "project"],
+    closed: false,
+  });
+  assert.equal(collidingEntity.ok, false);
+  assert.ok(collidingEntity.issues.some((i) => i.rule === "Kinds.FieldsApart"));
 });
 
 test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointFromSave, FlagHelper, Mirror.WellNamed, and reservedPrefix", () => {
@@ -204,53 +204,105 @@ test("Stage 9A: validatePolicyConfig enforces Policy.defineIn and Reach.namesNoK
 });
 
 test("Stage 9A: validateAccessDomainConfig, assertValidAccessConfig, and SenecaAccess validateOnInit hook", async () => {
-  const badKinds: Kinds = [
+  const sharedKinds: Kinds = [
     { name: "org", sort: carried("shared") },
     { name: "project", sort: carried("shared") },
   ];
   assert.throws(
-    () => assertValidAccessConfig({ kinds: badKinds }),
+    () =>
+      assertValidAccessConfig({
+        kinds: sharedKinds,
+        entityKinds: [{ name: "task", entityKind: { carries: ["org", "project"], closed: false } }],
+      }),
     /Invalid SenecaAccess configuration:.*Kinds\.FieldsApart/,
   );
 
-  // Invoke `init:seneca-access` on a fake Seneca with `validateOnInit: true`
-  let initHandler: SenecaPriorHandler | undefined;
-  const fake: SenecaLike = {
-    add(pat, fn) {
-      if (typeof pat === "object" && pat !== null && pat["init"] === "seneca-access") {
-        initHandler = fn;
-      }
-      return this;
-    },
-    prior() {},
+  // Helper to invoke `init:seneca-access` on a fake Seneca
+  const runInit = async (opts: Parameters<typeof SenecaAccess>[0]): Promise<Error | null> => {
+    let initHandler: SenecaPriorHandler | undefined;
+    const fake: SenecaLike = {
+      add(pat, fn) {
+        if (typeof pat === "object" && pat !== null && pat["init"] === "seneca-access") {
+          initHandler = fn;
+        }
+        return this;
+      },
+      prior() {},
+    };
+    SenecaAccess.call(fake, opts);
+    assert.ok(initHandler !== undefined);
+    return await new Promise<Error | null>((resolveCb) => {
+      initHandler!.call(fake, { init: "seneca-access" }, (err) => resolveCb(err));
+    });
   };
 
-  SenecaAccess.call(fake, {
+  // Colliding entity kind fails `validateOnInit`
+  const initErr = await runInit({
     validateOnInit: true,
+    validateEntityKinds: [{ name: "task", entityKind: { carries: ["org", "project"], closed: false } }],
     domain: {
-      directory: directoryOfRecords(badKinds, lookupActorMap([]), []),
-      kinds: badKinds,
+      directory: directoryOfRecords(sharedKinds, lookupActorMap([]), []),
+      kinds: sharedKinds,
       entityKindFor: () => undefined,
       ownedFor: () => () => NOTHING,
       limits: NO_LIMITS,
     },
   });
-
-  assert.ok(initHandler !== undefined);
-  const initErr = await new Promise<Error | null>((resolveCb) => {
-    initHandler!.call(fake, { init: "seneca-access" }, (err) => resolveCb(err));
-  });
   assert.ok(initErr instanceof AccessDeniedError);
   assert.equal(initErr.code, "invalid_access_config");
 
-  // Valid config passes `init:seneca-access` cleanly!
+  // Invalid effective system policy (`dom.limits.system` or fallback `opts.systemPolicy`) fails `validateOnInit` in domain mode
   const goodKinds: Kinds = [{ name: "org", sort: carried("org") }];
-  const goodRes = validateAccessDomainConfig({
-    kinds: goodKinds,
-    entityKinds: [{ name: "task", entityKind: { carries: ["org"], closed: false } }],
-    policies: [{ name: "reader", policy: grant([[["sys", "entity"], ["cmd", "load"]]]) }],
+  const badSysErr = await runInit({
+    validateOnInit: true,
+    systemPolicy: grant([[["@BAD FIELD!", "x"]]]),
+    domain: {
+      directory: directoryOfRecords(goodKinds, lookupActorMap([]), []),
+      kinds: goodKinds,
+      entityKindFor: () => undefined,
+      ownedFor: () => () => NOTHING,
+    },
   });
-  assert.equal(goodRes.ok, true);
+  assert.ok(badSysErr instanceof AccessDeniedError);
+  assert.equal(badSysErr.code, "invalid_access_config");
+  assert.match(badSysErr.message, /Policy\.defineIn/);
+
+  const badLimitsSysErr = await runInit({
+    validateOnInit: true,
+    domain: {
+      directory: directoryOfRecords(goodKinds, lookupActorMap([]), []),
+      kinds: goodKinds,
+      entityKindFor: () => undefined,
+      ownedFor: () => () => NOTHING,
+      limits: { ...NO_LIMITS, system: grant([[["$org", "acme"]]]) },
+    },
+  });
+  assert.ok(badLimitsSysErr instanceof AccessDeniedError);
+  assert.equal(badLimitsSysErr.code, "invalid_access_config");
+  assert.match(badLimitsSysErr.message, /Policy\.namesNoKind/);
+
+  // Valid config passes both `validateAccessDomainConfig` and `init:seneca-access` cleanly!
+  assert.equal(
+    validateAccessDomainConfig({
+      kinds: goodKinds,
+      entityKinds: [{ name: "task", entityKind: { carries: ["org"], closed: false } }],
+      policies: [{ name: "reader", policy: grant([[["sys", "entity"], ["cmd", "load"]]]) }],
+    }).ok,
+    true,
+  );
+  const okErr = await runInit({
+    validateOnInit: true,
+    validateEntityKinds: [{ name: "task", entityKind: { carries: ["org"], closed: false } }],
+    validatePolicies: [{ name: "reader", policy: grant([[["sys", "entity"], ["cmd", "load"]]]) }],
+    domain: {
+      directory: directoryOfRecords(goodKinds, lookupActorMap([]), []),
+      kinds: goodKinds,
+      entityKindFor: () => undefined,
+      ownedFor: () => () => NOTHING,
+      limits: { ...NO_LIMITS, system: grant([[]]) },
+    },
+  });
+  assert.equal(okErr, null);
 });
 
 test("Stage 9A: toAontuKindCandidate produces $.spec.Kind JSON vetted by aontu vet", (t) => {

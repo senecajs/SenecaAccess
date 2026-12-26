@@ -28,14 +28,16 @@ optimisationsDoc: file("optimisations.md", [
   line("")
   line("## Optimisation Layers")
   line("")
-  line("| Optimisation | Switch Key | Pipeline Stage | Guarantee | Lean Module | Proved Theorems |")
+  line("| Optimisation | Runtime Switch (`switches.*`) | Pipeline Stage | Guarantee | Lean Module | Proved Theorems |")
   line("| --- | --- | --- | --- | --- | --- |")
   line(
     join(
       emit(pack($.optimisations, open(_) & { id:key() }), {
         match: id: string
         body: [
-          `| \`` + .id + `\` | \`` + .switchKey + `\` | \``
+          `| \`` + .id + `\` | \`switches.`
+          + match(.switchKey, "prepared_router", "preparedRouter", "kept_reach_stamps", "keptReachStamps", "field_projection", "fieldProjection", "condition_normalize", "conditionNormalize", "bounds_pushdown", "boundsPushdown", "special_fields", "specialFields", "kway_paged_plan", "kwayPagedPlan")
+          + `\` | \``
           + match(.stage, path($.pipeline.stages.inwardGuard), "inwardGuard", path($.pipeline.stages.contextResolve), "contextResolve", path($.pipeline.stages.reachAndBounds), "reachAndBounds", path($.pipeline.stages.conditionCompile), "conditionCompile", path($.pipeline.stages.storeDispatch), "storeDispatch", path($.pipeline.stages.plainCheckFilter), "plainCheckFilter", path($.pipeline.stages.saveHelperStamp), "saveHelperStamp")
           + `\` | \`` + .preserves + `\` | [` + .leanModule + `](../` + .leanModule + `) | `
           + join(
@@ -59,7 +61,9 @@ optimisationsDoc: file("optimisations.md", [
       emit(pack($.optimisations, open(_) & { id:key() }), {
         match: id: string
         body: [
-          `- **\`` + .id + `\`** (switch: \`` + .switchKey + `\`, fallback: plain check): ` + .desc
+          `- **\`` + .id + `\`** (option: \`switches.`
+          + match(.switchKey, "prepared_router", "preparedRouter", "kept_reach_stamps", "keptReachStamps", "field_projection", "fieldProjection", "condition_normalize", "conditionNormalize", "bounds_pushdown", "boundsPushdown", "special_fields", "specialFields", "kway_paged_plan", "kwayPagedPlan")
+          + `\`, fallback: plain check): ` + .desc
         ]
       }),
       "\n"

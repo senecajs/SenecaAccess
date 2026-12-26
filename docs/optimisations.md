@@ -14,25 +14,25 @@ every cited Lean theorem exists under `spec/SenecaAccess/`).
 
 ## Optimisation Layers
 
-| Optimisation | Switch Key | Pipeline Stage | Guarantee | Lean Module | Proved Theorems |
+| Optimisation | Runtime Switch (`switches.*`) | Pipeline Stage | Guarantee | Lean Module | Proved Theorems |
 | --- | --- | --- | --- | --- | --- |
-| `conditionNormalizeSqlNull` | `condition_normalize` | `conditionCompile` | `exact_equivalence` | [spec/SenecaAccess/Normalize.lean](../spec/SenecaAccess/Normalize.lean) | `Condition.holds_normalize_iff`<br>`SqlStore.keeps_toStore`<br>`SqlCondition.holds_ofCondition_iff` |
-| `fieldProjection` | `field_projection` | `storeDispatch` | `exact_equivalence` | [spec/SenecaAccess/Pushdown.lean](../spec/SenecaAccess/Pushdown.lean) | `Directory.visibleBounded_onlyKeys_context` |
-| `keptReachStamps` | `kept_reach_stamps` | `reachAndBounds` | `exact_equivalence` | [spec/SenecaAccess/Kept.lean](../spec/SenecaAccess/Kept.lean) | `Kept.freshFor_of_stamped`<br>`Kept.History.stored_eq_of_holds` |
-| `kwayPagedPlan` | `kway_paged_plan` | `storeDispatch` | `exact_equivalence` | [spec/SenecaAccess/PagedPlan.lean](../spec/SenecaAccess/PagedPlan.lean) | `dedupById_mergeMany_readPlan`<br>`pageLoop_eq_limited`<br>`RawStore.visibleBounded_read_conditionBounded` |
-| `preparedRouter` | `prepared_router` | `plainCheckFilter` | `exact_equivalence` | [spec/SenecaAccess/FastPath.lean](../spec/SenecaAccess/FastPath.lean) | `Directory.checkEntityBoundedPrepared_eq_decide`<br>`Directory.allowsEntityBounded_congr_boundedEntityKey` |
-| `queryBoundsPushdown` | `bounds_pushdown` | `conditionCompile` | `superset_then_plain_check` | [spec/SenecaAccess/Pushdown.lean](../spec/SenecaAccess/Pushdown.lean) | `Directory.visibleBounded_read_conditionBounded`<br>`Directory.read_conditionBounded_eq_visibleBounded`<br>`Directory.visibleBounded_eq_nil_of_conditionBounded_never`<br>`Directory.listBounded_withQuery_eq_some` |
-| `specialPurposeFields` | `special_fields` | `saveHelperStamp` | `superset_then_plain_check` | [spec/SenecaAccess/SpecialFields.lean](../spec/SenecaAccess/SpecialFields.lean) | `FlagHelper.canServe_rewrite`<br>`Helper.write_ignores_client`<br>`Directory.visibleBounded_read_mirroredConditionBounded`<br>`Directory.visibleBounded_readTokens_scopeTokens` |
+| `conditionNormalizeSqlNull` | `switches.conditionNormalize` | `conditionCompile` | `exact_equivalence` | [spec/SenecaAccess/Normalize.lean](../spec/SenecaAccess/Normalize.lean) | `Condition.holds_normalize_iff`<br>`SqlStore.keeps_toStore`<br>`SqlCondition.holds_ofCondition_iff` |
+| `fieldProjection` | `switches.fieldProjection` | `storeDispatch` | `exact_equivalence` | [spec/SenecaAccess/Pushdown.lean](../spec/SenecaAccess/Pushdown.lean) | `Directory.visibleBounded_onlyKeys_context` |
+| `keptReachStamps` | `switches.keptReachStamps` | `reachAndBounds` | `exact_equivalence` | [spec/SenecaAccess/Kept.lean](../spec/SenecaAccess/Kept.lean) | `Kept.freshFor_of_stamped`<br>`Kept.History.stored_eq_of_holds` |
+| `kwayPagedPlan` | `switches.kwayPagedPlan` | `storeDispatch` | `exact_equivalence` | [spec/SenecaAccess/PagedPlan.lean](../spec/SenecaAccess/PagedPlan.lean) | `dedupById_mergeMany_readPlan`<br>`pageLoop_eq_limited`<br>`RawStore.visibleBounded_read_conditionBounded` |
+| `preparedRouter` | `switches.preparedRouter` | `plainCheckFilter` | `exact_equivalence` | [spec/SenecaAccess/FastPath.lean](../spec/SenecaAccess/FastPath.lean) | `Directory.checkEntityBoundedPrepared_eq_decide`<br>`Directory.allowsEntityBounded_congr_boundedEntityKey` |
+| `queryBoundsPushdown` | `switches.boundsPushdown` | `conditionCompile` | `superset_then_plain_check` | [spec/SenecaAccess/Pushdown.lean](../spec/SenecaAccess/Pushdown.lean) | `Directory.visibleBounded_read_conditionBounded`<br>`Directory.read_conditionBounded_eq_visibleBounded`<br>`Directory.visibleBounded_eq_nil_of_conditionBounded_never`<br>`Directory.listBounded_withQuery_eq_some` |
+| `specialPurposeFields` | `switches.specialFields` | `saveHelperStamp` | `superset_then_plain_check` | [spec/SenecaAccess/SpecialFields.lean](../spec/SenecaAccess/SpecialFields.lean) | `FlagHelper.canServe_rewrite`<br>`Helper.write_ignores_client`<br>`Directory.visibleBounded_read_mirroredConditionBounded`<br>`Directory.visibleBounded_readTokens_scopeTokens` |
 
 ### Details
 
-- **`conditionNormalizeSqlNull`** (switch: `condition_normalize`, fallback: plain check): Normalizes conditions and compiles negations with IS NULL guards so SQL three-valued logic never drops missing fields.
-- **`fieldProjection`** (switch: `field_projection`, fallback: plain check): Reads only entity fields named by the active policy, bounds, and caller projection.
-- **`keptReachStamps`** (switch: `kept_reach_stamps`, fallback: plain check): Reuses cached reach, policy, and bound snapshots keyed by revision stamps across requests.
-- **`kwayPagedPlan`** (switch: `kway_paged_plan`, fallback: plain check): Merges ordered key-partition streams with deduplication and early-stopping pagination for DynamoDB-class stores.
-- **`preparedRouter`** (switch: `prepared_router`, fallback: plain check): Compiles merged policy and bounds into patrun decision trees with composite bounded cache keys.
-- **`queryBoundsPushdown`** (switch: `bounds_pushdown`, fallback: plain check): Conjoins application queries with request- and context-known bounds, short-circuiting impossible queries to zero reads.
-- **`specialPurposeFields`** (switch: `special_fields`, fallback: plain check): Deterministic save-side helper, flag, mirror, and scope-token fields that make exclusions and cross-record policies index-servable.
+- **`conditionNormalizeSqlNull`** (option: `switches.conditionNormalize`, fallback: plain check): Normalizes conditions and compiles negations with IS NULL guards so SQL three-valued logic never drops missing fields.
+- **`fieldProjection`** (option: `switches.fieldProjection`, fallback: plain check): Reads only entity fields named by the active policy, bounds, and caller projection.
+- **`keptReachStamps`** (option: `switches.keptReachStamps`, fallback: plain check): Reuses cached reach, policy, and bound snapshots keyed by revision stamps across requests.
+- **`kwayPagedPlan`** (option: `switches.kwayPagedPlan`, fallback: plain check): Merges ordered key-partition streams with deduplication and early-stopping pagination for DynamoDB-class stores.
+- **`preparedRouter`** (option: `switches.preparedRouter`, fallback: plain check): Compiles merged policy and bounds into patrun decision trees with composite bounded cache keys.
+- **`queryBoundsPushdown`** (option: `switches.boundsPushdown`, fallback: plain check): Conjoins application queries with request- and context-known bounds, short-circuiting impossible queries to zero reads.
+- **`specialPurposeFields`** (option: `switches.specialFields`, fallback: plain check): Deterministic save-side helper, flag, mirror, and scope-token fields that make exclusions and cross-record policies index-servable.
 
 ## Special-Purpose Entity Fields (`_sa_*`)
 

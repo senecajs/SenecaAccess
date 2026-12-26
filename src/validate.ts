@@ -28,7 +28,6 @@ export interface ConfigValidationIssue {
     | "Kinds.WellNamed"
     | "Kinds.UniqueNames"
     | "Kinds.RequiresKnown"
-    | "Kinds.RequiresAcyclic"
     | "Kinds.FieldsApart"
     | "EntityKind.Valid"
     | "SpecialFields.Valid"
@@ -57,13 +56,13 @@ export interface AccessConfigValidationInput {
 }
 
 /**
- * Validate `Kinds.WellNamed` (`Pinned.lean`), unique kind names, known & acyclic `requires`,
- * and distinct carried fields across `kinds`.
+ * Validate `Kinds.WellNamed` (`Pinned.lean`), unique kind names, and known `requires` targets
+ * (`Reach.lean` `Kinds.recordScope`). Note: `Kinds.FieldsApart` (`Saves.lean`) is parameterized
+ * by each `EntityKind` and enforced in `validateEntityKind` via `areFieldsApart`.
  */
 export function validateKinds(kinds: Kinds): ConfigValidationResult {
   const issues: ConfigValidationIssue[] = [];
   const seenNames = new Set<string>();
-  const carriedFields = new Map<string, string>();
 
   for (let i = 0; i < kinds.length; i++) {
     const k = kinds[i]!;
@@ -92,27 +91,10 @@ export function validateKinds(kinds: Kinds): ConfigValidationResult {
           message: `Carried field "${k.sort.field}" on kind "${k.name}" is not a valid field name (Pinned.Kind.WellNamed)`,
         });
       }
-      if (k.sort.field === "id") {
-        issues.push({
-          rule: "Kinds.FieldsApart",
-          path,
-          message: `Carried kind "${k.name}" cannot use reserved entity key "id" as its carried field`,
-        });
-      }
-      const prev = carriedFields.get(k.sort.field);
-      if (prev !== undefined && prev !== k.name) {
-        issues.push({
-          rule: "Kinds.FieldsApart",
-          path,
-          message: `Kinds "${prev}" and "${k.name}" share carried field "${k.sort.field}" (Saves.Kinds.FieldsApart)`,
-        });
-      } else {
-        carriedFields.set(k.sort.field, k.name);
-      }
     }
   }
 
-  // Verify every `requires` target exists in `kinds`.
+  // Verify every `requires` target exists in `kinds` (an unknown kind makes `recordScope` always `none`).
   for (let i = 0; i < kinds.length; i++) {
     const k = kinds[i]!;
     for (const req of k.requires ?? []) {
@@ -124,34 +106,6 @@ export function validateKinds(kinds: Kinds): ConfigValidationResult {
         });
       }
     }
-  }
-
-  // Verify `requires` graph is acyclic.
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const byName = new Map<string, Kind>(kinds.map((k) => [k.name, k]));
-  const dfs = (name: string, trail: string[]): void => {
-    if (visited.has(name)) return;
-    if (visiting.has(name)) {
-      issues.push({
-        rule: "Kinds.RequiresAcyclic",
-        path: `kinds(${name}).requires`,
-        message: `Cycle in kind requires graph: ${[...trail, name].join(" -> ")}`,
-      });
-      return;
-    }
-    visiting.add(name);
-    const k = byName.get(name);
-    for (const req of k?.requires ?? []) {
-      if (byName.has(req)) {
-        dfs(req, [...trail, name]);
-      }
-    }
-    visiting.delete(name);
-    visited.add(name);
-  };
-  for (const k of kinds) {
-    dfs(k.name, []);
   }
 
   return { ok: issues.length === 0, issues };
