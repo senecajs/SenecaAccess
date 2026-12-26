@@ -58,18 +58,38 @@ export interface StoreConformanceModeContext {
 export async function loadSeneca4Base(): Promise<{
   Seneca: (opts?: Record<string, unknown>) => any;
   Entity: unknown;
+  Promisify: unknown | null;
 } | null> {
   try {
     const senecaMod = await import("seneca");
-    const entityMod = await import("@seneca/entity");
+    let entityMod: any;
+    try {
+      entityMod = await import("seneca-entity");
+    } catch {
+      entityMod = await import("@seneca/entity" as string);
+    }
+    let promisify: unknown | null = null;
+    try {
+      const promMod = await import("seneca-promisify");
+      promisify = promMod.default ?? promMod;
+    } catch {
+      promisify = null;
+    }
     const rawSeneca = (senecaMod.default ?? senecaMod) as (opts?: Record<string, unknown>) => any;
     return {
-      Seneca: (opts?: Record<string, unknown>) =>
-        rawSeneca({
+      Seneca: (opts?: Record<string, unknown>) => {
+        const si = rawSeneca({
+          legacy: false,
           default_plugins: { "mem-store": false },
           ...(opts ?? {}),
-        }),
+        });
+        if (promisify !== null) {
+          si.use(promisify);
+        }
+        return si;
+      },
       Entity: entityMod.default ?? entityMod,
+      Promisify: promisify,
     };
   } catch (err) {
     if (process.env["CI"] === "true") {

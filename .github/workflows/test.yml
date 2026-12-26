@@ -24,7 +24,16 @@ jobs:
         with:
           node-version: "24"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
       - name: Typecheck and build dist/
         run: npm run typecheck && npm run build
       - name: Enforce zero custom database driver imports
@@ -73,7 +82,16 @@ jobs:
         with:
           node-version: "24"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
       - name: Run PostgreSQL store & mixed multi-store integration tests
         env:
           CI_POSTGRES: "true"
@@ -112,7 +130,16 @@ jobs:
         with:
           node-version: "24"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
       - name: Wait for DynamoDB Local
         run: |
           node -e '

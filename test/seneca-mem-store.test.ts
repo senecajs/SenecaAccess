@@ -9,8 +9,8 @@ async function loadRealSeneca(): Promise<{
 } | null> {
   try {
     const senecaMod = await import("seneca");
-    const entityMod = await import("@seneca/entity").catch(() => import("seneca-entity"));
-    const memMod = await import("@seneca/mem-store").catch(() => import("seneca-mem-store"));
+    const entityMod = await import("seneca-entity").catch(() => import("@seneca/entity" as string));
+    const memMod = await import("seneca-mem-store").catch(() => import("@seneca/mem-store" as string));
     const rawSeneca = (senecaMod.default ?? senecaMod) as (opts?: Record<string, unknown>) => any;
     return {
       Seneca: (opts?: Record<string, unknown>) =>

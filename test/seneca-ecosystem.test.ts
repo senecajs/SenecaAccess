@@ -35,8 +35,8 @@ async function loadEcosystemPlugins(): Promise<{
 } | null> {
   try {
     const [memMod, fileMod, gwMod, userMod] = await Promise.all([
-      import("@seneca/mem-store"),
-      import("@seneca/jsonfile-store"),
+      import("seneca-mem-store").catch(() => import("@seneca/mem-store" as string)),
+      import("seneca-jsonfile-store").catch(() => import("@seneca/jsonfile-store" as string)),
       import("@seneca/gateway"),
       import("@seneca/user"),
     ]);
@@ -71,7 +71,7 @@ async function loadOptionalPg(): Promise<{
     return null;
   }
   const [storeMod, pgMod] = await Promise.all([
-    import("@seneca/postgres-store"),
+    import("seneca-postgres-store").catch(() => import("@seneca/postgres-store" as string)),
     import("pg"),
   ]);
   const pgDefault = (pgMod.default ?? pgMod) as { Pool: new (cfg: Record<string, unknown>) => any };
@@ -155,7 +155,7 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
         [initechRole, [["org", "initech"]]],
       ]);
       return {
-        directory: directoryOfRecords(memberships, records),
+        directory: directoryOfRecords(kinds, records, [...memberships]),
         kinds,
         entityKindFor: (msg) => {
           if (msg["name"] === "sa_gw_task") return taskKind;
@@ -504,7 +504,7 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
           return {};
         },
         domain: {
-          directory: directoryOfRecords(memberships, records),
+          directory: directoryOfRecords(kinds, records, memberships),
           kinds,
           entityKindFor: (msg) => {
             if (msg["base"] === "mem" && msg["name"] === "task") return memTaskKind;

@@ -6,7 +6,9 @@ import { loadSeneca4Base, runStoreConformanceSuite } from "./support/store-confo
 
 async function loadJsonFileStore(): Promise<unknown | null> {
   try {
-    const mod = await import("@seneca/jsonfile-store");
+    const mod = await import("seneca-jsonfile-store").catch(() =>
+      import("@seneca/jsonfile-store" as string),
+    );
     return mod.default ?? mod;
   } catch (err) {
     if (process.env["CI"] === "true") {

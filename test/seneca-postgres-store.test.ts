@@ -34,7 +34,7 @@ async function loadPostgresDeps(): Promise<{
 } | null> {
   try {
     const [storeMod, pgMod] = await Promise.all([
-      import("@seneca/postgres-store"),
+      import("seneca-postgres-store").catch(() => import("@seneca/postgres-store" as string)),
       import("pg"),
     ]);
     const pgDefault = (pgMod.default ?? pgMod) as { Pool: new (cfg: Record<string, unknown>) => any };
