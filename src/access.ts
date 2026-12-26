@@ -584,6 +584,20 @@ function clonePlainObjectPreservingOwn(
   return copy;
 }
 
+function cloneSenecaEntityPreservingDirectives(
+  rawEntity: Record<string, unknown> & { clone$: () => Record<string, unknown> },
+): Record<string, unknown> {
+  const cloned = rawEntity.clone$();
+  // `seneca-entity`'s `clone$()` calls `make$(data$(false))`, which strips `$` save directives
+  // such as `id$` (explicit insert ID), `auto$`, and `merge$`. Preserve them on the clone!
+  for (const directive of ["id$", "auto$", "merge$"] as const) {
+    if (Object.prototype.hasOwnProperty.call(rawEntity, directive) && rawEntity[directive] !== undefined) {
+      cloned[directive] = rawEntity[directive];
+    }
+  }
+  return cloned;
+}
+
 function applyFilledOwnershipFields(
   kinds: Kinds,
   rawEntity: unknown,
@@ -603,9 +617,13 @@ function applyFilledOwnershipFields(
   }
   if (additions.length === 0) return rawEntity;
 
-  const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
+  const maybeEnt = rawEntity as Record<string, unknown> & {
+    clone$?: () => Record<string, unknown>;
+  };
   if (typeof maybeEnt.clone$ === "function") {
-    const cloned = maybeEnt.clone$();
+    const cloned = cloneSenecaEntityPreservingDirectives(
+      maybeEnt as Record<string, unknown> & { clone$: () => Record<string, unknown> },
+    );
     for (const [k, v] of additions) {
       cloned[k] = v;
     }
@@ -651,10 +669,14 @@ function applyStampedEntityFields(
     overwrittenKeys.add(sf.tokenField);
   }
 
-  const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
+  const maybeEnt = rawEntity as Record<string, unknown> & {
+    clone$?: () => Record<string, unknown>;
+  };
   const isSenecaEnt = typeof maybeEnt.clone$ === "function";
   const target: Record<string, unknown> = isSenecaEnt
-    ? maybeEnt.clone$!()
+    ? cloneSenecaEntityPreservingDirectives(
+        maybeEnt as Record<string, unknown> & { clone$: () => Record<string, unknown> },
+      )
     : clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>, overwrittenKeys);
 
   if (kinds !== undefined) {

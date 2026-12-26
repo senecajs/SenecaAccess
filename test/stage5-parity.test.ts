@@ -1199,3 +1199,103 @@ test("Stage 5D regression: auto-ID creates fail closed when helpers, flags, or c
     "project:t:p_new",
   ]);
 });
+
+test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ directives during special-field stamping and ownership filling", async () => {
+  const kinds: Kinds = [
+    { name: "user", sort: carried("owner") },
+    { name: "role", sort: PLAIN },
+    { name: "org", sort: carried("org") },
+  ];
+  const taskKind: EntityKind = { carries: ["org", "user"], closed: false };
+  const alice = actor("user", "alice");
+  const acme = actor("org", "acme");
+  const editor = actor("role", "editor");
+  const dir = directoryOfRecords(
+    kinds,
+    lookupActorMap([
+      [alice, []],
+      [acme, []],
+      [editor, [["org", "acme"]]],
+    ]),
+    [[alice, editor]],
+  );
+  const sf: EntitySpecialFieldsConfig = {
+    helpers: [
+      {
+        name: "_sa_org_owner",
+        fields: ["org", "owner"],
+        injective: true,
+        token: ([o, u]) => (typeof o === "string" && typeof u === "string" ? `${o}#${u}` : undefined),
+      },
+    ],
+  };
+
+  for (const fastPath of [false, true]) {
+    let persistedEnt: Record<string, unknown> | undefined;
+    const si = createMockSeneca(new Map());
+    si.add("sys:entity,cmd:save", (msg, reply) => {
+      persistedEnt = msg["ent"] as Record<string, unknown>;
+      reply(null, persistedEnt);
+    });
+    SenecaAccess.call(si, {
+      fastPath,
+      domain: {
+        directory: dir,
+        kinds,
+        entityKindFor: () => taskKind,
+        ownedFor: () => (t) =>
+          actorEq(t, editor)
+            ? grant([[["sys", "entity"], ["cmd", "save"], ["name", "task"]]])
+            : NOTHING,
+        limits: NO_LIMITS,
+        specialFieldsFor: () => sf,
+      },
+      resolveContext: () => ({
+        origin: "identified",
+        identification: { user: alice },
+        context: [
+          ["org", "acme"],
+          ["user", "alice"],
+        ],
+      }),
+    });
+
+    // Mimic real `seneca-entity`'s `clone$()` which strips `$` directives (`id$`, `auto$`, `merge$`).
+    const makeSenecaLikeEntity = (fields: Record<string, unknown>): Record<string, unknown> => {
+      const ent: Record<string, unknown> = { ...fields };
+      ent["data$"] = () => {
+        const clean: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(ent)) {
+          if (!k.endsWith("$")) clean[k] = v;
+        }
+        return clean;
+      };
+      ent["clone$"] = () => makeSenecaLikeEntity((ent["data$"] as () => Record<string, unknown>)());
+      return ent;
+    };
+
+    const sent = makeSenecaLikeEntity({
+      id$: "explicit_id_1",
+      merge$: false,
+      org: "acme",
+      title: "created-with-id$",
+      _sa_org_owner: "spoofed",
+    });
+
+    await si.call({
+      sys: "entity",
+      cmd: "save",
+      name: "task",
+      ent: sent,
+    });
+
+    assert.ok(persistedEnt !== undefined);
+    assert.equal(persistedEnt["id$"], "explicit_id_1");
+    assert.equal(persistedEnt["merge$"], false);
+    assert.equal(persistedEnt["owner"], "alice");
+    if (fastPath) {
+      assert.equal(persistedEnt["_sa_org_owner"], "acme#alice");
+    }
+  }
+});
+

@@ -200,10 +200,11 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
             return { origin: "system", context: [] };
           }
           if (custom["origin"] === "identified" && typeof custom["userId"] === "string") {
+            const orgCtx = typeof custom["org"] === "string" ? ([["org", custom["org"]]] as const) : [];
             return {
               origin: "identified",
               identification: { user: actor("user", custom["userId"]) },
-              context: [],
+              context: orgCtx,
               ...(custom["stamps"] !== undefined
                 ? { stamps: custom["stamps"] as AccessRequestContext["stamps"] }
                 : {}),
@@ -214,7 +215,7 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
       });
 
     // Gateway custom hook: authenticate incoming request token via real `@seneca/user`
-    // and attach authenticated user + revision stamps onto `meta.custom.access`.
+    // and attach authenticated user, active org context, and revision stamps onto `meta.custom.access`.
     si.act("sys:gateway,add:hook,hook:custom", {
       action: async (custom: Record<string, unknown>, _json: unknown, ctx: { token?: string } | undefined) => {
         if (typeof ctx?.token === "string" && ctx.token !== "") {
@@ -223,6 +224,7 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
             custom["access"] = {
               origin: "identified",
               userId: auth.user.id,
+              org: auth.user.handle === "alice" ? "acme" : "initech",
               stamps: {
                 reach: reachCounter.current,
                 records: recordsCounter.current,
@@ -475,8 +477,8 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
       const si = base
         .Seneca({ log: "silent", debug: { undead: true } })
         .use(base.Entity, { mem_store: false })
-        .use(eco.MemStore, { map: { "-/mem/-": "*" } })
-        .use(eco.JsonFileStore, { folder, map: { "-/file/-": "*" } });
+        .use(eco.MemStore, { map: { "mem/-": "*" } })
+        .use(eco.JsonFileStore, { folder, map: { "file/-": "*" } });
 
       if (pgCfg !== null) {
         si.use(pgCfg.PostgresStore, {
@@ -485,7 +487,7 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
           port: pgCfg.port,
           username: pgCfg.user,
           password: pgCfg.password,
-          map: { "-/pg/-": "*" },
+          map: { "pg/-": "*" },
         });
       }
 
