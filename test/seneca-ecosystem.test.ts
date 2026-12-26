@@ -219,7 +219,14 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
     si.act("sys:gateway,add:hook,hook:custom", {
       action: async (custom: Record<string, unknown>, _json: unknown, ctx: { token?: string } | undefined) => {
         if (typeof ctx?.token === "string" && ctx.token !== "") {
-          const auth = await si.post("sys:user,auth:user", { token: ctx.token });
+          const prevCounting = countingBuilds;
+          countingBuilds = false;
+          let auth: any;
+          try {
+            auth = await si.post("sys:user,auth:user", { token: ctx.token });
+          } finally {
+            countingBuilds = prevCounting;
+          }
           if (auth && auth.ok === true && auth.user && typeof auth.user.id === "string") {
             custom["access"] = {
               origin: "identified",
