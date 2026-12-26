@@ -99,6 +99,31 @@ export async function loadSeneca4Base(): Promise<{
   }
 }
 
+/**
+ * `seneca-entity@28+` exports `entity/store` / `entity/init` instead of calling
+ * `seneca.decorate('store', ...)`, and `seneca@3.37+` replaced `seneca.util.deepextend`
+ * with `seneca.util.deep`. Published `seneca-jsonfile-store@1.1.0` and
+ * `seneca-postgres-store@2.4.0` still read `seneca.store.init` (migrated on their `main`
+ * branches). Bridge them in test setup so those published store plugins load cleanly.
+ */
+export function bridgeLegacyStoreApi(si: any): void {
+  if (typeof si.util?.deepextend !== "function" && typeof si.util?.deep === "function") {
+    si.util.deepextend = si.util.deep;
+  }
+  if (!si.store) {
+    const exportedStore = si.export?.("entity/store");
+    const storeInit = exportedStore?.init ?? si.export?.("entity/init");
+    if (typeof storeInit === "function") {
+      const storeObj = exportedStore ?? { init: storeInit };
+      if (typeof si.decorate === "function") {
+        si.decorate("store", storeObj);
+      } else {
+        si.store = storeObj;
+      }
+    }
+  }
+}
+
 export function createTrackerTaskSpecialFields(
   extra?: Partial<EntitySpecialFieldsConfig>,
 ): EntitySpecialFieldsConfig {
@@ -248,6 +273,7 @@ export async function runStoreConformanceSuite(
       .Seneca({ log: "silent", debug: { undead: true } })
       .use(base.Entity, { mem_store: false });
 
+    bridgeLegacyStoreApi(si);
     await config.mountStore(si, { fastPath: mode.fastPath });
 
     si.use(SenecaAccess, {

@@ -25,7 +25,11 @@ import {
   type Limits,
   type Membership,
 } from "../src/index.ts";
-import { createTrackerTaskSpecialFields, loadSeneca4Base } from "./support/store-conformance.ts";
+import {
+  bridgeLegacyStoreApi,
+  createTrackerTaskSpecialFields,
+  loadSeneca4Base,
+} from "./support/store-conformance.ts";
 
 async function loadEcosystemPlugins(): Promise<{
   MemStore: unknown;
@@ -485,13 +489,10 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
       const si = base
         .Seneca({ log: "silent", debug: { undead: true } })
         .error((err: any) => initErrs.push(String(err?.message ?? err)))
-        .use(base.Entity, { mem_store: false })
-        .use(eco.MemStore, { map: { "mem/-": "*" } });
+        .use(base.Entity, { mem_store: false });
 
-      // `seneca-jsonfile-store@1.1.0` calls `seneca.util.deepextend` (fixed on `@seneca/jsonfile-store@2`).
-      if (typeof si.util?.deepextend !== "function" && typeof si.util?.deep === "function") {
-        si.util.deepextend = si.util.deep;
-      }
+      bridgeLegacyStoreApi(si);
+      si.use(eco.MemStore, { map: { "mem/-": "*" } });
       si.use(eco.JsonFileStore, { folder, map: { "file/-": "*" } });
 
       if (pgCfg !== null) {
