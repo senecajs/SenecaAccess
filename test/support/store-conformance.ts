@@ -130,7 +130,7 @@ export function bridgeLegacyStoreApi(si: any): void {
  * crashes `seneca/lib/logging.js`. Wrap only the `jsonfile-store` plugin delegate's `log.debug`.
  */
 export function wrapLegacyJsonFileStore(JsonFileStore: any): (this: any, opts: any) => any {
-  return function jsonfile_store_compat(this: any, opts: any) {
+  const wrapped = function (this: any, opts: any) {
     if (this?.log && typeof this.log.debug === "function") {
       const origDebug = this.log.debug.bind(this.log);
       this.log = Object.create(this.log, {
@@ -144,6 +144,8 @@ export function wrapLegacyJsonFileStore(JsonFileStore: any): (this: any, opts: a
     }
     return JsonFileStore.call(this, opts);
   };
+  Object.defineProperty(wrapped, "name", { value: "jsonfile-store" });
+  return wrapped;
 }
 
 export function createTrackerTaskSpecialFields(
@@ -591,7 +593,7 @@ export async function runStoreConformanceSuite(
       }
     } catch (err) {
       if (err instanceof Error) {
-        err.message = `[mode=${mode.label}] ${err.message}`;
+        throw new Error(`[mode=${mode.label}] ${err.message}`, { cause: err });
       }
       throw err;
     } finally {
