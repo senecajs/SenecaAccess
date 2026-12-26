@@ -1,27 +1,173 @@
-# SenecaAccess
+# @seneca/access (`SenecaAccess`)
 
-Access control for [Seneca](https://senecajs.org): whether an actor may
-send a message, and which entities it may load, list, save and remove. A
-policy is built from sets of [patrun](https://github.com/rjrodger/patrun)
-patterns: it grants, merges and excludes.
+Verified permission and access-control plugin for [Seneca](https://senecajs.org):
+whether an actor may send a message, and which entities it may load, list,
+save, and remove. Policies are built from sets of
+[patrun](https://github.com/rjrodger/patrun) patterns that grant, merge, and
+exclude.
 
-- [spec/](spec/README.md) is the specification, in Lean 4. It says what
-  SenecaAccess answers, and it is the reference for every implementation.
-- [sketch/](sketch/access-resolution/README.md) holds working papers.
-  Nothing in them is adopted until the maintainer rules on it. The first
-  plans how access is resolved quickly. Its index says which questions are
-  ruled and which are open, and its
-  [plan](sketch/access-resolution/plan.md#1-what-was-set-out) gives each
-  ruling as a numbered statement.
+## Structural pathway: Lean -> Aontu -> TypeScript
 
-The plugin is not written yet.
+`@seneca/access` maintains a verified three-layer pipeline:
+
+1. **[`spec/`](spec/README.md) (Lean 4)** — the formal specification and ground
+   truth. Defines the plain reference check and proves every optimisation
+   before it is implemented.
+2. **[`model/`](model/README.md) (Aontu)** — the executable architecture map,
+   store capability profiles, invariants, 16 design-review diagrams, and code
+   generators (`model/gen/`).
+3. **[`src/`](src/)** — the standard TypeScript Seneca plugin (Node 24+),
+   combining Aontu-generated contracts in [`src/gen/`](src/gen/) with the
+   verified runtime algorithms in `src/`.
+4. **[`docs/optimisations.md`](docs/optimisations.md)** — Aontu-generated
+   traceability manifest linking every runtime optimisation switch to its Lean
+   module and proved theorems.
+
+> [`sketch/`](sketch/access-resolution/README.md) holds historical working
+> papers; nothing under `spec/` or `src/` depends on it.
 
 ## The plain check comes first
 
-The plain check tests each message and each entity against the policy, as
-the specification defines. It is the reference and the fallback. It is too
-slow for real use, so an implementation answers by faster methods, and
-each one is stated and proved in the specification before it is
-implemented.
-[The plain check and faster methods](spec/README.md#the-plain-check-and-faster-methods)
-gives the rules.
+The plain check tests every message and every entity against the active policy
+and bounds exactly as [`spec/`](spec/README.md#the-plain-check-and-faster-methods)
+defines. It is always retained in the code as the reference and fallback.
+
+Every optimisation layer has an individual feature switch (`switches.*`) and a
+master kill switch (`fastPath: false`). Where an optimised path and the plain
+check disagree, the plain check is right and the optimisation has a defect.
+See [`docs/optimisations.md`](docs/optimisations.md) for the complete list of
+optimisations, switches, and proved Lean theorems.
+
+## Standard Seneca plugin integration
+
+`@seneca/access` is a standard Seneca plugin with **zero custom database
+adapters**. It layers onto `sys:entity` actions (`load`, `list`, `save`,
+`remove`) via `this.prior` and guards non-entity messages via Seneca's
+synchronous `inward` hook. It works with any Seneca store plugin, including:
+
+- `seneca-mem-store` / `@seneca/mem-store` (reference in-memory store)
+- `seneca-jsonfile-store` (file-backed store)
+- `seneca-postgres-store` (PostgreSQL with 3-valued SQL `NULL`-safe pushdown)
+- `@seneca/dynamo-store` (DynamoDB GSI keyed plans, special fields, and K-way
+  early-stopping pagination with zero table `Scan`s)
+- Mixed multi-store Seneca instances via per-entity `storeConfigFor(msg)`
+- Ecosystem plugins such as `@seneca/user` and `@seneca/gateway`
+
+### Quick start
+
+```ts
+import Seneca from "seneca";
+import SenecaPromisify from "seneca-promisify";
+import SenecaEntity from "seneca-entity";
+import SenecaMemStore from "seneca-mem-store";
+import {
+  SenecaAccess,
+  carried,
+  PLAIN,
+  grant,
+  excluding,
+  markField,
+  directoryOfRecords,
+  lookupActorMap,
+  NO_LIMITS,
+  NOTHING,
+} from "@seneca/access";
+
+const kinds = [
+  { name: "org", sort: carried("org") },
+  { name: "project", sort: carried("project"), requires: ["org"] },
+  { name: "role", sort: PLAIN },
+];
+
+const editorPolicy = excluding(
+  grant([
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"]],
+    [["sys", "entity"], ["cmd", "list"], ["name", "task"]],
+    [["sys", "entity"], ["cmd", "save"], ["name", "task"]],
+  ]),
+  [[[markField("classification"), "secret"]]],
+);
+
+const dir = directoryOfRecords(kinds, lookupActorMap([]), [
+  {
+    member: { kind: "user", id: "alice" },
+    group: { kind: "role", id: "editor" },
+    scope: [["org", "acme"], ["project", "p1"]],
+  },
+]);
+
+const si = Seneca({ legacy: false, default_plugins: { "mem-store": false } });
+si.use(SenecaPromisify);
+si.use(SenecaEntity);
+si.use(SenecaMemStore);
+si.use(SenecaAccess, {
+  validateOnInit: true,
+  storeProfile: "memStore",
+  domain: {
+    directory: dir,
+    kinds,
+    entityKindFor: (msg) =>
+      msg.name === "task" ? { carries: ["org", "project"], closed: false } : undefined,
+    ownedFor: () => (actor) =>
+      actor.kind === "role" && actor.id === "editor" ? editorPolicy : NOTHING,
+    limits: NO_LIMITS,
+  },
+  actorFor: (msg) => ({ user: String(msg.meta$?.custom?.user ?? "alice") }),
+  contextFor: (msg) => [["org", String(msg.meta$?.custom?.org ?? "acme")]],
+});
+
+await si.ready();
+```
+
+### Core contracts
+
+- **Refused `load$` returns `null`**: loading an entity by ID that the actor
+  cannot read returns `null` (not found), hiding whether the entity exists.
+  Refused `save$`, `remove$`, and non-entity messages fail with
+  `AccessDeniedError`.
+- **Reserved special-field prefix (`_sa_`)**: configurable via
+  `reservedPrefix` (default `"_sa_"`). Save-side helpers (`_sa_org_project`),
+  exclusion flag helpers (`_sa_not_secret`), cross-record mirrors
+  (`_sa_org_plan`), and scope-token fields (`_sa_scope_tokens`) are computed
+  deterministically on save and overwrite any client-supplied value
+  (`Helper.write_ignores_client`).
+- **Per-optimisation switches**: disable all optimisations with
+  `fastPath: false`, or disable individual layers via
+  `switches: { preparedRouter, keptReachStamps, fieldProjection, conditionNormalize, boundsPushdown, specialFields, kwayPagedPlan }`.
+- **Startup validation (`validateOnInit: true`)**: validates `Kinds.WellNamed`,
+  `Kinds.FieldsApart`, `Helper.Independent`, `Helper.DisjointFromSave`,
+  `FlagHelper`, `Mirror.WellNamed`, `Policy.defineIn`, and `Reach.namesNoKind`
+  during `init:seneca-access`. Operator `Kind` JSON candidates can also be
+  vetted against `model/vocab.aontu` with `vetConfigWithAontu`.
+- **Warm-process caching (`KeptAccessCache` / `keptReachStamps`)**: caches
+  per-user actor reach, merged policies, and bounds keyed by monotonic revision
+  stamps (`Kept.freshFor_of_stamped`). Exposes `role:access,cmd:warm` and
+  `role:access,cmd:invalidate` actions for gateway integration.
+
+## Development & verification
+
+```bash
+# Typecheck plugin + tests and build dist/
+npm run typecheck
+npm run typecheck:tests
+npm run build
+
+# Run unit, parity, fuzz, and Seneca plugin tests
+npm test
+
+# Verify Lean specification (requires Lean 4 / lake)
+cd spec && lake build
+
+# Verify Aontu model, 16 diagrams, theorem links, src/gen/, and docs/
+./model/check.sh
+
+# Regenerate src/gen/ or docs/optimisations.md after editing model/
+npm run codegen
+npm run docs:gen
+```
+
+CI runs four jobs on every push and pull request:
+1. Lean 4 specification build (`spec/`)
+2. TypeScript typecheck, build, zero-direct-DB-driver gate, and full plugin/parity/fuzz test suite (Node 24)
+3. PostgreSQL 18 integration tests via `seneca-postgres-store` (including mixed multi-store `mem + jsonfile + postgres`)
+4. DynamoDB Local integration tests via `@seneca/dynamo-store` (asserting 0 `ScanCommand` calls on GSI keyed K-way paged lists)

@@ -13,6 +13,7 @@
   },
   "files": [
     "dist",
+    "docs",
     "model",
     "LICENSE",
     "README.md"
@@ -23,6 +24,8 @@
   "scripts": {
     "codegen": "aontu render --include-root model model/gen/all.aontu src/gen",
     "codegen:check": "aontu render --check --include-root model model/gen/all.aontu src/gen",
+    "docs:gen": "aontu render --include-root model model/gen/gen-docs.aontu docs",
+    "docs:check": "aontu render --check --include-root model model/gen/gen-docs.aontu docs",
     "model:check": "./model/check.sh",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",

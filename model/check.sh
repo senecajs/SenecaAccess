@@ -154,4 +154,10 @@ if [ -d "$DIR/../src/gen" ]; then
   ok "aontu render --check passes on src/gen/ TypeScript contracts"
 fi
 
+# 13. Verify generated optimisation compliance docs under ../docs match model/gen/gen-docs.aontu.
+if [ -d "$DIR/../docs" ]; then
+  "$AONTU" render --check --include-root . gen/gen-docs.aontu "$DIR/../docs"
+  ok "aontu render --check passes on docs/ optimisation compliance docs"
+fi
+
 printf "\nAll %d checks passed.\n" "$step"
