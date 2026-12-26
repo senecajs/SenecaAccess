@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { loadSeneca4Base, runStoreConformanceSuite } from "./support/store-conformance.ts";
+import {
+  loadSeneca4Base,
+  runStoreConformanceSuite,
+  wrapLegacyJsonFileStore,
+} from "./support/store-conformance.ts";
 
 async function loadJsonFileStore(): Promise<unknown | null> {
   try {
@@ -30,7 +34,7 @@ test("Stage 8C: real Seneca 4 + @seneca/entity + @seneca/jsonfile-store (minimal
   await runStoreConformanceSuite({
     mountStore: (seneca) => {
       folder = mkdtempSync(join(tmpdir(), "seneca-access-jsonfile-"));
-      seneca.use(JsonFileStore, { folder });
+      seneca.use(wrapLegacyJsonFileStore(JsonFileStore), { folder });
     },
     cleanup: () => {
       if (folder !== "") {

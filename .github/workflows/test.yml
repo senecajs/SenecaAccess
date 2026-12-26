@@ -16,6 +16,7 @@ jobs:
   plugin:
     name: TypeScript plugin (Node 24)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +70,7 @@ jobs:
   postgres:
     name: PostgreSQL 18 (@seneca/postgres-store)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     services:
       postgres:
         image: postgres:18
@@ -126,6 +128,7 @@ jobs:
   dynamo:
     name: DynamoDB Local (@seneca/dynamo-store)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     services:
       dynamodb:
         image: amazon/dynamodb-local:3.3.1

@@ -29,6 +29,7 @@ import {
   bridgeLegacyStoreApi,
   createTrackerTaskSpecialFields,
   loadSeneca4Base,
+  wrapLegacyJsonFileStore,
 } from "./support/store-conformance.ts";
 
 async function loadEcosystemPlugins(): Promise<{
@@ -493,7 +494,7 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
 
       bridgeLegacyStoreApi(si);
       si.use(eco.MemStore, { map: { "mem/-": "*" } });
-      si.use(eco.JsonFileStore, { folder, map: { "file/-": "*" } });
+      si.use(wrapLegacyJsonFileStore(eco.JsonFileStore), { folder, map: { "file/-": "*" } });
 
       if (pgCfg !== null) {
         si.use(pgCfg.PostgresStore, {

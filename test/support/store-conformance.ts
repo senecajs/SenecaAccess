@@ -122,16 +122,28 @@ export function bridgeLegacyStoreApi(si: any): void {
       }
     }
   }
-  // `seneca-jsonfile-store@1.1.0` logs `seneca.log.debug(args.actid$, ...)` (fixed on v2 `main`).
-  // Under `legacy: false`, `args.actid$` is `undefined`, which crashes `seneca/lib/logging.js`.
-  if (typeof si.inward === "function") {
-    si.inward((spec: { data?: { msg?: Record<string, unknown>; meta?: { id?: string } } }) => {
-      const msg = spec?.data?.msg;
-      if (msg && msg["sys"] === "entity" && msg["actid$"] === undefined) {
-        msg["actid$"] = spec?.data?.meta?.id ?? "legacy-act";
-      }
-    });
-  }
+}
+
+/**
+ * Published `seneca-jsonfile-store@1.1.0` logs `seneca.log.debug(args.actid$, ...)` (fixed on
+ * `@seneca/jsonfile-store@2` `main`). Under `legacy: false`, `args.actid$` is `undefined`, which
+ * crashes `seneca/lib/logging.js`. Wrap only the `jsonfile-store` plugin delegate's `log.debug`.
+ */
+export function wrapLegacyJsonFileStore(JsonFileStore: any): (this: any, opts: any) => any {
+  return function jsonfile_store_compat(this: any, opts: any) {
+    if (this?.log && typeof this.log.debug === "function") {
+      const origDebug = this.log.debug.bind(this.log);
+      this.log = Object.create(this.log, {
+        debug: {
+          value: (...args: unknown[]) =>
+            args.length > 0 && args[0] === undefined
+              ? origDebug(...args.slice(1))
+              : origDebug(...args),
+        },
+      });
+    }
+    return JsonFileStore.call(this, opts);
+  };
 }
 
 export function createTrackerTaskSpecialFields(
