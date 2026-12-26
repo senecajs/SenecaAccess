@@ -113,12 +113,19 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
           password: pgEnv.password,
         });
         if (fastPath) {
-          // Spy between `@seneca/postgres-store` and `SenecaAccess` to verify pushed SQL query shapes.
-          seneca.add("sys:entity,cmd:list", function (this: any, msg: any, reply: any) {
-            if (msg.name === "sa_task" && msg.q && typeof msg.q === "object") {
-              fastListQueries.push(msg.q as Record<string, unknown>);
-            }
-            return this.prior(msg, reply);
+          // Spy plugin queued strictly between `@seneca/postgres-store` and `SenecaAccess`
+          // to verify pushed SQL query shapes (explicit `init:` avoids `role:seneca` fallthrough).
+          seneca.use(function spyPostgresList(this: any) {
+            this.add("sys:entity,cmd:list", function (this: any, msg: any, reply: any) {
+              if (msg.name === "sa_task" && msg.q && typeof msg.q === "object") {
+                fastListQueries.push(msg.q as Record<string, unknown>);
+              }
+              return this.prior(msg, reply);
+            });
+            this.add("init:spyPostgresList", (_msg: unknown, reply: (err: Error | null) => void) =>
+              reply(null),
+            );
+            return { name: "spyPostgresList" };
           });
         }
       },
