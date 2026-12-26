@@ -68,6 +68,28 @@ test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, and known 
   });
   assert.equal(collidingEntity.ok, false);
   assert.ok(collidingEntity.issues.some((i) => i.rule === "Kinds.FieldsApart"));
+
+  // `Saves.Kinds.FieldsApart` evaluates on `entityKind.above` (which clears `recordOf`)
+  const collidingRecordOf = validateEntityKind(sharedFieldKinds, {
+    recordOf: "org",
+    carries: ["org", "project"],
+    closed: false,
+  });
+  assert.equal(collidingRecordOf.ok, false);
+  assert.ok(collidingRecordOf.issues.some((i) => i.rule === "Kinds.FieldsApart"));
+
+  const idCarryingKinds: Kinds = [
+    { name: "org", sort: carried("org") },
+    { name: "project", sort: carried("id") },
+  ];
+  assert.equal(
+    validateEntityKind(idCarryingKinds, {
+      recordOf: "org",
+      carries: ["project"],
+      closed: false,
+    }).ok,
+    true,
+  );
 });
 
 test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointFromSave, FlagHelper, Mirror.WellNamed, and reservedPrefix", () => {

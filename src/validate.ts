@@ -17,6 +17,7 @@ import { DEFAULT_PLUGIN_OPTIONS } from "./gen/index.ts";
 import { isFieldName, isName } from "./key.ts";
 import { definePolicy, definePolicyIn, type Policy } from "./policy.ts";
 import { findKind, kindNameSet, namesNoKind, type Kind, type Kinds } from "./reach.ts";
+import { above } from "./saves.ts";
 import {
   validateDirectSpecialFieldsConfig,
   validateSpecialFieldsConfig,
@@ -113,12 +114,14 @@ export function validateKinds(kinds: Kinds): ConfigValidationResult {
 
 /**
  * Exact `Kinds.FieldsApart` predicate from `spec/SenecaAccess/Saves.lean`:
- * distinct kinds never resolve to the same effective entity field under `entityKind.recordOf`.
+ * distinct kinds never resolve to the same effective entity field under `entityKind.above`
+ * (which clears `recordOf`).
  */
 export function areFieldsApart(kinds: Kinds, entityKind: EntityKind): boolean {
+  const placedAbove = above(entityKind);
   const seen = new Map<string, string>();
   for (const k of kinds) {
-    const f = fieldOf(kinds, entityKind, k.name);
+    const f = fieldOf(kinds, placedAbove, k.name);
     if (f === undefined) continue;
     const prev = seen.get(f);
     if (prev !== undefined && prev !== k.name) {
