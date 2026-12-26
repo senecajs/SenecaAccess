@@ -16,27 +16,162 @@ jobs:
   plugin:
     name: TypeScript plugin (Node 24)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Typecheck and build dist/
-        run: npm run typecheck && npm run build
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
+      - name: Typecheck src + tests and build dist/
+        run: |
+          set +e
+          output=$(npm run typecheck && npm run typecheck:tests && npm run build 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | head -n 40 | tr '\n' ' ')
+            echo "::error::typecheck/build failed: ${summary}"
+            exit $status
+          fi
       - name: Enforce zero custom database driver imports
         run: |
           if grep -rnE "from ['\"](pg|@aws-sdk/|sqlite3|better-sqlite3|mysql2|mongodb)" src/; then
             echo "Forbidden direct database driver import in src/" >&2
             exit 1
           fi
-      - name: Run unit and plugin test suite
+      - name: Run unit and Seneca plugin test suite
         run: |
           set +e
           output=$(npm test 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | grep -A 8 -E '✖ failing tests:|✖ ' | head -n 90 | tr '\n' ' ')
+            if [ -z "$summary" ]; then
+              summary=$(printf '%s\n' "$output" | tail -n 40 | tr '\n' ' ')
+            fi
+            echo "::error::${summary}"
+            exit $status
+          fi
+
+  postgres:
+    name: PostgreSQL 18 (@seneca/postgres-store)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: senecatest
+          POSTGRES_PASSWORD: senecatest
+          POSTGRES_DB: senecatest
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
+      - name: Run PostgreSQL store & mixed multi-store integration tests
+        env:
+          CI_POSTGRES: "true"
+          SENECA_TEST_PG_HOST: "127.0.0.1"
+          SENECA_TEST_PG_PORT: "55432"
+          SENECA_TEST_PG_USER: "senecatest"
+          SENECA_TEST_PG_PASSWORD: "senecatest"
+          SENECA_TEST_PG_DATABASE: "senecatest"
+        run: |
+          set +e
+          output=$(node --experimental-strip-types --test test/seneca-postgres-store.test.ts test/seneca-ecosystem.test.ts 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | grep -A 12 -E '✖ failing tests:|✖ ' | head -n 120 | tr '\n' ' ')
+            if [ -z "$summary" ]; then
+              summary=$(printf '%s\n' "$output" | tail -n 40 | tr '\n' ' ')
+            fi
+            echo "::error::${summary}"
+            exit $status
+          fi
+
+  dynamo:
+    name: DynamoDB Local (@seneca/dynamo-store)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:3.3.1
+        ports:
+          - 18001:8000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        run: |
+          set +e
+          output=$(npm install --no-audit --no-fund 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::npm install failed: ${summary}"
+            exit $status
+          fi
+      - name: Wait for DynamoDB Local
+        run: |
+          node -e '
+            const net = require("node:net");
+            const deadline = Date.now() + 30_000;
+            (function wait() {
+              const s = net.connect(18001, "127.0.0.1", () => { s.end(); process.exit(0); });
+              s.on("error", () => {
+                if (Date.now() > deadline) { console.error("DynamoDB Local did not start"); process.exit(1); }
+                setTimeout(wait, 250);
+              });
+            })();
+          '
+      - name: Run DynamoDB store & zero-Scan K-way GSI integration tests
+        env:
+          CI_DYNAMO: "true"
+          SENECA_DYNAMO_ENDPOINT: "http://localhost:18001"
+        run: |
+          set +e
+          output=$(node --experimental-strip-types --test test/seneca-dynamo-store.test.ts 2>&1)
           status=$?
           echo "$output"
           if [ $status -ne 0 ]; then

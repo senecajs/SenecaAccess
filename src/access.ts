@@ -236,6 +236,21 @@ export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownC
     msg: Record<string, unknown>,
     meta?: Record<string, unknown>,
   ) => Promise<AccessDomainConfig> | AccessDomainConfig;
+  /**
+   * Optional extra `sys:entity` canon filters (e.g. `[{ base: "mem" }, { base: "file" }]`)
+   * to layer `SenecaAccess` on top of in multi-store Seneca instances. Mapped
+   * `sys:entity,cmd:{load,list,save,remove}` patterns registered before `SenecaAccess`
+   * are also discovered automatically via `seneca.list(...)`.
+   */
+  readonly entityPatterns?: readonly Record<string, unknown>[];
+  /**
+   * Optional per-message store pushdown override for mixed multi-store Seneca instances
+   * (e.g. returning `postgresStore` + `applySqlConditionToQuery` for `base: "pg"` while
+   * using `memStore` for `base: "mem"` and minimal abilities for `base: "file"`).
+   */
+  readonly storeConfigFor?: (
+    msg: Record<string, unknown>,
+  ) => StorePushdownConfig | undefined;
 }
 
 export interface SenecaPriorHandler {
@@ -257,6 +272,7 @@ export interface SenecaLike {
     msg: Record<string, unknown>,
     reply: (err: Error | null, res?: unknown) => void,
   ): void;
+  list?(pattern?: string | Record<string, unknown>): Record<string, unknown>[];
   inward?(
     hook: (spec: {
       ctx: Record<string, unknown>;
@@ -380,6 +396,12 @@ export function resolvePluginOptions(
     ...(raw?.keptCache !== undefined ? { keptCache: raw.keptCache } : {}),
     ...(raw?.loadDomainForUser !== undefined
       ? { loadDomainForUser: raw.loadDomainForUser }
+      : {}),
+    ...(raw?.entityPatterns !== undefined
+      ? { entityPatterns: raw.entityPatterns }
+      : {}),
+    ...(raw?.storeConfigFor !== undefined
+      ? { storeConfigFor: raw.storeConfigFor }
       : {}),
   };
 }
@@ -562,6 +584,20 @@ function clonePlainObjectPreservingOwn(
   return copy;
 }
 
+function cloneSenecaEntityPreservingDirectives(
+  rawEntity: Record<string, unknown> & { clone$: () => Record<string, unknown> },
+): Record<string, unknown> {
+  const cloned = rawEntity.clone$();
+  // `seneca-entity`'s `clone$()` calls `make$(data$(false))`, which strips `$` save directives
+  // such as `id$` (explicit insert ID), `auto$`, and `merge$`. Preserve them on the clone!
+  for (const directive of ["id$", "auto$", "merge$"] as const) {
+    if (Object.prototype.hasOwnProperty.call(rawEntity, directive) && rawEntity[directive] !== undefined) {
+      cloned[directive] = rawEntity[directive];
+    }
+  }
+  return cloned;
+}
+
 function applyFilledOwnershipFields(
   kinds: Kinds,
   rawEntity: unknown,
@@ -581,9 +617,13 @@ function applyFilledOwnershipFields(
   }
   if (additions.length === 0) return rawEntity;
 
-  const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
+  const maybeEnt = rawEntity as Record<string, unknown> & {
+    clone$?: () => Record<string, unknown>;
+  };
   if (typeof maybeEnt.clone$ === "function") {
-    const cloned = maybeEnt.clone$();
+    const cloned = cloneSenecaEntityPreservingDirectives(
+      maybeEnt as Record<string, unknown> & { clone$: () => Record<string, unknown> },
+    );
     for (const [k, v] of additions) {
       cloned[k] = v;
     }
@@ -629,10 +669,14 @@ function applyStampedEntityFields(
     overwrittenKeys.add(sf.tokenField);
   }
 
-  const maybeEnt = rawEntity as { clone$?: () => Record<string, unknown> };
+  const maybeEnt = rawEntity as Record<string, unknown> & {
+    clone$?: () => Record<string, unknown>;
+  };
   const isSenecaEnt = typeof maybeEnt.clone$ === "function";
   const target: Record<string, unknown> = isSenecaEnt
-    ? maybeEnt.clone$!()
+    ? cloneSenecaEntityPreservingDirectives(
+        maybeEnt as Record<string, unknown> & { clone$: () => Record<string, unknown> },
+      )
     : clonePlainObjectPreservingOwn(rawEntity as Record<string, unknown>, overwrittenKeys);
 
   if (kinds !== undefined) {
@@ -721,7 +765,67 @@ export function SenecaAccess(
   const keptCache = opts.keptCache ?? new KeptAccessCache<AccessDomainConfig>();
   const keptMaxAgeMs = opts.keptMaxAgeMs ?? DEFAULT_KEPT_MAX_AGE_MS;
   const clock = opts.now ?? Date.now;
-  const storeProfile = resolveStoreProfile(opts);
+  const defaultStoreProfile = resolveStoreProfile(opts);
+  const resolveEffectiveStore = (msg: Record<string, unknown>) => {
+    const override = opts.storeConfigFor?.(msg);
+    if (override === undefined) {
+      return { storeCfg: opts as StorePushdownConfig, storeProfile: defaultStoreProfile };
+    }
+    return {
+      storeCfg: override,
+      storeProfile: resolveStoreProfile(override),
+    };
+  };
+
+  // Layer `SenecaAccess` on top of the base `sys:entity,cmd:<op>` pattern AND every
+  // mapped entity store pattern (`zone`/`base`/`name`) already registered via
+  // `@seneca/entity` store `map` options (plus any explicit `opts.entityPatterns`).
+  const ALLOWED_ENTITY_PATTERN_KEYS = new Set(["sys", "cmd", "zone", "base", "name"]);
+  const registerEntityCmd = (
+    cmd: "load" | "list" | "save" | "remove",
+    handler: SenecaPriorHandler,
+  ): void => {
+    const seen = new Set<string>();
+    const patterns: Record<string, unknown>[] = [];
+    const pushPattern = (raw: Record<string, unknown>): void => {
+      const normalized: Record<string, unknown> = { sys: "entity", cmd };
+      for (const k of ["zone", "base", "name"] as const) {
+        const v = raw[k];
+        if (typeof v === "string" && v !== "" && v !== "-") {
+          normalized[k] = v;
+        }
+      }
+      const key = `${String(normalized["zone"] ?? "-")}/${String(normalized["base"] ?? "-")}/${String(normalized["name"] ?? "-")}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        patterns.push(normalized);
+      }
+    };
+
+    pushPattern({ sys: "entity", cmd });
+    if (typeof this.list === "function") {
+      const existing = this.list({ sys: "entity", cmd }) ?? [];
+      for (const pat of existing) {
+        if (pat === null || typeof pat !== "object") continue;
+        if (pat["sys"] !== "entity" || pat["cmd"] !== cmd) continue;
+        const keys = Object.keys(pat);
+        if (keys.every((k) => ALLOWED_ENTITY_PATTERN_KEYS.has(k))) {
+          pushPattern(pat);
+        }
+      }
+    }
+    if (opts.entityPatterns !== undefined) {
+      for (const pat of opts.entityPatterns) {
+        if (pat !== null && typeof pat === "object") {
+          pushPattern(pat);
+        }
+      }
+    }
+
+    for (const pat of patterns) {
+      this.add(pat, handler);
+    }
+  };
   void OPTIMISATION_MANIFEST.preparedRouter;
   void OPTIMISATION_MANIFEST.conditionNormalizeSqlNull;
   void OPTIMISATION_MANIFEST.queryBoundsPushdown;
@@ -1579,7 +1683,7 @@ export function SenecaAccess(
   }
 
   // 2. Prior-layered `sys:entity,cmd:load` (refused load returns null per ruling).
-  this.add("sys:entity,cmd:load", function accessLoad(msg, reply, meta) {
+  registerEntityCmd("load", function accessLoad(msg, reply, meta) {
     const nonce = msg[INTERNAL_LOAD_KEY];
     if (typeof nonce === "string" && internalLoadNonces.delete(nonce)) {
       const cleanMsg = { ...msg };
@@ -1587,6 +1691,7 @@ export function SenecaAccess(
       return this.prior(cleanMsg, reply);
     }
     ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
+      const { storeProfile } = resolveEffectiveStore(msg);
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1826,9 +1931,10 @@ export function SenecaAccess(
   });
 
   // 3. Prior-layered `sys:entity,cmd:list` (each returned entity checked as load).
-  this.add("sys:entity,cmd:list", function accessList(msg, reply, meta) {
+  registerEntityCmd("list", function accessList(msg, reply, meta) {
     const selfInstance = this;
     ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
+      const { storeCfg, storeProfile } = resolveEffectiveStore(msg);
       const ctx = resolveCtx(opts, msg, meta);
       const origQ =
         msg["q"] !== null && typeof msg["q"] === "object"
@@ -1894,7 +2000,7 @@ export function SenecaAccess(
             ? stripPaginationFromQuery(origQ)
             : origQ;
         if (compiled !== undefined && useBoundsPushdown && !nonStandardPagination) {
-          const { q } = buildPriorListQuery(baseQ, compiled, opts.applyConditionToQuery);
+          const { q } = buildPriorListQuery(baseQ, compiled, storeCfg.applyConditionToQuery);
           return { ...msg, q };
         }
         if (baseQ !== undefined) {
@@ -1929,8 +2035,8 @@ export function SenecaAccess(
           canPushExactPagination(
             compiled,
             origQ,
-            opts.storeQueryExact,
-            opts.applyConditionToQuery !== undefined,
+            storeCfg.storeQueryExact,
+            storeCfg.applyConditionToQuery !== undefined,
           );
         const priorMsg = buildSingleStreamPriorMsg(compiled, exactPushed);
         selfInstance.prior(priorMsg, (err, list) => {
@@ -1968,7 +2074,7 @@ export function SenecaAccess(
         if ((useBoundsPushdown || useKwayPagedPlan) && compiled?.shortCircuitNever === true) {
           return reply(null, []);
         }
-        if (useKwayPagedPlan && opts.strictKeyedStore === true) {
+        if (useKwayPagedPlan && storeCfg.strictKeyedStore === true) {
           if (pagination.hasPagination && !pagination.standard) {
             return reply(
               new AccessDeniedError(
@@ -1996,8 +2102,8 @@ export function SenecaAccess(
         // or when `keyedReadToQuery` / `strictKeyedStore` is explicitly configured.
         const wantsKeyedReads =
           storeProfile.supportsKeyed ||
-          opts.keyedReadToQuery !== undefined ||
-          opts.strictKeyedStore === true;
+          storeCfg.keyedReadToQuery !== undefined ||
+          storeCfg.strictKeyedStore === true;
         if (
           useKwayPagedPlan &&
           wantsKeyedReads &&
@@ -2009,10 +2115,10 @@ export function SenecaAccess(
             return reply(null, []);
           }
           const hasConflict =
-            opts.keyedReadToQuery === undefined &&
+            storeCfg.keyedReadToQuery === undefined &&
             reads.some((r) => keyedReadConflictsWithOrigQ(origQ, r));
           if (hasConflict) {
-            if (opts.strictKeyedStore === true) {
+            if (storeCfg.strictKeyedStore === true) {
               return reply(
                 new AccessDeniedError(
                   "keyed_plan_refused",
@@ -2027,8 +2133,8 @@ export function SenecaAccess(
               compiled,
               storeProfile.abilities,
               {
-                ...(opts.keyedReadToQuery !== undefined
-                  ? { customKeyedToQuery: opts.keyedReadToQuery }
+                ...(storeCfg.keyedReadToQuery !== undefined
+                  ? { customKeyedToQuery: storeCfg.keyedReadToQuery }
                   : {}),
               },
             );
@@ -2049,13 +2155,13 @@ export function SenecaAccess(
             });
             return;
           } else {
-            const rankFn = opts.rankEntity;
+            const rankFn = storeCfg.rankEntity;
             const sortFields = rankFn === undefined ? extractSortFields(origQ) : undefined;
             const compare =
               rankFn !== undefined
                 ? (a: unknown, b: unknown) => rankFn(a, msg) - rankFn(b, msg)
                 : (comparatorFromSortQuery(origQ) ??
-                  (opts.strictKeyedStore === true ? compareEntityById : undefined));
+                  (storeCfg.strictKeyedStore === true ? compareEntityById : undefined));
             if (compare !== undefined) {
               const branchResults: unknown[][] = [];
               const dispatchBranch = (idx: number) => {
@@ -2069,7 +2175,7 @@ export function SenecaAccess(
                   // (`StrictRank`). If distinct entities tie under `compare` on a non-strict
                   // store, fall back to the single-stream read so store-native tie order
                   // matches the plain path identically!
-                  if (opts.strictKeyedStore !== true && hasAdjacentTie(deduped, compare)) {
+                  if (storeCfg.strictKeyedStore !== true && hasAdjacentTie(deduped, compare)) {
                     return runSingleStream(compiled, checkRow, onUncaptured);
                   }
                   let filtered: ReturnType<typeof filterAndPaginate>;
@@ -2093,8 +2199,8 @@ export function SenecaAccess(
                   compiled,
                   storeProfile.abilities,
                   {
-                    ...(opts.keyedReadToQuery !== undefined
-                      ? { customKeyedToQuery: opts.keyedReadToQuery }
+                    ...(storeCfg.keyedReadToQuery !== undefined
+                      ? { customKeyedToQuery: storeCfg.keyedReadToQuery }
                       : {}),
                     ...(sortFields !== undefined ? { extraRequiredFields: sortFields } : {}),
                     ...(rankFn !== undefined ? { stripFieldsForRank: true } : {}),
@@ -2334,7 +2440,7 @@ export function SenecaAccess(
   });
 
   // 4. Prior-layered `sys:entity,cmd:save` (create fills + checks; update fetches raw stored + checks both).
-  this.add("sys:entity,cmd:save", function accessSave(msg, reply, meta) {
+  registerEntityCmd("save", function accessSave(msg, reply, meta) {
     ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const ent = msg["ent"];
@@ -2707,7 +2813,7 @@ export function SenecaAccess(
   });
 
   // 5. Prior-layered `sys:entity,cmd:remove` (fetches raw stored entity and checks placed remove policy).
-  this.add("sys:entity,cmd:remove", function accessRemove(msg, reply, meta) {
+  registerEntityCmd("remove", function accessRemove(msg, reply, meta) {
     ensureWarmAsync(msg, meta, reply, (ephemeralDomain) => {
       const ctx = resolveCtx(opts, msg, meta);
       const q = msg["q"] as Record<string, unknown> | undefined;
@@ -2872,6 +2978,10 @@ export function SenecaAccess(
     });
   });
 
+  // Register explicit plugin init handler so Seneca's `plugin:init,init:seneca-access`
+  // message never falls through to generic `role:seneca` handlers on Seneca 3.
+  this.add({ init: PLUGIN_CONTRACT.name }, (_msg, reply) => reply(null));
+
   return { name: PLUGIN_CONTRACT.name };
 }
 
@@ -2911,6 +3021,8 @@ SenecaAccess.defaults = (
     base["now"] = valid.Skip(valid.Any());
     base["keptCache"] = valid.Skip(valid.Any());
     base["loadDomainForUser"] = valid.Skip(valid.Any());
+    base["entityPatterns"] = valid.Skip(valid.Any());
+    base["storeConfigFor"] = valid.Skip(valid.Any());
   }
   return base;
 };
