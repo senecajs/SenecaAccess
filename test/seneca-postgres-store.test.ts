@@ -100,17 +100,26 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
   };
 
   const fastListQueries: Record<string, unknown>[] = [];
+  const pgCloseTrace: string[] = [];
+  const pgActErrs: string[] = [];
 
   try {
     await resetSchema();
     await runStoreConformanceSuite({
       mountStore: (seneca, { fastPath }) => {
+        seneca.on?.("act-err", (_msg: unknown, err: any) => {
+          pgActErrs.push(String(err?.message ?? err));
+        });
         seneca.use(pgDeps.PostgresStore, {
           name: pgEnv.database,
           host: pgEnv.host,
           port: pgEnv.port,
           username: pgEnv.user,
           password: pgEnv.password,
+        });
+        seneca.add("sys:seneca,cmd:close", function (this: any, msg: any, reply: any) {
+          pgCloseTrace.push(new Error(`close(fastPath=${fastPath})`).stack?.split("\n").slice(0, 6).join(" | ") ?? "close");
+          return this.prior(msg, reply);
         });
         if (fastPath) {
           // Spy between `@seneca/postgres-store` and `SenecaAccess` to verify pushed SQL query shapes.
@@ -132,6 +141,11 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
         applyConditionToQuery: applySqlConditionToQuery,
         storeQueryExact: true,
       },
+    }).catch((err) => {
+      throw new Error(
+        `${err instanceof Error ? err.message : String(err)} | pgCloseTrace=${JSON.stringify(pgCloseTrace)} | pgActErrs=${JSON.stringify(pgActErrs)}`,
+        { cause: err },
+      );
     });
 
     // Verify `applySqlConditionToQuery` pushed polarity-aware SQL NULL exclusion guards

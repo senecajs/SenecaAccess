@@ -132,15 +132,13 @@ export function bridgeLegacyStoreApi(si: any): void {
 export function wrapLegacyJsonFileStore(JsonFileStore: any): (this: any, opts: any) => any {
   const wrapped = function (this: any, opts: any) {
     if (this?.log && typeof this.log.debug === "function") {
-      const origDebug = this.log.debug.bind(this.log);
-      this.log = Object.create(this.log, {
-        debug: {
-          value: (...args: unknown[]) =>
-            args.length > 0 && args[0] === undefined
-              ? origDebug(...args.slice(1))
-              : origDebug(...args),
-        },
-      });
+      const origDebug = this.log.debug;
+      this.log.debug = function (this: any, ...args: unknown[]) {
+        return origDebug.apply(
+          this,
+          args.length > 0 && args[0] === undefined ? args.slice(1) : args,
+        );
+      };
     }
     return JsonFileStore.call(this, opts);
   };
