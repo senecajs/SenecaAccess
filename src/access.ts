@@ -114,6 +114,11 @@ import {
   type StorePushdownConfig,
 } from "./store-protocol.ts";
 import {
+  validateAccessDomainConfig,
+  validatePolicyConfig,
+  type ValidatedEntityKindEntry,
+} from "./validate.ts";
+import {
   queryOf,
   readPairs,
   readQuery,
@@ -251,6 +256,17 @@ export interface SenecaAccessOptions extends AccessPluginOptions, StorePushdownC
   readonly storeConfigFor?: (
     msg: Record<string, unknown>,
   ) => StorePushdownConfig | undefined;
+  /**
+   * When `true`, run `validateAccessDomainConfig` (or `validatePolicyConfig` in direct mode)
+   * during `init:seneca-access`, failing plugin startup if any Lean specification precondition
+   * (`Kinds.WellNamed`, `Kinds.FieldsApart`, `Helper.Independent`, `Helper.DisjointFromSave`,
+   * `Mirror.WellNamed`, `Policy.defineIn`) is violated.
+   */
+  readonly validateOnInit?: boolean;
+  /** Optional explicit entity-kind + special-fields catalog validated when `validateOnInit: true`. */
+  readonly validateEntityKinds?: readonly ValidatedEntityKindEntry[];
+  /** Optional explicit policy catalog validated when `validateOnInit: true`. */
+  readonly validatePolicies?: readonly (Policy | { readonly name?: string; readonly policy: Policy })[];
 }
 
 export interface SenecaPriorHandler {
@@ -402,6 +418,15 @@ export function resolvePluginOptions(
       : {}),
     ...(raw?.storeConfigFor !== undefined
       ? { storeConfigFor: raw.storeConfigFor }
+      : {}),
+    ...(raw?.validateOnInit !== undefined
+      ? { validateOnInit: raw.validateOnInit }
+      : {}),
+    ...(raw?.validateEntityKinds !== undefined
+      ? { validateEntityKinds: raw.validateEntityKinds }
+      : {}),
+    ...(raw?.validatePolicies !== undefined
+      ? { validatePolicies: raw.validatePolicies }
       : {}),
   };
 }
@@ -2979,8 +3004,63 @@ export function SenecaAccess(
   });
 
   // Register explicit plugin init handler so Seneca's `plugin:init,init:seneca-access`
-  // message never falls through to generic `role:seneca` handlers on Seneca 3.
-  this.add({ init: PLUGIN_CONTRACT.name }, (_msg, reply) => reply(null));
+  // message never falls through to generic `role:seneca` handlers on Seneca 3, and
+  // optionally run Stage 9A startup configuration validation.
+  this.add({ init: PLUGIN_CONTRACT.name }, (_msg, reply) => {
+    if (opts.validateOnInit === true) {
+      const dom = getFreshDomain();
+      if (dom !== undefined) {
+        const effectiveSystemPolicy = dom.limits?.system ?? opts.systemPolicy;
+        const domainPolicies: (Policy | { readonly name?: string; readonly policy: Policy })[] = [
+          ...(effectiveSystemPolicy !== undefined
+            ? [
+                {
+                  name: dom.limits?.system !== undefined ? "limits.system" : "systemPolicy",
+                  policy: effectiveSystemPolicy,
+                },
+              ]
+            : []),
+          ...(opts.validatePolicies ?? []),
+        ];
+        const res = validateAccessDomainConfig({
+          kinds: dom.kinds,
+          ...(opts.validateEntityKinds !== undefined
+            ? { entityKinds: opts.validateEntityKinds }
+            : {}),
+          ...(domainPolicies.length > 0 ? { policies: domainPolicies } : {}),
+          reservedPrefix: opts.reservedPrefix,
+        });
+        if (!res.ok) {
+          const summary = res.issues
+            .map((i) => `[${i.rule}${i.path ? ` @ ${i.path}` : ""}] ${i.message}`)
+            .join("; ");
+          return reply(new AccessDeniedError("invalid_access_config", summary, res.issues));
+        }
+      } else {
+        const directPolicies = [
+          ...(opts.policy !== undefined ? [{ name: "policy", policy: opts.policy }] : []),
+          ...(opts.systemPolicy !== undefined
+            ? [{ name: "systemPolicy", policy: opts.systemPolicy }]
+            : []),
+          ...(opts.validatePolicies ?? []).map((p, idx) =>
+            p !== null && typeof p === "object" && "policy" in p && !("kind" in p)
+              ? { name: p.name ?? String(idx), policy: p.policy }
+              : { name: String(idx), policy: p as Policy },
+          ),
+        ];
+        const allIssues = directPolicies.flatMap(
+          (entry) => validatePolicyConfig(entry.policy, { name: entry.name }).issues,
+        );
+        if (allIssues.length > 0) {
+          const summary = allIssues
+            .map((i) => `[${i.rule}${i.path ? ` @ ${i.path}` : ""}] ${i.message}`)
+            .join("; ");
+          return reply(new AccessDeniedError("invalid_access_config", summary, allIssues));
+        }
+      }
+    }
+    return reply(null);
+  });
 
   return { name: PLUGIN_CONTRACT.name };
 }
@@ -3023,6 +3103,9 @@ SenecaAccess.defaults = (
     base["loadDomainForUser"] = valid.Skip(valid.Any());
     base["entityPatterns"] = valid.Skip(valid.Any());
     base["storeConfigFor"] = valid.Skip(valid.Any());
+    base["validateOnInit"] = valid.Skip(valid.Any());
+    base["validateEntityKinds"] = valid.Skip(valid.Any());
+    base["validatePolicies"] = valid.Skip(valid.Any());
   }
   return base;
 };
