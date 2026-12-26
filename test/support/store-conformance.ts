@@ -358,6 +358,7 @@ export async function runStoreConformanceSuite(
         si.act(msg, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
       );
 
+    let step = "init";
     try {
       // Seed dataset as system origin (stamping `_sa_org_project` and `_sa_not_secret`).
       activeCtx = () => ({ origin: "system", context: [] });
@@ -371,8 +372,10 @@ export async function runStoreConformanceSuite(
         { id$: "t7", org: "initech", project: "p9", title: "initech-secret", priority: 25, classification: "secret" },
       ];
       for (const row of taskSeed) {
+        step = `seed_${row.id$}`;
         await saveAsync(si.entity(taskName).data$(row));
       }
+      step = "seed_note";
       await saveAsync(
         si.entity(noteName).data$({
           id$: "n1",
@@ -382,6 +385,7 @@ export async function runStoreConformanceSuite(
           body: "carol-note",
         }),
       );
+      step = "after_seed";
 
       const stampsNow = () => ({
         reach: reachCounter.current,
@@ -591,7 +595,7 @@ export async function runStoreConformanceSuite(
       }
     } catch (err) {
       if (err instanceof Error) {
-        throw new Error(`[mode=${mode.label}] ${err.message}`, { cause: err });
+        throw new Error(`[mode=${mode.label} step=${step}] ${err.message}`, { cause: err });
       }
       throw err;
     } finally {

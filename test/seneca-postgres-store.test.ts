@@ -117,8 +117,8 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
           username: pgEnv.user,
           password: pgEnv.password,
         });
-        seneca.add("sys:seneca,cmd:close", function (this: any, msg: any, reply: any) {
-          pgCloseTrace.push(new Error(`close(fastPath=${fastPath})`).stack?.split("\n").slice(0, 6).join(" | ") ?? "close");
+        seneca.add("sys:seneca,cmd:close", function (this: any, msg: any, reply: any, meta: any) {
+          pgCloseTrace.push(JSON.stringify({ fastPath, msg, metaPattern: meta?.pattern, closed: seneca.flags?.closed }));
           return this.prior(msg, reply);
         });
         if (fastPath) {
