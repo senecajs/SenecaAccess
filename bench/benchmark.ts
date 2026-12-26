@@ -27,6 +27,7 @@ import {
   queryOf,
   type AccessDomainConfig,
   type AccessRequestContext,
+  type Actor,
   type EntityKind,
   type EntitySpecialFieldsConfig,
   type FlagHelper,
@@ -191,7 +192,7 @@ function buildDomain(extraUsers = 40) {
   }
 
   const dir = directoryOfRecords(KINDS, lookupActorMap(recordEntries), memberships);
-  const owned = (target: { readonly kind: string; readonly id: string }): Policy => {
+  const owned = (target: Actor): Policy => {
     if (target.kind === "role" && target.id === "editor") return EDITOR_POLICY;
     if (target.kind === "role" && target.id === "reporter") return REPORT_POLICY;
     return NOTHING;
