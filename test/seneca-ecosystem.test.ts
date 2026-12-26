@@ -486,10 +486,8 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
       const folder = mkdtempSync(join(tmpdir(), "seneca-access-multistore-"));
       let activeCtx: () => AccessRequestContext = () => ({ origin: "system", context: [] });
 
-      const initErrs: string[] = [];
       const si = base
         .Seneca({ log: "silent", debug: { undead: true } })
-        .error((err: any) => initErrs.push(String(err?.message ?? err)))
         .use(base.Entity, { mem_store: false });
 
       bridgeLegacyStoreApi(si);
@@ -593,7 +591,7 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
         assert.deepEqual(
           aliceFile,
           ["f1"],
-          `mode=${mode.label} aliceFile initErrs=${JSON.stringify(initErrs)} patterns=${JSON.stringify(si.list({ sys: "entity", cmd: "list" }))}`,
+          `mode=${mode.label} aliceFile patterns=${JSON.stringify(si.list({ sys: "entity", cmd: "list" }))}`,
         );
         assert.equal(aliceFileDeniedLoad, null);
         if (mode.fastPath) {

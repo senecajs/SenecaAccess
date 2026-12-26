@@ -291,10 +291,8 @@ export async function runStoreConformanceSuite(
 
     let activeCtx: () => AccessRequestContext = () => ({ origin: "system", context: [] });
 
-    const senecaErrors: string[] = [];
     const si = base
       .Seneca({ log: "silent", debug: { undead: true } })
-      .error((err: any) => senecaErrors.push(String(err?.message ?? err)))
       .use(base.Entity, { mem_store: false });
 
     bridgeLegacyStoreApi(si);
@@ -592,8 +590,8 @@ export async function runStoreConformanceSuite(
         });
       }
     } catch (err) {
-      if (err instanceof Error && senecaErrors.length > 0) {
-        err.message = `[mode=${mode.label}] ${err.message} | senecaErrors=${JSON.stringify(senecaErrors)}`;
+      if (err instanceof Error) {
+        err.message = `[mode=${mode.label}] ${err.message}`;
       }
       throw err;
     } finally {
