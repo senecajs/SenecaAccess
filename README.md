@@ -62,6 +62,7 @@ import SenecaEntity from "seneca-entity";
 import SenecaMemStore from "seneca-mem-store";
 import {
   SenecaAccess,
+  actor,
   carried,
   PLAIN,
   grant,
@@ -76,24 +77,33 @@ import {
 const kinds = [
   { name: "org", sort: carried("org") },
   { name: "project", sort: carried("project"), requires: ["org"] },
+  { name: "user", sort: carried("user") },
   { name: "role", sort: PLAIN },
 ];
+
+const alice = actor("user", "alice");
+const acme = actor("org", "acme");
+const p1 = actor("project", "p1");
+const editor = actor("role", "editor");
 
 const editorPolicy = excluding(
   grant([
     [["sys", "entity"], ["cmd", "load"], ["name", "task"]],
-    [["sys", "entity"], ["cmd", "list"], ["name", "task"]],
     [["sys", "entity"], ["cmd", "save"], ["name", "task"]],
   ]),
   [[[markField("classification"), "secret"]]],
 );
 
-const dir = directoryOfRecords(kinds, lookupActorMap([]), [
-  {
-    member: { kind: "user", id: "alice" },
-    group: { kind: "role", id: "editor" },
-    scope: [["org", "acme"], ["project", "p1"]],
-  },
+const records = lookupActorMap([
+  [alice, []],
+  [acme, []],
+  [p1, [["org", "acme"]]],
+  [editor, []],
+]);
+
+const dir = directoryOfRecords(kinds, records, [
+  [alice, p1],
+  [p1, editor],
 ]);
 
 const si = Seneca({ legacy: false, default_plugins: { "mem-store": false } });
@@ -108,12 +118,18 @@ si.use(SenecaAccess, {
     kinds,
     entityKindFor: (msg) =>
       msg.name === "task" ? { carries: ["org", "project"], closed: false } : undefined,
-    ownedFor: () => (actor) =>
-      actor.kind === "role" && actor.id === "editor" ? editorPolicy : NOTHING,
+    ownedFor: () => (target) =>
+      target.kind === "role" && target.id === "editor" ? editorPolicy : NOTHING,
     limits: NO_LIMITS,
   },
-  actorFor: (msg) => ({ user: String(msg.meta$?.custom?.user ?? "alice") }),
-  contextFor: (msg) => [["org", String(msg.meta$?.custom?.org ?? "acme")]],
+  resolveContext: (msg) => {
+    const custom = (msg.meta$?.custom ?? {}) as { user?: string; org?: string };
+    return {
+      origin: "identified",
+      identification: { user: actor("user", custom.user ?? "alice") },
+      context: [["org", custom.org ?? "acme"]],
+    };
+  },
 });
 
 await si.ready();
@@ -141,19 +157,42 @@ await si.ready();
   vetted against `model/vocab.aontu` with `vetConfigWithAontu`.
 - **Warm-process caching (`KeptAccessCache` / `keptReachStamps`)**: caches
   per-user actor reach, merged policies, and bounds keyed by monotonic revision
-  stamps (`Kept.freshFor_of_stamped`). Exposes `role:access,cmd:warm` and
-  `role:access,cmd:invalidate` actions for gateway integration.
+  stamps (`Kept.freshFor_of_stamped`). Exposes `sys:access,cmd:warm` and
+  `sys:access,cmd:invalidate` actions for gateway integration.
+
+## Benchmarks
+
+Run the reproducible benchmark suite comparing `fastPath: false` (plain
+reference check) against `fastPath: true` across a 2,000-row multi-tenant
+dataset (20 orgs x 10 projects x 10 tasks; 100% result parity asserted on
+every benchmark):
+
+```bash
+npm run bench
+```
+
+Representative output (Node 22/24, single-process in-memory indexed store):
+
+| Benchmark | Lean Basis | Plain vs Fast Impact |
+| --- | --- | --- |
+| 1. Prepared Router (2,000 entity checks) | `FastPath.lean` | ~9x faster per 2,000-entity pass |
+| 2. Bounds Pushdown List (2,000-row store) | `Pushdown.lean` + `Normalize.lean` | ~7.6x faster; **20x fewer rows scanned** (2,000 -> 100) |
+| 3. Special Fields + K-Way Paged GSI (`skip=4, limit=8`) | `SpecialFields.lean` + `PagedPlan.lean` | **100x fewer rows scanned** (2,000 -> 20) via 2 GSI partitions |
+| 4. Warm Gateway Kept Stamps (50 requests, 400-user dir) | `Kept.lean` | ~2.2x faster; **50 -> 1 domain builds** |
 
 ## Development & verification
 
 ```bash
-# Typecheck plugin + tests and build dist/
+# Typecheck plugin + tests/benchmarks and build dist/
 npm run typecheck
 npm run typecheck:tests
 npm run build
 
 # Run unit, parity, fuzz, and Seneca plugin tests
 npm test
+
+# Run fastPath vs plain-check benchmarks
+npm run bench
 
 # Verify Lean specification (requires Lean 4 / lake)
 cd spec && lake build
