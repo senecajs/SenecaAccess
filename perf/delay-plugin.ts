@@ -9,7 +9,6 @@
 import {
   SenecaAccess,
   type SenecaAccessOptions,
-  type SenecaInwardSpec,
   type SenecaLike,
   type SenecaPriorHandler,
 } from "../src/index.ts";
@@ -518,8 +517,9 @@ function createInProcessSenecaRuntime(
     return out;
   };
 
+  type InwardHook = NonNullable<SenecaLike["inward"]> extends (hook: infer H) => unknown ? H : never;
   const handlers = new Map<string, SenecaPriorHandler[]>();
-  const inwardHooks: ((spec: SenecaInwardSpec) => void)[] = [];
+  const inwardHooks: InwardHook[] = [];
 
   const patKey = (pat: string | Record<string, unknown>): string => {
     if (typeof pat === "string") return pat;
@@ -725,31 +725,37 @@ function createInProcessSenecaRuntime(
     },
     act(msg, reply) {
       const meta = (msg["meta$"] ?? {}) as Record<string, unknown>;
-      const spec: SenecaInwardSpec = { msg, meta };
+      const spec = {
+        ctx: { seneca } as Record<string, unknown>,
+        data: {
+          msg,
+          meta,
+          reply,
+        },
+      };
       for (const hook of inwardHooks) {
-        hook(spec);
-        if (spec.data?.meta?.err instanceof Error) {
-          reply(spec.data.meta.err);
-          return;
-        }
-        if (spec.data?.msg !== undefined) {
-          // Diverted message (e.g. cold cache async divert)
-          const diverted = spec.data.msg;
-          const divStack = resolveStack(diverted);
-          if (!divStack) {
-            reply(new Error(`No handler for diverted message: ${JSON.stringify(diverted)}`));
-            return;
+        const res = hook(spec) as
+          | { readonly op?: string; readonly out?: { readonly kind?: string; readonly error?: unknown; readonly result?: unknown } }
+          | undefined;
+        if (res?.op === "stop") {
+          if (res.out?.kind === "error") {
+            const err =
+              res.out.error instanceof Error
+                ? res.out.error
+                : new Error(String(res.out.error ?? "inward_stopped"));
+            spec.data.reply(err);
+          } else {
+            spec.data.reply(null, res.out?.result);
           }
-          dispatchWithStack(divStack, divStack.length - 1, diverted, reply);
           return;
         }
       }
-      const stack = resolveStack(msg);
+      const stack = resolveStack(spec.data.msg);
       if (!stack) {
-        reply(new Error(`No handler for message: ${JSON.stringify(msg)}`));
+        spec.data.reply(new Error(`No handler for message: ${JSON.stringify(spec.data.msg)}`));
         return;
       }
-      dispatchWithStack(stack, stack.length - 1, msg, reply);
+      dispatchWithStack(stack, stack.length - 1, spec.data.msg, spec.data.reply);
     },
   };
 
