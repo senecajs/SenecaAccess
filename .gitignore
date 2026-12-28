@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Jostraca render metadata
 .jostraca/
+
+# Generated performance validation HTML/JSON reports
+perf-report/

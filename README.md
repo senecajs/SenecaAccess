@@ -180,6 +180,33 @@ Representative output (Node 22/24, single-process in-memory indexed store):
 | 3. Special Fields + K-Way Paged GSI (`skip=4, limit=8`) | `SpecialFields.lean` + `PagedPlan.lean` | **100x fewer rows scanned** (2,000 -> 20) via 2 GSI partitions |
 | 4. Warm Gateway Kept Stamps (50 requests, 400-user dir) | `Kept.lean` | ~2.2x faster; **50 -> 1 domain builds** |
 
+### Performance validation suite & HTML report (`npm run perf`)
+
+For repeatable end-to-end validation across Seneca message flow rates and all
+entity operations (`load$`, `list$`, `save$`, `remove$`) using
+`seneca-mem-store` with a `this.prior`-layered deterministic delay simulator
+(`none`, `lan-sql`, `cloud-nosql`, `high-latency`), run:
+
+```bash
+# Standard repeatable suite -> generates perf-report/report.html + results.json
+npm run perf
+
+# Fast smoke run (~6-10s)
+npm run perf:quick
+
+# Custom profile, delay preset, deterministic seed, and strict failure gate
+npm run perf -- --profile standard --delay all --seed 20261228 --strict --out perf-report
+```
+
+The suite covers 8 scenarios (S1 inward message flow & concurrency, S2 `load$`
+including refused `null` masking, S3 multi-tenant `list$` dataset scaling, S4
+store delay profile sweep, S5 `_sa_*` special fields + K-way paged GSI, S6
+write path + spoof overwrite + frozen bounds, S7 warm `KeptAccessCache` stamp
+churn, and S8 per-optimisation `switches.*` ablation) and generates a
+self-contained interactive HTML report with 7 inline SVG charts. CI runs
+`npm run perf:ci` against real `seneca` + `seneca-entity` + `seneca-mem-store`
+and uploads `seneca-access-perf-report` as a workflow artifact.
+
 ## Development & verification
 
 ```bash
