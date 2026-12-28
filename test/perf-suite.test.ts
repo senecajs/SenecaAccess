@@ -74,15 +74,20 @@ test("perf delay simulator: layers via this.prior, injects deterministic delay, 
       `Expected simulated unfiltered list delay >= 10ms, got ${fullListElapsed.toFixed(2)}ms`,
     );
 
-    // Filtered list scans only 2 matching rows
-    const filtered = await rt.listEntities("task", { org: "acme" });
-    assert.equal(filtered.length, 2);
+    // Indexed org filter with limit$: 1 MUST still count both candidate rows in the acme partition (not 1!)
+    const filtered = await rt.listEntities("task", { org: "acme", limit$: 1 });
+    assert.equal(filtered.length, 1);
+
+    // Unindexed nonexistent title filter MUST still count all 10 table rows scanned (not 0 or 1!)
+    const missing = await rt.listEntities("task", { title: "nonexistent" });
+    assert.equal(missing.length, 0);
 
     const snap = rt.delay.snapshotTelemetry();
     assert.equal(snap.loadCalls, 1);
-    assert.equal(snap.listCalls, 2);
-    assert.equal(snap.rowsScanned, 1 + 10 + 2);
-    assert.ok(snap.simulatedDelayMs >= 25);
+    assert.equal(snap.listCalls, 3);
+    assert.equal(snap.rowsScanned, 1 + 10 + 2 + 10);
+    assert.equal(snap.rowsReturned, 1 + 10 + 1 + 0);
+    assert.ok(snap.simulatedDelayMs >= 35);
 
     // Switching profile to "none" removes delay cleanly
     rt.delay.setProfile("none");

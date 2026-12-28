@@ -292,6 +292,7 @@ function buildPerfDomain(extraUsers = 40, withSpecialFields = true): BuiltPerfDo
     },
     ownedFor: () => owned,
     limits,
+    extraBoundKeys: [],
     ...(withSpecialFields
       ? {
           specialFieldsFor: (_ek: EntityKind, msg: Record<string, unknown>) =>
@@ -1527,24 +1528,39 @@ export async function runPerfValidationSuite(
     readonly theorem: string;
     readonly mode: "plain" | "fast";
     readonly switches?: Partial<FastPathSwitches>;
-  }): Promise<{ readonly point: SwitchAblationPoint; readonly sampleIds: string[] }> => {
+  }): Promise<{
+    readonly point: SwitchAblationPoint;
+    readonly sampleRows: readonly Record<string, unknown>[];
+    readonly observedFields: readonly (readonly string[] | undefined)[];
+  }> => {
     let builds = 0;
+    let seeding = false;
     const cache = new KeptAccessCache<AccessDomainConfig>();
-    const rt = await makeRuntime({
-      mode: params.mode,
+    // Omit opaque `rankEntity` so K-way merge uses `sort$: { id: 1 }` natively and preserves `fields$` projection.
+    const rt = await createPerfSenecaRuntime({
+      accessOptions: {
+        fastPath: params.mode === "fast",
+        ...(params.switches !== undefined ? { switches: params.switches } : {}),
+        storeProfile: "dynamoStore",
+        guardMessage: (m) => m["role"] === "report" || m["role"] === "admin",
+        domain: () => {
+          builds++;
+          return buildPerfDomain(200, true).domain;
+        },
+        keptCache: cache,
+        readStamps: () => ({ reach: 1, records: 1, bounds: 1 }),
+        resolveContext: makeResolveContext(() => seeding),
+      },
       delayProfile: ablationDelay,
-      storeProfile: "dynamoStore",
-      extraUsers: 200,
-      ...(params.switches !== undefined ? { switches: params.switches } : {}),
-      keptCache: cache,
-      readStamps: () => ({ reach: 1, records: 1, bounds: 1 }),
-      onDomainBuild: () => {
-        builds++;
+      delaySeed: options.seed,
+      ...(options.requireSeneca !== undefined ? { requireSeneca: options.requireSeneca } : {}),
+      onSeedingChange: (v) => {
+        seeding = v;
       },
     });
     try {
       await seedMultiTenantTasks(rt, sizing.ablationSize);
-      const q = { sort$: { id: 1 }, skip$: 2, limit$: 8 };
+      const q = { fields$: ["title"], sort$: { id: 1 }, skip$: 2, limit$: 8 };
       const sample = await rt.listEntities("task", q, { user: "alice", org: "acme" });
       builds = 0;
       const lat = await measureSequentialOps(
@@ -1559,6 +1575,7 @@ export async function runPerfValidationSuite(
         },
       );
       const store = rt.delay.snapshotTelemetry();
+      const observedFields = [...rt.delay.getObservedListFields()];
       return {
         point: {
           switchName: params.switchName,
@@ -1571,7 +1588,8 @@ export async function runPerfValidationSuite(
           deltaMsVsAllFast: 0,
           deltaPctVsAllFast: 0,
         },
-        sampleIds: sample.map((r) => String(r["id"])),
+        sampleRows: sample,
+        observedFields,
       };
     } finally {
       await rt.close();
@@ -1592,7 +1610,11 @@ export async function runPerfValidationSuite(
     theorem: "plain reference check (fastPath: false)",
     mode: "plain",
   });
-  assert.deepStrictEqual(allFastRes.sampleIds, allPlainRes.sampleIds, "S8 allFast vs allPlain parity mismatch");
+  assert.deepStrictEqual(
+    allFastRes.sampleRows,
+    allPlainRes.sampleRows,
+    "S8 allFast vs allPlain projected-row parity mismatch",
+  );
 
   const switchSpecs: readonly {
     readonly switchKey: keyof FastPathSwitches;
@@ -1609,6 +1631,8 @@ export async function runPerfValidationSuite(
 
   const disabledPoints: SwitchAblationPoint[] = [];
   const baseMean = allFastRes.point.latency.meanMs;
+  let projectionDiffConfirmed = false;
+
   for (const s of switchSpecs) {
     const spec = OPTIMISATION_MANIFEST[s.manifestKey];
     const firstTheorem = Object.values(spec.theorems)[0] ?? "";
@@ -1621,10 +1645,27 @@ export async function runPerfValidationSuite(
       switches: { [s.switchKey]: false },
     });
     assert.deepStrictEqual(
-      res.sampleIds,
-      allPlainRes.sampleIds,
-      `S8 parity mismatch when switches.${s.switchKey}=false`,
+      res.sampleRows,
+      allPlainRes.sampleRows,
+      `S8 projected-row parity mismatch when switches.${s.switchKey}=false`,
     );
+    if (s.switchKey === "fieldProjection") {
+      const fastHadProjection = allFastRes.observedFields.some(
+        (f) => Array.isArray(f) && f.includes("title"),
+      );
+      const disabledStrippedProjection = res.observedFields.every((f) => f === undefined);
+      assert.equal(
+        fastHadProjection,
+        true,
+        "Expected store to receive narrowed fields$ projection when switches.fieldProjection=true",
+      );
+      assert.equal(
+        disabledStrippedProjection,
+        true,
+        "Expected store to receive unprojected list (fields$=undefined) when switches.fieldProjection=false",
+      );
+      projectionDiffConfirmed = fastHadProjection && disabledStrippedProjection;
+    }
     const deltaMs = res.point.latency.meanMs - baseMean;
     const deltaPct = baseMean > 0 ? (deltaMs / baseMean) * 100 : 0;
     disabledPoints.push({
@@ -1644,11 +1685,11 @@ export async function runPerfValidationSuite(
   recordCheck(
     "s8-ablation-parity",
     "S8",
-    "All 7 individual switches.* disable cleanly with 100% parity",
-    "pass",
-    "7/7 switches verified",
-    "7/7 parity",
-    "Disabling each optimisation independently matches the plain reference check output identically.",
+    "All 7 individual switches.* disable cleanly with 100% parity (incl. live fields$ projection)",
+    projectionDiffConfirmed ? "pass" : "fail",
+    "7/7 switches verified (store fields$ projection toggled)",
+    "7/7 parity + store projection diff",
+    "Disabling each optimisation independently matches full projected plain-check rows, and switches.fieldProjection visibly toggles store fields$ projection.",
   );
 
   // --- Aggregate Summary KPIs ---

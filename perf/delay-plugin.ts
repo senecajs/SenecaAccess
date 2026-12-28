@@ -26,14 +26,19 @@ export interface StoreDelayController {
   resetTelemetry(): void;
   snapshotTelemetry(): StoreTelemetrySnapshot;
   recordScannedRows(count: number): void;
+  getObservedListFields(): readonly (readonly string[] | undefined)[];
 }
 
 export interface StoreDelayPluginOptions {
   readonly profile?: DelayProfileName | DelayProfileSpec;
   readonly seed?: number;
   readonly enabled?: boolean;
-  /** Optional entity count estimator used when `seneca-mem-store` performs a full scan. */
-  readonly estimateStoreSize?: (entityName: string) => number;
+  /**
+   * Candidate-row estimator modeling indexed store scans BEFORE post-filter/limit$:
+   * returns the number of candidate rows examined for `(entityName, query)` (e.g.
+   * partition size for indexed `_sa_org_project` / `org`, or full table size for unindexed queries).
+   */
+  readonly estimateCandidateRows?: (entityName: string, q: Record<string, unknown>) => number;
 }
 
 /**
@@ -60,6 +65,7 @@ export function createStoreDelaySimulator(options?: StoreDelayPluginOptions): {
   let rowsScanned = 0;
   let rowsReturned = 0;
   let simulatedDelayMs = 0;
+  let observedListFields: (readonly string[] | undefined)[] = [];
 
   const computeDelayMs = (
     cmd: "load" | "list" | "save" | "remove",
@@ -103,6 +109,7 @@ export function createStoreDelaySimulator(options?: StoreDelayPluginOptions): {
       rowsScanned = 0;
       rowsReturned = 0;
       simulatedDelayMs = 0;
+      observedListFields = [];
     },
     snapshotTelemetry(): StoreTelemetrySnapshot {
       return {
@@ -119,6 +126,9 @@ export function createStoreDelaySimulator(options?: StoreDelayPluginOptions): {
     recordScannedRows(count: number) {
       rowsScanned += count;
     },
+    getObservedListFields() {
+      return observedListFields;
+    },
   };
 
   const estimateScannedForQuery = (
@@ -126,24 +136,25 @@ export function createStoreDelaySimulator(options?: StoreDelayPluginOptions): {
     returnedCount: number,
   ): number => {
     const q = (msg["q"] ?? {}) as Record<string, unknown>;
-    const hasFilter = Object.keys(q).some((k) => !k.endsWith("$"));
-    if (hasFilter) {
-      // Indexable / pushed-down query: store scans matching partition/filter slice
-      // (at least returnedCount rows; when _sa_org_project is queried, scans only that partition).
-      return Math.max(returnedCount, 1);
-    }
-    // Unfiltered list (e.g. fastPath: false plain check): store must scan the entire entity table.
     const name = typeof msg["name"] === "string" ? msg["name"] : "";
-    const tableSize = options?.estimateStoreSize?.(name) ?? returnedCount;
-    return Math.max(tableSize, returnedCount);
+    if (options?.estimateCandidateRows !== undefined) {
+      return Math.max(options.estimateCandidateRows(name, q), returnedCount);
+    }
+    return returnedCount;
   };
 
   function StoreDelayPlugin(this: SenecaLike): { readonly name: string } {
     for (const cmd of ["load", "list", "save", "remove"] as const) {
       this.add({ sys: "entity", cmd }, function (msg, reply) {
         if (cmd === "load") loadCalls++;
-        else if (cmd === "list") listCalls++;
-        else if (cmd === "save") saveCalls++;
+        else if (cmd === "list") {
+          listCalls++;
+          const q = (msg["q"] ?? {}) as Record<string, unknown>;
+          const rawFields = q["fields$"];
+          observedListFields.push(
+            Array.isArray(rawFields) ? rawFields.map(String) : undefined,
+          );
+        } else if (cmd === "save") saveCalls++;
         else removeCalls++;
 
         const self = this;
@@ -264,6 +275,92 @@ export interface CreatePerfRuntimeOptions {
   readonly onSeedingChange?: (seeding: boolean) => void;
 }
 
+interface CandidatePoolTracker {
+  trackSave(entityName: string, row: Record<string, unknown>): void;
+  trackRemove(entityName: string, id: string): void;
+  estimateCandidates(entityName: string, q: Record<string, unknown>): number;
+}
+
+function createCandidatePoolTracker(): CandidatePoolTracker {
+  const rowsByEntity = new Map<
+    string,
+    Map<string, { readonly org?: string; readonly orgProject?: string }>
+  >();
+
+  const getMap = (name: string) => {
+    let m = rowsByEntity.get(name);
+    if (!m) {
+      m = new Map();
+      rowsByEntity.set(name, m);
+    }
+    return m;
+  };
+
+  const countMatching = (
+    name: string,
+    field: "org" | "orgProject",
+    values: readonly string[],
+  ): number => {
+    const m = rowsByEntity.get(name);
+    if (!m) return 0;
+    const target = new Set(values);
+    let count = 0;
+    for (const meta of m.values()) {
+      const v = meta[field];
+      if (v !== undefined && target.has(v)) count++;
+    }
+    return count;
+  };
+
+  return {
+    trackSave(entityName, row) {
+      const id = typeof row["id"] === "string" ? row["id"] : undefined;
+      if (id === undefined) return;
+      const org = typeof row["org"] === "string" ? row["org"] : undefined;
+      const orgProject =
+        typeof row["_sa_org_project"] === "string" ? row["_sa_org_project"] : undefined;
+      getMap(entityName).set(id, {
+        ...(org !== undefined ? { org } : {}),
+        ...(orgProject !== undefined ? { orgProject } : {}),
+      });
+    },
+    trackRemove(entityName, id) {
+      rowsByEntity.get(entityName)?.delete(id);
+    },
+    estimateCandidates(entityName, q) {
+      const total = rowsByEntity.get(entityName)?.size ?? 0;
+      // Indexed lookup on `_sa_org_project` (composite GSI partition key)
+      const op = q["_sa_org_project"];
+      if (typeof op === "string") {
+        return countMatching(entityName, "orgProject", [op]);
+      }
+      if (
+        op !== null &&
+        typeof op === "object" &&
+        Array.isArray((op as Record<string, unknown>)["in$"])
+      ) {
+        const vals = ((op as Record<string, unknown>)["in$"] as unknown[]).map(String);
+        return countMatching(entityName, "orgProject", vals);
+      }
+      // Indexed lookup on `org` (tenant partition key)
+      const org = q["org"];
+      if (typeof org === "string") {
+        return countMatching(entityName, "org", [org]);
+      }
+      if (
+        org !== null &&
+        typeof org === "object" &&
+        Array.isArray((org as Record<string, unknown>)["in$"])
+      ) {
+        const vals = ((org as Record<string, unknown>)["in$"] as unknown[]).map(String);
+        return countMatching(entityName, "org", vals);
+      }
+      // Unindexed filter (e.g. arbitrary title) or unfiltered query scans the entire table
+      return total;
+    },
+  };
+}
+
 /**
  * Create a complete Seneca + `seneca-mem-store` + `StoreDelaySimulator` (+ optional `SenecaAccess`)
  * runtime. Uses real `seneca` + `seneca-entity` + `seneca-mem-store` whenever installed.
@@ -278,23 +375,23 @@ export async function createPerfSenecaRuntime(
     );
   }
 
-  const entityCounts = new Map<string, number>();
+  const tracker = createCandidatePoolTracker();
   const delaySim = createStoreDelaySimulator({
     ...(options.delayProfile !== undefined ? { profile: options.delayProfile } : {}),
     ...(options.delaySeed !== undefined ? { seed: options.delaySeed } : {}),
-    estimateStoreSize: (name) => entityCounts.get(name) ?? 0,
+    estimateCandidateRows: (name, q) => tracker.estimateCandidates(name, q),
   });
 
   if (realDeps !== null) {
-    return await createRealSenecaRuntime(realDeps, delaySim, entityCounts, options);
+    return await createRealSenecaRuntime(realDeps, delaySim, tracker, options);
   }
-  return createInProcessSenecaRuntime(delaySim, entityCounts, options);
+  return createInProcessSenecaRuntime(delaySim, tracker, options);
 }
 
 async function createRealSenecaRuntime(
   deps: RealSenecaDeps,
   delaySim: ReturnType<typeof createStoreDelaySimulator>,
-  entityCounts: Map<string, number>,
+  tracker: CandidatePoolTracker,
   options: CreatePerfRuntimeOptions,
 ): Promise<PerfSenecaRuntime> {
   const si = deps
@@ -344,8 +441,9 @@ async function createRealSenecaRuntime(
             .make(name, data)
             .save$((err: Error | null, res: any) => (err ? reject(err) : resolve(res)));
         });
-        entityCounts.set(name, (entityCounts.get(name) ?? 0) + 1);
-        return toPlain(saved);
+        const plain = toPlain(saved);
+        tracker.trackSave(name, plain);
+        return plain;
       } finally {
         options.onSeedingChange?.(false);
         delaySim.controller.setEnabled(true);
@@ -373,10 +471,9 @@ async function createRealSenecaRuntime(
           .make(name, data)
           .save$((err: Error | null, saved: any) => (err ? reject(err) : resolve(saved)));
       });
-      if (data["id"] === undefined) {
-        entityCounts.set(name, (entityCounts.get(name) ?? 0) + 1);
-      }
-      return toPlain(res);
+      const plain = toPlain(res);
+      tracker.trackSave(name, plain);
+      return plain;
     },
     async removeEntity(name, id, meta) {
       await new Promise<void>((resolve, reject) => {
@@ -384,8 +481,7 @@ async function createRealSenecaRuntime(
           .make(name)
           .remove$(id, (err: Error | null) => (err ? reject(err) : resolve()));
       });
-      const prev = entityCounts.get(name) ?? 0;
-      if (prev > 0) entityCounts.set(name, prev - 1);
+      tracker.trackRemove(name, id);
     },
     async actMessage(msg, meta) {
       return await new Promise<unknown>((resolve, reject) => {
@@ -406,7 +502,7 @@ async function createRealSenecaRuntime(
 
 function createInProcessSenecaRuntime(
   delaySim: ReturnType<typeof createStoreDelaySimulator>,
-  entityCounts: Map<string, number>,
+  tracker: CandidatePoolTracker,
   options: CreatePerfRuntimeOptions,
 ): PerfSenecaRuntime {
   const tables = new Map<string, Map<string, Record<string, unknown>>>();
@@ -625,7 +721,7 @@ function createInProcessSenecaRuntime(
     }
     tbl.set(id, clean);
     indexRow(name, id, clean);
-    entityCounts.set(name, tbl.size);
+    tracker.trackSave(name, clean);
     return reply(null, { ...clean });
   });
 
@@ -637,14 +733,14 @@ function createInProcessSenecaRuntime(
       const prev = tbl.get(q["id"]);
       unindexRow(name, q["id"], prev);
       tbl.delete(q["id"]);
-      entityCounts.set(name, tbl.size);
+      tracker.trackRemove(name, q["id"]);
       return reply(null, null);
     }
     for (const [id, row] of tbl.entries()) {
       if (matchQuery(row, q)) {
         unindexRow(name, id, row);
         tbl.delete(id);
-        entityCounts.set(name, tbl.size);
+        tracker.trackRemove(name, id);
         break;
       }
     }
