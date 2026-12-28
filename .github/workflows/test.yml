@@ -66,6 +66,24 @@ jobs:
             echo "::error::${summary}"
             exit $status
           fi
+      - name: Run scripted performance validation suite (real seneca-mem-store + delay simulator)
+        run: |
+          set +e
+          output=$(npm run perf:ci 2>&1)
+          status=$?
+          echo "$output"
+          if [ $status -ne 0 ]; then
+            summary=$(printf '%s\n' "$output" | tail -n 30 | tr '\n' ' ')
+            echo "::error::perf:ci failed: ${summary}"
+            exit $status
+          fi
+      - name: Upload HTML performance validation report
+        if: ${{ !cancelled() && hashFiles('perf-report/report.html') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seneca-access-perf-report
+          path: perf-report/
+          if-no-files-found: error
 
   postgres:
     name: PostgreSQL 18 (@seneca/postgres-store)
