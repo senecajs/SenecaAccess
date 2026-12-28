@@ -495,7 +495,7 @@ export async function runPerfValidationSuite(
           }
         : built.domain;
 
-    const accessOptions: SenecaAccessOptions | undefined =
+    const accessOptions: Partial<SenecaAccessOptions> | undefined =
       params.mode === "baseline"
         ? undefined
         : {

@@ -227,7 +227,7 @@ export async function loadRealSenecaMemStoreDeps(): Promise<RealSenecaDeps | nul
     const memMod = await import("seneca-mem-store").catch(
       () => import("@seneca/mem-store" as string),
     );
-    const rawSeneca = (senecaMod.default ?? senecaMod) as (
+    const rawSeneca = ((senecaMod.default ?? senecaMod) as unknown) as (
       opts?: Record<string, unknown>,
     ) => any;
     cachedRealDeps = {
@@ -251,7 +251,7 @@ export async function loadRealSenecaMemStoreDeps(): Promise<RealSenecaDeps | nul
 
 export interface CreatePerfRuntimeOptions {
   /** Omit `accessOptions` to create a raw `baseline` runtime without `SenecaAccess`. */
-  readonly accessOptions?: SenecaAccessOptions;
+  readonly accessOptions?: Partial<SenecaAccessOptions>;
   readonly delayProfile?: DelayProfileName | DelayProfileSpec;
   readonly delaySeed?: number;
   readonly requireSeneca?: boolean;
@@ -679,8 +679,8 @@ function createInProcessSenecaRuntime(
     // Create a per-invocation bound `this` so concurrent async operations never collide on prior index!
     const invocationSelf: SenecaLike = {
       add: seneca.add,
-      inward: seneca.inward,
-      act: seneca.act,
+      ...(seneca.inward !== undefined ? { inward: seneca.inward } : {}),
+      ...(seneca.act !== undefined ? { act: seneca.act } : {}),
       prior(nextMsg, nextReply) {
         dispatchWithStack(stack, idx - 1, nextMsg, nextReply);
       },
