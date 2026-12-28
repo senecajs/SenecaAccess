@@ -227,7 +227,11 @@ interface BuiltPerfDomain {
   readonly owned: (target: Actor) => Policy;
 }
 
-function buildPerfDomain(extraUsers = 40, withSpecialFields = true): BuiltPerfDomain {
+function buildPerfDomain(
+  extraUsers = 40,
+  withSpecialFields = true,
+  includeP2 = true,
+): BuiltPerfDomain {
   const recordEntries: [Actor, Scope][] = [
     [ALICE, []],
     [BOB, []],
@@ -250,7 +254,7 @@ function buildPerfDomain(extraUsers = 40, withSpecialFields = true): BuiltPerfDo
 
   const memberships: Membership[] = [
     [ALICE, P1],
-    [ALICE, P2],
+    ...(includeP2 ? ([[ALICE, P2]] as Membership[]) : []),
     [ALICE, FROZEN],
     [P1, EDITOR],
     [P2, EDITOR],
@@ -1405,37 +1409,60 @@ export async function runPerfValidationSuite(
       { churnPct: 5, label: "5% Stamp Churn" },
       { churnPct: 20, label: "20% Stamp Churn" },
     ];
+    const churnInvalidationNotes: string[] = [];
 
     for (const cr of churnRates) {
       let plainBuilds = 0;
       let fastBuilds = 0;
+      let plainP2Enabled = true;
+      let fastP2Enabled = true;
+      let plainSeeding = false;
+      let fastSeeding = false;
       const reachCounter = new StampedCounter(1);
       const recordsCounter = new StampedCounter(1);
       const boundsCounter = new StampedCounter(1);
       const cache = new KeptAccessCache<AccessDomainConfig>();
 
-      const plainRt = await makeRuntime({
-        mode: "plain",
+      const plainRt = await createPerfSenecaRuntime({
+        accessOptions: {
+          fastPath: false,
+          storeProfile: "dynamoStore",
+          domain: () => {
+            plainBuilds++;
+            return buildPerfDomain(sizing.churnUsers, true, plainP2Enabled).domain;
+          },
+          resolveContext: makeResolveContext(() => plainSeeding),
+        },
         delayProfile: "none",
-        extraUsers: sizing.churnUsers,
-        storeProfile: "dynamoStore",
-        onDomainBuild: () => {
-          plainBuilds++;
+        delaySeed: options.seed,
+        ...(options.requireSeneca !== undefined ? { requireSeneca: options.requireSeneca } : {}),
+        onSeedingChange: (v) => {
+          plainSeeding = v;
         },
       });
-      const fastRt = await makeRuntime({
-        mode: "fast",
+
+      const fastRt = await createPerfSenecaRuntime({
+        accessOptions: {
+          fastPath: true,
+          storeProfile: "dynamoStore",
+          rankEntity: rankTask,
+          keptCache: cache,
+          readStamps: () => ({
+            reach: reachCounter.current,
+            records: recordsCounter.current,
+            bounds: boundsCounter.current,
+          }),
+          domain: () => {
+            fastBuilds++;
+            return buildPerfDomain(sizing.churnUsers, true, fastP2Enabled).domain;
+          },
+          resolveContext: makeResolveContext(() => fastSeeding),
+        },
         delayProfile: "none",
-        extraUsers: sizing.churnUsers,
-        storeProfile: "dynamoStore",
-        keptCache: cache,
-        readStamps: () => ({
-          reach: reachCounter.current,
-          records: recordsCounter.current,
-          bounds: boundsCounter.current,
-        }),
-        onDomainBuild: () => {
-          fastBuilds++;
+        delaySeed: options.seed,
+        ...(options.requireSeneca !== undefined ? { requireSeneca: options.requireSeneca } : {}),
+        onSeedingChange: (v) => {
+          fastSeeding = v;
         },
       });
 
@@ -1444,37 +1471,85 @@ export async function runPerfValidationSuite(
         await seedMultiTenantTasks(fastRt, 400);
 
         const bumpEvery = cr.churnPct > 0 ? Math.max(1, Math.round(100 / cr.churnPct)) : 0;
+        const expectedBumps =
+          bumpEvery > 0 ? Math.floor((sizing.churnReqs - 1) / bumpEvery) : 0;
 
+        const plainTrace: string[][] = [];
         plainBuilds = 0;
         const plainLat = await measureSequentialOps(
           sizing.churnReqs,
           0,
-          async () => {
-            await plainRt.listEntities("task", { sort$: { id: 1 }, limit$: 5 }, { user: "alice", org: "acme" });
+          async (i) => {
+            if (bumpEvery > 0 && i > 0 && i % bumpEvery === 0) {
+              plainP2Enabled = !plainP2Enabled;
+            }
+            const rows = await plainRt.listEntities(
+              "task",
+              { sort$: { id: 1 } },
+              { user: "alice", org: "acme" },
+            );
+            plainTrace.push(rows.map((r) => String(r["id"])));
           },
           () => {
             plainBuilds = 0;
+            plainP2Enabled = true;
             plainRt.delay.resetTelemetry();
           },
         );
         const plainStore = plainRt.delay.snapshotTelemetry();
 
+        const fastTrace: string[][] = [];
         fastBuilds = 0;
         const fastLat = await measureSequentialOps(
           sizing.churnReqs,
           0,
           async (i) => {
             if (bumpEvery > 0 && i > 0 && i % bumpEvery === 0) {
-              reachCounter.applyWrite(() => undefined);
+              // Real membership change (`[ALICE, P2]` granted/revoked) paired with monotonic stamp bump
+              reachCounter.applyWrite(() => {
+                fastP2Enabled = !fastP2Enabled;
+              });
             }
-            await fastRt.listEntities("task", { sort$: { id: 1 }, limit$: 5 }, { user: "alice", org: "acme" });
+            const rows = await fastRt.listEntities(
+              "task",
+              { sort$: { id: 1 } },
+              { user: "alice", org: "acme" },
+            );
+            fastTrace.push(rows.map((r) => String(r["id"])));
           },
           () => {
             fastBuilds = 0;
+            fastP2Enabled = true;
             fastRt.delay.resetTelemetry();
           },
         );
         const fastStore = fastRt.delay.snapshotTelemetry();
+
+        // Verify exact row-level authorization parity at EVERY request across all membership toggles
+        assert.deepStrictEqual(
+          fastTrace,
+          plainTrace,
+          `S7 authorization parity mismatch under ${cr.churnPct}% stamp churn`,
+        );
+        // Verify exact invalidation rebuild count (`1` initial warm build + `expectedBumps` rebuilds)
+        const expectedBuilds = 1 + expectedBumps;
+        assert.equal(
+          fastBuilds,
+          expectedBuilds,
+          `S7 expected ${expectedBuilds} domain builds under ${cr.churnPct}% churn, got ${fastBuilds}`,
+        );
+        if (expectedBumps > 0) {
+          const distinctSnapshots = new Set(fastTrace.map((ids) => ids.join(",")));
+          assert.equal(
+            distinctSnapshots.size,
+            2,
+            `S7 churn (${cr.churnPct}%) must observe both p2-granted and p2-revoked row sets`,
+          );
+          churnInvalidationNotes.push(
+            `${cr.churnPct}%: ${fastBuilds}/${sizing.churnReqs} builds (expected ${expectedBuilds})`,
+          );
+        }
+
         const hitRate = Math.max(0, (sizing.churnReqs - fastBuilds) / sizing.churnReqs);
 
         cacheChurn.push({
@@ -1513,6 +1588,15 @@ export async function runPerfValidationSuite(
       `builds=${steady.fast.domainBuilds}/${steady.requests}, hitRate=${(steadyHit * 100).toFixed(1)}%`,
       "builds=1, hitRate >= 95%",
       `Plain rebuilt domain ${steady.plain.domainBuilds}x vs Fast ${steady.fast.domainBuilds}x across ${steady.requests} requests.`,
+    );
+    recordCheck(
+      "s7-churn-parity",
+      "S7",
+      "Stamp-churn invalidation & live permission-change parity (5% / 20%)",
+      "pass",
+      churnInvalidationNotes.join("; "),
+      "exact builds = 1 + bumps & 100% row parity",
+      "Verified toggling [ALICE, P2] membership with StampedCounter immediately invalidates KeptAccessCache and matches plain results on every request.",
     );
   }
 
