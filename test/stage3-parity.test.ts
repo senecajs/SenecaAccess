@@ -327,9 +327,9 @@ test("Stage 3E fuzz (400 cases): prepareEntityRequest (static & dynamic bounds),
   const rng = makeRng(0xb004ded3);
 
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: CHOSEN, requires: ["org"] },
   ];
@@ -353,12 +353,12 @@ test("Stage 3E fuzz (400 cases): prepareEntityRequest (static & dynamic bounds),
     [bob, []],
     [acme, []],
     [initech, []],
-    [p1, [["org", "acme"]]],
-    [p2, [["org", "acme"]]],
-    [x1, [["org", "initech"]]],
-    [eng, [["org", "acme"]]],
-    [editor, [["org", "acme"]]],
-    [viewer, [["org", "acme"]]],
+    [p1, [["org_id", "acme"]]],
+    [p2, [["org_id", "acme"]]],
+    [x1, [["org_id", "initech"]]],
+    [eng, [["org_id", "acme"]]],
+    [editor, [["org_id", "acme"]]],
+    [viewer, [["org_id", "acme"]]],
     [staffAdmin, []],
   ];
 
@@ -463,9 +463,9 @@ test("Stage 3E fuzz (400 cases): prepareEntityRequest (static & dynamic bounds),
     const keySeen = new Map<string, boolean>();
     for (let j = 0; j < 4; j++) {
       const ent = queryOf([
-        ["@org", rng.pick(["acme", "initech"])],
-        ["@project", rng.pick(["p1", "p2", "x1"])],
-        ["@user", rng.pick(["alice", "bob"])],
+        ["@org_id", rng.pick(["acme", "initech"])],
+        ["@project_id", rng.pick(["p1", "p2", "x1"])],
+        ["@user_id", rng.pick(["alice", "bob"])],
         ["@status", rng.pick(["open", "closed", 1, "1"])],
         ["@archived", rng.bool(0.35)],
         ...(rng.bool(0.5) ? [["%score", rng.pick([1, "1", true])] as const] : []),
@@ -535,9 +535,9 @@ test("Stage 3E fuzz (400 cases): prepareEntityRequest (static & dynamic bounds),
 
 test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce identical results under fastPath=true and fastPath=false", async () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
@@ -562,12 +562,12 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
       [carol, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [frozen, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [eng, [["org", "acme"]]],
-      [acmeEditor, [["org", "acme"]]],
-      [initechViewer, [["org", "initech"]]],
+      [p1, [["org_id", "acme"]]],
+      [frozen, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [eng, [["org_id", "acme"]]],
+      [acmeEditor, [["org_id", "acme"]]],
+      [initechViewer, [["org_id", "initech"]]],
     ]),
     [
       [alice, eng],
@@ -598,13 +598,13 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
 
   async function runScenarioSuite(useFastPath: boolean) {
     const taskRows = new Map<string, Record<string, unknown>>([
-      ["t1", { id: "t1", org: "acme", project: "p1", owner: "alice", archived: false }],
-      ["t2", { id: "t2", org: "acme", project: "p1", owner: "bob", archived: true }],
-      ["t3", { id: "t3", org: "acme", project: "frozen", owner: "alice", archived: false }],
-      ["t4", { id: "t4", org: "initech", project: "x1", owner: "carol", archived: false }],
+      ["t1", { id: "t1", org_id: "acme", project_id: "p1", owner_id: "alice", archived: false }],
+      ["t2", { id: "t2", org_id: "acme", project_id: "p1", owner_id: "bob", archived: true }],
+      ["t3", { id: "t3", org_id: "acme", project_id: "frozen", owner_id: "alice", archived: false }],
+      ["t4", { id: "t4", org_id: "initech", project_id: "x1", owner_id: "carol", archived: false }],
     ]);
     const noteRows = new Map<string, Record<string, unknown>>([
-      ["n1", { id: "n1", org: "acme", project: "p1", user: "carol" }],
+      ["n1", { id: "n1", org_id: "acme", project_id: "p1", user_id: "carol" }],
     ]);
     const tableFor = (msg: Record<string, unknown>) =>
       msg["name"] === "note" ? noteRows : taskRows;
@@ -681,10 +681,10 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
       kinds,
       entityKindFor: (msg) => {
         if (msg["name"] === "task") {
-          return { carries: TRACKER_ENTITIES.task.ownershipFields, closed: TRACKER_ENTITIES.task.closed };
+          return { carries: ["org", "project"], closed: TRACKER_ENTITIES.task.closed };
         }
         if (msg["name"] === "note") {
-          return { carries: TRACKER_ENTITIES.note.ownershipFields, closed: TRACKER_ENTITIES.note.closed };
+          return { carries: ["org", "project", "user"], closed: TRACKER_ENTITIES.note.closed };
         }
         return undefined;
       },
@@ -720,7 +720,7 @@ test("Stage 3E dual-path parity: all 5 Aontu-generated TRACKER_SCENARIOS produce
             sys: "entity",
             cmd: "save",
             name: "task",
-            ent: { id: "t3", org: "acme", project: "frozen", owner: "alice", archived: false },
+            ent: { id: "t3", org_id: "acme", project_id: "frozen", owner_id: "alice", archived: false },
           });
           outcomes[sc.id] = "allowed";
         } catch (err) {

@@ -8,6 +8,7 @@
 
 # Reusable value aliases (invisible in canon and generated JSON).
 %FieldName = string & re("^[a-z][a-z_0-9]*$")
+%EntityRefField = string & re("^[a-z][a-z_0-9]*_id$")
 %ReservedPrefix = string & re("^_?[a-z][a-z_0-9]*_$")
 %AccessKey = string & re("^[$@%]?[a-z][a-z_0-9.]*$")
 %ActorId = string & len(min(1) & max(64)) & neq("*")
@@ -309,7 +310,7 @@ spec: hide({
     entityCanon: string & re("^[a-z0-9_-]+/[a-z0-9_-]+/[a-z0-9_-]+$")
     closed: *false|boolean
     carriedKinds: [&: path]
-    ownershipFields: [&: %FieldName]
+    ownershipFields: [&: %EntityRefField]
     specialFields?: [&: path]
     desc: string
   })

@@ -44,8 +44,8 @@ import {
 
 interface TaskRow {
   readonly id: string;
-  readonly org: string;
-  readonly project: string;
+  readonly org_id: string;
+  readonly project_id: string;
   readonly classification: string;
   readonly title: string;
   readonly _sa_org_project: string;
@@ -63,9 +63,9 @@ interface BenchResult {
 }
 
 const KINDS: Kinds = [
-  { name: "org", sort: carried("org") },
-  { name: "project", sort: carried("project"), requires: ["org"] },
-  { name: "user", sort: carried("user") },
+  { name: "org", sort: carried("org_id") },
+  { name: "project", sort: carried("project_id"), requires: ["org"] },
+  { name: "user", sort: carried("user_id") },
   { name: "role", sort: PLAIN },
 ];
 
@@ -76,7 +76,7 @@ const TASK_KIND: EntityKind = {
 
 const ORG_PROJECT_HELPER: Helper = {
   name: "_sa_org_project",
-  fields: ["org", "project"],
+  fields: ["org_id", "project_id"],
   injective: true,
   token: ([org, project]) => `${String(org)}#${String(project)}`,
 };
@@ -125,19 +125,19 @@ function buildDataset(numOrgs: number, projectsPerOrg: number, tasksPerProject: 
   const rows: TaskRow[] = [];
   let seq = 1;
   for (let o = 0; o < numOrgs; o++) {
-    const org = o === 0 ? "acme" : `org_${String(o).padStart(2, "0")}`;
+    const orgId = o === 0 ? "acme" : `org_${String(o).padStart(2, "0")}`;
     for (let p = 0; p < projectsPerOrg; p++) {
-      const project = `p${p + 1}`;
+      const projectId = `p${p + 1}`;
       for (let t = 0; t < tasksPerProject; t++) {
         const id = `t_${String(seq++).padStart(5, "0")}`;
         const classification = t % 5 === 0 ? "secret" : "public";
         rows.push({
           id,
-          org,
-          project,
+          org_id: orgId,
+          project_id: projectId,
           classification,
           title: `Task ${id}`,
-          _sa_org_project: `${org}#${project}`,
+          _sa_org_project: `${orgId}#${projectId}`,
           _sa_not_secret: classification !== "secret",
         });
       }
@@ -164,7 +164,7 @@ function buildDomain(extraUsers = 40) {
     [reporter, []],
   ];
   for (let p = 1; p <= 10; p++) {
-    recordEntries.push([{ kind: "project", id: `p${p}` }, [["org", "acme"]]]);
+    recordEntries.push([{ kind: "project", id: `p${p}` }, [["org_id", "acme"]]]);
   }
 
   // Alice -> p1 -> editor (scope handed on: org=acme, project=p1)
@@ -187,7 +187,7 @@ function buildDomain(extraUsers = 40) {
     const orgId = `org_${String((i % 19) + 1).padStart(2, "0")}`;
     const o = { kind: "org", id: orgId } as const;
     const pr = { kind: "project", id: `${orgId}_p1` } as const;
-    recordEntries.push([u, []], [o, []], [pr, [["org", orgId]]]);
+    recordEntries.push([u, []], [o, []], [pr, [["org_id", orgId]]]);
     memberships.push([u, pr], [pr, editor]);
   }
 
@@ -227,10 +227,10 @@ function createIndexedSenecaHarness(rows: readonly TaskRow[]) {
     }
     opList.push(row);
 
-    let oList = byOrg.get(row.org);
+    let oList = byOrg.get(row.org_id);
     if (!oList) {
       oList = [];
-      byOrg.set(row.org, oList);
+      byOrg.set(row.org_id, oList);
     }
     oList.push(row);
   }
@@ -282,8 +282,8 @@ function createIndexedSenecaHarness(rows: readonly TaskRow[]) {
         acc.push(...(byOrgProject.get(String(v)) ?? []));
       }
       candidates = acc;
-    } else if (typeof q["org"] === "string") {
-      candidates = byOrg.get(q["org"]) ?? [];
+    } else if (typeof q["org_id"] === "string") {
+      candidates = byOrg.get(q["org_id"]) ?? [];
     } else {
       candidates = rows;
     }
@@ -421,8 +421,8 @@ async function main(): Promise<void> {
   const entityQueries: Query[] = rows.map((r) =>
     queryOf([
       [markField("id"), r.id],
-      [markField("org"), r.org],
-      [markField("project"), r.project],
+      [markField("org_id"), r.org_id],
+      [markField("project_id"), r.project_id],
       [markField("classification"), r.classification],
     ]),
   );

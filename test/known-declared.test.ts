@@ -49,8 +49,8 @@ test("Known: Policy.condition, Policy.sufficient, passed once-records, and fail-
   // Policy with message, actor, once-record (@org.plan), per-entity derived (%risk), and exclusion
   const pol = excluding(
     union(
-      grant([[["cmd", "load"], ["@org", "acme"], ["@org.plan", "enterprise"]]]),
-      grant([[["cmd", "load"], ["@org", "acme"], ["%risk", "low"]]]),
+      grant([[["cmd", "load"], ["@org_id", "acme"], ["@org.plan", "enterprise"]]]),
+      grant([[["cmd", "load"], ["@org_id", "acme"], ["%risk", "low"]]]),
     ),
     [[["@archived", true]], [["@parent.locked", true]]],
   );
@@ -69,11 +69,11 @@ test("Known: Policy.condition, Policy.sufficient, passed once-records, and fail-
   assert.equal(isPolicyCovered(pol, knownEnt), false);
 
   const entities = [
-    queryOf([["@org", "acme"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
-    queryOf([["@org", "acme"], ["@archived", true], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
-    queryOf([["@org", "acme"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", true]]),
-    queryOf([["@org", "initech"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
-    queryOf([["@org", "acme"], ["@archived", false], ["%risk", "low"], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
+    queryOf([["@org_id", "acme"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
+    queryOf([["@org_id", "acme"], ["@archived", true], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
+    queryOf([["@org_id", "acme"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", true]]),
+    queryOf([["@org_id", "initech"], ["@archived", false], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
+    queryOf([["@org_id", "acme"], ["@archived", false], ["%risk", "low"], ["@org.", true], ["@org.plan", "enterprise"], ["@parent.", true], ["@parent.locked", false]]),
   ];
 
   // Store read + plain check equals plain visible identically!
@@ -89,7 +89,7 @@ test("Known: Policy.condition, Policy.sufficient, passed once-records, and fail-
 
   // Case 3: covered policy -> policyCondition === policySufficient and exact!
   const coveredPol = excluding(
-    grant([[["cmd", "load"], ["@org", "acme"]]]),
+    grant([[["cmd", "load"], ["@org_id", "acme"]]]),
     [[["@archived", true]]],
   );
   assert.equal(isPolicyCovered(coveredPol, knownEnt), true);
@@ -104,13 +104,13 @@ test("Known: Policy.condition, Policy.sufficient, passed once-records, and fail-
   }
 
   // Case 4: fail-closed exclusion on once-record with EMPTY fields still carries `@org.` mark!
-  const emptyOrgPol = excluding(grant([[["cmd", "load"], ["@org", "acme"]]]), [[["@org.frozen", true]]]);
+  const emptyOrgPol = excluding(grant([[["cmd", "load"], ["@org_id", "acme"]]]), [[["@org.frozen", true]]]);
   const knownEmptyOrg = knownOfPassed(queryOf([["cmd", "load"]]), [], [], [["org", []]]);
   // `@org.` IS present so `@org.frozen` is NOT leftOut; exclusion does NOT bite!
-  assert.equal(holdsCondition(policyCondition(emptyOrgPol, knownEmptyOrg), queryOf([["@org", "acme"]])), true);
+  assert.equal(holdsCondition(policyCondition(emptyOrgPol, knownEmptyOrg), queryOf([["@org_id", "acme"]])), true);
 
   // Whereas a system key `$maintenance` absent from known IS leftOut -> exclusion DOES bite -> NEVER!
-  const sysExclPol = excluding(grant([[["cmd", "load"], ["@org", "acme"]]]), [[["$maintenance", true]]]);
+  const sysExclPol = excluding(grant([[["cmd", "load"], ["@org_id", "acme"]]]), [[["$maintenance", true]]]);
   assert.equal(conditionsEqual(policyCondition(sysExclPol, knownEmptyOrg), NEVER), true);
 });
 
@@ -120,11 +120,11 @@ test("Declared: Declaration enriches grant conditions, preserves exclusions, and
     [[["@archived", true]]],
   );
 
-  // Exact declaration: `%tier = "gold" <-> @org = "acme" || @org = "globex"`
+  // Exact declaration: `%tier = "gold" <-> @org_id = "acme" || @org_id = "globex"`
   const goldDecl: Declaration = {
     name: "tier",
     value: "gold",
-    condition: condOr(condEquals("org", "acme"), condEquals("org", "globex")),
+    condition: condOr(condEquals("org_id", "acme"), condEquals("org_id", "globex")),
     exactly: true,
   };
 
@@ -137,9 +137,9 @@ test("Declared: Declaration enriches grant conditions, preserves exclusions, and
   assert.equal(conditionsEqual(dc, ds), true);
 
   const entities = [
-    queryOf([["@org", "acme"], ["@archived", false], ["%tier", "gold"]]),
-    queryOf([["@org", "globex"], ["@archived", true], ["%tier", "gold"]]),
-    queryOf([["@org", "initech"], ["@archived", false], ["%tier", "silver"]]),
+    queryOf([["@org_id", "acme"], ["@archived", false], ["%tier", "gold"]]),
+    queryOf([["@org_id", "globex"], ["@archived", true], ["%tier", "gold"]]),
+    queryOf([["@org_id", "initech"], ["@archived", false], ["%tier", "silver"]]),
   ];
   for (const e of entities) {
     assert.equal(holdsDeclaration(goldDecl, e), true);
@@ -157,9 +157,9 @@ test("Declared: Declaration enriches grant conditions, preserves exclusions, and
 
 test("Directory.conditionIn, sufficientIn, and declaredConditionIn match plain allowsEntityIn", () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
   const alice = actor("user", "alice");
@@ -171,8 +171,8 @@ test("Directory.conditionIn, sufficientIn, and declaredConditionIn match plain a
     lookupActorMap([
       [alice, []],
       [acme, []],
-      [p1, [["org", "acme"]]],
-      [acmeRole, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [acmeRole, [["org_id", "acme"]]],
     ]),
     [[alice, acmeRole], [acmeRole, acme]],
   );
@@ -198,15 +198,15 @@ test("Directory.conditionIn, sufficientIn, and declaredConditionIn match plain a
   const sIn = sufficientIn(dir, kinds, owned, alice, ctx, taskKind, known);
   const dIn = declaredConditionIn(dir, kinds, owned, alice, ctx, taskKind, known, [publicDecl]);
 
-  // Without declaration: sufficientIn is NEVER (derived %public is unread), conditionIn is within (org=acme & project=p1).
+  // Without declaration: sufficientIn is NEVER (derived %public is unread), conditionIn is within (org_id=acme & project_id=p1).
   assert.equal(conditionsEqual(sIn, NEVER), true);
   assert.equal(isConditionWellNamed(cIn), true);
   assert.equal(isConditionWellNamed(dIn), true);
 
   const ents = [
-    queryOf([["@org", "acme"], ["@project", "p1"], ["@visibility", "public"], ["%public", true]]),
-    queryOf([["@org", "acme"], ["@project", "p1"], ["@visibility", "private"], ["%public", false]]),
-    queryOf([["@org", "initech"], ["@project", "x1"], ["@visibility", "public"], ["%public", true]]),
+    queryOf([["@org_id", "acme"], ["@project_id", "p1"], ["@visibility", "public"], ["%public", true]]),
+    queryOf([["@org_id", "acme"], ["@project_id", "p1"], ["@visibility", "private"], ["%public", false]]),
+    queryOf([["@org_id", "initech"], ["@project_id", "x1"], ["@visibility", "public"], ["%public", true]]),
   ];
   for (const e of ents) {
     const plain = allowsEntityIn(dir, kinds, owned, alice, ctx, taskKind, msg, acting, e);

@@ -121,6 +121,9 @@ expect_fail_code "proposal opt-without-plain-fallback refused by plainFallback: 
 expect_fail_code "proposal missing-inverse-member refused by inverse(members)" "verdict: fail" \
   "$AONTU" relations --include-root . proposals/missing-inverse-member.aontu
 
+expect_fail_code "proposal ownership-field-missing-id-suffix refused by %EntityRefField" "constraint" \
+  "$AONTU" --include-root . proposals/ownership-field-missing-id-suffix.aontu
+
 # 11. Verify every Lean theorem cited in the model exists in ../spec/SenecaAccess/.
 "$AONTU" system.aontu | python3 -c '
 import glob, json, os, re, sys

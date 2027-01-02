@@ -100,11 +100,11 @@ namespace Kind
 
 /-- What the configuration says of a kind is well named when the name of the
 kind is a name by the grammar of keys, and the ownership field of a carried
-kind is a field name. -/
+kind is an entity-reference field name ending with `_id`. -/
 def WellNamed (kind : Kind) : Prop :=
   isNameChars kind.name.toList = true ∧
     match kind.sort with
-    | .carried field => isFieldName field = true
+    | .carried field => isEntityRefFieldName field = true
     | _ => True
 
 /-- Whether a kind is well named can be computed. -/
@@ -164,7 +164,7 @@ theorem WellNamed.isFieldName (hwell : kinds.WellNamed) {name field : String}
         decide
       · split at hfield
         · cases hfield
-          exact hnamed
+          exact isFieldName_of_isEntityRefFieldName hnamed
         · cases hfield
   · cases hfield
 

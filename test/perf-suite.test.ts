@@ -51,7 +51,7 @@ test("perf delay simulator: layers via this.prior, injects deterministic delay, 
     for (let i = 0; i < 10; i++) {
       await rt.seedEntity("task", {
         id$: `d_${i}`,
-        org: i < 2 ? "acme" : "other",
+        org_id: i < 2 ? "acme" : "other",
         title: `T${i}`,
       });
     }
@@ -74,8 +74,8 @@ test("perf delay simulator: layers via this.prior, injects deterministic delay, 
       `Expected simulated unfiltered list delay >= 10ms, got ${fullListElapsed.toFixed(2)}ms`,
     );
 
-    // Indexed org filter with limit$: 1 MUST still count both candidate rows in the acme partition (not 1!)
-    const filtered = await rt.listEntities("task", { org: "acme", limit$: 1 });
+    // Indexed org_id filter with limit$: 1 MUST still count both candidate rows in the acme partition (not 1!)
+    const filtered = await rt.listEntities("task", { org_id: "acme", limit$: 1 });
     assert.equal(filtered.length, 1);
 
     // Unindexed nonexistent title filter MUST still count all 10 table rows scanned (not 0 or 1!)

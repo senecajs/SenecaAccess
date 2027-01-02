@@ -41,9 +41,9 @@ import {
 
 test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness under ContextFixesPlaces, withQuery, and staticBoundedKeys (OptimisationExamples §4)", () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
@@ -63,11 +63,11 @@ test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness und
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [frozen, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [eng, [["org", "acme"]]],
-      [acmeEditor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [frozen, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [eng, [["org_id", "acme"]]],
+      [acmeEditor, [["org_id", "acme"]]],
     ]),
     [[alice, eng], [eng, acmeEditor], [acmeEditor, acme]],
   );
@@ -88,10 +88,10 @@ test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness und
   const who: Identification = { user: alice };
 
   const entities = [
-    queryOf([["@id", "t1"], ["@org", "acme"], ["@project", "p1"], ["@archived", false], ["@status", "open"], ["@secret_note", "ignored"]]),
-    queryOf([["@id", "t2"], ["@org", "acme"], ["@project", "p1"], ["@archived", true], ["@status", "open"], ["@secret_note", "ignored"]]),
-    queryOf([["@id", "t3"], ["@org", "acme"], ["@project", "frozen"], ["@archived", false], ["@status", "closed"], ["@secret_note", "ignored"]]),
-    queryOf([["@id", "t4"], ["@org", "initech"], ["@project", "x1"], ["@archived", false], ["@status", "open"], ["@secret_note", "ignored"]]),
+    queryOf([["@id", "t1"], ["@org_id", "acme"], ["@project_id", "p1"], ["@archived", false], ["@status", "open"], ["@secret_note", "ignored"]]),
+    queryOf([["@id", "t2"], ["@org_id", "acme"], ["@project_id", "p1"], ["@archived", true], ["@status", "open"], ["@secret_note", "ignored"]]),
+    queryOf([["@id", "t3"], ["@org_id", "acme"], ["@project_id", "frozen"], ["@archived", false], ["@status", "closed"], ["@secret_note", "ignored"]]),
+    queryOf([["@id", "t4"], ["@org_id", "initech"], ["@project_id", "x1"], ["@archived", false], ["@status", "open"], ["@secret_note", "ignored"]]),
   ];
 
   // 1. Frozen project save -> conditionBounded folds directly to NEVER (zero-read short-circuit!).
@@ -131,7 +131,7 @@ test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness und
   );
 
   // 3. Application query conjunction (`Condition.withQuery`):
-  //    appQuery `{ status: "open" }` conjoins cleanly; contradictory `{ org: "initech" }` folds to NEVER!
+  //    appQuery `{ status: "open" }` conjoins cleanly; contradictory `{ org_id: "initech" }` folds to NEVER!
   const appOpen = appQueryToCondition({ status: "open", sort$: { id: 1 } });
   assert.equal(appOpen.full, true);
   const withOpen = conditionWithQuery(appOpen.condition, cP1);
@@ -140,7 +140,7 @@ test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness und
     ["t1"],
   );
 
-  const appInitech = appQueryToCondition({ org: "initech" });
+  const appInitech = appQueryToCondition({ org_id: "initech" });
   assert.equal(conditionsEqual(conditionWithQuery(appInitech.condition, cP1), NEVER), true);
 
   // Non-scalar operator marks `full = false` while still extracting scalar equalities.
@@ -150,13 +150,13 @@ test("Pushdown: conditionBounded, zero-read NEVER on frozen bound, exactness und
 
   // 4. Static column projection (`staticBoundedKeys`, `Directory.visibleBounded_onlyKeys_context`):
   const keys = staticBoundedKeys(dir, kinds, owned, limits, who, p1Ctx, taskKind);
-  assert.ok(keys.includes("@org"));
-  assert.ok(keys.includes("@project"));
+  assert.ok(keys.includes("@org_id"));
+  assert.ok(keys.includes("@project_id"));
   assert.ok(keys.includes("@archived"));
   assert.ok(!keys.includes("@secret_note"));
 
   const projFields = computeStaticProjectedFields(dir, kinds, owned, limits, who, p1Ctx, taskKind);
-  assert.deepEqual(projFields?.sort(), ["archived", "org", "project"]);
+  assert.deepEqual(projFields?.sort(), ["archived", "org_id", "project_id"]);
 
   // Partial context (`org = acme`, project NOT fixed) returns undefined unless extraBoundKeys provided!
   const orgOnlyCtx = [["org", "acme"]] as const;

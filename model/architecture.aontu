@@ -341,4 +341,8 @@ invariants: close({
     enforcedBy: "aontu_model"
     statement: "All database backends are standard Seneca store plugins accessed via this.prior."
   }
+  ownershipFieldsEndWithId: {
+    enforcedBy: "both"
+    statement: "All entity reference and carried ownership field names must end with the '_id' suffix (e.g. org_id, project_id, user_id)."
+  }
 })

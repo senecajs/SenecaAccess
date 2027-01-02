@@ -75,9 +75,9 @@ import {
 } from "@seneca/access";
 
 const kinds = [
-  { name: "org", sort: carried("org") },
-  { name: "project", sort: carried("project"), requires: ["org"] },
-  { name: "user", sort: carried("user") },
+  { name: "org", sort: carried("org_id") },
+  { name: "project", sort: carried("project_id"), requires: ["org"] },
+  { name: "user", sort: carried("user_id") },
   { name: "role", sort: PLAIN },
 ];
 
@@ -97,7 +97,7 @@ const editorPolicy = excluding(
 const records = lookupActorMap([
   [alice, []],
   [acme, []],
-  [p1, [["org", "acme"]]],
+  [p1, [["org_id", "acme"]]],
   [editor, []],
 ]);
 
@@ -137,6 +137,12 @@ await si.ready();
 
 ### Core contracts
 
+- **Entity reference & ownership fields end with `_id`**: all carried
+  ownership fields and entity reference fields (including `EntityKind.names`)
+  must end with the `_id` suffix (e.g., `org_id`, `project_id`, `user_id`,
+  `policy_id`, `bound_id`), enforced by `isEntityRefFieldName` in Lean
+  (`Pinned.Kind.WellNamed`), Aontu (`%EntityRefField`), and TypeScript startup
+  validation (`validateKinds`, `validateEntityKind`, `validateOnInit`).
 - **Refused `load$` returns `null`**: loading an entity by ID that the actor
   cannot read returns `null` (not found), hiding whether the entity exists.
   Refused `save$`, `remove$`, and non-entity messages fail with

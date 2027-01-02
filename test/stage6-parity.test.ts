@@ -196,9 +196,9 @@ function makeMultiOrgDomain(
   readonly aliceCtx: AccessRequestContext;
 } {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "team", sort: carried("team") },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "team", sort: carried("team_id") },
+    { name: "user", sort: carried("user_id") },
   ];
   const entityKind: EntityKind = {
     carries: ["org", "team"],
@@ -231,9 +231,9 @@ function makeMultiOrgDomain(
   );
 
   const orgRead = (orgId: string): Policy =>
-    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", orgId]]]);
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", orgId]]]);
   const teamRead = grant([
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@team", "t1"]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@team_id", "t1"]],
   ]);
   const domain: AccessDomainConfig = {
     directory: dir,
@@ -258,16 +258,16 @@ function makeMultiOrgDomain(
 
 test("Stage 6D: 3-way skip$/limit$ pagination parity across plain, noKway, and withKway (domain & direct)", async () => {
   const rows: Record<string, unknown>[] = [
-    { id: "d1", org: "x", priority: 1, title: "denied-1" },
-    { id: "a1", org: "a", priority: 2, title: "allowed-1" },
-    { id: "d2", org: "y", priority: 3, title: "denied-2" },
-    { id: "a2", org: "a", priority: 4, title: "allowed-2" },
-    { id: "d3", org: "z", priority: 5, title: "denied-3" },
-    { id: "a3", org: "a", priority: 6, title: "allowed-3" },
-    { id: "a4", org: "a", priority: 7, title: "allowed-4" },
+    { id: "d1", org_id: "x", priority: 1, title: "denied-1" },
+    { id: "a1", org_id: "a", priority: 2, title: "allowed-1" },
+    { id: "d2", org_id: "y", priority: 3, title: "denied-2" },
+    { id: "a2", org_id: "a", priority: 4, title: "allowed-2" },
+    { id: "d3", org_id: "z", priority: 5, title: "denied-3" },
+    { id: "a3", org_id: "a", priority: 6, title: "allowed-3" },
+    { id: "a4", org_id: "a", priority: 7, title: "allowed-4" },
   ];
   const directPol = grant([
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]],
   ]);
 
   const queries: Record<string, unknown>[] = [
@@ -350,12 +350,12 @@ test("Stage 6D: 3-way skip$/limit$ pagination parity across plain, noKway, and w
   // Domain mode parity
   const { domain, aliceCtx } = makeMultiOrgDomain();
   const domainRows: Record<string, unknown>[] = [
-    { id: "d1", org: "x", team: "t9", priority: 1, title: "denied" },
-    { id: "a1", org: "a", team: "t0", priority: 2, title: "org-a-1" },
-    { id: "b1", org: "b", team: "t0", priority: 3, title: "org-b-1" },
-    { id: "d2", org: "y", team: "t9", priority: 4, title: "denied-2" },
-    { id: "c1", org: "c", team: "t1", priority: 5, title: "team-t1" },
-    { id: "a2", org: "a", team: "t0", priority: 6, title: "org-a-2" },
+    { id: "d1", org_id: "x", team_id: "t9", priority: 1, title: "denied" },
+    { id: "a1", org_id: "a", team_id: "t0", priority: 2, title: "org-a-1" },
+    { id: "b1", org_id: "b", team_id: "t0", priority: 3, title: "org-b-1" },
+    { id: "d2", org_id: "y", team_id: "t9", priority: 4, title: "denied-2" },
+    { id: "c1", org_id: "c", team_id: "t1", priority: 5, title: "team-t1" },
+    { id: "a2", org_id: "a", team_id: "t0", priority: 6, title: "org-a-2" },
   ];
   for (const q of queries) {
     const results: Record<string, unknown> = {};
@@ -377,16 +377,16 @@ test("Stage 6D: 3-way skip$/limit$ pagination parity across plain, noKway, and w
 
 test("Stage 6D: exact pagination pushdown gate (sentIsFixedOnly, storeQueryExact, FlagHelper, non-exact exclusion, native$)", async () => {
   const rows: Record<string, unknown>[] = [
-    { id: "d1", org: "b", confidential: false, _sa_not_conf: "yes", title: "other-org" },
-    { id: "d2", org: "a", confidential: true, title: "conf" },
-    { id: "a1", org: "a", confidential: false, _sa_not_conf: "yes", title: "ok-1" },
-    { id: "a2", org: "a", confidential: false, _sa_not_conf: "yes", title: "ok-2" },
-    { id: "a3", org: "a", confidential: false, _sa_not_conf: "yes", title: "ok-3" },
+    { id: "d1", org_id: "b", confidential: false, _sa_not_conf: "yes", title: "other-org" },
+    { id: "d2", org_id: "a", confidential: true, title: "conf" },
+    { id: "a1", org_id: "a", confidential: false, _sa_not_conf: "yes", title: "ok-1" },
+    { id: "a2", org_id: "a", confidential: false, _sa_not_conf: "yes", title: "ok-2" },
+    { id: "a3", org_id: "a", confidential: false, _sa_not_conf: "yes", title: "ok-3" },
   ];
 
-  // 1. Fixed-only exact policy on memStore pushes org + skip$ + limit$ directly to prior!
+  // 1. Fixed-only exact policy on memStore pushes org_id + skip$ + limit$ directly to prior!
   const fixedPol = grant([
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]],
   ]);
   const sExact = createInspectableStore(rows);
   SenecaAccess.call(sExact, {
@@ -404,14 +404,14 @@ test("Stage 6D: exact pagination pushdown gate (sentIsFixedOnly, storeQueryExact
     resExact.map((r) => r["id"]),
     ["a1", "a2"],
   );
-  assert.equal(sExact.seenListQueries[0]!["org"], "a");
+  assert.equal(sExact.seenListQueries[0]!["org_id"], "a");
   assert.equal(sExact.seenListQueries[0]!["skip$"], 1);
   assert.equal(sExact.seenListQueries[0]!["limit$"], 2);
 
   // 2. Non-fixed-only OR policy on memStore WITHOUT custom applyConditionToQuery MUST NOT push skip$/limit$!
   const orPol = grant([
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]],
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "b"]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "b"]],
   ]);
   const sOrDefault = createInspectableStore(rows);
   SenecaAccess.call(sOrDefault, {
@@ -435,7 +435,7 @@ test("Stage 6D: exact pagination pushdown gate (sentIsFixedOnly, storeQueryExact
   const sOrCustom = createInspectableStore(rows, {
     customFilter: (row, q) => {
       const orgs = q["$orgs"] as string[] | undefined;
-      return orgs === undefined || orgs.includes(String(row["org"]));
+      return orgs === undefined || orgs.includes(String(row["org_id"]));
     },
   });
   SenecaAccess.call(sOrCustom, {
@@ -458,11 +458,11 @@ test("Stage 6D: exact pagination pushdown gate (sentIsFixedOnly, storeQueryExact
   assert.equal(sOrCustom.seenListQueries[0]!["limit$"], 2);
   assert.equal(sOrCustom.seenListQueries[0]!["skip$"], 1);
 
-  // 4. Exclusion policy (@org=a AND NOT @confidential=true):
+  // 4. Exclusion policy (@org_id=a AND NOT @confidential=true):
   //    (a) Without backfilled FlagHelper: NOT fixed-only -> strips skip$/limit$ (never under-fills!)
   //    (b) With backfilled FlagHelper (_sa_not_conf): becomes fixed-only -> pushes skip$/limit$ exact-for-exact!
   const exclPol = excluding(
-    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]),
     [[["@confidential", true]]],
   );
   const notConfFlag: FlagHelper = {
@@ -523,23 +523,23 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
   const keys: StoreKeys = {
     keyable: (v) => typeof v === "string" || typeof v === "number",
     required: [],
-    indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+    indexes: [{ partition: ["org_id"] }, { partition: ["team_id"] }],
   };
   const sf: EntitySpecialFieldsConfig = { keys };
   const { domain, aliceCtx } = makeMultiOrgDomain(sf);
 
-  // Overlapping branches (`org = "a"` and `team = "t1"` share row `overlap`!),
+  // Overlapping branches (`org_id = "a"` and `team_id = "t1"` share row `overlap`!),
   // distinct entities tying on `priority = 10` (`tie1`, `tie2`, `1`, `"1"`),
   // plus denied rows (`d1`, `d2`) and unsorted store behavior.
   const rows: Record<string, unknown>[] = [
-    { id: "d1", org: "x", team: "t9", priority: 1, rank_score: 5, title: "denied" },
-    { id: "tie2", org: "b", team: "t0", priority: 10, rank_score: 20, title: "tie-b" },
-    { id: "tie1", org: "a", team: "t0", priority: 10, rank_score: 10, title: "tie-a" },
-    { id: "overlap", org: "a", team: "t1", priority: 5, rank_score: 1, title: "in-both" },
-    { id: 1, org: "a", team: "t0", priority: 10, rank_score: 15, title: "num-id" },
-    { id: "1", org: "b", team: "t0", priority: 10, rank_score: 16, title: "str-id" },
-    { id: "t1only", org: "c", team: "t1", priority: 20, rank_score: 30, title: "team-only" },
-    { id: "d2", org: "z", team: "t8", priority: 2, rank_score: 2, title: "denied-2" },
+    { id: "d1", org_id: "x", team_id: "t9", priority: 1, rank_score: 5, title: "denied" },
+    { id: "tie2", org_id: "b", team_id: "t0", priority: 10, rank_score: 20, title: "tie-b" },
+    { id: "tie1", org_id: "a", team_id: "t0", priority: 10, rank_score: 10, title: "tie-a" },
+    { id: "overlap", org_id: "a", team_id: "t1", priority: 5, rank_score: 1, title: "in-both" },
+    { id: 1, org_id: "a", team_id: "t0", priority: 10, rank_score: 15, title: "num-id" },
+    { id: "1", org_id: "b", team_id: "t0", priority: 10, rank_score: 16, title: "str-id" },
+    { id: "t1only", org_id: "c", team_id: "t1", priority: 20, rank_score: 30, title: "team-only" },
+    { id: "d2", org_id: "z", team_id: "t8", priority: 2, rank_score: 2, title: "denied-2" },
   ];
 
   // 1. K-way merge with sort$: { priority: 1, id: 1 } and fields$: ["title"] on an unsorted store!
@@ -557,14 +557,14 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
     q: { sort$: { priority: 1, id: 1 }, fields$: ["title"] },
   })) as Record<string, unknown>[];
 
-  // Must dispatch 3 keyed reads (org="a", org="b", team="t1")!
+  // Must dispatch 3 keyed reads (org_id="a", org_id="b", team_id="t1")!
   assert.equal(sDynamo.listCallCount(), 3);
   assert.equal(
     resDynamo.length,
     6,
     "All 6 distinct authorized entities (including priority=10 ties & typed IDs 1 vs '1') must be preserved",
   );
-  // `overlap` must appear exactly ONCE (deduped across org="a" and team="t1")!
+  // `overlap` must appear exactly ONCE (deduped across org_id="a" and team_id="t1")!
   assert.equal(resDynamo.filter((r) => r["id"] === "overlap").length, 1);
   // Both numeric 1 and string "1" must survive type-tagged ID dedup!
   assert.ok(resDynamo.some((r) => r["id"] === 1));
@@ -572,7 +572,7 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
   // Sorted by priority ascending: overlap (5), then four priority=10 ties, then t1only (20)
   assert.equal(resDynamo[0]!["id"], "overlap");
   assert.equal(resDynamo[5]!["id"], "t1only");
-  // Output projected strictly to ["id", "title"] even though sort$ needed "priority" and auth needed "org"/"team"
+  // Output projected strictly to ["id", "title"] even though sort$ needed "priority" and auth needed "org_id"/"team_id"
   for (const r of resDynamo) {
     assert.deepEqual(Object.keys(r).sort(), ["id", "title"]);
   }
@@ -606,7 +606,7 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
     assert.deepEqual(Object.keys(r).sort(), ["id", "title"]);
   }
 
-  // 3. Operator conflict on origQ (`org: { ne$: "b" }`) falls back cleanly without clobbering origQ
+  // 3. Operator conflict on origQ (`org_id: { ne$: "b" }`) falls back cleanly without clobbering origQ
   const sConflict = createInspectableStore(rows);
   SenecaAccess.call(sConflict, {
     fastPath: true,
@@ -618,10 +618,10 @@ test("Stage 6D: K-way KeyedRead merge on dynamoStore preserves sort-key ties, de
     sys: "entity",
     cmd: "list",
     name: "task",
-    q: { org: { ne$: "b" }, sort$: { priority: 1 } },
+    q: { org_id: { ne$: "b" }, sort$: { priority: 1 } },
   })) as Record<string, unknown>[];
   assert.equal(sConflict.listCallCount(), 1, "conflicting operator query must fall back to single stream");
-  assert.equal(resConflict.some((r) => r["org"] === "b"), false);
+  assert.equal(resConflict.some((r) => r["org_id"] === "b"), false);
 });
 
 test("Stage 6D: strictKeyedStore refusal, sparse sort-key backfill guard, and early-stopping takePassing", async () => {
@@ -629,9 +629,9 @@ test("Stage 6D: strictKeyedStore refusal, sparse sort-key backfill guard, and ea
   const sparseKeys: StoreKeys = {
     keyable: (v) => typeof v === "string" || typeof v === "number",
     required: ["priority"],
-    indexes: [{ partition: ["org"], sort: ["priority"] }],
+    indexes: [{ partition: ["org_id"], sort: ["priority"] }],
   };
-  const pol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]);
+  const pol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]);
   const dynamoProfile = resolveStoreProfile({ storeProfile: "dynamoStore" });
 
   // Without backfill oracle: unfixed sort key `priority` cannot be assumed present on legacy rows -> refused!
@@ -673,7 +673,7 @@ test("Stage 6D: strictKeyedStore refusal, sparse sort-key backfill guard, and ea
 
   // 2. strictKeyedStore: true refuses unplannable query with 0 prior calls; switch-off runs plain!
   const rows: Record<string, unknown>[] = [
-    { id: "r1", org: "a", title: "legacy-missing-priority" },
+    { id: "r1", org_id: "a", title: "legacy-missing-priority" },
   ];
   const sStrict = createInspectableStore(rows);
   SenecaAccess.call(sStrict, {
@@ -710,11 +710,11 @@ test("Stage 6D: strictKeyedStore refusal, sparse sort-key backfill guard, and ea
   // 3. Early-stopping observability: 50 rows with { limit$: 2 } stops checking after 2 passing rows!
   const fiftyRows: Record<string, unknown>[] = [];
   for (let i = 0; i < 50; i++) {
-    fiftyRows.push({ id: `e${i}`, org: i % 2 === 0 ? "b" : "a", idx: i });
+    fiftyRows.push({ id: `e${i}`, org_id: i % 2 === 0 ? "b" : "a", idx: i });
   }
   for (const [boundsPushdown, expectedChecks] of [
     [false, 4], // e0 (denied), e1 (#1), e2 (denied), e3 (#2) -> stops at 4, NOT 50!
-    [true, 2], // store pre-filters org="a" -> e1 (#1), e3 (#2) -> stops at 2, NOT 25!
+    [true, 2], // store pre-filters org_id="a" -> e1 (#1), e3 (#2) -> stops at 2, NOT 25!
   ] as const) {
     let derivedChecks = 0;
     const sEarly = createInspectableStore(fiftyRows);
@@ -757,7 +757,7 @@ test("Stage 6D fuzz (200 cases): 3-way parity across random multi-branch dataset
     keys: {
       keyable: (v) => typeof v === "string" || typeof v === "number",
       required: [],
-      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+      indexes: [{ partition: ["org_id"] }, { partition: ["team_id"] }],
     },
   };
   const { domain, entityKind, aliceCtx } = makeMultiOrgDomain(sf);
@@ -771,8 +771,8 @@ test("Stage 6D fuzz (200 cases): 3-way parity across random multi-branch dataset
     for (let i = 0; i < n; i++) {
       rows.push({
         id: i % 5 === 0 ? i : `id_${i}`,
-        org: pick(orgPool),
-        team: pick(teamPool),
+        org_id: pick(orgPool),
+        team_id: pick(teamPool),
         priority: nextRand() % 5, // deliberate frequent ties!
         title: `t_${i}`,
       });
@@ -878,14 +878,14 @@ test("Stage 6D regression: cross-branch tied sort$ preserves plain-path store or
     keys: {
       keyable: (v) => typeof v === "string" || typeof v === "number",
       required: [],
-      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+      indexes: [{ partition: ["org_id"] }, { partition: ["team_id"] }],
     },
   };
   const { domain, aliceCtx } = makeMultiOrgDomain(sf);
-  // Plain store order puts `b1` (org=b) BEFORE `a1` (org=a), both sharing priority=10.
+  // Plain store order puts `b1` (org_id=b) BEFORE `a1` (org_id=a), both sharing priority=10.
   const rows: Record<string, unknown>[] = [
-    { id: "b1", org: "b", team: "t0", priority: 10, title: "first-in-store" },
-    { id: "a1", org: "a", team: "t0", priority: 10, title: "second-in-store" },
+    { id: "b1", org_id: "b", team_id: "t0", priority: 10, title: "first-in-store" },
+    { id: "a1", org_id: "a", team_id: "t0", priority: 10, title: "second-in-store" },
   ];
 
   const plainS = createInspectableStore(rows);
@@ -928,13 +928,13 @@ test("Stage 6D regression: strictKeyedStore refuses non-standard pagination with
     keys: {
       keyable: (v) => typeof v === "string" || typeof v === "number",
       required: [],
-      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+      indexes: [{ partition: ["org_id"] }, { partition: ["team_id"] }],
     },
   };
   const { domain, aliceCtx } = makeMultiOrgDomain(sf);
   const rows: Record<string, unknown>[] = [
-    { id: "a1", org: "a", team: "t0", priority: 1 },
-    { id: "b1", org: "b", team: "t0", priority: 2 },
+    { id: "a1", org_id: "a", team_id: "t0", priority: 1 },
+    { id: "b1", org_id: "b", team_id: "t0", priority: 2 },
   ];
 
   for (const badQ of [{ limit$: -1 }, { skip$: 1.5 }] as const) {
@@ -964,11 +964,11 @@ test("Stage 6D regression: fastKeyedLimitedBounded checks Keys.Carries so legacy
   const sparseKeys: StoreKeys = {
     keyable: (v) => typeof v === "string" || typeof v === "number",
     required: ["priority"],
-    indexes: [{ partition: ["org"], sort: ["priority"] }],
+    indexes: [{ partition: ["org_id"], sort: ["priority"] }],
   };
-  const legacyEntity = queryOf(checkedFacts([["id", "legacy"], ["org", "a"], ["team", "t0"]], [], []));
+  const legacyEntity = queryOf(checkedFacts([["id", "legacy"], ["org_id", "a"], ["team_id", "t0"]], [], []));
   const fullEntity = queryOf(
-    checkedFacts([["id", "full"], ["org", "a"], ["team", "t0"], ["priority", 5]], [], []),
+    checkedFacts([["id", "full"], ["org_id", "a"], ["team_id", "t0"], ["priority", 5]], [], []),
   );
   const entities = [legacyEntity, fullEntity];
   const rank = (e: ReadonlyMap<string, unknown>) => (e.get("@id") === "legacy" ? 1 : 2);
@@ -1012,7 +1012,7 @@ test("Stage 6D regression: exported master pipelines verify Mirror.Synced so sta
   const ownedWithProject = (target: ReturnType<typeof actor>): Policy =>
     actorEq(target, orgA)
       ? excluding(
-          grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+          grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]),
           [[["@project.archived", true]]],
         )
       : NOTHING;
@@ -1024,7 +1024,7 @@ test("Stage 6D regression: exported master pipelines verify Mirror.Synced so sta
   // Stale mirror: source `@project.archived` is false (allowed!), but stale `@_sa_proj_archived` is true!
   const staleEnt = queryOf(
     checkedFacts(
-      [["id", "t1"], ["org", "a"], ["team", "t0"], ["_sa_proj_archived", true]],
+      [["id", "t1"], ["org_id", "a"], ["team_id", "t0"], ["_sa_proj_archived", true]],
       [["project", [["archived", false]]]],
       [],
     ),
@@ -1034,7 +1034,7 @@ test("Stage 6D regression: exported master pipelines verify Mirror.Synced so sta
   const keys: StoreKeys = {
     keyable: (v) => typeof v === "string" || typeof v === "number",
     required: [],
-    indexes: [{ partition: ["org"] }],
+    indexes: [{ partition: ["org_id"] }],
   };
   const msg = new Map<string, string>([
     ["sys", "entity"],
@@ -1077,8 +1077,8 @@ test("Stage 6D regression: exported master pipelines verify Mirror.Synced so sta
 
 test("Stage 6D regression: stripping pagination preserves non-enumerable own query filters on plain and fast paths", async () => {
   const rows: Record<string, unknown>[] = [
-    { id: "b1", org: "b", title: "other" },
-    { id: "a1", org: "a", title: "target" },
+    { id: "b1", org_id: "b", title: "other" },
+    { id: "a1", org_id: "a", title: "target" },
   ];
   const openPol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"]]]);
 
@@ -1147,7 +1147,7 @@ test("Stage 6D regression: stripping pagination preserves non-enumerable own que
   };
 
   const q: Record<string, unknown> = { limit$: 1 };
-  Object.defineProperty(q, "org", { value: "a", enumerable: false, configurable: true });
+  Object.defineProperty(q, "org_id", { value: "a", enumerable: false, configurable: true });
 
   for (const fastPath of [false, true]) {
     const s = makeOwnPropStore();
@@ -1159,12 +1159,12 @@ test("Stage 6D regression: stripping pagination preserves non-enumerable own que
     assert.deepEqual(
       res.map((r) => r["id"]),
       ["a1"],
-      `non-enumerable org='a' filter must be preserved under fastPath=${String(fastPath)}`,
+      `non-enumerable org_id='a' filter must be preserved under fastPath=${String(fastPath)}`,
     );
   }
 
   // Frozen query with `fields$` and `limit$` must not throw TypeError during query translation!
-  const frozenQ = Object.freeze({ fields$: ["org"], limit$: 1 });
+  const frozenQ = Object.freeze({ fields$: ["org_id"], limit$: 1 });
   const frozenPlain = createInspectableStore(rows, { honorFields: true });
   SenecaAccess.call(frozenPlain, { fastPath: false, policy: openPol });
   const frozenFast = createInspectableStore(rows, { honorFields: true });
@@ -1215,8 +1215,8 @@ test("Stage 6D regression: fastKeyedLimitedBounded bounds disjunctive clause exp
   const disjuncts = [];
   const entFields: Array<[string, number | string]> = [
     ["id", "e1"],
-    ["org", "a"],
-    ["team", "t0"],
+    ["org_id", "a"],
+    ["team_id", "t0"],
   ];
   for (let i = 0; i < 18; i++) {
     disjuncts.push(condOr(condEquals(`f_${i}`, 1), condEquals(`g_${i}`, 1)));
@@ -1272,14 +1272,14 @@ test("Stage 6D regression: exported master pipelines verify Known.Of when known.
             ["sys", "entity"],
             ["cmd", "load"],
             ["name", "task"],
-            ["@org", "a"],
+            ["@org_id", "a"],
             ["@project.archived", false],
           ],
         ])
       : NOTHING;
   const ent = queryOf(
     checkedFacts(
-      [["id", "e1"], ["org", "a"], ["team", "t0"]],
+      [["id", "e1"], ["org_id", "a"], ["team_id", "t0"]],
       [["project", [["archived", false]]]],
       [],
     ),
@@ -1294,7 +1294,7 @@ test("Stage 6D regression: exported master pipelines verify Known.Of when known.
   const keys: StoreKeys = {
     keyable: (v) => typeof v === "string" || typeof v === "number",
     required: [],
-    indexes: [{ partition: ["org"] }],
+    indexes: [{ partition: ["org_id"] }],
   };
   const base = {
     dir: domain.directory,

@@ -13,6 +13,8 @@ import {
   directoryOfRecords,
   excluding,
   grant,
+  isEntityRefFieldName,
+  isKindWellNamed,
   lookupActorMap,
   markField,
   toAontuKindCandidate,
@@ -28,13 +30,30 @@ import {
   type SenecaPriorHandler,
 } from "../src/index.ts";
 
-test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, and known requires (with per-EntityKind FieldsApart)", () => {
+test("Stage 9A: validateKinds enforces Kinds.WellNamed (including _id suffix), unique names, and known requires (with per-EntityKind FieldsApart)", () => {
   const good: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
     { name: "team", sort: PLAIN, requires: ["org"] },
   ];
   assert.equal(validateKinds(good).ok, true);
+
+  // Explicit `_id` suffix contract (`Key.isEntityRefFieldName` / `Pinned.Kind.WellNamed`)
+  assert.equal(isEntityRefFieldName("project_id"), true);
+  assert.equal(isEntityRefFieldName("org_id"), true);
+  assert.equal(isEntityRefFieldName("project"), false);
+  assert.equal(isEntityRefFieldName("id"), false);
+  assert.equal(isEntityRefFieldName("_id"), false);
+  assert.equal(isKindWellNamed({ name: "project", sort: carried("project_id") }), true);
+  assert.equal(isKindWellNamed({ name: "project", sort: carried("project") }), false);
+  assert.equal(isKindWellNamed({ name: "project", sort: carried("id") }), false);
+  assert.equal(isKindWellNamed({ name: "project", sort: carried("_id") }), false);
+
+  for (const badField of ["project", "org", "id", "_id"]) {
+    const missingSuffix = validateKinds([{ name: "project", sort: carried(badField) }]);
+    assert.equal(missingSuffix.ok, false, `Expected carried("${badField}") to fail validateKinds`);
+    assert.ok(missingSuffix.issues.some((i) => i.rule === "Kinds.WellNamed"));
+  }
 
   // Bad kind name & bad carried field name (`Pinned.Kind.WellNamed`)
   const badNames = validateKinds([
@@ -44,20 +63,20 @@ test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, and known 
   assert.ok(badNames.issues.some((i) => i.rule === "Kinds.WellNamed"));
 
   // Unknown requires target
-  const unknownReq = validateKinds([{ name: "project", sort: carried("project"), requires: ["org"] }]);
+  const unknownReq = validateKinds([{ name: "project", sort: carried("project_id"), requires: ["org"] }]);
   assert.equal(unknownReq.ok, false);
   assert.ok(unknownReq.issues.some((i) => i.rule === "Kinds.RequiresKnown"));
 
   // Satisfiable self-requirement / mutual requires cycles are valid in `Reach.lean` (`Kinds.recordScope`)
   const selfReq = validateKinds([
-    { name: "org", sort: carried("org"), requires: ["org"] },
+    { name: "org", sort: carried("org_id"), requires: ["org"] },
   ]);
   assert.equal(selfReq.ok, true);
 
   // Shared ownership field across disjoint entity kinds is valid (`Saves.lean` `Kinds.FieldsApart` is per-EntityKind)
   const sharedFieldKinds: Kinds = [
-    { name: "org", sort: carried("owner") },
-    { name: "project", sort: carried("owner") },
+    { name: "org", sort: carried("owner_id") },
+    { name: "project", sort: carried("owner_id") },
   ];
   assert.equal(validateKinds(sharedFieldKinds).ok, true);
   assert.equal(validateEntityKind(sharedFieldKinds, { carries: ["org"], closed: false }).ok, true);
@@ -78,24 +97,18 @@ test("Stage 9A: validateKinds enforces Kinds.WellNamed, unique names, and known 
   assert.equal(collidingRecordOf.ok, false);
   assert.ok(collidingRecordOf.issues.some((i) => i.rule === "Kinds.FieldsApart"));
 
-  const idCarryingKinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("id") },
-  ];
-  assert.equal(
-    validateEntityKind(idCarryingKinds, {
-      recordOf: "org",
-      carries: ["project"],
-      closed: false,
-    }).ok,
-    true,
-  );
+  const validRecordOf = validateEntityKind(good, {
+    recordOf: "org",
+    carries: ["project"],
+    closed: false,
+  });
+  assert.equal(validRecordOf.ok, true);
 });
 
-test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointFromSave, FlagHelper, Mirror.WellNamed, and reservedPrefix", () => {
+test("Stage 9A: validateEntityKind enforces _id on names, Helper.Independent, Helper.DisjointFromSave, FlagHelper, Mirror.WellNamed, and reservedPrefix", () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
     { name: "role", sort: PLAIN },
   ];
   const taskKind: EntityKind = { carries: ["org", "project"], closed: false };
@@ -106,7 +119,7 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
       helpers: [
         {
           name: "_sa_org_project",
-          fields: ["org", "project"],
+          fields: ["org_id", "project_id"],
           injective: true,
           token: ([o, p]) => `${String(o)}#${String(p)}`,
         },
@@ -130,6 +143,19 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
   });
   assert.equal(valid.ok, true);
 
+  // `EntityKind.names` entries must be entity reference fields ending with `_id`
+  assert.equal(
+    validateEntityKind(kinds, { carries: ["org"], names: ["policy_id", "bound_id"], closed: false }).ok,
+    true,
+  );
+  const badNamingField = validateEntityKind(kinds, {
+    carries: ["org"],
+    names: ["policy"],
+    closed: false,
+  });
+  assert.equal(badNamingField.ok, false);
+  assert.ok(badNamingField.issues.some((i) => i.rule === "EntityKind.Valid"));
+
   // Violates reservedPrefix (`_sa_`)
   const badPrefix = validateEntityKind(kinds, taskKind, {
     name: "task",
@@ -137,7 +163,7 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
       helpers: [
         {
           name: "org_project",
-          fields: ["org", "project"],
+          fields: ["org_id", "project_id"],
           token: ([o, p]) => `${String(o)}#${String(p)}`,
         },
       ],
@@ -151,7 +177,7 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
     name: "task",
     specialFields: {
       helpers: [
-        { name: "_sa_h1", fields: ["org"], token: ([o]) => o },
+        { name: "_sa_h1", fields: ["org_id"], token: ([o]) => o },
         { name: "_sa_h2", fields: ["_sa_h1"], token: ([h]) => h },
       ],
     },
@@ -160,11 +186,11 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
   assert.ok(dependent.issues.some((i) => i.message.includes("Helper.Independent")));
 
   // Violates `Helper.DisjointFromSave` (writes into `names` field)
-  const namingKind: EntityKind = { carries: ["org"], names: ["_sa_policy_ref"], closed: false };
+  const namingKind: EntityKind = { carries: ["org"], names: ["_sa_policy_id"], closed: false };
   const overlapsSave = validateEntityKind(kinds, namingKind, {
     name: "named",
     specialFields: {
-      helpers: [{ name: "_sa_policy_ref", fields: ["org"], token: ([o]) => o }],
+      helpers: [{ name: "_sa_policy_id", fields: ["org_id"], token: ([o]) => o }],
     },
   });
   assert.equal(overlapsSave.ok, false);
@@ -188,13 +214,13 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
   // Direct-mode special fields validation
   assert.equal(
     validateDirectSpecialFields({
-      helpers: [{ name: "_sa_pair", fields: ["org", "project"], token: ([o, p]) => `${String(o)}#${String(p)}` }],
+      helpers: [{ name: "_sa_pair", fields: ["org_id", "project_id"], token: ([o, p]) => `${String(o)}#${String(p)}` }],
     }).ok,
     true,
   );
   assert.equal(
     validateDirectSpecialFields({
-      helpers: [{ name: "bad_prefix", fields: ["org"], token: ([o]) => o }],
+      helpers: [{ name: "bad_prefix", fields: ["org_id"], token: ([o]) => o }],
     }).ok,
     false,
   );
@@ -202,7 +228,7 @@ test("Stage 9A: validateEntityKind enforces Helper.Independent, Helper.DisjointF
 
 test("Stage 9A: validatePolicyConfig enforces Policy.defineIn and Reach.namesNoKind", () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
+    { name: "org", sort: carried("org_id") },
     { name: "role", sort: PLAIN },
   ];
 
@@ -227,8 +253,8 @@ test("Stage 9A: validatePolicyConfig enforces Policy.defineIn and Reach.namesNoK
 
 test("Stage 9A: validateAccessDomainConfig, assertValidAccessConfig, and SenecaAccess validateOnInit hook", async () => {
   const sharedKinds: Kinds = [
-    { name: "org", sort: carried("shared") },
-    { name: "project", sort: carried("shared") },
+    { name: "org", sort: carried("shared_id") },
+    { name: "project", sort: carried("shared_id") },
   ];
   assert.throws(
     () =>
@@ -274,7 +300,7 @@ test("Stage 9A: validateAccessDomainConfig, assertValidAccessConfig, and SenecaA
   assert.equal(initErr.code, "invalid_access_config");
 
   // Invalid effective system policy (`dom.limits.system` or fallback `opts.systemPolicy`) fails `validateOnInit` in domain mode
-  const goodKinds: Kinds = [{ name: "org", sort: carried("org") }];
+  const goodKinds: Kinds = [{ name: "org", sort: carried("org_id") }];
   const badSysErr = await runInit({
     validateOnInit: true,
     systemPolicy: grant([[["@BAD FIELD!", "x"]]]),
@@ -329,7 +355,7 @@ test("Stage 9A: validateAccessDomainConfig, assertValidAccessConfig, and SenecaA
 
 test("Stage 9A: toAontuKindCandidate produces $.spec.Kind JSON vetted by aontu vet", (t) => {
   const orgCandidate = toAontuKindCandidate(
-    { name: "org", sort: carried("org") },
+    { name: "org", sort: carried("org_id") },
     { desc: "Organisation carried on entities." },
   );
   assert.deepEqual(orgCandidate, {

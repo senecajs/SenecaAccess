@@ -1202,9 +1202,9 @@ test("Stage 5D regression: auto-ID creates fail closed when helpers, flags, or c
 
 test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ directives during special-field stamping and ownership filling", async () => {
   const kinds: Kinds = [
-    { name: "user", sort: carried("owner") },
+    { name: "user", sort: carried("owner_id") },
     { name: "role", sort: PLAIN },
-    { name: "org", sort: carried("org") },
+    { name: "org", sort: carried("org_id") },
   ];
   const taskKind: EntityKind = { carries: ["org", "user"], closed: false };
   const alice = actor("user", "alice");
@@ -1215,7 +1215,7 @@ test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ dire
     lookupActorMap([
       [alice, []],
       [acme, []],
-      [editor, [["org", "acme"]]],
+      [editor, [["org_id", "acme"]]],
     ]),
     [[alice, editor]],
   );
@@ -1223,7 +1223,7 @@ test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ dire
     helpers: [
       {
         name: "_sa_org_owner",
-        fields: ["org", "owner"],
+        fields: ["org_id", "owner_id"],
         injective: true,
         token: ([o, u]) => (typeof o === "string" && typeof u === "string" ? `${o}#${u}` : undefined),
       },
@@ -1277,7 +1277,7 @@ test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ dire
     const sent = makeSenecaLikeEntity({
       id$: "explicit_id_1",
       merge$: false,
-      org: "acme",
+      org_id: "acme",
       title: "created-with-id$",
       _sa_org_owner: "spoofed",
     });
@@ -1292,7 +1292,7 @@ test("Stage 8 regression: Seneca entity clone$() preserves id$/auto$/merge$ dire
     assert.ok(persistedEnt !== undefined);
     assert.equal(persistedEnt["id$"], "explicit_id_1");
     assert.equal(persistedEnt["merge$"], false);
-    assert.equal(persistedEnt["owner"], "alice");
+    assert.equal(persistedEnt["owner_id"], "alice");
     if (fastPath) {
       assert.equal(persistedEnt["_sa_org_owner"], "acme#alice");
     }

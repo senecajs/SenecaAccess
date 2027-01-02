@@ -170,6 +170,7 @@ export type InvariantName =
   | "listEqualsFilteredLoad"
   | "missingExclusionFactFailsClosed"
   | "noCustomLocalAdapters"
+  | "ownershipFieldsEndWithId"
   | "ownershipNeverGrants"
   | "plainCheckIsReference"
   | "starForbiddenAsActorId";
@@ -185,6 +186,7 @@ export const INVARIANTS: Readonly<Record<InvariantName, InvariantSpec>> = Object
   listEqualsFilteredLoad: Object.freeze({ id: "listEqualsFilteredLoad", enforcedBy: "lean_spec", statement: "An entity appears in list output if and only if the actor is allowed to load that entity." }),
   missingExclusionFactFailsClosed: Object.freeze({ id: "missingExclusionFactFailsClosed", enforcedBy: "lean_spec", statement: "A missing fact tested by an exclusion counts as met in Policy.asked so omission never widens access." }),
   noCustomLocalAdapters: Object.freeze({ id: "noCustomLocalAdapters", enforcedBy: "aontu_model", statement: "All database backends are standard Seneca store plugins accessed via this.prior." }),
+  ownershipFieldsEndWithId: Object.freeze({ id: "ownershipFieldsEndWithId", enforcedBy: "both", statement: "All entity reference and carried ownership field names must end with the '_id' suffix (e.g. org_id, project_id, user_id)." }),
   ownershipNeverGrants: Object.freeze({ id: "ownershipNeverGrants", enforcedBy: "lean_spec", statement: "Carrying an org, project, or user ID on an entity never grants access by itself." }),
   plainCheckIsReference: Object.freeze({ id: "plainCheckIsReference", enforcedBy: "both", statement: "Every fast path must agree with the plain check and be individually switchable off." }),
   starForbiddenAsActorId: Object.freeze({ id: "starForbiddenAsActorId", enforcedBy: "both", statement: "The literal text '*' is reserved for patrun wildcard matching and forbidden as an actor ID." })

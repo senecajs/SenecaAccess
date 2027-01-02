@@ -36,7 +36,7 @@ export interface StoreDelayPluginOptions {
   /**
    * Candidate-row estimator modeling indexed store scans BEFORE post-filter/limit$:
    * returns the number of candidate rows examined for `(entityName, query)` (e.g.
-   * partition size for indexed `_sa_org_project` / `org`, or full table size for unindexed queries).
+   * partition size for indexed `_sa_org_project` / `org_id`, or full table size for unindexed queries).
    */
   readonly estimateCandidateRows?: (entityName: string, q: Record<string, unknown>) => number;
 }
@@ -316,7 +316,7 @@ function createCandidatePoolTracker(): CandidatePoolTracker {
     trackSave(entityName, row) {
       const id = typeof row["id"] === "string" ? row["id"] : undefined;
       if (id === undefined) return;
-      const org = typeof row["org"] === "string" ? row["org"] : undefined;
+      const org = typeof row["org_id"] === "string" ? row["org_id"] : undefined;
       const orgProject =
         typeof row["_sa_org_project"] === "string" ? row["_sa_org_project"] : undefined;
       getMap(entityName).set(id, {
@@ -342,8 +342,8 @@ function createCandidatePoolTracker(): CandidatePoolTracker {
         const vals = ((op as Record<string, unknown>)["in$"] as unknown[]).map(String);
         return countMatching(entityName, "orgProject", vals);
       }
-      // Indexed lookup on `org` (tenant partition key)
-      const org = q["org"];
+      // Indexed lookup on `org_id` (tenant partition key)
+      const org = q["org_id"];
       if (typeof org === "string") {
         return countMatching(entityName, "org", [org]);
       }
@@ -506,7 +506,7 @@ function createInProcessSenecaRuntime(
   options: CreatePerfRuntimeOptions,
 ): PerfSenecaRuntime {
   const tables = new Map<string, Map<string, Record<string, unknown>>>();
-  // Optional secondary indexes on `_sa_org_project` and `org` mirroring an indexed mem-store.
+  // Optional secondary indexes on `_sa_org_project` and `org_id` mirroring an indexed mem-store.
   const idxOrgProject = new Map<string, Map<string, Set<string>>>();
   const idxOrg = new Map<string, Map<string, Set<string>>>();
   let autoIdSeq = 1;
@@ -535,7 +535,7 @@ function createInProcessSenecaRuntime(
       }
       ids.add(id);
     }
-    const org = row["org"];
+    const org = row["org_id"];
     if (typeof org === "string") {
       let byName = idxOrg.get(name);
       if (!byName) {
@@ -555,7 +555,7 @@ function createInProcessSenecaRuntime(
     if (!row) return;
     const op = row["_sa_org_project"];
     if (typeof op === "string") idxOrgProject.get(name)?.get(op)?.delete(id);
-    const org = row["org"];
+    const org = row["org_id"];
     if (typeof org === "string") idxOrg.get(name)?.get(org)?.delete(id);
   };
 
@@ -679,8 +679,8 @@ function createInProcessSenecaRuntime(
           if (r) candidates.push(r);
         }
       }
-    } else if (typeof q["org"] === "string") {
-      const ids = idxOrg.get(name)?.get(q["org"]);
+    } else if (typeof q["org_id"] === "string") {
+      const ids = idxOrg.get(name)?.get(q["org_id"]);
       candidates = [];
       if (ids) {
         for (const id of ids) {

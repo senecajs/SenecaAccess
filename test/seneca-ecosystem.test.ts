@@ -100,9 +100,9 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
   }
 
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
 
@@ -154,10 +154,10 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
         [bobActor, []],
         [acme, []],
         [initech, []],
-        [p1, [["org", "acme"]]],
-        [p9, [["org", "initech"]]],
-        [acmeRole, [["org", "acme"]]],
-        [initechRole, [["org", "initech"]]],
+        [p1, [["org_id", "acme"]]],
+        [p9, [["org_id", "initech"]]],
+        [acmeRole, [["org_id", "acme"]]],
+        [initechRole, [["org_id", "initech"]]],
       ]);
       return {
         directory: directoryOfRecords(kinds, records, [...memberships]),
@@ -290,9 +290,9 @@ test("Stage 8E: real Seneca 4 + @seneca/user + @seneca/gateway + @seneca/mem-sto
       ];
 
       // Seed tasks under system origin.
-      await si.entity("sa_gw_task").data$({ id$: "t1", org: "acme", project: "p1", title: "Public Acme" }).save$();
-      await si.entity("sa_gw_task").data$({ id$: "t2", org: "acme", project: "p1", title: "Secret Acme", classification: "secret" }).save$();
-      await si.entity("sa_gw_task").data$({ id$: "t3", org: "initech", project: "p9", title: "Public Initech" }).save$();
+      await si.entity("sa_gw_task").data$({ id$: "t1", org_id: "acme", project_id: "p1", title: "Public Acme" }).save$();
+      await si.entity("sa_gw_task").data$({ id$: "t2", org_id: "acme", project_id: "p1", title: "Secret Acme", classification: "secret" }).save$();
+      await si.entity("sa_gw_task").data$({ id$: "t3", org_id: "initech", project_id: "p9", title: "Public Initech" }).save$();
 
       const handler = si.export("gateway/handler") as (
         json: Record<string, unknown>,
@@ -417,8 +417,8 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
     await pgPool.query(`
       CREATE TABLE pg_task (
         id TEXT PRIMARY KEY,
-        org TEXT,
-        project TEXT,
+        org_id TEXT,
+        project_id TEXT,
         title TEXT,
         classification TEXT,
         _sa_org_project TEXT,
@@ -428,9 +428,9 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
   };
 
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
 
@@ -448,10 +448,10 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
     [bob, []],
     [acme, []],
     [initech, []],
-    [p1, [["org", "acme"]]],
-    [p9, [["org", "initech"]]],
-    [acmeRole, [["org", "acme"]]],
-    [initechRole, [["org", "initech"]]],
+    [p1, [["org_id", "acme"]]],
+    [p9, [["org_id", "initech"]]],
+    [acmeRole, [["org_id", "acme"]]],
+    [initechRole, [["org_id", "initech"]]],
   ]);
   const memberships: Membership[] = [
     [alice, acmeRole],
@@ -541,18 +541,18 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
 
       try {
         // Seed across all mounted stores under system origin.
-        await si.entity("mem/task").data$({ id$: "m1", org: "acme", project: "p1", title: "Mem Acme" }).save$();
-        await si.entity("mem/task").data$({ id$: "m2", org: "acme", project: "p1", title: "Mem Secret", classification: "secret" }).save$();
-        await si.entity("mem/task").data$({ id$: "m3", org: "initech", project: "p9", title: "Mem Initech" }).save$();
+        await si.entity("mem/task").data$({ id$: "m1", org_id: "acme", project_id: "p1", title: "Mem Acme" }).save$();
+        await si.entity("mem/task").data$({ id$: "m2", org_id: "acme", project_id: "p1", title: "Mem Secret", classification: "secret" }).save$();
+        await si.entity("mem/task").data$({ id$: "m3", org_id: "initech", project_id: "p9", title: "Mem Initech" }).save$();
 
-        await si.entity("file/note").data$({ id$: "f1", org: "acme", project: "p1", title: "File Acme" }).save$();
-        await si.entity("file/note").data$({ id$: "f2", org: "acme", project: "p1", title: "File Secret", classification: "secret" }).save$();
-        await si.entity("file/note").data$({ id$: "f3", org: "initech", project: "p9", title: "File Initech" }).save$();
+        await si.entity("file/note").data$({ id$: "f1", org_id: "acme", project_id: "p1", title: "File Acme" }).save$();
+        await si.entity("file/note").data$({ id$: "f2", org_id: "acme", project_id: "p1", title: "File Secret", classification: "secret" }).save$();
+        await si.entity("file/note").data$({ id$: "f3", org_id: "initech", project_id: "p9", title: "File Initech" }).save$();
 
         if (pgCfg !== null) {
-          await si.entity("pg/task").data$({ id$: "g1", org: "acme", project: "p1", title: "PG Acme" }).save$();
-          await si.entity("pg/task").data$({ id$: "g2", org: "acme", project: "p1", title: "PG Secret", classification: "secret" }).save$();
-          await si.entity("pg/task").data$({ id$: "g3", org: "initech", project: "p9", title: "PG Initech" }).save$();
+          await si.entity("pg/task").data$({ id$: "g1", org_id: "acme", project_id: "p1", title: "PG Acme" }).save$();
+          await si.entity("pg/task").data$({ id$: "g2", org_id: "acme", project_id: "p1", title: "PG Secret", classification: "secret" }).save$();
+          await si.entity("pg/task").data$({ id$: "g3", org_id: "initech", project_id: "p9", title: "PG Initech" }).save$();
         }
 
         // Alice queries all mounted stores in the same Seneca instance!
@@ -564,8 +564,8 @@ test("Stage 8E: mixed multi-store Seneca 4 instance (@seneca/mem-store + @seneca
           .entity("mem/task")
           .data$({
             id$: "m4",
-            org: "acme",
-            project: "p1",
+            org_id: "acme",
+            project_id: "p1",
             title: "Alice Mem",
             _sa_org_project: "spoofed",
           })

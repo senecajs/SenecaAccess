@@ -1,0 +1,12 @@
+# ownership-field-missing-id-suffix.aontu — Proposes an EntityKind whose ownership
+# fields omit the mandatory `_id` suffix ("project" instead of "project_id").
+# Must be refused by `%EntityRefField = string & re("^[a-z][a-z_0-9]*_id$")`.
+
+@"../system.aontu"
+
+entities: badTask: {
+  entityCanon: "app/tracker/bad_task"
+  carriedKinds: [path($.kinds.project)]
+  ownershipFields: ["project"]
+  desc: "Illegal entity kind using bare 'project' instead of 'project_id'."
+}
