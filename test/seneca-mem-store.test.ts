@@ -38,9 +38,9 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
 
   const acmeEditor = excluding(
     grant([
-      [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "acme"]],
-      [["sys", "entity"], ["cmd", "save"], ["name", "task"], ["@org", "acme"], ["@owner", "alice"]],
-      [["sys", "entity"], ["cmd", "remove"], ["name", "task"], ["@org", "acme"], ["@owner", "alice"]],
+      [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "acme"]],
+      [["sys", "entity"], ["cmd", "save"], ["name", "task"], ["@org_id", "acme"], ["@owner_id", "alice"]],
+      [["sys", "entity"], ["cmd", "remove"], ["name", "task"], ["@org_id", "acme"], ["@owner_id", "alice"]],
     ]),
     [[["cmd", "save"], ["@archived", true]]],
   );
@@ -73,9 +73,9 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
     );
 
   // Seed three tasks (2 in acme, 1 in initech)
-  const t1 = await saveAsync(si.make("task", { org: "acme", project: "p1", owner: "alice", archived: false }));
-  const t2 = await saveAsync(si.make("task", { org: "acme", project: "p1", owner: "bob", archived: true }));
-  const t3 = await saveAsync(si.make("task", { org: "initech", project: "x1", owner: "carol", archived: false }));
+  const t1 = await saveAsync(si.make("task", { org_id: "acme", project_id: "p1", owner_id: "alice", archived: false }));
+  const t2 = await saveAsync(si.make("task", { org_id: "acme", project_id: "p1", owner_id: "bob", archived: true }));
+  const t3 = await saveAsync(si.make("task", { org_id: "initech", project_id: "x1", owner_id: "carol", archived: false }));
 
   // Switch to acmeEditor policy
   activePolicy = acmeEditor;
@@ -94,12 +94,12 @@ test("real Seneca + seneca-entity + @seneca/mem-store prior integration", async 
 
   // 3. Updating bob's archived t2 is refused (stored record fails check)
   await assert.rejects(() =>
-    saveAsync(si.make("task", { id: t2.id, org: "acme", project: "p1", owner: "alice", archived: false })),
+    saveAsync(si.make("task", { id: t2.id, org_id: "acme", project_id: "p1", owner_id: "alice", archived: false })),
   );
 
   // 4. Updating unreadable Initech t3 with allowed acme/alice fields MUST also be refused!
   await assert.rejects(() =>
-    saveAsync(si.make("task", { id: t3.id, org: "acme", project: "p1", owner: "alice", archived: false })),
+    saveAsync(si.make("task", { id: t3.id, org_id: "acme", project_id: "p1", owner_id: "alice", archived: false })),
   );
 
   await si.close();
@@ -115,7 +115,6 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
   const {
     NOTHING,
     PLAIN,
-    TRACKER_ENTITIES,
     actor,
     actorEq,
     carried,
@@ -124,9 +123,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
   } = await import("../src/index.ts");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ] as const;
@@ -143,10 +142,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
     lookupActorMap([
       [alice, []],
       [acme, []],
-      [p1, [["org", "acme"]]],
-      [frozen, [["org", "acme"]]],
-      [eng, [["org", "acme"]]],
-      [acmeEditor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [frozen, [["org_id", "acme"]]],
+      [eng, [["org_id", "acme"]]],
+      [acmeEditor, [["org_id", "acme"]]],
     ]),
     [[alice, eng], [eng, acmeEditor], [acmeEditor, acme]],
   );
@@ -169,7 +168,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
         kinds,
         entityKindFor: (msg) =>
           msg["name"] === "task"
-            ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+            ? { carries: ["org", "project"], closed: false }
             : undefined,
         ownedFor: () => (target) => (actorEq(target, acmeEditor) ? editorPol : NOTHING),
         limits: {
@@ -194,14 +193,14 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 2 domain mode (reach,
       ent.load$(id, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
     );
 
-  // Create bare task in context [project: p1] -> SenecaAccess fills org="acme" & project="p1"!
+  // Create bare task in context [project: p1] -> SenecaAccess fills org_id="acme" & project_id="p1"!
   const created = await saveAsync(si.make("task", { title: "Auto-filled" }));
-  assert.equal(created.org, "acme");
-  assert.equal(created.project, "p1");
+  assert.equal(created.org_id, "acme");
+  assert.equal(created.project_id, "p1");
 
   const reloaded = await loadAsync(si.make("task"), created.id);
-  assert.equal(reloaded?.org, "acme");
-  assert.equal(reloaded?.project, "p1");
+  assert.equal(reloaded?.org_id, "acme");
+  assert.equal(reloaded?.project_id, "p1");
 
   // Create in frozen project is blocked by place bound!
   activeContext = [["project", "frozen"]];
@@ -220,7 +219,6 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
   const {
     NOTHING,
     PLAIN,
-    TRACKER_ENTITIES,
     actor,
     actorEq,
     carried,
@@ -232,9 +230,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
   assert.equal(isUsingNativePatrun(), true, "CI must load native patrun@11");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ] as const;
@@ -253,10 +251,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [eng, [["org", "acme"]]],
-      [acmeEditor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [eng, [["org_id", "acme"]]],
+      [acmeEditor, [["org_id", "acme"]]],
     ]),
     [[alice, eng], [eng, acmeEditor], [acmeEditor, acme]],
   );
@@ -297,7 +295,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
           kinds,
           entityKindFor: (msg) =>
             msg["name"] === "task"
-              ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+              ? { carries: ["org", "project"], closed: false }
               : undefined,
           ownedFor: () => (target) => (actorEq(target, acmeEditor) ? editorPol : NOTHING),
           limits: { system: grant([[]]) },
@@ -337,9 +335,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 3 dual-path preparedR
         si.act(msg, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
       );
 
-    await saveAsync(si.make("task", { id: "a1", org: "acme", project: "p1", secret: false }));
-    await saveAsync(si.make("task", { id: "a2", org: "acme", project: "p1", secret: true }));
-    await saveAsync(si.make("task", { id: "b1", org: "initech", project: "x1", secret: false }));
+    await saveAsync(si.make("task", { id: "a1", org_id: "acme", project_id: "p1", secret: false }));
+    await saveAsync(si.make("task", { id: "a2", org_id: "acme", project_id: "p1", secret: true }));
+    await saveAsync(si.make("task", { id: "b1", org_id: "initech", project_id: "x1", secret: false }));
     seeding = false;
 
     // 1. Cold direct$ message fails closed on real Seneca 3.37!
@@ -388,7 +386,6 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
   const {
     NOTHING,
     PLAIN,
-    TRACKER_ENTITIES,
     actor,
     actorEq,
     carried,
@@ -397,9 +394,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
   } = await import("../src/index.ts");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ] as const;
 
@@ -417,10 +414,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [blocked, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [acmeEditor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [blocked, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [acmeEditor, [["org_id", "acme"]]],
     ]),
     [[alice, acmeEditor], [acmeEditor, acme]],
   );
@@ -464,7 +461,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
         kinds,
         entityKindFor: (msg) =>
           msg["name"] === "task"
-            ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+            ? { carries: ["org", "project"], closed: false }
             : undefined,
         ownedFor: () => (t) => (actorEq(t, acmeEditor) ? editorPol : NOTHING),
         limits: {
@@ -494,11 +491,11 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
       );
 
     // Row a0 intentionally omits `archived` (NULL/absent!) — MUST be returned!
-    await saveAsync(si.make("task", { id: "a0", org: "acme", project: "p1", status: "open" }));
-    await saveAsync(si.make("task", { id: "a1", org: "acme", project: "p1", status: "open", archived: false }));
-    await saveAsync(si.make("task", { id: "a2", org: "acme", project: "p1", status: "open", archived: true }));
-    await saveAsync(si.make("task", { id: "a3", org: "acme", project: "blocked", status: "open" }));
-    await saveAsync(si.make("task", { id: "b1", org: "initech", project: "x1", status: "open" }));
+    await saveAsync(si.make("task", { id: "a0", org_id: "acme", project_id: "p1", status: "open" }));
+    await saveAsync(si.make("task", { id: "a1", org_id: "acme", project_id: "p1", status: "open", archived: false }));
+    await saveAsync(si.make("task", { id: "a2", org_id: "acme", project_id: "p1", status: "open", archived: true }));
+    await saveAsync(si.make("task", { id: "a3", org_id: "acme", project_id: "blocked", status: "open" }));
+    await saveAsync(si.make("task", { id: "b1", org_id: "initech", project_id: "x1", status: "open" }));
     seeding = false;
 
     activeContext = [["project", "p1"]];
@@ -513,10 +510,10 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 4 pushdown, SQL NULL 
       assert.equal(afterBlocked, beforeBlocked, `${mode.label} should short-circuit with 0 store reads`);
     }
 
-    // Contradictory app query (`org: "initech"` in `acme` context) -> 0 store reads when fastPath=true!
+    // Contradictory app query (`org_id: "initech"` in `acme` context) -> 0 store reads when fastPath=true!
     const beforeContra = priorListCalls;
     activeContext = [["org", "acme"]];
-    const contraList = await listAsync(si.make("task"), { org: "initech" });
+    const contraList = await listAsync(si.make("task"), { org_id: "initech" });
     const afterContra = priorListCalls;
     if (mode.fastPath) {
       assert.equal(afterContra, beforeContra, `${mode.label} should short-circuit contradictory appQuery`);
@@ -552,7 +549,6 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
   const {
     NOTHING,
     PLAIN,
-    TRACKER_ENTITIES,
     actor,
     actorEq,
     carried,
@@ -563,9 +559,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
   } = await import("../src/index.ts");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ] as const;
 
@@ -582,9 +578,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [acmeEditor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [acmeEditor, [["org_id", "acme"]]],
     ]),
     [[alice, acmeEditor], [acmeEditor, acme]],
   );
@@ -605,7 +601,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
     helpers: [
       {
         name: "_sa_org_status",
-        fields: ["org", "status"],
+        fields: ["org_id", "status"],
         token: (vs: readonly unknown[]) =>
           typeof vs[0] === "string" && typeof vs[1] === "string"
             ? `${vs[0]}#${vs[1]}`
@@ -655,7 +651,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
         kinds,
         entityKindFor: (msg) =>
           msg["name"] === "task"
-            ? { carries: TRACKER_ENTITIES.task.ownershipFields, closed: false }
+            ? { carries: ["org", "project"], closed: false }
             : undefined,
         ownedFor: () => (target) => (actorEq(target, acmeEditor) ? editorPol : NOTHING),
         limits: { system: grant([[]]) },
@@ -686,8 +682,8 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
     const savedA1 = await saveAsync(
       si.make("task", {
         id: "a1",
-        org: "acme",
-        project: "p1",
+        org_id: "acme",
+        project_id: "p1",
         status: "open",
         _sa_org_status: "SPOOF",
         _sa_not_conf: "SPOOF",
@@ -696,15 +692,15 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
     const savedA2 = await saveAsync(
       si.make("task", {
         id: "a2",
-        org: "acme",
-        project: "p1",
+        org_id: "acme",
+        project_id: "p1",
         status: "open",
         confidential: true,
         _sa_not_conf: "yes",
       }),
     );
     await saveAsync(
-      si.make("task", { id: "b1", org: "initech", project: "x1", status: "open" }),
+      si.make("task", { id: "b1", org_id: "initech", project_id: "x1", status: "open" }),
     );
 
     if (mode.specialFields) {
@@ -714,7 +710,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 5 special fields stam
       assert.equal(savedA2._sa_not_conf, undefined);
       // Missing Keys.required ("id") refused on real Seneca!
       await assert.rejects(() =>
-        saveAsync(si.make("task", { org: "acme", project: "p1", status: "open" })),
+        saveAsync(si.make("task", { org_id: "acme", project_id: "p1", status: "open" })),
       );
     }
 
@@ -753,9 +749,9 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
   } = await import("../src/index.ts");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "team", sort: carried("team") },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "team", sort: carried("team_id") },
+    { name: "user", sort: carried("user_id") },
   ] as const;
 
   const alice = actor("user", "alice");
@@ -788,7 +784,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
 
   const sfConfig = {
     keys: {
-      indexes: [{ partition: ["org"] }, { partition: ["team"] }],
+      indexes: [{ partition: ["org_id"] }, { partition: ["team_id"] }],
       required: ["id"],
     },
   };
@@ -826,13 +822,13 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
           msg["name"] === "task" ? { carries: ["org", "team"], closed: false } : undefined,
         ownedFor: () => (target) => {
           if (actorEq(target, orgA)) {
-            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]);
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]);
           }
           if (actorEq(target, orgB)) {
-            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "b"]]]);
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "b"]]]);
           }
           if (actorEq(target, teamT1)) {
-            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@team", "t1"]]]);
+            return grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@team_id", "t1"]]]);
           }
           return NOTHING;
         },
@@ -856,11 +852,11 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
         ent.list$(q, (err: Error | null, res: any[]) => (err ? reject(err) : resolve(res))),
       );
 
-    await saveAsync(si.make("task", { id: "d1", org: "x", team: "t9", priority: 1, title: "denied" }));
-    await saveAsync(si.make("task", { id: "o1", org: "a", team: "t1", priority: 2, title: "overlap" }));
-    await saveAsync(si.make("task", { id: "a1", org: "a", team: "t0", priority: 3, title: "org-a" }));
-    await saveAsync(si.make("task", { id: "b1", org: "b", team: "t0", priority: 4, title: "org-b" }));
-    await saveAsync(si.make("task", { id: "c1", org: "c", team: "t1", priority: 5, title: "team-t1" }));
+    await saveAsync(si.make("task", { id: "d1", org_id: "x", team_id: "t9", priority: 1, title: "denied" }));
+    await saveAsync(si.make("task", { id: "o1", org_id: "a", team_id: "t1", priority: 2, title: "overlap" }));
+    await saveAsync(si.make("task", { id: "a1", org_id: "a", team_id: "t0", priority: 3, title: "org-a" }));
+    await saveAsync(si.make("task", { id: "b1", org_id: "b", team_id: "t0", priority: 4, title: "org-b" }));
+    await saveAsync(si.make("task", { id: "c1", org_id: "c", team_id: "t1", priority: 5, title: "team-t1" }));
     seeding = false;
 
     const page = await listAsync(si.make("task"), {
@@ -879,7 +875,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 6 pagination, exact p
     outcomes[mode.label] = {
       pageIds: page.map((r) => r.id),
       pageTitles: page.map((r) => r.title),
-      pageHasOrg: page.some((r) => r.org !== undefined),
+      pageHasOrg: page.some((r) => r.org_id !== undefined),
       zeroLen: zero.length,
     };
 
@@ -917,8 +913,8 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
   } = await import("../src/index.ts");
 
   const kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "user", sort: carried("user_id") },
     { name: "group", sort: PLAIN, requires: ["org"] },
   ] as const;
   const alice = actor("user", "alice");
@@ -927,7 +923,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
   const records = lookupActorMap([
     [alice, []],
     [acme, []],
-    [editors, [["org", "acme"]]],
+    [editors, [["org_id", "acme"]]],
   ]);
 
   const outcomes: Record<string, unknown> = {};
@@ -1004,7 +1000,7 @@ test("real Seneca + seneca-entity + seneca-mem-store Stage 7 keptReachStamps war
         si.act(msg, (err: Error | null, res: any) => (err ? reject(err) : resolve(res))),
       );
 
-    await saveAsync(si.make("task", { id: "t1", org: "acme", title: "one" }));
+    await saveAsync(si.make("task", { id: "t1", org_id: "acme", title: "one" }));
     seeding = false;
 
     // Pre-warm via `sys:access,cmd:warm`

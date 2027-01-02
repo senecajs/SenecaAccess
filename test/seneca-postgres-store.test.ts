@@ -79,8 +79,8 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
     await pool.query(`
       CREATE TABLE sa_task (
         id TEXT PRIMARY KEY,
-        org TEXT,
-        project TEXT,
+        org_id TEXT,
+        project_id TEXT,
         title TEXT,
         priority INTEGER,
         classification TEXT,
@@ -91,9 +91,9 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/postgres-store (Postgre
     await pool.query(`
       CREATE TABLE sa_note (
         id TEXT PRIMARY KEY,
-        org TEXT,
-        project TEXT,
-        "user" TEXT,
+        org_id TEXT,
+        project_id TEXT,
+        user_id TEXT,
         body TEXT
       )
     `);

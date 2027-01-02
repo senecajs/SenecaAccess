@@ -100,7 +100,7 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/dynamo-store (DynamoDB 
       KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
       AttributeDefinitions: [
         { AttributeName: "id", AttributeType: "S" },
-        { AttributeName: "org", AttributeType: "S" },
+        { AttributeName: "org_id", AttributeType: "S" },
         { AttributeName: "_sa_org_project", AttributeType: "S" },
         { AttributeName: "priority", AttributeType: "N" },
       ],
@@ -109,7 +109,7 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/dynamo-store (DynamoDB 
         {
           IndexName: "sa_org_priority",
           KeySchema: [
-            { AttributeName: "org", KeyType: "HASH" },
+            { AttributeName: "org_id", KeyType: "HASH" },
             { AttributeName: "priority", KeyType: "RANGE" },
           ],
           Projection: { ProjectionType: "ALL" },
@@ -154,7 +154,7 @@ test("Stage 8D: real Seneca 4 + @seneca/entity + @seneca/dynamo-store (DynamoDB 
                 key: { partition: "id" },
                 index: [
                   { name: "sa_org_proj_priority", key: { partition: "_sa_org_project", sort: "priority" } },
-                  { name: "sa_org_priority", key: { partition: "org", sort: "priority" } },
+                  { name: "sa_org_priority", key: { partition: "org_id", sort: "priority" } },
                 ],
               },
             },
@@ -201,9 +201,9 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
   };
 
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
   ];
   const alice = actor("user", "alice");
@@ -216,11 +216,11 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
   const records = lookupActorMap([
     [alice, []],
     [acme, []],
-    [p1, [["org", "acme"]]],
-    [p2, [["org", "acme"]]],
-    [p3, [["org", "acme"]]],
-    [teamP1, [["org", "acme"]]],
-    [teamP2, [["org", "acme"]]],
+    [p1, [["org_id", "acme"]]],
+    [p2, [["org_id", "acme"]]],
+    [p3, [["org_id", "acme"]]],
+    [teamP1, [["org_id", "acme"]]],
+    [teamP2, [["org_id", "acme"]]],
   ]);
   const taskKind: EntityKind = { carries: ["org", "project"], closed: false };
 
@@ -241,14 +241,14 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
 
   const p1Policy = excluding(
     grant([
-      [["sys", "entity"], ["cmd", "load"], ["name", "sa_kway_task"], [markField("project"), "p1"]],
-      [["sys", "entity"], ["cmd", "save"], ["name", "sa_kway_task"], [markField("project"), "p1"]],
+      [["sys", "entity"], ["cmd", "load"], ["name", "sa_kway_task"], [markField("project_id"), "p1"]],
+      [["sys", "entity"], ["cmd", "save"], ["name", "sa_kway_task"], [markField("project_id"), "p1"]],
     ]),
     [[[markField("classification"), "secret"]]],
   );
   const p2Policy = excluding(
     grant([
-      [["sys", "entity"], ["cmd", "load"], ["name", "sa_kway_task"], [markField("project"), "p2"]],
+      [["sys", "entity"], ["cmd", "load"], ["name", "sa_kway_task"], [markField("project_id"), "p2"]],
     ]),
     [[[markField("classification"), "secret"]]],
   );
@@ -339,12 +339,12 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
     try {
       // Seed interleaved priorities across p1, p2, and forbidden p3!
       const rows = [
-        { id$: "k1", org: "acme", project: "p1", title: "p1-10", priority: 10 },
-        { id$: "k2", org: "acme", project: "p2", title: "p2-15", priority: 15 },
-        { id$: "k3", org: "acme", project: "p1", title: "p1-20-secret", priority: 20, classification: "secret" },
-        { id$: "k4", org: "acme", project: "p1", title: "p1-25", priority: 25 },
-        { id$: "k5", org: "acme", project: "p2", title: "p2-30", priority: 30 },
-        { id$: "k6", org: "acme", project: "p3", title: "p3-05-denied", priority: 5 },
+        { id$: "k1", org_id: "acme", project_id: "p1", title: "p1-10", priority: 10 },
+        { id$: "k2", org_id: "acme", project_id: "p2", title: "p2-15", priority: 15 },
+        { id$: "k3", org_id: "acme", project_id: "p1", title: "p1-20-secret", priority: 20, classification: "secret" },
+        { id$: "k4", org_id: "acme", project_id: "p1", title: "p1-25", priority: 25 },
+        { id$: "k5", org_id: "acme", project_id: "p2", title: "p2-30", priority: 30 },
+        { id$: "k6", org_id: "acme", project_id: "p3", title: "p3-05-denied", priority: 5 },
       ];
       for (const r of rows) {
         await saveAsync(si.entity("sa_kway_task").data$(r));
@@ -390,8 +390,8 @@ test("Stage 8D: real @seneca/dynamo-store K-way GSI Query merge, Keys.required r
           await saveAsync(
             si.entity("sa_kway_task").data$({
               id$: "k_bad",
-              org: "acme",
-              project: "p1",
+              org_id: "acme",
+              project_id: "p1",
               title: "no-priority",
             }),
           );

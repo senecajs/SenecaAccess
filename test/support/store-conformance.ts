@@ -153,7 +153,7 @@ export function createTrackerTaskSpecialFields(
     helpers: [
       {
         name: "_sa_org_project",
-        fields: ["org", "project"],
+        fields: ["org_id", "project_id"],
         injective: true,
         token: ([o, p]) =>
           typeof o === "string" && typeof p === "string" ? `${o}#${p}` : undefined,
@@ -202,9 +202,9 @@ export async function runStoreConformanceSuite(
   const taskSf = config.taskSpecialFields ?? createTrackerTaskSpecialFields();
 
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
@@ -229,14 +229,14 @@ export async function runStoreConformanceSuite(
     [carol, []],
     [acme, []],
     [initech, []],
-    [p1, [["org", "acme"]]],
-    [p2, [["org", "acme"]]],
-    [frozen, [["org", "acme"]]],
-    [p9, [["org", "initech"]]],
-    [eng, [["org", "acme"]]],
-    [acmeEditor, [["org", "acme"]]],
-    [initechViewer, [["org", "initech"]]],
-    [notesAdmin, [["org", "acme"]]],
+    [p1, [["org_id", "acme"]]],
+    [p2, [["org_id", "acme"]]],
+    [frozen, [["org_id", "acme"]]],
+    [p9, [["org_id", "initech"]]],
+    [eng, [["org_id", "acme"]]],
+    [acmeEditor, [["org_id", "acme"]]],
+    [initechViewer, [["org_id", "initech"]]],
+    [notesAdmin, [["org_id", "acme"]]],
   ]);
 
   const taskKind: EntityKind = { carries: ["org", "project"], closed: false };
@@ -363,13 +363,13 @@ export async function runStoreConformanceSuite(
       // Seed dataset as system origin (stamping `_sa_org_project` and `_sa_not_secret`).
       activeCtx = () => ({ origin: "system", context: [] });
       const taskSeed = [
-        { id$: "t1", org: "acme", project: "p1", title: "public-p1", priority: 10, classification: "public" },
-        { id$: "t2", org: "acme", project: "p1", title: "null-class-p1", priority: 20 },
-        { id$: "t3", org: "acme", project: "p1", title: "secret-p1", priority: 30, classification: "secret" },
-        { id$: "t4", org: "acme", project: "p2", title: "null-class-p2", priority: 40 },
-        { id$: "t5", org: "acme", project: "frozen", title: "frozen-task", priority: 50, classification: "public" },
-        { id$: "t6", org: "initech", project: "p9", title: "initech-null", priority: 15 },
-        { id$: "t7", org: "initech", project: "p9", title: "initech-secret", priority: 25, classification: "secret" },
+        { id$: "t1", org_id: "acme", project_id: "p1", title: "public-p1", priority: 10, classification: "public" },
+        { id$: "t2", org_id: "acme", project_id: "p1", title: "null-class-p1", priority: 20 },
+        { id$: "t3", org_id: "acme", project_id: "p1", title: "secret-p1", priority: 30, classification: "secret" },
+        { id$: "t4", org_id: "acme", project_id: "p2", title: "null-class-p2", priority: 40 },
+        { id$: "t5", org_id: "acme", project_id: "frozen", title: "frozen-task", priority: 50, classification: "public" },
+        { id$: "t6", org_id: "initech", project_id: "p9", title: "initech-null", priority: 15 },
+        { id$: "t7", org_id: "initech", project_id: "p9", title: "initech-secret", priority: 25, classification: "secret" },
       ];
       for (const row of taskSeed) {
         step = `seed_${row.id$}`;
@@ -379,9 +379,9 @@ export async function runStoreConformanceSuite(
       await saveAsync(
         si.entity(noteName).data$({
           id$: "n1",
-          org: "acme",
-          project: "p1",
-          user: "carol",
+          org_id: "acme",
+          project_id: "p1",
+          user_id: "carol",
           body: "carol-note",
         }),
       );
@@ -488,8 +488,8 @@ export async function runStoreConformanceSuite(
       const created = await saveAsync(
         si.entity(taskName).data$({
           id$: "t_new",
-          org: "acme",
-          project: "p1",
+          org_id: "acme",
+          project_id: "p1",
           title: "new-task",
           priority: 12,
           _sa_org_project: "SPOOFED",
@@ -509,8 +509,8 @@ export async function runStoreConformanceSuite(
         await saveAsync(
           si.entity(taskName).data$({
             id: "t5",
-            org: "acme",
-            project: "frozen",
+            org_id: "acme",
+            project_id: "frozen",
             title: "mutated-frozen",
             priority: 50,
             classification: "public",
