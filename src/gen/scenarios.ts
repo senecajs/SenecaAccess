@@ -46,14 +46,14 @@ export const TRACKER_ENTITIES: Readonly<Record<TrackerEntityName, TrackerEntityS
     id: "note",
     entityCanon: "app/tracker/note",
     closed: true,
-    ownershipFields: Object.freeze(["org", "project", "user"]),
+    ownershipFields: Object.freeze(["org_id", "project_id", "user_id"]),
     desc: "Private or team note scoped to an org, project, and user; closed entity kind barred from bounded credential writes."
   }),
   task: Object.freeze({
     id: "task",
     entityCanon: "app/tracker/task",
     closed: false,
-    ownershipFields: Object.freeze(["org", "project"]),
+    ownershipFields: Object.freeze(["org_id", "project_id"]),
     desc: "Issue tracker task scoped to an org and project."
   })
 });

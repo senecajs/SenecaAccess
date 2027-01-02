@@ -58,7 +58,7 @@ entities: {
   task: {
     entityCanon: "app/tracker/task"
     carriedKinds: %OrgAndProjectKinds
-    ownershipFields: ["org" "project"]
+    ownershipFields: ["org_id" "project_id"]
     specialFields: [
       path($.specialFields.taskOrgProject)
       path($.specialFields.taskNotArchived)
@@ -71,7 +71,7 @@ entities: {
     entityCanon: "app/tracker/note"
     closed: true
     carriedKinds: [path($.kinds.org) path($.kinds.project) path($.kinds.user)]
-    ownershipFields: ["org" "project" "user"]
+    ownershipFields: ["org_id" "project_id" "user_id"]
     desc: "Private or team note scoped to an org, project, and user; closed entity kind barred from bounded credential writes."
   }
 }
@@ -85,13 +85,13 @@ specialFields: {
     role: "helper"
     fieldName: "_sa_org_project"
     entity: path($.entities.task)
-    sourceFields: ["org" "project"]
+    sourceFields: ["org_id" "project_id"]
     injective: true
     overwriteOnSave: true
     ignoresClient: true
     servesAbility: path($.abilities.keyed)
     theorem: "Helper.holds_oneOf_iff_exact"
-    desc: "Composite partition key (org#project) for DynamoDB GSI keyed queries."
+    desc: "Composite partition key (org_id#project_id) for DynamoDB GSI keyed queries."
   }
   taskNotArchived: {
     role: "flag_helper"
@@ -141,7 +141,7 @@ policies: {
       readAcmeTasks: operations: %ReadOps
       readAcmeTasks: entity: path($.entities.task)
       readAcmeTasks: sourcesRead: %MessageAndStored
-      readAcmeTasks: matchKeys: ["cmd" "name" "@org" "@project"]
+      readAcmeTasks: matchKeys: ["cmd" "name" "@org_id" "@project_id"]
       readAcmeTasks: desc: "Load and list tasks belonging to Acme projects."
       writeAcmeTasks: {
         operations: [path($.operations.create) path($.operations.update)]
@@ -151,7 +151,7 @@ policies: {
           path($.sources.stored)
           path($.sources.system)
         ]
-        matchKeys: ["cmd" "name" "@org" "@project" "$origin"]
+        matchKeys: ["cmd" "name" "@org_id" "@project_id" "$origin"]
         desc: "Create and update tasks inside Acme projects."
       }
     }
@@ -168,7 +168,7 @@ policies: {
     grants: readInitechTasks: operations: %ReadOps
     grants: readInitechTasks: entity: path($.entities.task)
     grants: readInitechTasks: sourcesRead: %MessageAndStored
-    grants: readInitechTasks: matchKeys: ["cmd" "name" "@org"]
+    grants: readInitechTasks: matchKeys: ["cmd" "name" "@org_id"]
     grants: readInitechTasks: desc: "Load and list tasks belonging to Initech."
   }
   notesAdminPolicy: {
@@ -183,7 +183,7 @@ policies: {
       ]
       entity: path($.entities.note)
       sourcesRead: %MessageAndStored
-      matchKeys: ["cmd" "name" "@org"]
+      matchKeys: ["cmd" "name" "@org_id"]
       desc: "All entity operations on Acme notes."
     }
   }
@@ -204,8 +204,8 @@ policies: {
         path($.sources.stored)
         path($.sources.derived)
       ]
-      matchKeys: ["cmd" "name" "@user" "%user_id"]
-      desc: "Access notes whose @user matches the bound user placeholder."
+      matchKeys: ["cmd" "name" "@user_id" "%user_id"]
+      desc: "Access notes whose @user_id matches the bound user placeholder."
     }
   }
 }
@@ -223,7 +223,7 @@ bounds: {
       operations: %MutateOps
       entity: path($.entities.task)
       sourcesRead: %MessageAndStored
-      matchKeys: ["cmd" "@project"]
+      matchKeys: ["cmd" "@project_id"]
       desc: "Deny create, update, and remove inside the frozen project."
     }
   }

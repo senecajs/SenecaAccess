@@ -16,7 +16,7 @@
 <path d="M8 20V150H26" class="av-line"/>
 <text x="28" y="154"><tspan class="av-t">grammar</tspan><tspan class="av-m"> (5)</tspan></text>
 <path d="M8 20V170H26" class="av-line"/>
-<text x="28" y="174"><tspan class="av-t">invariants</tspan><tspan class="av-m"> (7)</tspan></text>
+<text x="28" y="174"><tspan class="av-t">invariants</tspan><tspan class="av-m"> (8)</tspan></text>
 <path d="M8 20V190H26" class="av-line"/>
 <text x="28" y="194"><tspan class="av-t">kinds</tspan><tspan class="av-m"> (6)</tspan></text>
 <path d="M8 20V210H26" class="av-line"/>

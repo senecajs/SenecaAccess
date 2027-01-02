@@ -44,7 +44,7 @@ configurable reserved prefix (default `_sa_`).
 | --- | --- | --- | --- | --- |
 | `taskNotArchived` | `flag_helper` | `_sa_not_archived` | `FlagHelper.canServe_rewrite` | Boolean flag making the '@archived: true' exclusion partition-key-servable. |
 | `taskOrgPlan` | `mirror` | `_sa_org_plan` | `Directory.visibleBounded_read_mirroredConditionBounded` | Mirrors @org.plan onto task rows with stamp freshness so cross-record policies push down. |
-| `taskOrgProject` | `helper` | `_sa_org_project` | `Helper.holds_oneOf_iff_exact` | Composite partition key (org#project) for DynamoDB GSI keyed queries. |
+| `taskOrgProject` | `helper` | `_sa_org_project` | `Helper.holds_oneOf_iff_exact` | Composite partition key (org_id#project_id) for DynamoDB GSI keyed queries. |
 | `taskScopeTokens` | `token_field` | `_sa_scope_tokens` | `Directory.visibleBounded_readTokens_scopeTokens` | Multi-valued scope token attribute narrowing multi-tenant list reads. |
 
 ## Standard Seneca Store Capability Profiles
@@ -67,6 +67,7 @@ falls back to plain candidate filtering.
 | `listEqualsFilteredLoad` | `lean_spec` | An entity appears in list output if and only if the actor is allowed to load that entity. |
 | `missingExclusionFactFailsClosed` | `lean_spec` | A missing fact tested by an exclusion counts as met in Policy.asked so omission never widens access. |
 | `noCustomLocalAdapters` | `aontu_model` | All database backends are standard Seneca store plugins accessed via this.prior. |
+| `ownershipFieldsEndWithId` | `both` | All entity reference and carried ownership field names must end with the '_id' suffix (e.g. org_id, project_id, user_id). |
 | `ownershipNeverGrants` | `lean_spec` | Carrying an org, project, or user ID on an entity never grants access by itself. |
 | `plainCheckIsReference` | `both` | Every fast path must agree with the plain check and be individually switchable off. |
 | `starForbiddenAsActorId` | `both` | The literal text '*' is reserved for patrun wildcard matching and forbidden as an actor ID. |
