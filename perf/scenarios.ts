@@ -152,9 +152,9 @@ const PROFILE_SIZING: Readonly<Record<"quick" | "standard" | "full", ProfileSizi
 // --- Shared Multi-Tenant Domain Model (mirrors TrackerExamples.lean & model/tracker.aontu) ---
 
 const KINDS: Kinds = [
-  { name: "org", sort: carried("org") },
-  { name: "project", sort: carried("project"), requires: ["org"] },
-  { name: "user", sort: carried("user") },
+  { name: "org", sort: carried("org_id") },
+  { name: "project", sort: carried("project_id"), requires: ["org"] },
+  { name: "user", sort: carried("user_id") },
   { name: "role", sort: PLAIN },
 ];
 
@@ -163,7 +163,7 @@ const NOTE_KIND: EntityKind = { carries: ["org", "project", "user"], closed: tru
 
 const ORG_PROJECT_HELPER: Helper = {
   name: "_sa_org_project",
-  fields: ["org", "project"],
+  fields: ["org_id", "project_id"],
   injective: true,
   token: ([org, project]) => `${String(org)}#${String(project)}`,
 };
@@ -202,8 +202,8 @@ const EDITOR_POLICY: Policy = excluding(
 );
 
 const NOTE_OWNER_POLICY: Policy = grant([
-  [["sys", "entity"], ["cmd", "load"], ["name", "note"], [markField("user"), "alice"]],
-  [["sys", "entity"], ["cmd", "save"], ["name", "note"], [markField("user"), "alice"]],
+  [["sys", "entity"], ["cmd", "load"], ["name", "note"], [markField("user_id"), "alice"]],
+  [["sys", "entity"], ["cmd", "save"], ["name", "note"], [markField("user_id"), "alice"]],
 ]);
 
 const REPORT_POLICY: Policy = grant([[["role", "report"], ["cmd", "run"]]]);
@@ -237,20 +237,20 @@ function buildPerfDomain(
     [BOB, []],
     [ACME, []],
     [INITECH, []],
-    [FROZEN, [["org", "acme"]]],
+    [FROZEN, [["org_id", "acme"]]],
     [EDITOR, []],
     [NOTE_OWNER, []],
     [REPORTER, []],
   ];
   for (let p = 1; p <= 10; p++) {
-    recordEntries.push([actor("project", `p${p}`), [["org", "acme"]]]);
+    recordEntries.push([actor("project", `p${p}`), [["org_id", "acme"]]]);
   }
   for (let o = 1; o < 20; o++) {
     const orgId = `org_${String(o).padStart(2, "0")}`;
     recordEntries.push([actor("org", orgId), []]);
-    recordEntries.push([actor("project", `${orgId}_p1`), [["org", orgId]]]);
+    recordEntries.push([actor("project", `${orgId}_p1`), [["org_id", orgId]]]);
   }
-  recordEntries.push([actor("project", "ini_p1"), [["org", "initech"]]]);
+  recordEntries.push([actor("project", "ini_p1"), [["org_id", "initech"]]]);
 
   const memberships: Membership[] = [
     [ALICE, P1],
@@ -361,8 +361,8 @@ async function seedMultiTenantTasks(
       const classification = t % 5 === 0 ? "secret" : "public";
       await rt.seedEntity("task", {
         id$: id,
-        org: "acme",
-        project: `p${p}`,
+        org_id: "acme",
+        project_id: `p${p}`,
         classification,
         title: `Task ${id}`,
         _sa_org_project: `acme#p${p}`,
@@ -377,8 +377,8 @@ async function seedMultiTenantTasks(
   const frozenTaskId = `t_${String(seq++).padStart(5, "0")}`;
   await rt.seedEntity("task", {
     id$: frozenTaskId,
-    org: "acme",
-    project: "frozen",
+    org_id: "acme",
+    project_id: "frozen",
     classification: "public",
     title: "Frozen task",
     _sa_org_project: "acme#frozen",
@@ -391,20 +391,20 @@ async function seedMultiTenantTasks(
     const o = idx % numOrgs;
     const p = Math.floor(idx / numOrgs) % projectsPerOrg;
     idx++;
-    const org = o === 0 ? "acme" : o === 1 ? "initech" : `org_${String(o).padStart(2, "0")}`;
-    const project = o === 0 ? `p${(p % 8) + 3}` : o === 1 ? "ini_p1" : `${org}_p1`;
+    const orgId = o === 0 ? "acme" : o === 1 ? "initech" : `org_${String(o).padStart(2, "0")}`;
+    const projectId = o === 0 ? `p${(p % 8) + 3}` : o === 1 ? "ini_p1" : `${orgId}_p1`;
     const id = `t_${String(seq++).padStart(5, "0")}`;
     const classification = seq % 5 === 0 ? "secret" : "public";
     await rt.seedEntity("task", {
       id$: id,
-      org,
-      project,
+      org_id: orgId,
+      project_id: projectId,
       classification,
       title: `Task ${id}`,
-      _sa_org_project: `${org}#${project}`,
+      _sa_org_project: `${orgId}#${projectId}`,
       _sa_not_secret: classification !== "secret",
     });
-    if (otherTenantTaskId === "" && org === "initech") otherTenantTaskId = id;
+    if (otherTenantTaskId === "" && orgId === "initech") otherTenantTaskId = id;
   }
 
   // Closed-kind note entities (Alice's own note vs Bob's note)
@@ -412,17 +412,17 @@ async function seedMultiTenantTasks(
   const bobNoteId = "note_bob_1";
   await rt.seedEntity("note", {
     id$: aliceNoteId,
-    org: "acme",
-    project: "p1",
-    user: "alice",
+    org_id: "acme",
+    project_id: "p1",
+    user_id: "alice",
     classification: "public",
     body: "Alice private note",
   });
   await rt.seedEntity("note", {
     id$: bobNoteId,
-    org: "acme",
-    project: "p1",
-    user: "bob",
+    org_id: "acme",
+    project_id: "p1",
+    user_id: "bob",
     classification: "public",
     body: "Bob private note",
   });
@@ -813,7 +813,7 @@ export async function runPerfValidationSuite(
           sizing.scalingIters,
           1,
           async () => {
-            await baseRt.listEntities("task", { org: "acme" }, { user: "alice", org: "acme" });
+            await baseRt.listEntities("task", { org_id: "acme" }, { user: "alice", org: "acme" });
           },
           () => baseRt.delay.resetTelemetry(),
         );
@@ -841,7 +841,7 @@ export async function runPerfValidationSuite(
 
         scalingCurve.push({
           datasetSize: size,
-          baseline: { mode: "baseline", label: "Baseline (org filter)", latency: baseLat, store: baseStore },
+          baseline: { mode: "baseline", label: "Baseline (org_id filter)", latency: baseLat, store: baseStore },
           plain: { mode: "plain", label: "Plain (fastPath: false)", latency: plainLat, store: plainStore },
           fast: { mode: "fast", label: "Fast (fastPath: true)", latency: fastLat, store: fastStore },
         });
@@ -944,7 +944,7 @@ export async function runPerfValidationSuite(
         await runOp("save_create", async (rt, _ids, i) => {
           const created = await rt.saveEntity(
             "task",
-            { org: "acme", project: "p1", classification: "public", title: `SweepCreate-${dp}-${i}` },
+            { org_id: "acme", project_id: "p1", classification: "public", title: `SweepCreate-${dp}-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
           let list = createdIds.get(rt);
@@ -967,8 +967,8 @@ export async function runPerfValidationSuite(
             "task",
             {
               id: ids.allowedTaskId,
-              org: "acme",
-              project: "p1",
+              org_id: "acme",
+              project_id: "p1",
               classification: "public",
               title: `SweepUpd-${dp}-${i}`,
             },
@@ -981,8 +981,8 @@ export async function runPerfValidationSuite(
           const out: string[] = [];
           for (let i = 0; i < totalRem; i++) {
             const tmp = await rt.seedEntity("task", {
-              org: "acme",
-              project: "p1",
+              org_id: "acme",
+              project_id: "p1",
               classification: "public",
               title: `SweepRem-${dp}-${i}`,
               _sa_org_project: "acme#p1",
@@ -1143,8 +1143,8 @@ export async function runPerfValidationSuite(
       const spoofSavedFast = await fastRt.saveEntity(
         "task",
         {
-          org: "acme",
-          project: "p1",
+          org_id: "acme",
+          project_id: "p1",
           classification: "public",
           title: "Spoof check",
           _sa_org_project: "initech#spoofed",
@@ -1161,7 +1161,7 @@ export async function runPerfValidationSuite(
       try {
         await plainRt.saveEntity(
           "task",
-          { id: plainIds.frozenTaskId, org: "acme", project: "frozen", classification: "public", title: "Nope" },
+          { id: plainIds.frozenTaskId, org_id: "acme", project_id: "frozen", classification: "public", title: "Nope" },
           { user: "alice", org: "acme", project: "frozen" },
         );
       } catch {
@@ -1170,7 +1170,7 @@ export async function runPerfValidationSuite(
       try {
         await fastRt.saveEntity(
           "task",
-          { id: fastIds.frozenTaskId, org: "acme", project: "frozen", classification: "public", title: "Nope" },
+          { id: fastIds.frozenTaskId, org_id: "acme", project_id: "frozen", classification: "public", title: "Nope" },
           { user: "alice", org: "acme", project: "frozen" },
         );
       } catch {
@@ -1196,7 +1196,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await baseRt.saveEntity(
             "task",
-            { org: "acme", project: "p1", classification: "public", title: `CreateB-${i}` },
+            { org_id: "acme", project_id: "p1", classification: "public", title: `CreateB-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1210,7 +1210,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await plainRt.saveEntity(
             "task",
-            { org: "acme", project: "p1", classification: "public", title: `CreateP-${i}` },
+            { org_id: "acme", project_id: "p1", classification: "public", title: `CreateP-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1224,7 +1224,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await fastRt.saveEntity(
             "task",
-            { org: "acme", project: "p1", classification: "public", title: `CreateF-${i}`, _sa_org_project: "spoof" },
+            { org_id: "acme", project_id: "p1", classification: "public", title: `CreateF-${i}`, _sa_org_project: "spoof" },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1247,7 +1247,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await baseRt.saveEntity(
             "task",
-            { id: baseIds.allowedTaskId, org: "acme", project: "p1", classification: "public", title: `UpdB-${i}` },
+            { id: baseIds.allowedTaskId, org_id: "acme", project_id: "p1", classification: "public", title: `UpdB-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1261,7 +1261,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await plainRt.saveEntity(
             "task",
-            { id: plainIds.allowedTaskId, org: "acme", project: "p1", classification: "public", title: `UpdP-${i}` },
+            { id: plainIds.allowedTaskId, org_id: "acme", project_id: "p1", classification: "public", title: `UpdP-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1275,7 +1275,7 @@ export async function runPerfValidationSuite(
         async (i) => {
           await fastRt.saveEntity(
             "task",
-            { id: fastIds.allowedTaskId, org: "acme", project: "p1", classification: "public", title: `UpdF-${i}` },
+            { id: fastIds.allowedTaskId, org_id: "acme", project_id: "p1", classification: "public", title: `UpdF-${i}` },
             { user: "alice", org: "acme", project: "p1" },
           );
         },
@@ -1299,7 +1299,7 @@ export async function runPerfValidationSuite(
           try {
             await plainRt.saveEntity(
               "task",
-              { id: plainIds.frozenTaskId, org: "acme", project: "frozen", classification: "public", title: "X" },
+              { id: plainIds.frozenTaskId, org_id: "acme", project_id: "frozen", classification: "public", title: "X" },
               { user: "alice", org: "acme", project: "frozen" },
             );
           } catch {
@@ -1317,7 +1317,7 @@ export async function runPerfValidationSuite(
           try {
             await fastRt.saveEntity(
               "task",
-              { id: fastIds.frozenTaskId, org: "acme", project: "frozen", classification: "public", title: "X" },
+              { id: fastIds.frozenTaskId, org_id: "acme", project_id: "frozen", classification: "public", title: "X" },
               { user: "alice", org: "acme", project: "frozen" },
             );
           } catch {
@@ -1340,8 +1340,8 @@ export async function runPerfValidationSuite(
         const ids: string[] = [];
         for (let i = 0; i < sizing.writeIters + 1; i++) {
           const tmp = await rt.seedEntity("task", {
-            org: "acme",
-            project: "p1",
+            org_id: "acme",
+            project_id: "p1",
             classification: "public",
             title: `RemTmp-${i}`,
             _sa_org_project: "acme#p1",
