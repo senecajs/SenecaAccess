@@ -20,6 +20,8 @@ def notApi : Policy := (Policy.grant [[("cmd", "load")]]).excluding [[("@project
 
 example :
     kinds.WellNamed ∧
+    ¬ ({ name := "project", sort := .carried "project" } : Kind).WellNamed ∧
+    ¬ ({ name := "project", sort := .carried "id" } : Kind).WellNamed ∧
     kinds.pinsEntity issue [("org", "acme"), ("project", "website")] =
       (some [("@org_id", "acme"), ("@project_id", "website")] : Option Pattern) ∧
     kinds.pinsEntity settings [("org", "acme"), ("project", "website")] = none ∧

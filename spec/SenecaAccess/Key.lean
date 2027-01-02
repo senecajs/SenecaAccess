@@ -117,6 +117,26 @@ single optional leading `_` (for reserved plugin helper/special fields such as
 def isFieldName (name : String) : Bool :=
   isFieldChars name.toList
 
+/-- Whether a character list ends with `_id` with at least one preceding character. -/
+def hasIdSuffixChars : List Char → Bool
+  | ['_', 'i', 'd'] => false
+  | _ :: ['_', 'i', 'd'] => true
+  | _ :: rest => hasIdSuffixChars rest
+  | [] => false
+
+/--
+**An entity-reference field name**: a valid field name ending with the `_id`
+suffix (e.g. `org_id`, `project_id`, `user_id`), required for all carried
+ownership fields and entity-reference fields.
+-/
+def isEntityRefFieldName (name : String) : Bool :=
+  isFieldName name && hasIdSuffixChars name.toList
+
+/-- Every entity-reference field name is a valid field name. -/
+theorem isFieldName_of_isEntityRefFieldName {name : String}
+    (h : isEntityRefFieldName name = true) : isFieldName name = true :=
+  (Bool.and_eq_true_iff.mp h).1
+
 /--
 **A name**, as a key is after its mark: `/^_?[a-z][a-z_0-9.]*$/`. A derived
 value is passed under a name.
