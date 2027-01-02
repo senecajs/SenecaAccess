@@ -80,6 +80,15 @@ export function isFieldName(name: string): boolean {
   return typeof name === "string" && FIELD_NAME_RE.test(name);
 }
 
+/**
+ * `isEntityRefFieldName` (`Key.lean`): valid field name ending with `_id`
+ * (with at least one preceding character), required for carried ownership
+ * fields and entity-reference fields (e.g. `org_id`, `project_id`, `user_id`).
+ */
+export function isEntityRefFieldName(name: string): boolean {
+  return isFieldName(name) && name.length > 3 && name.endsWith("_id");
+}
+
 export function isName(name: string): boolean {
   return typeof name === "string" && NAME_RE.test(name);
 }

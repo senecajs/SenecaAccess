@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fieldOf, type EntityKind } from "./context.ts";
 import { DEFAULT_PLUGIN_OPTIONS } from "./gen/index.ts";
-import { isFieldName, isName } from "./key.ts";
+import { isEntityRefFieldName, isName } from "./key.ts";
 import { definePolicy, definePolicyIn, type Policy } from "./policy.ts";
 import { findKind, kindNameSet, namesNoKind, type Kind, type Kinds } from "./reach.ts";
 import { above } from "./saves.ts";
@@ -85,11 +85,11 @@ export function validateKinds(kinds: Kinds): ConfigValidationResult {
       seenNames.add(k.name);
     }
     if (k.sort.kind === "carried") {
-      if (!isFieldName(k.sort.field)) {
+      if (!isEntityRefFieldName(k.sort.field)) {
         issues.push({
           rule: "Kinds.WellNamed",
           path,
-          message: `Carried field "${k.sort.field}" on kind "${k.name}" is not a valid field name (Pinned.Kind.WellNamed)`,
+          message: `Carried ownership field "${k.sort.field}" on kind "${k.name}" must be a valid entity-reference field name ending with "_id" (Pinned.Kind.WellNamed)`,
         });
       }
     }
@@ -200,11 +200,11 @@ export function validateEntityKind(
   }
 
   for (const namedField of entityKind.names ?? []) {
-    if (!isFieldName(namedField)) {
+    if (!isEntityRefFieldName(namedField)) {
       issues.push({
         rule: "EntityKind.Valid",
         path: `${label}.names`,
-        message: `EntityKind.names entry "${namedField}" is not a valid field name`,
+        message: `EntityKind.names entry "${namedField}" must be a valid entity-reference field name ending with "_id"`,
       });
     } else if (namedField === "id" || carriedFieldSet.has(namedField)) {
       issues.push({

@@ -18,7 +18,7 @@ import {
 } from "./context.ts";
 import { allowsEntity, allowsMessage } from "./entity.ts";
 import { FORBIDDEN_ACTOR_ID } from "./gen/vocab.ts";
-import { isFieldName, isName, markField, markSystem } from "./key.ts";
+import { isEntityRefFieldName, isName, markField, markSystem } from "./key.ts";
 import { both, grant, mergePolicies, type Policy } from "./policy.ts";
 import {
   NOTHING,
@@ -35,11 +35,11 @@ import type { AccessValue, KeyValuePair, Pattern, Query } from "./value.ts";
 
 // --- Configuration well-namedness & request-fact guards (`Pinned.lean`) ---
 
-/** `Kind.WellNamed`: kind name satisfies `isName` and carried field satisfies `isFieldName`. */
+/** `Kind.WellNamed`: kind name satisfies `isName` and carried field satisfies `isEntityRefFieldName` (`*_id`). */
 export function isKindWellNamed(kind: Kind): boolean {
   if (!isName(kind.name)) return false;
   if (kind.sort.kind === "carried") {
-    return isFieldName(kind.sort.field);
+    return isEntityRefFieldName(kind.sort.field);
   }
   return true;
 }
