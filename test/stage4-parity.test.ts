@@ -219,9 +219,9 @@ function createInspectablePriorHarness(seedRows: readonly Record<string, unknown
 
 test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_PROFILES, SQL NULL pushdown, zero-read NEVER, and fields$ projection", async () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
 
@@ -240,11 +240,11 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [p2, [["org", "acme"]]],
-      [locked, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [editor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [p2, [["org_id", "acme"]]],
+      [locked, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [editor, [["org_id", "acme"]]],
     ]),
     [[alice, editor], [editor, acme]],
   );
@@ -257,12 +257,12 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
   const blockAll = NOTHING;
 
   const seedRows: Record<string, unknown>[] = [
-    { id: "t1", org: "acme", project: "p1", status: "open", title: "No archived col (SQL NULL!)" },
-    { id: "t2", org: "acme", project: "p1", status: "open", archived: false, title: "Explicit false" },
-    { id: "t3", org: "acme", project: "p1", status: "open", archived: true, title: "Excluded archived" },
-    { id: "t4", org: "acme", project: "p2", status: "closed", title: "Project p2" },
-    { id: "t5", org: "acme", project: "locked", status: "open", title: "Locked project" },
-    { id: "t6", org: "initech", project: "x1", status: "open", title: "Other tenant" },
+    { id: "t1", org_id: "acme", project_id: "p1", status: "open", title: "No archived col (SQL NULL!)" },
+    { id: "t2", org_id: "acme", project_id: "p1", status: "open", archived: false, title: "Explicit false" },
+    { id: "t3", org_id: "acme", project_id: "p1", status: "open", archived: true, title: "Excluded archived" },
+    { id: "t4", org_id: "acme", project_id: "p2", status: "closed", title: "Project p2" },
+    { id: "t5", org_id: "acme", project_id: "locked", status: "open", title: "Locked project" },
+    { id: "t6", org_id: "initech", project_id: "x1", status: "open", title: "Other tenant" },
   ];
 
   const domain: AccessDomainConfig = {
@@ -321,9 +321,9 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
       expectZeroReads: true,
     },
     {
-      name: "contradictory appQuery org=initech in acme context folds to NEVER (0 store reads!)",
+      name: "contradictory appQuery org_id=initech in acme context folds to NEVER (0 store reads!)",
       ctx: { origin: "identified", identification: { user: alice }, context: [["org", "acme"]] },
-      q: { org: "initech" },
+      q: { org_id: "initech" },
       expectZeroReads: true,
     },
     {
@@ -356,7 +356,7 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
   assert.deepEqual(plainResults.get("p1 list with appQuery status=open"), ["t1", "t2"]);
   assert.deepEqual(plainResults.get("locked project bound folds to NEVER (0 store reads!)"), []);
   assert.deepEqual(
-    plainResults.get("contradictory appQuery org=initech in acme context folds to NEVER (0 store reads!)"),
+    plainResults.get("contradictory appQuery org_id=initech in acme context folds to NEVER (0 store reads!)"),
     [],
   );
 
@@ -478,12 +478,12 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
     ["t1", "t2"],
   );
   const sentQ = projRunner.seneca.stats().seenListQueries[0]!;
-  assert.equal(sentQ["org"], "acme");
-  assert.equal(sentQ["project"], "p1");
+  assert.equal(sentQ["org_id"], "acme");
+  assert.equal(sentQ["project_id"], "p1");
   const sentFields = sentQ["fields$"] as string[];
   assert.ok(sentFields.includes("title"));
-  assert.ok(sentFields.includes("org"));
-  assert.ok(sentFields.includes("project"));
+  assert.ok(sentFields.includes("org_id"));
+  assert.ok(sentFields.includes("project_id"));
   assert.ok(sentFields.includes("archived"));
   assert.ok(!sentFields.includes("status")); // unreferenced column NOT projected!
   // Permission-only columns added for authorization MUST be stripped before returning!
@@ -519,10 +519,10 @@ test("Stage 4E: dual-path parity across ALL 8 StoreAbility subsets, all 3 STORE_
 test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclusion in authorization facts", async () => {
   // 1. Pagination (`skip$` & `limit$`): pushing predicates across skip$/limit$ would drop allowed rows!
   const orderedRows: Record<string, unknown>[] = [
-    { id: "denied", org: "b", title: "Denied first row" },
-    { id: "allowed", org: "a", title: "Allowed second row" },
+    { id: "denied", org_id: "b", title: "Denied first row" },
+    { id: "allowed", org_id: "a", title: "Allowed second row" },
   ];
-  const pol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]);
+  const pol = grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]);
 
   for (const q of [{ skip$: 1 }, { limit$: 1 }] as const) {
     const plainS = createInspectablePriorHarness(orderedRows);
@@ -537,7 +537,7 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
 
   // 2. `onceRecords` merged into per-entity authorization facts for both `list` and `load`!
   const teamPol = grant([
-    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"], ["@team.active", true]],
+    [["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"], ["@team.active", true]],
   ]);
   for (const fastPath of [false, true]) {
     const s = createInspectablePriorHarness(orderedRows);
@@ -569,14 +569,14 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
 
   // 3. `fields$` authorization-input parity on projecting stores:
   //    plain (`fastPath: false`) and fast (`fastPath: true`) MUST return identical membership
-  //    AND exact projected response shape even when `fields$` omits `@org` or excluded `@internal`!
+  //    AND exact projected response shape even when `fields$` omits `@org_id` or excluded `@internal`!
   const projRows: Record<string, unknown>[] = [
-    { id: "r1", org: "a", internal: false, title: "hello", extra: "drop-me" },
-    { id: "r2", org: "a", internal: true, title: "secret", extra: "drop-me" },
-    { id: "r3", org: "b", internal: false, title: "other-org", extra: "drop-me" },
+    { id: "r1", org_id: "a", internal: false, title: "hello", extra: "drop-me" },
+    { id: "r2", org_id: "a", internal: true, title: "secret", extra: "drop-me" },
+    { id: "r3", org_id: "b", internal: false, title: "other-org", extra: "drop-me" },
   ];
   const projPol = excluding(
-    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]),
     [[["@internal", true]]],
   );
 
@@ -622,7 +622,7 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
   // 4. `derivedFor` reading an omitted stored field (`internal`) MUST still see the full entity
   //    even when `fields$: ["title"]` is requested!
   const derivedPol = excluding(
-    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org", "a"]]]),
+    grant([[["sys", "entity"], ["cmd", "load"], ["name", "task"], ["@org_id", "a"]]]),
     [[["%blocked", true]]],
   );
   for (const fastPath of [false, true]) {
@@ -649,8 +649,8 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
     );
   }
 
-  // 5. ID-based `load` with extra unverified query predicate `q: { id: "r1", org: "b" }`:
-  //    must NOT short-circuit to null when the stored row `r1` has `org: "a"`!
+  // 5. ID-based `load` with extra unverified query predicate `q: { id: "r1", org_id: "b" }`:
+  //    must NOT short-circuit to null when the stored row `r1` has `org_id: "a"`!
   for (const fastPath of [false, true]) {
     const s = createInspectablePriorHarness(projRows);
     SenecaAccess.call(s, { fastPath, policy: projPol });
@@ -658,7 +658,7 @@ test("Stage 4E regression: skip$/limit$ pagination parity and onceRecords inclus
       sys: "entity",
       cmd: "load",
       name: "task",
-      q: { id: "r1", org: "b" },
+      q: { id: "r1", org_id: "b" },
     })) as Record<string, unknown> | null;
     assert.equal(loaded?.["id"], "r1", `load with extra q predicate diverged under fastPath=${String(fastPath)}`);
   }
@@ -727,9 +727,9 @@ test("Stage 4E fuzz (500 cases): normalizeCondition, sqlOfCondition, weakenCondi
 test("Stage 4E fuzz (200 cases): conditionBounded sound superset + zero-read NEVER matches plain visibleBounded", () => {
   const rng = makeRng(0xb004d004);
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
   const alice = actor("user", "alice");
@@ -746,10 +746,10 @@ test("Stage 4E fuzz (200 cases): conditionBounded sound superset + zero-read NEV
       [alice, []],
       [acme, []],
       [initech, []],
-      [p1, [["org", "acme"]]],
-      [p2, [["org", "acme"]]],
-      [x1, [["org", "initech"]]],
-      [editor, [["org", "acme"]]],
+      [p1, [["org_id", "acme"]]],
+      [p2, [["org_id", "acme"]]],
+      [x1, [["org_id", "initech"]]],
+      [editor, [["org_id", "acme"]]],
     ]),
     [[alice, editor], [editor, acme]],
   );
@@ -789,10 +789,10 @@ test("Stage 4E fuzz (200 cases): conditionBounded sound superset + zero-read NEV
     assert.equal(isConditionWellNamed(cond), true);
 
     const ents = [
-      queryOf([["@org", "acme"], ["@project", "p1"], ["@status", "open"]]),
-      queryOf([["@org", "acme"], ["@project", "p1"], ["@status", "open"], ["@archived", true]]),
-      queryOf([["@org", "acme"], ["@project", "p2"], ["@status", "closed"], ["@archived", false]]),
-      queryOf([["@org", "initech"], ["@project", "x1"], ["@status", "open"]]),
+      queryOf([["@org_id", "acme"], ["@project_id", "p1"], ["@status", "open"]]),
+      queryOf([["@org_id", "acme"], ["@project_id", "p1"], ["@status", "open"], ["@archived", true]]),
+      queryOf([["@org_id", "acme"], ["@project_id", "p2"], ["@status", "closed"], ["@archived", false]]),
+      queryOf([["@org_id", "initech"], ["@project_id", "x1"], ["@status", "open"]]),
     ];
 
     const plainVis = visibleBounded(dir, kinds, owned, limits, who, ctx, entityKind, msg, acting, ents);

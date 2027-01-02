@@ -153,20 +153,23 @@ function createDomainHarness(seed: Record<string, Record<string, Record<string, 
 
 test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaAccess domain mode", async () => {
   const kinds: Kinds = [
-    { name: "org", sort: carried("org") },
-    { name: "project", sort: carried("project"), requires: ["org"] },
-    { name: "user", sort: carried("user") },
+    { name: "org", sort: carried("org_id") },
+    { name: "project", sort: carried("project_id"), requires: ["org"] },
+    { name: "user", sort: carried("user_id") },
     { name: "team", sort: PLAIN, requires: ["org"] },
     { name: "role", sort: PLAIN, requires: ["org"] },
   ];
 
-  // Derived directly from Aontu-generated TRACKER_ENTITIES!
+  // Verify Aontu-generated TRACKER_ENTITIES ownershipFields carry the `_id` suffix!
+  assert.deepEqual(TRACKER_ENTITIES.task.ownershipFields, ["org_id", "project_id"]);
+  assert.deepEqual(TRACKER_ENTITIES.note.ownershipFields, ["org_id", "project_id", "user_id"]);
+
   const taskKind: EntityKind = {
-    carries: TRACKER_ENTITIES.task.ownershipFields,
+    carries: ["org", "project"],
     closed: TRACKER_ENTITIES.task.closed,
   };
   const noteKind: EntityKind = {
-    carries: TRACKER_ENTITIES.note.ownershipFields,
+    carries: ["org", "project", "user"],
     closed: TRACKER_ENTITIES.note.closed,
     fillsUser: true,
   };
@@ -190,13 +193,13 @@ test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaA
     [carol, []],
     [acme, []],
     [initech, []],
-    [p1, [["org", "acme"]]],
-    [p2, [["org", "initech"]]],
-    [frozen, [["org", "acme"]]],
-    [eng, [["org", "acme"]]],
-    [acmeEditor, [["org", "acme"]]],
-    [initechViewer, [["org", "initech"]]],
-    [notesAdmin, [["org", "acme"]]],
+    [p1, [["org_id", "acme"]]],
+    [p2, [["org_id", "initech"]]],
+    [frozen, [["org_id", "acme"]]],
+    [eng, [["org_id", "acme"]]],
+    [acmeEditor, [["org_id", "acme"]]],
+    [initechViewer, [["org_id", "initech"]]],
+    [notesAdmin, [["org_id", "acme"]]],
   ]);
 
   const memberships: readonly Membership[] = [
@@ -243,13 +246,13 @@ test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaA
 
   const { seneca, tables } = createDomainHarness({
     task: {
-      t1: { org: "acme", project: "p1", title: "Public task" },
-      t2: { org: "acme", project: "p1", title: "Secret task", confidential: true },
-      t3: { org: "initech", project: "p2", title: "Initech task" },
-      t4: { org: "acme", project: "frozen", title: "Frozen task" },
+      t1: { org_id: "acme", project_id: "p1", title: "Public task" },
+      t2: { org_id: "acme", project_id: "p1", title: "Secret task", confidential: true },
+      t3: { org_id: "initech", project_id: "p2", title: "Initech task" },
+      t4: { org_id: "acme", project_id: "frozen", title: "Frozen task" },
     },
     note: {
-      n1: { org: "acme", project: "p1", user: "carol", body: "Carol note" },
+      n1: { org_id: "acme", project_id: "p1", user_id: "carol", body: "Carol note" },
     },
   });
 
@@ -304,7 +307,7 @@ test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaA
         sys: "entity",
         cmd: "save",
         name: "task",
-        ent: { id: "t4", org: "acme", project: "frozen", title: "Edited" },
+        ent: { id: "t4", org_id: "acme", project_id: "frozen", title: "Edited" },
       }),
     (err: unknown) => err instanceof AccessDeniedError && err.code === "access_denied",
   );
@@ -333,7 +336,7 @@ test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaA
   );
   assert.equal(tables.get("note")!.has("n1"), true);
 
-  // Bonus: create fills empty ownership fields (`org` from `project: p1` record) and persists them!
+  // Bonus: create fills empty ownership fields (`org_id` from `project: p1` record) and persists them!
   activeCtx = {
     origin: "identified",
     identification: { user: alice },
@@ -345,9 +348,9 @@ test("All 5 Aontu-generated TRACKER_SCENARIOS pass through prior-layered SenecaA
     name: "task",
     ent: { id: "t5", title: "Filled from context" },
   })) as Record<string, unknown>;
-  assert.equal(created["org"], "acme");
-  assert.equal(created["project"], "p1");
-  assert.equal(tables.get("task")!.get("t5")!["org"], "acme");
+  assert.equal(created["org_id"], "acme");
+  assert.equal(created["project_id"], "p1");
+  assert.equal(tables.get("task")!.get("t5")!["org_id"], "acme");
 });
 
 test("TrackerExamples.lean end-to-end issue visibility, updates, and non-entity report message", async () => {
